@@ -32,7 +32,7 @@ async function main() {
   await prisma.user.upsert({
     where: { tenantId_username: { tenantId: tenant.id, username } },
     update: {},
-    create: { tenantId: tenant.id, username, fullName: 'Administrator', passwordHash: await bcrypt.hash(password, 10), roles: { create: [{ roleId: roles.admin }] } },
+    create: { tenantId: tenant.id, username, fullName: 'Administrator', passwordHash: await bcrypt.hash(password, 10), roles: { create: [{ roleId: roles.admin, tenantId: tenant.id }] } },
   });
   console.log(`Seeded tenant ${code} with 12 roles and admin user ${username}`);
 }

@@ -12,7 +12,7 @@ Last updated 2026-12-09, on branch `fix/review-issues-and-doc-alignment` (review
 
 ## What is built
 
-**API (`apps/api`).** Auth (login with company code, username and password; refresh; logout; me), Role Master (per-screen grid from the permission catalog, approval limits, hidden fields; the 12 seeded roles per company; Admin editable but keeps Role Master: Edit and Users: Edit; never zero active Admins), users, settings, audit log (write and list), masters (party, item, ledger; deactivate, never delete), Excel import (parties, items; dry run, clean rows only), numbering service (no API or page yet), ApprovalService (maker-checker and role limits, for Phase 2 documents to call). Migrations: `init`, `std_columns_and_perm_keys`, `auth_sessions`, `role_keys_and_catalog`.
+**API (`apps/api`).** Auth (login with company code, username and password; refresh; logout; me), Role Master (per-screen grid from the permission catalog, approval limits, hidden fields; the 12 seeded roles per company; Admin editable but keeps Role Master: Edit and Users: Edit; never zero active Admins), users, settings, audit log (write and list), masters (party, item, ledger; deactivate, never delete), Excel import (parties, items; dry run, clean rows only), numbering service (gap-free under concurrent saves; `OP` for orders; company patterns for invoices and gate passes; no API or page yet), ApprovalService (maker-checker and role limits, for Phase 2 documents to call). Migrations: `init`, `std_columns_and_perm_keys`, `auth_sessions`, `role_keys_and_catalog`, `standard_columns`.
 
 **Web (`apps/web`).** 10 pages: login, home, Role Master, users, settings, audit log, data import, party, item and ledger masters. Admin pages are under `/admin/*`; old `/system/*` links redirect. Sidebar grouped Masters and System, an icon per page; collapsed, it becomes a rail of icons with tooltips. Ctrl+K jumps to any page the user may open.
 
@@ -20,9 +20,9 @@ Last updated 2026-12-09, on branch `fix/review-issues-and-doc-alignment` (review
 
 **Access control.** The access token lives 15 minutes and carries identity only. AuthGuard reloads the user's active flag, roles and permissions from the database on every request, scoped by tenant, so deactivation, a removed role or a changed role is refused on the very next request. Refresh tokens are opaque, stored as hashes in `sys_user_device`, rotate on every use, and are revoked on sign-out, deactivation and password reset. The web app refreshes once on a 401 and signs out if that fails.
 
-**Tests** (all green on 2026-12-09, after commit 1).
-- Unit: API 33 (Jest), web 33 (vitest). `npm test`.
-- E2E: 60 (Jest + Supertest) against a separate `erp_e2e` database that is created, migrated and emptied on each run. `npm run test:e2e` (needs `npm run db:up`). Covers tenant isolation for parties, items, ledgers, users, roles, audit log and settings; 401 and 403 on every route, found automatically from the app; hidden fields on read, write and audit; approval limits and maker-checker; per-request refusal after deactivation, role removal or permission change; refresh rotation and sign-out; seeded roles, Admin without bypass, locked Admin rights, any action includes View, never zero active Admins.
+**Tests** (all green on 2026-12-09, after commit 2).
+- Unit: API 45 (Jest), web 33 (vitest). `npm test`.
+- E2E: 77 (Jest + Supertest) against a separate `erp_e2e` database that is created, migrated and emptied on each run. `npm run test:e2e` (needs `npm run db:up`). Covers tenant isolation for parties, items, ledgers, users, roles, audit log and settings; 401 and 403 on every route, found automatically from the app; hidden fields on read, write and audit; approval limits and maker-checker; per-request refusal after deactivation, role removal or permission change; refresh rotation and sign-out; seeded roles, Admin without bypass, locked Admin rights, any action includes View, never zero active Admins; 409 on a stale save for every editable resource; standard columns on every table, every foreign key indexed, enum checks, numeric types; numbering under 25 simultaneous saves, per FY and per company, company patterns and their rules.
 - Browser: 32 checks in headless Edge, run by hand (driver kept outside the repo).
 - Build: `npm run build` passes. On Windows, `prisma generate` (first step of the API build, and of every migration) cannot replace the query-engine DLL while `npm run dev:api` is running: stop the dev API first.
 
@@ -44,12 +44,12 @@ Last updated 2026-12-09, on branch `fix/review-issues-and-doc-alignment` (review
 |---|---|---|---|---|
 | 1 | Role ids on user create or edit not checked against the tenant | Fixed (`UsersService.rolesInTenant`) | None | e2e `tenant-isolation`: tenant A cannot give its users tenant B's roles, on create or edit |
 | 2 | Hidden fields leak | Item list, record, create and update fixed. Still open: Excel item import writes `purchase_rate` for a role that hides it; stripping is coded per service (items, audit), not on every response as 02 rule 7 requires | One server-side filter that removes hidden fields from every request body and every response, nested lines included; import uses it too | e2e: import by a role that hides the purchase rate stores 0; unit: nested strip |
-| 3 | rowVersion never checked; ledger lacks it | Fixed for party, item, ledger, user and role. Still open: Settings save never checks it; no HTTP test of the 409 | Settings carry and check `rowVersion` | e2e: a stale `rowVersion` gets 409 and leaves the row unchanged, for every editable resource |
-| 4 | Missing standard columns | Partly fixed. See C1 below | Migration for the tables in C1 | e2e: every table has the standard columns (reads the database catalog, so a new table without them fails) |
+| 3 | rowVersion never checked; ledger lacks it | **Fixed** (commit 2): every edit, Settings included, checks `rowVersion` | None | e2e `optimistic-locking`: a stale save gets 409 and leaves the row unchanged, for party, item, ledger, user, role and settings |
+| 4 | Missing standard columns | **Fixed** (commit 2, migration `standard_columns`) | None | e2e `schema`: every table has the standard columns, every foreign key is indexed (reads the database catalog, so a new table that breaks them fails) |
 | 5 | Permissions in the JWT | Fixed: identity-only token, permissions read per request | None | e2e `sessions`: refusal on the next request after deactivation, role removal or permission change |
 | 6 | Phase 0 build; confirm CI | Build passes. No CI exists | GitHub Actions: install, build, unit tests, e2e on a Postgres 16 service | The workflow; the same steps run locally |
 | 7 | Orders under `sal` | **Fixed** (commit 1): orders under `ord`, invoice `dis.invoice`, sales return `ser.sales_return`, singular `sys` resources; stored role rights migrated (`role_keys_and_catalog`) | None | Unit `roles/catalog.spec.ts`; e2e `roles-and-admins` refuses old keys |
-| 8 | New orders `OP`, `OB` only a legacy status | Open: the default number series is still `OB` | Series `OP`; order status codes and allowed transitions in `packages/shared` | Unit: OP number format; OB is never a transition target; transitions match 06 |
+| 8 | New orders `OP`, `OB` only a legacy status | **Fixed** (commit 2): series `OP`; order and document status codes and transitions in `packages/shared/src/statuses.ts` | None | Unit `numbering.spec`, `statuses.spec`; e2e `numbering` (OP numbers, OB refused as a series) |
 | 9 | Phase 1 gaps in 14_BUILD_PLAN | Mostly open. Done: refresh tokens, per-request permissions, cross-tenant role check, e2e for isolation and guards. Not started: device approval, branch and FY endpoints and pages (and choosing them at login), geography, UOM, HSN and tax, currency, payment terms, godown, machine masters, Number Series page, Approval Rules page, ledger import, maker-checker on masters, profile page | Each gap as its own step | Each with its own tests |
 
 ## Code compared with the docs (2026-12-08)
@@ -89,27 +89,27 @@ Plan column: **Fix** = with the known issues; **Gap** = part of known issue 9; *
 **Standard columns and tables**
 | # | Docs | Code | Plan |
 |---|---|---|---|
-| C1 | Every table: id, tenant_id, created_at, created_by, updated_at, updated_by, row_version, is_active | Missing: `sys_user_role` (id, tenant_id and all the rest), `sys_role_permission` and `sys_role_hidden_field` (all but id and tenant_id), `is_active` on `sys_fy`, `sys_number_series`, `sys_user_device`; `sys_audit_log` has no update columns and no `reason` | Fix. Exempt `sys_tenant` (it is the tenant) and the append-only `sys_audit_log` (rows never change; gains `reason`) |
-| C2 | Money numeric(18,2), rates numeric(18,4) | numeric(15,2) for money and item rates | Fix |
-| C3 | Enumerations: text with a check constraint, values in `packages/shared` | Party type and ledger group live only in the API DTOs | Fix |
-| C4 | `sys_financial_year` (is_open), `sys_device` (device approval), `sys_setting`, `acc_ledger`, hidden fields as JSON on `sys_role_permission`, `amount_limit`, `sys_permission` table | `sys_fy` (is_current), `sys_user_device` (sessions), settings JSON on `sys_tenant`, `mst_ledger`, `sys_role_hidden_field`, `approval_limit` (decision 7), catalog in `packages/shared` | Keep the code's hidden-field table, `approval_limit`, catalog and settings JSON (Doc: 03). Rename `sys_fy` and `mst_ledger`, add device approval: Gap |
+| C1 | Every table: id, tenant_id, created_at, created_by, updated_at, updated_by, row_version, is_active | Missing: `sys_user_role` (id, tenant_id and all the rest), `sys_role_permission` and `sys_role_hidden_field` (all but id and tenant_id), `is_active` on `sys_fy`, `sys_number_series`, `sys_user_device`; `sys_audit_log` has no update columns and no `reason` | **Done** (commit 2). Only `sys_tenant` has no tenant_id (it is the tenant) |
+| C2 | Money numeric(18,2), rates numeric(18,4) | numeric(15,2) for money and item rates | **Done** (commit 2); GST rate stays numeric(5,2) as a percentage |
+| C3 | Enumerations: text with a check constraint, values in `packages/shared` | Party type and ledger group live only in the API DTOs | **Done** (commit 2): values in `packages/shared`, check constraints in the database |
+| C4 | `sys_financial_year` (is_open), `sys_device` (device approval), `sys_setting`, `acc_ledger`, hidden fields as JSON on `sys_role_permission`, `amount_limit`, `sys_permission` table | `sys_fy` (is_current), `sys_user_device` (sessions), settings JSON on `sys_tenant`, `mst_ledger`, `sys_role_hidden_field`, `approval_limit` (decision 7), catalog in `packages/shared` | **Done**: 03 updated; table names kept (01_DECISIONS #28) |
 | C5 | Party, item and user columns in 03 (roles, addresses, contacts, category, region, industry, payment term, marketing user; item group, source, UOM and HSN masters, serial flag; user reporting head, mobile, department) | Thin versions | Gap |
-| C6 | Number series unique per tenant, branch, type and FY | No branch; FY as a code | Gap, before the first numbered document |
+| C6 | Number series unique per tenant, branch, type and FY | No branch; FY as a code | **Done** (commit 2): nullable `branch_id`; per-branch series with the branch work (Gap) |
 
 **rowVersion**
 | # | Docs | Code | Plan |
 |---|---|---|---|
-| V1 | Every edit sends `rowVersion`; 409 if changed | Settings save does not | Fix |
-| V2 | Tested | Unit test of the helper only | Fix: HTTP tests |
+| V1 | Every edit sends `rowVersion`; 409 if changed | Settings save does not | **Done** (commit 2) |
+| V2 | Tested | Unit test of the helper only | **Done** (commit 2): `test/optimistic-locking.e2e-spec.ts` |
 | V3 | 04: PATCH with `row_version`; 02: `rowVersion` | PUT with `rowVersion` | Keep `rowVersion` (02 rule 3); PATCH with the API conventions (X3) |
 
 **Order number and status (OB vs OP)**
 | # | Docs | Code | Plan |
 |---|---|---|---|
-| N1 | New orders `{T}/OP/nnnnn/{FY}` | Default series `OB` | Fix |
-| N2 | Order status codes B, A, H, PE, E, F, X, D, OB with allowed transitions | Not in the code | Fix |
-| N3 | 08 Order Entry says `{T}/OB`; schema comment "QT, PRO, OB" | | Doc and comment fix |
-| N4 | PO `{T}/G/POI/{FY}/nnnn`, repair job card `{T}/RJC/...`; invoice and gate pass series written as `REG/...`, `RES/...`, `REFOC/...`, `REG/RGP/...` | No POI or RJC; no invoice or gate pass series | Fix POI and RJC. The invoice and gate pass patterns look like a legacy company code plus G, S, FOC: settle them at Phase 2 and 3 (each tenant sets its own) |
+| N1 | New orders `{T}/OP/nnnnn/{FY}` | Default series `OB` | **Done** (commit 2) |
+| N2 | Order status codes B, A, H, PE, E, F, X, D, OB with allowed transitions | Not in the code | **Done** (commit 2): `packages/shared/src/statuses.ts` |
+| N3 | 08 Order Entry says `{T}/OB`; schema comment "QT, PRO, OB" | **Done**: 08 and the schema comment fixed |
+| N4 | PO `{T}/G/POI/{FY}/nnnn`, repair job card `{T}/RJC/...`; invoice and gate pass series written as `REG/...`, `RES/...`, `REFOC/...`, `REG/RGP/...` | No POI or RJC; no invoice or gate pass series | **Done** (commit 2): POI and RJC; invoice and gate-pass patterns are company settings with neutral defaults |
 
 **Other**
 | # | Docs | Code | Plan |
@@ -194,14 +194,12 @@ Totals: 64 pages in 07. Built 1, partly built 8, not started 55.
 | I Admin and masters | Number Series | /admin/numbering | 1 | Not started | Numbering service exists, no API |
 | I Admin and masters | Approval Rules | /admin/approvals | 1 | Not started | Role approval limits work through Role Master |
 | I Admin and masters | Audit and Override Log | /admin/audit | 1 | Partly built | Audit list with filters, hidden fields removed per viewer. Missing: override log (with invoice clearance, Phase 2), reason column |
-| I Admin and masters | Settings | /admin/settings | 1 | Built | Challan before invoice, stock valuation, GSP provider and username. GSP secrets come with the GSP integration (Phase 2) |
+| I Admin and masters | Settings | /admin/settings | 1 | Built | Challan before invoice, stock valuation, GSP provider and username, number patterns for invoices and gate passes. GSP secrets come with the GSP integration (Phase 2) |
 | I Admin and masters | Data Import | /admin/import | 1 | Partly built | Parties and items, dry run, row errors, clean rows only. Missing: ledger import (Phase 1), BOM import (Phase 2) |
 | I Admin and masters | Communication | /admin/communication | 5 | Not started | |
 | I Admin and masters | Staff Expenses | /expenses | 5 | Not started | |
 
 ## Next
-1. Commit 2: standard columns, numeric types, enum checks and `branch_id` on number series (C1 to C3, C6); Settings `rowVersion` with 409 tests (V1, V2); numbering `OP`, `POI`, `RJC` and tenant patterns for invoices and gate passes; order statuses in `packages/shared` (N1 to N4).
-2. Commit 3: item-import hidden-field leak, hidden-field interceptor, audit in the same transaction, list envelope, error shape, CI (X1 to X3, known issues 2 and 6).
-3. Before Phase 2: API conventions (X3) and transaction-aware audit (X2).
-4. Close the Phase 1 gaps (known issue 9), one at a time, each with tests, then walk the Phase 1 "done when" in the browser and record it here.
-5. Phase 2, starting with Quotation and Order Entry (fields in `12_SALES_SCREEN_REFERENCE.md`).
+1. Commit 3: item-import hidden-field leak, hidden-field interceptor, audit in the same transaction, list envelope, error shape, CI (X1 to X3, known issues 2 and 6).
+2. Close the Phase 1 gaps (known issue 9), one at a time, each with tests, then walk the Phase 1 "done when" in the browser and record it here.
+3. Phase 2, starting with Quotation and Order Entry (fields in `12_SALES_SCREEN_REFERENCE.md`).

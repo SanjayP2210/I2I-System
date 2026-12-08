@@ -107,6 +107,8 @@ B to A, B to H, B to X; A to H, A to PE, A to X; H to A, H to X; PE to E, PE to 
 
 Note on the order status `OB`: it is a legacy "Old Booked" status. Do not confuse it with the prefix `OB` in the order number. In the new system the new-order number prefix is `OP` (decision taken after the review), and `OB` remains only as the status of imported legacy orders. The number prefixes above come from the legacy pattern; confirm each series with the tenant at setup, because the tenant sets its own prefix and padding. For the goods receipt note the financial-year code deliberately comes before the serial (`{T}/GR/{FY}/nnnnn`), as in the legacy system.
 
+Built (01_DECISIONS #31): the default patterns are `DEFAULT_SERIES` in `packages/shared/src/numbering.ts`. The invoice and gate-pass rows above show a legacy company's prefix, so those five series (goods, service and free-replacement invoice; returnable and non-returnable gate pass) are company settings with neutral defaults: `INV/{FY}/nnnn`, `SINV/{FY}/nnnn`, `FOC/{FY}/nnnn`, `RGP/{FY}/nnnnn`, `NGP/{FY}/nnnnn`. Each company may set its own in Settings. A pattern must hold one running number and `{FY}`, and an invoice number may have at most 16 characters (GST).
+
 ## Confirmed business rules (from the product owner)
 
 1. Only Stores raises a GRN. Stock stays under QC hold until a separate QC step accepts it. Rejections go back to the vendor on a return gate pass.

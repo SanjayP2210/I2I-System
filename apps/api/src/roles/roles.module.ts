@@ -86,11 +86,11 @@ export class RolesService {
 
   private permissionRows(u: AuthUser, permissions: string[], dto: RoleDto) {
     return permissions.map((permission) => ({
-      tenantId: u.tenantId, permission, approvalLimit: dto.approvalLimits?.[permission] ?? null }));
+      tenantId: u.tenantId, permission, approvalLimit: dto.approvalLimits?.[permission] ?? null, createdBy: u.userId, updatedBy: u.userId }));
   }
 
   private hiddenRows(u: AuthUser, dto: RoleDto) {
-    return (dto.hiddenFields ?? []).map((field) => ({ tenantId: u.tenantId, field }));
+    return (dto.hiddenFields ?? []).map((field) => ({ tenantId: u.tenantId, field, createdBy: u.userId, updatedBy: u.userId }));
   }
 
   /** Every role is editable, seeded ones included; the Admin role keeps its locked rights. */

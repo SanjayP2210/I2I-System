@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, Get, Injectable, Module, NotFoun
 import { ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import { LEDGER_GROUPS, PARTY_TYPES } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
@@ -13,7 +14,7 @@ export const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 class PartyDto {
   @IsString() code: string;
   @IsString() name: string;
-  @IsIn(['CUSTOMER', 'VENDOR', 'BOTH']) type: string;
+  @IsIn(PARTY_TYPES) type: string;
   @IsOptional() @IsString() gstin?: string;
   @IsOptional() @IsString() pan?: string;
   @IsOptional() @IsString() city?: string;
@@ -36,7 +37,7 @@ class ItemDto {
 class LedgerDto {
   @IsString() code: string;
   @IsString() name: string;
-  @IsIn(['ASSET', 'LIABILITY', 'INCOME', 'EXPENSE']) group: string;
+  @IsIn(LEDGER_GROUPS) group: string;
   @IsOptional() @IsNumber() openingBalance?: number;
   @IsOptional() @IsBoolean() isActive?: boolean;
 }

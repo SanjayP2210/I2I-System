@@ -5,6 +5,7 @@ import * as ExcelJS from 'exceljs';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
+import { PARTY_TYPES } from '@erp/shared';
 import { GSTIN_RE } from '../masters/masters.module';
 
 export interface RowError { row: number; message: string }
@@ -36,7 +37,7 @@ export async function readSheet(buf: Buffer): Promise<Record<string, string>[]> 
 export function validateParty(r: Record<string, string>): { ok?: PartyRow; error?: string } {
   if (!r.code || !r.name) return { error: 'code and name are required' };
   const type = (r.type || 'CUSTOMER').toUpperCase();
-  if (!['CUSTOMER', 'VENDOR', 'BOTH'].includes(type)) return { error: `invalid type ${r.type}` };
+  if (!(PARTY_TYPES as readonly string[]).includes(type)) return { error: `invalid type ${r.type}` };
   const gstin = r.gstin?.toUpperCase();
   if (gstin && !GSTIN_RE.test(gstin)) return { error: `invalid GSTIN ${r.gstin}` };
   return { ok: { code: r.code, name: r.name, type, gstin: gstin || undefined, city: r.city || undefined, state: r.state || undefined, phone: r.phone || undefined, email: r.email || undefined } };

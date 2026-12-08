@@ -67,7 +67,7 @@ export async function makeUser(prisma: PrismaService, tenantId: string, roleIds:
     data: {
       tenantId, username, fullName: `Sample ${prefix}`,
       passwordHash: await bcrypt.hash(password, 4), // low cost: test speed only
-      roles: { create: roleIds.map((roleId) => ({ roleId })) },
+      roles: { create: roleIds.map((roleId) => ({ roleId, tenantId })) },
     },
   });
   return { id: user.id, username, password };

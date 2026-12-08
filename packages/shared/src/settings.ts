@@ -1,3 +1,5 @@
+import { ConfigurableSeries } from './numbering';
+
 export type StockValuation = 'FIFO' | 'WEIGHTED_AVG';
 
 /** Company settings (JSON on sys_tenant.settings). Business rules are settings, never code. */
@@ -5,10 +7,13 @@ export interface TenantSettings {
   challanRequiredBeforeInvoice: boolean;
   stockValuation: StockValuation;
   gsp: { provider: string; username: string; enabled: boolean };
+  /** The company's own number patterns for invoices and gate passes; a missing one uses the neutral default. */
+  numberPatterns: Partial<Record<ConfigurableSeries, string>>;
 }
 
 export const DEFAULT_SETTINGS: TenantSettings = {
   challanRequiredBeforeInvoice: false,
   stockValuation: 'WEIGHTED_AVG',
   gsp: { provider: '', username: '', enabled: false },
+  numberPatterns: {},
 };

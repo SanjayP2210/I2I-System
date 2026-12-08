@@ -3,6 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { LEDGER_GROUPS } from '@erp/shared';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { can } from '@/lib/permissions';
@@ -14,7 +15,7 @@ import { GROUP_LABEL } from './Ledgers';
 const schema = z.object({
   code: z.string().trim().min(1, 'Code is required').max(30),
   name: z.string().trim().min(1, 'Name is required').max(200),
-  group: z.enum(['ASSET', 'LIABILITY', 'INCOME', 'EXPENSE']),
+  group: z.enum(LEDGER_GROUPS),
   openingBalance: z.coerce.number<string>().multipleOf(0.01, 'At most 2 decimals'),
   isActive: z.boolean(),
 });

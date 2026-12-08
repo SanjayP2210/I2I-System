@@ -1,10 +1,14 @@
 import { useForm } from 'react-hook-form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CONFIGURABLE_SERIES, ConfigurableSeries, DEFAULT_SERIES, invalidSeriesPattern, longestDocNo } from '@erp/shared';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { can } from '@/lib/permissions';
 import { TenantSettings } from '@/lib/types';
+import { SaveError } from '@/components/form';
 import { Alert, Button, Card, Checkbox, Field, Input, Loading, PageHeader, Select } from '@/components/ui';
+
+const SERIES = Object.keys(CONFIGURABLE_SERIES) as ConfigurableSeries[];
 
 export default function Settings() {
   const { user } = useAuth();
@@ -15,7 +19,12 @@ export default function Settings() {
     mutationFn: (s: TenantSettings) => api<TenantSettings>('/settings', { method: 'PUT', json: s }),
     onSuccess: (s) => qc.setQueryData(['settings'], s),
   });
-  const { register, handleSubmit, formState: { isDirty } } = useForm<TenantSettings>({ values: settings.data });
+  const { register, handleSubmit, watch, formState: { isDirty } } = useForm<TenantSettings>({ values: settings.data });
+  const tenantCode = user?.tenantCode ?? '';
+  const patterns = watch('numberPatterns') ?? {};
+  // Same rules as the server (packages/shared): checked as the user types; blank means the default.
+  const patternError = (t: ConfigurableSeries) => (patterns[t]?.trim() ? invalidSeriesPattern(t, patterns[t]!, tenantCode) : null);
+  const badPatterns = SERIES.some((t) => patternError(t));
 
   if (settings.isLoading) return <Loading />;
   if (settings.error) return <Alert>{errorText(settings.error)}</Alert>;
@@ -23,8 +32,8 @@ export default function Settings() {
   return (
     <>
       <PageHeader title="Settings" description={`Company-wide rules for ${user?.tenantName}`} />
-      <form onSubmit={handleSubmit((v) => save.mutate(v))} className="max-w-3xl space-y-4" noValidate>
-        {save.error && <Alert>{errorText(save.error)}</Alert>}
+      <form onSubmit={handleSubmit((v) => { if (!badPatterns) save.mutate({ ...v, rowVersion: settings.data!.rowVersion }); })} className="max-w-3xl space-y-4" noValidate>
+        <SaveError error={save.error} />
         {save.isSuccess && !isDirty && <Alert tone="success">Settings saved.</Alert>}
         <fieldset disabled={!canEdit} className="space-y-4">
           <Card className="space-y-4">
@@ -60,8 +69,27 @@ export default function Settings() {
             </div>
             <label className="flex items-center gap-2 text-sm"><Checkbox {...register('gsp.enabled')} /> Enabled</label>
           </Card>
+          <Card className="space-y-4">
+            <h2 className="text-sm font-semibold">Document numbering</h2>
+            <p className="text-xs text-muted-foreground">
+              Patterns for invoices and gate passes. Use {'{T}'} for the company code, {'{FY}'} for the financial year and {'{N:4}'} for the running number with 4 digits.
+              Leave a box blank to use the default. Numbers restart every financial year; an invoice number may have at most 16 characters (GST).
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {SERIES.map((t) => {
+                const err = patternError(t);
+                const pattern = patterns[t]?.trim() || DEFAULT_SERIES[t];
+                return (
+                  <Field key={t} label={CONFIGURABLE_SERIES[t]} htmlFor={`series-${t}`} error={err ?? undefined}
+                    hint={err ? undefined : `Example: ${longestDocNo(pattern, tenantCode)}`}>
+                    <Input id={`series-${t}`} className="font-mono" placeholder={DEFAULT_SERIES[t]} autoComplete="off" {...register(`numberPatterns.${t}`)} />
+                  </Field>
+                );
+              })}
+            </div>
+          </Card>
         </fieldset>
-        {canEdit && <Button type="submit" disabled={save.isPending || !isDirty}>{save.isPending ? 'Saving…' : 'Save settings'}</Button>}
+        {canEdit && <Button type="submit" disabled={save.isPending || !isDirty || badPatterns}>{save.isPending ? 'Saving…' : 'Save settings'}</Button>}
       </form>
     </>
   );

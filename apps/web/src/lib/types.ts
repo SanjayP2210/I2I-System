@@ -1,3 +1,5 @@
+import type { TenantSettings as SharedSettings } from '@erp/shared';
+
 /** API shapes used by the web app (mirror apps/api responses). Decimals arrive as strings. */
 
 export interface Profile {
@@ -42,11 +44,8 @@ export interface User {
   roles: { role: { id: string; name: string } }[];
 }
 
-export interface TenantSettings {
-  challanRequiredBeforeInvoice: boolean;
-  stockValuation: 'FIFO' | 'WEIGHTED_AVG';
-  gsp: { provider: string; username: string; enabled: boolean };
-}
+/** Settings as GET /settings returns them: the company's settings plus the rowVersion to send back on save. */
+export type TenantSettings = SharedSettings & { rowVersion: number };
 
 export interface AuditRow {
   id: string; userId: string | null; username: string | null; action: string; entity: string;

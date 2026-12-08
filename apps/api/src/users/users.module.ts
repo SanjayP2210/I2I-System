@@ -63,7 +63,7 @@ export class UsersService {
       data: {
         tenantId: u.tenantId, username: dto.username, fullName: dto.fullName, email: dto.email,
         passwordHash: await bcrypt.hash(dto.password, 10), createdBy: u.userId, updatedBy: u.userId,
-        roles: { create: roleIds.map((roleId) => ({ roleId })) },
+        roles: { create: roleIds.map((roleId) => ({ roleId, tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId })) },
       },
       select: SAFE,
     });
@@ -88,7 +88,7 @@ export class UsersService {
       assertVersionMatched(res.count);
       if (roleIds) {
         await tx.userRole.deleteMany({ where: { userId: id } });
-        await tx.userRole.createMany({ data: roleIds.map((roleId) => ({ userId: id, roleId })) });
+        await tx.userRole.createMany({ data: roleIds.map((roleId) => ({ userId: id, roleId, tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId })) });
       }
       // Deactivation or a password reset signs the user out everywhere: their refresh tokens stop working.
       // (Access tokens are already refused on the next request by AuthGuard, which re-reads the user.)

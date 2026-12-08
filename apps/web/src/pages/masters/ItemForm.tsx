@@ -10,7 +10,8 @@ import { Item } from '@/lib/types';
 import { FormPage, useSave } from '@/components/form';
 import { Alert, Checkbox, Field, Input, Loading, PageHeader } from '@/components/ui';
 
-const money = z.coerce.number<string>().min(0, 'Cannot be negative').multipleOf(0.01, 'At most 2 decimals');
+/** Rates are numeric(18,4) (01_DECISIONS #29). */
+const rate = z.coerce.number<string>().min(0, 'Cannot be negative').multipleOf(0.0001, 'At most 4 decimals');
 
 const schema = z.object({
   code: z.string().trim().min(1, 'Code is required').max(30),
@@ -18,8 +19,8 @@ const schema = z.object({
   uom: z.string().trim().min(1, 'UOM is required').max(10).toUpperCase(),
   hsn: z.string().trim().refine((v) => !v || /^[0-9]{4,8}$/.test(v), 'HSN/SAC is 4 to 8 digits'),
   gstRate: z.coerce.number<string>().min(0, 'Cannot be negative').max(100, 'At most 100'),
-  salesRate: money,
-  purchaseRate: money,
+  salesRate: rate,
+  purchaseRate: rate,
   isActive: z.boolean(),
 });
 type FormIn = z.input<typeof schema>;
@@ -66,9 +67,9 @@ export default function ItemForm() {
           <Field label="Unit of measure" htmlFor="uom" error={errors.uom?.message} hint="e.g. NOS, KG, MTR, SET"><Input id="uom" className="uppercase" {...register('uom')} /></Field>
           <Field label="HSN / SAC" htmlFor="hsn" error={errors.hsn?.message}><Input id="hsn" inputMode="numeric" maxLength={8} {...register('hsn')} /></Field>
           <Field label="GST rate (%)" htmlFor="gstRate" error={errors.gstRate?.message}><Input id="gstRate" type="number" min={0} max={100} step="0.01" {...register('gstRate')} /></Field>
-          <Field label="Sales rate (₹)" htmlFor="salesRate" error={errors.salesRate?.message}><Input id="salesRate" type="number" min={0} step="0.01" {...register('salesRate')} /></Field>
+          <Field label="Sales rate (₹)" htmlFor="salesRate" error={errors.salesRate?.message}><Input id="salesRate" type="number" min={0} step="0.0001" {...register('salesRate')} /></Field>
           {!hideCost && (
-            <Field label="Purchase rate (₹)" htmlFor="purchaseRate" error={errors.purchaseRate?.message}><Input id="purchaseRate" type="number" min={0} step="0.01" {...register('purchaseRate')} /></Field>
+            <Field label="Purchase rate (₹)" htmlFor="purchaseRate" error={errors.purchaseRate?.message}><Input id="purchaseRate" type="number" min={0} step="0.0001" {...register('purchaseRate')} /></Field>
           )}
           <label className="flex items-center gap-2 text-sm sm:col-span-2"><Checkbox {...register('isActive')} /> Active (inactive items cannot be used on new documents)</label>
         </fieldset>

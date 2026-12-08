@@ -112,7 +112,9 @@ describe('Tenant isolation (e2e)', () => {
 
   it("tenant A changing its settings does not touch tenant B's settings", async () => {
     const before = (await t.http().get('/api/v1/settings').set(bearer(b))).body;
-    const res = await t.http().put('/api/v1/settings').set(bearer(a)).send({ challanRequiredBeforeInvoice: !before.challanRequiredBeforeInvoice, stockValuation: 'FIFO' });
+    const own = (await t.http().get('/api/v1/settings').set(bearer(a))).body;
+    const res = await t.http().put('/api/v1/settings').set(bearer(a))
+      .send({ rowVersion: own.rowVersion, challanRequiredBeforeInvoice: !before.challanRequiredBeforeInvoice, stockValuation: 'FIFO', numberPatterns: { INV: 'AL/{FY}/{N:4}' } });
     expect(res.status).toBe(200);
     expect((await t.http().get('/api/v1/settings').set(bearer(b))).body).toEqual(before);
   });

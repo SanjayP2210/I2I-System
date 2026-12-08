@@ -14,11 +14,13 @@ Primary key id (uuid). Foreign keys are named <table>_id (party_id, item_id).
 
 Line tables use the header name plus _line (sal_quotation_line). Log tables end in _log.
 
-Enumerations are text columns with a check constraint, with the values kept in packages/shared.
+Enumerations are text columns with a check constraint, with the values kept in packages/shared (`statuses.ts`: party types, ledger groups, order and document statuses). Built: `mst_party_type_check`, `mst_ledger_group_check`.
 
-Money is numeric(18,2), quantity numeric(18,3), rates numeric(18,4). Dates are date, times are timestamptz.
+Money is numeric(18,2), quantity numeric(18,3), rates numeric(18,4) (01_DECISIONS #29); percentages such as a GST rate are numeric(5,2). Dates are date, times are timestamptz.
 
 ### Common columns on every table
+
+Every table has all of these (01_DECISIONS #29). The one exception is `sys_tenant`, which has no tenant_id because its own id is the tenant id. Append-only tables (the audit log, later the stock and accounting ledgers) carry them too: their rows are never updated, so updated_at and updated_by equal the creation. `test/schema.e2e-spec.ts` checks the migrated database, so a new table without them fails the tests.
 
 | Column | Meaning |
 |---|---|
@@ -53,7 +55,7 @@ Check constraints that quantities cannot go below zero and that accepted plus re
 
 Posted stock and accounting rows are append-only; a correction is a new reversing row, never an update.
 
-Every foreign key is indexed; list filters have composite indexes starting with tenant_id.
+Every foreign key is indexed (checked by `test/schema.e2e-spec.ts`); list filters have composite indexes starting with tenant_id.
 
 ## Database tables by module
 
@@ -71,11 +73,11 @@ Key columns only; the common and document-header columns above apply to every ta
 | sys_role | key (one of the 12 role keys, null for a company's own roles; unique per tenant), name, description, is_system (seeded: cannot be deleted) |
 | sys_role_permission | role_id, permission (the key, module.resource.action), approval_limit (null = unlimited, 01_DECISIONS #7). There is no permission table: the catalog of valid keys is `MODULES` in `packages/shared` |
 | sys_role_hidden_field | role_id, field (snake_case, from `HIDEABLE_FIELDS` in `packages/shared`) |
-| sys_user_role | user_id, role_id |
+| sys_user_role | id, tenant_id, user_id, role_id (unique per user and role) |
 | sys_user_device | user_id, device_name, token_hash (hash of the current refresh token), expires_at, last_seen_at, revoked_at: one row per signed-in session. Device approval (status pending, approved, blocked; approved_by) is a Phase 1 gap and will extend this table or add sys_device |
-| sys_number_series | doc_type, branch_id, fy_id, prefix, pattern, next_no, padding |
+| sys_number_series | doc_type, branch_id (nullable: null = one series for all branches), fy_code, pattern (the pattern last used: `{T}/QT/{N:5}/{FY}` style, padding inside the pattern), next_no. Unique per tenant, doc_type and fy_code until per-branch series arrive. Default patterns are `DEFAULT_SERIES` in packages/shared; invoice and gate-pass patterns are company settings (01_DECISIONS #31) |
 | (sys_setting) | Not a table today: company settings are JSON in `sys_tenant.settings` (shape `TenantSettings` in `packages/shared`). A sys_setting table (key, value, scope) comes only if branch- or user-level settings are needed |
-| sys_audit_log | entity, entity_id, action, old_value, new_value, user_id, at, reason |
+| sys_audit_log | entity, entity_id, action, before, after, user_id, created_at, reason (append-only) |
 | sys_override_log | rule (for example invoice_clearance), entity_id, approver_id, reason, at |
 | sys_approval_rule | doc_type, step_no, role_id, min_amount, max_amount |
 | sys_approval_request | doc_type, doc_id, step_no, requested_to_role_id, status, acted_by, acted_at, comment |
