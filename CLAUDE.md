@@ -1,6 +1,6 @@
 # CLAUDE.md - project memory (read automatically every session)
 
-This is a sellable, multi-tenant manufacturing ERP (React + NestJS + PostgreSQL). Read the files in `docs/` before changing anything. They are the source of truth.
+This is I2I ERP System, a sellable, multi-tenant manufacturing ERP (React + NestJS + PostgreSQL). Read the files in `docs/` before changing anything. They are the source of truth.
 
 ## Read order
 1. docs/DECISIONS.md - choices already made by the owner. Do not re-ask them.

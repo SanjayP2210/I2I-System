@@ -34,5 +34,5 @@ Pattern tokens: {T} tenant short code, {FY} financial year code (e.g. 2627), {N:
 Implementation: apps/api/src/numbering.
 
 ## Status codes
-Order: B booked, A approved, H hold, PE pending, E executed, F finished, X cancelled, D dispatched, OB opening balance.
+Order: B booked, A approved, H hold, PE pending, E executed, F finished, X cancelled, D dispatched, OP opening balance (renamed from OB so it is not confused with the OB order-number prefix).
 Other documents use: DR draft, SB submitted, CK checked, AU authorised, RJ rejected, CL closed, CN cancelled.

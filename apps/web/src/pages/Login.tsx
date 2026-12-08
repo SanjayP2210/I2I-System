@@ -4,7 +4,10 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
+import { landingPath } from '@/lib/nav';
 import { ApiError, errorText } from '@/lib/api';
+import { useDocumentTitle } from '@/lib/brand';
+import { Logo } from '@/components/Logo';
 import { Alert, Button, Field, Input } from '@/components/ui';
 
 const schema = z.object({
@@ -21,22 +24,24 @@ export default function Login() {
   const location = useLocation();
   const [error, setError] = useState<string | null>(null);
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<Form, unknown, Parsed>({ resolver: zodResolver(schema) });
+  useDocumentTitle('Sign in');
 
-  const from = (location.state as { from?: string } | null)?.from ?? '/';
-  if (user) return <Navigate to={from} replace />;
+  const from = (location.state as { from?: string } | null)?.from;
+  if (user) return <Navigate to={landingPath(user, from)} replace />;
 
   const onSubmit = async (v: Parsed) => {
     setError(null);
     try {
-      await login(v.tenant, v.username, v.password);
-      navigate(from, { replace: true });
+      const profile = await login(v.tenant, v.username, v.password);
+      navigate(landingPath(profile, from), { replace: true });
     } catch (e) {
       setError(e instanceof ApiError && e.status === 401 ? 'Company code, username or password is incorrect.' : errorText(e));
     }
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4">
+    <div className="flex min-h-screen flex-col items-center justify-center gap-6 p-4">
+      <Logo variant="full" size={56} />
       <form onSubmit={handleSubmit(onSubmit)} className="w-full max-w-sm space-y-4 rounded-lg border border-border bg-background p-6 shadow-sm" noValidate>
         <div>
           <h1 className="text-xl font-semibold">Sign in</h1>

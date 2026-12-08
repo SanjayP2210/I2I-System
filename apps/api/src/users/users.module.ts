@@ -72,6 +72,11 @@ export class UsersService {
         await tx.userRole.deleteMany({ where: { userId: id } });
         await tx.userRole.createMany({ data: roleIds.map((roleId) => ({ userId: id, roleId })) });
       }
+      // Deactivation or a password reset signs the user out everywhere: their refresh tokens stop working.
+      // (Access tokens are already refused on the next request by AuthGuard, which re-reads the user.)
+      if (dto.isActive === false || passwordHash) {
+        await tx.userDevice.updateMany({ where: { userId: id, tenantId: u.tenantId, revokedAt: null }, data: { revokedAt: new Date(), updatedBy: u.userId } });
+      }
     });
     await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: 'user', entityId: id, before: existing, after: { ...dto, roleIds, password: dto.password ? '***' : undefined } });
     return this.prisma.user.findFirstOrThrow({ where: { id, tenantId: u.tenantId }, select: SAFE });

@@ -11,7 +11,8 @@ Renaming a key later needs a migration that updates sys_role_permission rows (se
 - The system role Admin (isSystem) has every permission and cannot be edited or deleted.
 - Approval limits are per role per permission (sys_role_permission.approval_limit). An approval above the limit must go to a role with a higher or no limit. Never hardcode amounts.
 - Hidden fields per role (sys_role_hidden_field), e.g. purchase_rate, cost_price, margin, bank_details. Hidden fields are removed from every API response (list, create, update), not only in the UI. Stored snake_case; removed from the camelCase response field (purchase_rate > purchaseRate). Admin sees all fields.
-- Permissions are read into the JWT at login, so role changes take effect at the user's next login (known limitation until refresh tokens).
+- Permissions are read from the database on every request (never from the token), so a deactivation, a removed role or a changed role applies to the user's very next request.
+- Approvals go through ApprovalService.assertCanApprove: the user's highest limit among active roles granting the Approve permission (any role with no limit means unlimited; Admin is unlimited), and never on a document the same user entered.
 - Maker-checker: the approving user must differ from the entry user.
 - Scoping: users may be limited to a branch and, for sales roles, to their own records.
 - Overrides (for example invoice clearance override) are Admin-only and always written to the audit log with a reason.

@@ -18,7 +18,7 @@ Rule: finish a phase only when its "done when" test passes, build and tests are 
 - Seed data uses invented names only.
 
 ## Immediate next steps (Phase 1)
-1. DONE 2026-12-08: install, build, migrate, seed, run the API; review fixes (tenant check on role ids, hidden fields on save, optimistic locking, standard columns, permission keys by data owner). Phase 0 "done when" still needs `apps/web` to exist so the root `npm run build` passes.
-2. Write missing backend: ledger import, audit log list endpoint, refresh tokens and devices, branch and FY endpoints.
-3. Build apps/web with the 10 Phase 1 pages.
-4. Add e2e tests for tenant isolation and permissions.
+1. DONE 2026-12-08: install, build, migrate, seed, run the API; review fixes (tenant check on role ids, hidden fields on save, optimistic locking, standard columns, permission keys by data owner). Phase 0 "done when" now passes.
+2. Write missing backend: ledger import, branch and FY endpoints. (Audit log list, refresh tokens and sessions DONE.)
+3. DONE 2026-12-08: apps/web with the 10 Phase 1 pages; root build and tests green; checked in a browser.
+4. DONE 2026-12-08: e2e tests (51) for tenant isolation, 401/403 on every route, hidden fields, approval limits, per-request refusal after deactivation or role change.

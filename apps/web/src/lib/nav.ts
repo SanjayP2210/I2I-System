@@ -40,6 +40,27 @@ export function visibleNav(user: PermissionHolder | null): NavGroup[] {
   return NAV.map((g) => ({ ...g, items: g.items.filter((i) => can(user, i.permission)) })).filter((g) => g.items.length);
 }
 
+/**
+ * Where to go after sign-in: the page the user was heading for, but only if this user may open it.
+ * The previous user's last page (or a stale link) must not land someone on "no access".
+ */
+export function landingPath(user: PermissionHolder | null, wanted: string | undefined): string {
+  if (!wanted || !wanted.startsWith('/') || wanted.startsWith('//')) return '/';
+  const pathname = wanted.split(/[?#]/)[0];
+  if (pathname === '/') return '/';
+  const item = NAV.flatMap((g) => g.items).find((i) => pathname === i.path || pathname.startsWith(i.path + '/'));
+  return item && can(user, item.permission) ? wanted : '/';
+}
+
+/**
+ * Page name for the browser tab title ("<Page name> | I2I ERP System"): the sidebar label of the page
+ * the path belongs to, so a record (e.g. /masters/parties/12) is named after its list page.
+ */
+export function pageName(pathname: string): string | undefined {
+  if (pathname === '/' || pathname === '') return 'Home';
+  return NAV.flatMap((g) => g.items).find((i) => pathname === i.path || pathname.startsWith(i.path + '/'))?.label;
+}
+
 /** Ctrl+K matching: every word of the query must appear in the label, group or keywords. */
 export function searchNav(user: PermissionHolder | null, query: string): (NavItem & { group: string })[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);

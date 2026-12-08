@@ -3,7 +3,7 @@
 ## Conventions
 - Table prefixes: sys_ system, mst_ masters, sal_ sales, ord_ orders, pur_ purchase, sto_ stores, qc_ quality, prd_ production, dis_ dispatch, acc_ accounts, ser_ service, exp_ expense, com_ communication, int_ integrations.
 - Common columns on every entity table: id uuid, tenant_id uuid, created_at, created_by, updated_at, updated_by, row_version int, plus is_active boolean on masters and other records that can be deactivated. created_by/updated_by are user ids without a foreign key (null for seed rows).
-- Exceptions: child rows that are always replaced together with their parent (sys_role_permission, sys_role_hidden_field, sys_user_role, document _line tables) rely on the parent's columns; append-only logs (sys_audit_log, sto_stock_ledger, acc_ledger_entry) have created_at only. sys_tenant has no tenant_id.
+- Exceptions: child rows that are always replaced together with their parent (sys_role_permission, sys_role_hidden_field, sys_user_role, document _line tables) rely on the parent's columns; append-only logs (sys_audit_log, sto_stock_ledger, acc_ledger_entry) have created_at only. sys_tenant has no tenant_id. sys_user_device (sessions) has the standard columns plus token_hash (unique, SHA-256 of the refresh token; the token itself is never stored), expires_at, last_seen_at, revoked_at.
 - Document header tables also have: branch_id, fy_id, doc_no, doc_date, status, entry_by, entry_at, checked_by, checked_at, auth_by, auth_at (auth_by must differ from entry_by), remarks.
 - Document line tables reference the header with header_id and keep line_no.
 - Unique keys always include tenant_id, e.g. (tenant_id, code).

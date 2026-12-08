@@ -21,7 +21,7 @@ export class HiddenFieldsService {
   async forUser(u: AuthUser): Promise<Set<string>> {
     if (u.isAdmin) return new Set();
     const rows = await this.prisma.roleHiddenField.findMany({
-      where: { tenantId: u.tenantId, role: { users: { some: { userId: u.userId } } } },
+      where: { tenantId: u.tenantId, role: { tenantId: u.tenantId, isActive: true, users: { some: { userId: u.userId } } } },
     });
     return new Set(rows.map((r) => r.field));
   }

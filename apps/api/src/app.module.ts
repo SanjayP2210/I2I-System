@@ -10,13 +10,14 @@ import { SettingsModule } from './settings/settings.module';
 import { MastersModule } from './masters/masters.module';
 import { ImportModule } from './import/import.module';
 import { AuditModule } from './audit/audit.module';
+import { WorkflowModule } from './workflow/approval.service';
 import { NumberingService } from './numbering/numbering.service';
 
 @Module({
   imports: [
     PrismaModule,
     JwtModule.register({ global: true, secret: process.env.JWT_SECRET }),
-    AuthModule, RolesModule, UsersModule, SettingsModule, MastersModule, ImportModule, AuditModule,
+    AuthModule, RolesModule, UsersModule, SettingsModule, MastersModule, ImportModule, AuditModule, WorkflowModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: AuthGuard }, NumberingService],
   exports: [NumberingService],

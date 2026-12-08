@@ -15,7 +15,8 @@ export function useSave<TBody, TResult = unknown>(opts: { key: string; path: str
     mutationFn: (body: TBody) =>
       api<TResult>(opts.id ? `${opts.path}/${opts.id}` : opts.path, { method: opts.id ? 'PUT' : 'POST', json: body }),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: [opts.key] });
+      // Refetch inactive lists too, so the list does not flash the old row when the user lands back on it.
+      await qc.invalidateQueries({ queryKey: [opts.key], refetchType: 'all' });
       navigate(opts.backTo);
     },
   });

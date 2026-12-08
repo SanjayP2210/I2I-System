@@ -1,15 +1,29 @@
 import { Suspense, useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
-import { ChevronDown, LogOut, Search } from 'lucide-react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
-import { visibleNav } from '@/lib/nav';
+import { useDocumentTitle } from '@/lib/brand';
+import { pageName, visibleNav } from '@/lib/nav';
 import { CommandPalette } from './CommandPalette';
+import { Logo } from './Logo';
 import { cn, Loading } from './ui';
 
 const COLLAPSED_KEY = 'erp.nav.collapsed';
+const SIDEBAR_KEY = 'erp.sidebar.collapsed';
 
 export function Layout() {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  useDocumentTitle(pageName(useLocation().pathname));
+  // Whole sidebar: expanded (logo + menu) or a narrow rail showing only the mark.
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem(SIDEBAR_KEY) === '1');
+  const toggleSidebar = () => {
+    const next = !sidebarCollapsed;
+    setSidebarCollapsed(next);
+    localStorage.setItem(SIDEBAR_KEY, next ? '1' : '0');
+  };
+  // A deliberate sign-out starts clean: the next person to sign in must not inherit this page.
+  const signOut = () => { navigate('/login', { replace: true }); logout(); };
   const [collapsed, setCollapsed] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]'); } catch { return []; }
   });
@@ -22,12 +36,18 @@ export function Layout() {
 
   return (
     <div className="flex min-h-screen">
-      <aside className="flex w-60 shrink-0 flex-col bg-sidebar text-sidebar-foreground">
-        <NavLink to="/" className="block border-b border-white/10 px-4 py-4">
-          <div className="text-base font-semibold text-white">erp</div>
-          <div className="truncate text-xs opacity-70">{user?.tenantName}</div>
-        </NavLink>
-        <nav className="flex-1 overflow-y-auto px-2 py-3" aria-label="Main">
+      <aside id="sidebar" className={cn('flex shrink-0 flex-col bg-sidebar text-sidebar-foreground', sidebarCollapsed ? 'w-16' : 'w-60')}>
+        {sidebarCollapsed ? (
+          <NavLink to="/" className="flex justify-center border-b border-white/10 py-4" title={user?.tenantName}>
+            <Logo variant="mark" size={32} />
+          </NavLink>
+        ) : (
+          <NavLink to="/" className="block border-b border-white/10 px-4 py-4">
+            <Logo variant="full" tone="inverse" size={40} />
+            <div className="mt-2 truncate text-xs opacity-70">{user?.tenantName}</div>
+          </NavLink>
+        )}
+        {!sidebarCollapsed && <nav className="flex-1 overflow-y-auto px-2 py-3" aria-label="Main">
           {groups.map((g) => {
             const open = !collapsed.includes(g.label);
             return (
@@ -58,22 +78,34 @@ export function Layout() {
               </div>
             );
           })}
-        </nav>
+        </nav>}
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-14 items-center justify-between gap-4 border-b border-border bg-background px-6">
-          <button
-            type="button"
-            className="flex h-9 w-72 items-center gap-2 rounded-md border border-input px-3 text-sm text-muted-foreground hover:bg-accent"
-            onClick={() => window.dispatchEvent(new Event('open-command-palette'))}
-          >
-            <Search className="h-4 w-4" aria-hidden /> Go to page…
-            <kbd className="ml-auto rounded border border-border px-1.5 text-xs">Ctrl K</kbd>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="-ml-2 flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+              onClick={toggleSidebar}
+              aria-controls="sidebar"
+              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            >
+              {sidebarCollapsed ? <PanelLeftOpen className="h-5 w-5" aria-hidden /> : <PanelLeftClose className="h-5 w-5" aria-hidden />}
+            </button>
+            <button
+              type="button"
+              className="flex h-9 w-72 items-center gap-2 rounded-md border border-input px-3 text-sm text-muted-foreground hover:bg-accent"
+              onClick={() => window.dispatchEvent(new Event('open-command-palette'))}
+            >
+              <Search className="h-4 w-4" aria-hidden /> Go to page…
+              <kbd className="ml-auto rounded border border-border px-1.5 text-xs">Ctrl K</kbd>
+            </button>
+          </div>
           <div className="flex items-center gap-3 text-sm">
             <span><span className="font-medium">{user?.fullName}</span> <span className="text-muted-foreground">({user?.username})</span></span>
-            <button type="button" onClick={logout} className="flex items-center gap-1 rounded px-2 py-1 text-muted-foreground hover:bg-accent hover:text-foreground">
+            <button type="button" onClick={signOut} className="flex items-center gap-1 rounded px-2 py-1 text-muted-foreground hover:bg-accent hover:text-foreground">
               <LogOut className="h-4 w-4" aria-hidden /> Sign out
             </button>
           </div>

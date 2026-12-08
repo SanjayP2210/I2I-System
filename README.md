@@ -1,6 +1,10 @@
-# I2I System - Manufacturing ERP
+# I2I ERP System
 
 A multi-tenant manufacturing ERP. Every record is scoped to a tenant (company), permissions are checked on the server, and every change is written to an audit log.
+
+## Brand
+
+The logo is an isometric cube. The source files (SVG mark, full logo, favicons and PNG exports) are in [brand/](brand/). The web app serves copies from [apps/web/public/brand/](apps/web/public/brand/) and draws the logo with the `<Logo>` component (`apps/web/src/components/Logo.tsx`): the cube is the brand SVG, the "I2I ERP System" wordmark is real text in Space Grotesk. Brand colours are Tailwind `brand-*` classes (`apps/web/tailwind.config.js`). If you replace a file in `brand/`, copy it to `apps/web/public/brand/` too.
 
 ## Stack
 
@@ -34,6 +38,13 @@ SEED_ADMIN_PASSWORD='choose-a-password' npm run db:seed
 # 6. Start the API (http://localhost:3000, Swagger at /docs) and the web app (http://localhost:5173)
 npm run dev:api
 npm run dev:web
+```
+
+## Tests
+
+```bash
+npm test           # unit tests: API (Jest) and web (vitest)
+npm run test:e2e   # API end-to-end tests; needs `npm run db:up`. Uses its own erp_e2e database and empties it each run.
 ```
 
 Sign in with company code `DEMO`, username `admin` and the password you seeded.

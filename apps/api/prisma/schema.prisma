@@ -137,15 +137,23 @@ model UserRole {
 }
 
 model UserDevice {
+  // One signed-in session (browser or device). Holds the hash of its current refresh token, never the token.
   id         String    @id @default(uuid()) @db.Uuid
   tenantId   String    @map("tenant_id") @db.Uuid
   userId     String    @map("user_id") @db.Uuid
   deviceName String    @map("device_name")
-  tokenHash  String    @map("token_hash")
+  tokenHash  String    @unique @map("token_hash")
+  expiresAt  DateTime  @map("expires_at")
   lastSeenAt DateTime  @default(now()) @map("last_seen_at")
   revokedAt  DateTime? @map("revoked_at")
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  createdBy  String?   @map("created_by") @db.Uuid
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?   @map("updated_by") @db.Uuid
+  rowVersion Int       @default(1) @map("row_version")
 
+  @@index([tenantId, userId])
   @@map("sys_user_device")
 }
 
