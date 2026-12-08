@@ -1,0 +1,104 @@
+import { Controller, useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { useParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { api, errorText } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { can } from '@/lib/permissions';
+import { Role, User } from '@/lib/types';
+import { FormPage, useSave } from '@/components/form';
+import { Alert, Checkbox, Field, Input, Loading, PageHeader } from '@/components/ui';
+
+const base = z.object({
+  username: z.string().trim().min(3, 'At least 3 characters').max(40).regex(/^[a-zA-Z0-9._-]+$/, 'Letters, digits, dot, dash or underscore only'),
+  fullName: z.string().trim().min(1, 'Full name is required').max(100),
+  email: z.string().trim().refine((v) => !v || z.email().safeParse(v).success, 'Enter a valid email'),
+  password: z.string(),
+  roleIds: z.array(z.string()).min(1, 'Pick at least one role'),
+  isActive: z.boolean(),
+});
+// New users need a password; on edit a blank password means "keep the current one".
+const createSchema = base.extend({ password: z.string().min(8, 'At least 8 characters') });
+const editSchema = base.extend({ password: z.string().refine((v) => v === '' || v.length >= 8, 'At least 8 characters, or leave blank') });
+type FormValues = z.infer<typeof base>;
+
+const empty: FormValues = { username: '', fullName: '', email: '', password: '', roleIds: [], isActive: true };
+
+export default function UserForm() {
+  const { id = 'new' } = useParams();
+  const isNew = id === 'new';
+  const { user: me } = useAuth();
+  const canSave = can(me, isNew ? 'sys.users.create' : 'sys.users.edit');
+  const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users'), enabled: !isNew });
+  const roles = useQuery({ queryKey: ['roles'], queryFn: () => api<Role[]>('/roles') });
+  const u = users.data?.find((x) => x.id === id);
+  const save = useSave<object>({ key: 'users', path: '/users', id: isNew ? undefined : id, backTo: '/system/users' });
+  const isSelf = u?.id === me?.userId;
+
+  const { register, control, handleSubmit, formState: { errors } } = useForm<FormValues>({
+    resolver: zodResolver(isNew ? createSchema : editSchema),
+    values: u ? { username: u.username, fullName: u.fullName, email: u.email ?? '', password: '', roleIds: u.roles.map((r) => r.role.id), isActive: u.isActive } : empty,
+  });
+
+  if (roles.isLoading || (!isNew && users.isLoading)) return <Loading />;
+  if (roles.error || users.error) return <Alert>{errorText(roles.error ?? users.error)}</Alert>;
+  if (!isNew && !u) return <Alert>User not found.</Alert>;
+
+  const submit = handleSubmit((v) => {
+    const common = { fullName: v.fullName, email: v.email || null, roleIds: v.roleIds };
+    save.mutate(isNew
+      ? { ...common, username: v.username, password: v.password }
+      : { ...common, isActive: v.isActive, rowVersion: u!.rowVersion, ...(v.password ? { password: v.password } : {}) });
+  });
+
+  return (
+    <>
+      <PageHeader title={isNew ? 'New user' : u!.fullName} description={isNew ? 'Sign-in account' : `Username ${u!.username}`} />
+      <FormPage onSubmit={submit} saving={save.isPending} canSave={canSave} backTo="/system/users" error={save.error}>
+        <fieldset disabled={!canSave} className="space-y-6">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Username" htmlFor="username" error={errors.username?.message} hint={isNew ? undefined : 'Usernames cannot be changed'}>
+              <Input id="username" autoComplete="off" disabled={!isNew} {...register('username')} />
+            </Field>
+            <Field label="Full name" htmlFor="fullName" error={errors.fullName?.message}><Input id="fullName" {...register('fullName')} /></Field>
+            <Field label="Email" htmlFor="email" error={errors.email?.message}><Input id="email" type="email" {...register('email')} /></Field>
+            <Field label={isNew ? 'Password' : 'New password'} htmlFor="password" error={errors.password?.message} hint={isNew ? 'At least 8 characters' : 'Leave blank to keep the current password'}>
+              <Input id="password" type="password" autoComplete="new-password" {...register('password')} />
+            </Field>
+          </div>
+
+          <section>
+            <h2 className="mb-2 text-sm font-semibold">Roles</h2>
+            <Controller
+              control={control}
+              name="roleIds"
+              render={({ field }) => (
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {roles.data!.map((r) => (
+                    <label key={r.id} className="flex items-center gap-2 text-sm">
+                      <Checkbox
+                        checked={field.value.includes(r.id)}
+                        onChange={(e) => field.onChange(e.target.checked ? [...field.value, r.id] : field.value.filter((x) => x !== r.id))}
+                      />
+                      {r.name}
+                    </label>
+                  ))}
+                </div>
+              )}
+            />
+            {errors.roleIds && <p className="mt-1 text-xs text-destructive" role="alert">{errors.roleIds.message}</p>}
+            {!isNew && <p className="mt-2 text-xs text-muted-foreground">Role changes apply the next time the user signs in.</p>}
+          </section>
+
+          {!isNew && (
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox disabled={isSelf} {...register('isActive')} /> Active (inactive users cannot sign in)
+              {isSelf && <span className="text-xs text-muted-foreground">You cannot deactivate yourself.</span>}
+            </label>
+          )}
+        </fieldset>
+      </FormPage>
+    </>
+  );
+}

@@ -1,0 +1,249 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- System ----------
+
+model Tenant {
+  id         String   @id @default(uuid()) @db.Uuid
+  code       String   @unique // short code used in numbering, e.g. RE
+  name       String
+  settings   Json     @default("{}")
+  isActive   Boolean  @default(true) @map("is_active")
+  branches   Branch[]
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+
+  @@map("sys_tenant")
+}
+
+model Branch {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  code       String
+  name       String
+  gstin      String?
+  address    String?
+  isActive   Boolean  @default(true) @map("is_active")
+  tenant     Tenant   @relation(fields: [tenantId], references: [id])
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+
+  @@unique([tenantId, code])
+  @@map("sys_branch")
+}
+
+model FinancialYear {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  code       String // e.g. 2627
+  startDate  DateTime @map("start_date") @db.Date
+  endDate    DateTime @map("end_date") @db.Date
+  isCurrent  Boolean  @default(false) @map("is_current")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+
+  @@unique([tenantId, code])
+  @@map("sys_fy")
+}
+
+model User {
+  id           String       @id @default(uuid()) @db.Uuid
+  tenantId     String       @map("tenant_id") @db.Uuid
+  username     String
+  fullName     String       @map("full_name")
+  email        String?
+  passwordHash String       @map("password_hash")
+  branchId     String?      @map("branch_id") @db.Uuid
+  isActive     Boolean      @default(true) @map("is_active")
+  roles        UserRole[]
+  devices      UserDevice[]
+  createdAt    DateTime     @default(now()) @map("created_at")
+  createdBy    String?      @map("created_by") @db.Uuid
+  updatedAt    DateTime     @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?      @map("updated_by") @db.Uuid
+  rowVersion   Int          @default(1) @map("row_version")
+
+  @@unique([tenantId, username])
+  @@map("sys_user")
+}
+
+model Role {
+  id           String            @id @default(uuid()) @db.Uuid
+  tenantId     String            @map("tenant_id") @db.Uuid
+  name         String
+  description  String?
+  isSystem     Boolean           @default(false) @map("is_system")
+  isActive     Boolean           @default(true) @map("is_active")
+  permissions  RolePermission[]
+  hiddenFields RoleHiddenField[]
+  users        UserRole[]
+  createdAt    DateTime          @default(now()) @map("created_at")
+  createdBy    String?           @map("created_by") @db.Uuid
+  updatedAt    DateTime          @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?           @map("updated_by") @db.Uuid
+  rowVersion   Int               @default(1) @map("row_version")
+
+  @@unique([tenantId, name])
+  @@map("sys_role")
+}
+
+model RolePermission {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  roleId        String   @map("role_id") @db.Uuid
+  permission    String // module.resource.action
+  // Approval limit is configured per tenant per role, never hardcoded. null = no limit.
+  approvalLimit Decimal? @map("approval_limit") @db.Decimal(15, 2)
+  role          Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permission])
+  @@map("sys_role_permission")
+}
+
+model RoleHiddenField {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  roleId   String @map("role_id") @db.Uuid
+  field    String
+  role     Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, field])
+  @@map("sys_role_hidden_field")
+}
+
+model UserRole {
+  userId String @map("user_id") @db.Uuid
+  roleId String @map("role_id") @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("sys_user_role")
+}
+
+model UserDevice {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  deviceName String    @map("device_name")
+  tokenHash  String    @map("token_hash")
+  lastSeenAt DateTime  @default(now()) @map("last_seen_at")
+  revokedAt  DateTime? @map("revoked_at")
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sys_user_device")
+}
+
+model NumberSeries {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  docType    String   @map("doc_type") // e.g. QT, PRO, OB
+  fyCode     String   @map("fy_code")
+  pattern    String // e.g. {T}/QT/{N:5}/{FY}
+  nextNo     Int      @default(1) @map("next_no")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+
+  @@unique([tenantId, docType, fyCode])
+  @@map("sys_number_series")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  action    String // CREATE / UPDATE / DELETE / LOGIN / OVERRIDE
+  entity    String
+  entityId  String?  @map("entity_id")
+  before    Json?
+  after     Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([tenantId, entity, entityId])
+  @@map("sys_audit_log")
+}
+
+// ---------- Masters ----------
+
+model Party {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  code       String
+  name       String
+  type       String // CUSTOMER / VENDOR / BOTH
+  gstin      String?
+  pan        String?
+  city       String?
+  state      String?
+  phone      String?
+  email      String?
+  creditDays Int      @default(0) @map("credit_days")
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+
+  @@unique([tenantId, code])
+  @@index([tenantId, name])
+  @@map("mst_party")
+}
+
+model Item {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  code         String
+  name         String
+  uom          String   @default("NOS")
+  hsn          String?
+  gstRate      Decimal  @default(18) @map("gst_rate") @db.Decimal(5, 2)
+  salesRate    Decimal  @default(0) @map("sales_rate") @db.Decimal(15, 2)
+  purchaseRate Decimal  @default(0) @map("purchase_rate") @db.Decimal(15, 2)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  createdBy    String?  @map("created_by") @db.Uuid
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?  @map("updated_by") @db.Uuid
+  rowVersion   Int      @default(1) @map("row_version")
+
+  @@unique([tenantId, code])
+  @@index([tenantId, name])
+  @@map("mst_item")
+}
+
+model Ledger {
+  id             String   @id @default(uuid()) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  code           String
+  name           String
+  group          String // ASSET / LIABILITY / INCOME / EXPENSE
+  openingBalance Decimal  @default(0) @map("opening_balance") @db.Decimal(15, 2)
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  createdBy      String?  @map("created_by") @db.Uuid
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?  @map("updated_by") @db.Uuid
+  rowVersion     Int      @default(1) @map("row_version")
+
+  @@unique([tenantId, code])
+  @@map("mst_ledger")
+}

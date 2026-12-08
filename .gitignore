@@ -1,0 +1,27 @@
+# Dependencies and build output
+node_modules
+dist
+build
+coverage
+*.tsbuildinfo
+
+# Environment and secrets (keep the example file)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor / OS / local tool settings
+.DS_Store
+Thumbs.db
+.idea
+.vscode/*
+!.vscode/extensions.json
+.claude/settings.local.json
