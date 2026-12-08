@@ -1,0 +1,217 @@
+# 03 Database
+
+Source of truth: the Technical Design document (sections "Database conventions" and "Database tables by module"). The Prisma schema in `apps/api/prisma/schema.prisma` implements the Phase 1 tables; later phases add the rest. When code and this file disagree, fix whichever is wrong and update this file.
+
+Prefixes: `sys_` system, `mst_` masters, `sal_` sales, `ord_` orders, `prd_` production, `pur_` purchase, `sto_` stores, `qc_` quality, `dis_` dispatch, `acc_` accounts, `ser_` after-sales, `exp_` expense, `com_` communication, `int_` integrations.
+
+## Database conventions
+
+### Naming
+
+Tables and columns in snake_case, singular table names, module prefix (sal_quotation, sto_grn).
+
+Primary key id (uuid). Foreign keys are named <table>_id (party_id, item_id).
+
+Line tables use the header name plus _line (sal_quotation_line). Log tables end in _log.
+
+Enumerations are text columns with a check constraint, with the values kept in packages/shared.
+
+Money is numeric(18,2), quantity numeric(18,3), rates numeric(18,4). Dates are date, times are timestamptz.
+
+### Common columns on every table
+
+| Column | Meaning |
+|---|---|
+| id | uuid primary key |
+| tenant_id | company that owns the row; every query filters on it; row-level security enforces it |
+| created_at, created_by | when and who created |
+| updated_at, updated_by | when and who last changed |
+| row_version | integer for safe concurrent edits |
+| is_active | soft switch for masters (A or D in DevERP) |
+
+### Extra columns on every document header
+
+| Column | Meaning |
+|---|---|
+| branch_id | branch that issued it |
+| fy_id | financial year (for example 2627) |
+| doc_no | number from the series, unique per tenant, branch, type and financial year |
+| doc_date | document date |
+| status | code from the status list (next section) |
+| entry_by, entry_at | maker |
+| checked_by, checked_at | checker where the flow has one (vendor bill, QC) |
+| auth_by, auth_at | approver; must differ from entry_by |
+| remarks | free text |
+
+### Rules in the database
+
+Unique constraint on (tenant_id, branch_id, doc_type, fy_id, doc_no).
+
+Check constraint that auth_by differs from entry_by.
+
+Check constraints that quantities cannot go below zero and that accepted plus rejected cannot exceed received.
+
+Posted stock and accounting rows are append-only; a correction is a new reversing row, never an update.
+
+Every foreign key is indexed; list filters have composite indexes starting with tenant_id.
+
+## Database tables by module
+
+Key columns only; the common and document-header columns above apply to every table. Phase 1 tables (system and masters) are marked P1.
+
+### System (sys_) P1
+
+| Table | Key columns |
+|---|---|
+| sys_tenant | name, code (the short code used as {T} in document numbers, for example RE), settings (json, see below), gstin, pan, plan (gstin, pan and plan not built yet) |
+| sys_branch | tenant_id, name, code, address, state_code, gstin, godown_default_id |
+| sys_fy | tenant_id, code (2627), start_date, end_date, is_current (table name kept, 01_DECISIONS #28) |
+| sys_user | login, name, email, mobile, password_hash, reports_to_id, department, is_locked |
+| sys_user_branch | user_id, branch_id |
+| sys_role | key (one of the 12 role keys, null for a company's own roles; unique per tenant), name, description, is_system (seeded: cannot be deleted) |
+| sys_role_permission | role_id, permission (the key, module.resource.action), approval_limit (null = unlimited, 01_DECISIONS #7). There is no permission table: the catalog of valid keys is `MODULES` in `packages/shared` |
+| sys_role_hidden_field | role_id, field (snake_case, from `HIDEABLE_FIELDS` in `packages/shared`) |
+| sys_user_role | user_id, role_id |
+| sys_user_device | user_id, device_name, token_hash (hash of the current refresh token), expires_at, last_seen_at, revoked_at: one row per signed-in session. Device approval (status pending, approved, blocked; approved_by) is a Phase 1 gap and will extend this table or add sys_device |
+| sys_number_series | doc_type, branch_id, fy_id, prefix, pattern, next_no, padding |
+| (sys_setting) | Not a table today: company settings are JSON in `sys_tenant.settings` (shape `TenantSettings` in `packages/shared`). A sys_setting table (key, value, scope) comes only if branch- or user-level settings are needed |
+| sys_audit_log | entity, entity_id, action, old_value, new_value, user_id, at, reason |
+| sys_override_log | rule (for example invoice_clearance), entity_id, approver_id, reason, at |
+| sys_approval_rule | doc_type, step_no, role_id, min_amount, max_amount |
+| sys_approval_request | doc_type, doc_id, step_no, requested_to_role_id, status, acted_by, acted_at, comment |
+| sys_attachment | entity, entity_id, file_key, file_name, size, uploaded_by |
+| sys_comment | entity, entity_id, body, author_id |
+| sys_notification | user_id, channel, title, body, entity, entity_id, read_at, sent_at |
+
+### Masters (mst_) P1
+
+| Table | Key columns |
+|---|---|
+| mst_party | code, name, short_name, group_id, category_id, industry_id, region_id, gstin, pan, gst_nature, payment_term_id, marketing_user_id, status |
+| mst_party_role | party_id, role (customer, supplier, principal, transporter, group_company), vendor_grade |
+| mst_party_address | party_id, type (bill, ship), line1, line2, city_id, pincode, is_default |
+| mst_party_contact | party_id, name, designation, mobile, email, is_primary |
+| mst_party_category, mst_industry, mst_region, mst_party_group | name, code |
+| mst_country, mst_state, mst_city | name, code, gst_state_code, std_code, parent id |
+| mst_item | part_code, name, short_name, item_type (item, component), group_id, category_id, source (mfg_inhouse, mfg_outsource, bought_out), uom_id, hsn_id, is_serialised, flags (against_order_only, for_sale, for_stock), usage, status |
+| mst_item_group, mst_item_category | name, code_prefix |
+| mst_uom | code, name |
+| mst_hsn, mst_tax | code, rates (cgst, sgst, igst), effective_from |
+| mst_item_vendor_price | item_id, vendor_id, rate, currency_id, valid_from, valid_to |
+| mst_godown | branch_id, name, code |
+| mst_item_stock_level | item_id, godown_id, min_qty, max_qty, batch_qty |
+| mst_currency | code, name, symbol, rate_to_inr |
+| mst_payment_term | code, name, advance_pct, balance_pct, trigger (order, dispatch, delivery), days |
+| mst_machine | model, name, category, warranty_months |
+
+### Sales (sal_)
+
+| Table | Key columns |
+|---|---|
+| sal_inquiry, sal_visit, sal_activity | header columns plus party_id, type, contact, next_date, owner_id |
+| sal_quotation, sal_quotation_line | party_id, buyer_id, product, currency_id, payment_term_id, business_terms, subtotal; lines: item_id, qty, rate, discount, tax |
+| sal_proforma, sal_proforma_line | quotation_id, order_id, advance_amount |
+
+### Orders (ord_)
+
+| Table | Key columns |
+|---|---|
+| ord_order | party_id, quotation_id, client_po_no, order_type, currency_id, confirmed_amount, payment_term_id, status |
+| ord_order_line | order_id, item_id, qty, rate, delivery_date, machine_id, bom_id |
+| ord_clearance | order_id, confirm_no, confirmed_amount, production_qty, material_rate, make_invoice (bool) |
+| ord_stock_block | order_line_id, item_id, godown_id, blocked_qty |
+| ord_plan | order_id, design_date, purchase_date, production_date |
+| ord_invoice_clearance | order_id, requested_by, released_by, override (bool), override_reason |
+| ord_status_log | order_id, from_status, to_status, user_id, at |
+
+### Purchase (pur_)
+
+| Table | Key columns |
+|---|---|
+| pur_indent, pur_indent_line | department, production_order_id, order_id; lines: item_id, qty, po_qty, stock_qty |
+| pur_po, pur_po_line | vendor_id, payment_term_id, qc_type (own, supplier), order_id, delivery_date; lines: item_id, qty, grn_qty, rate, tax |
+| pur_shortage (view) | order_id, item_id, need_qty, stock_qty, open_po_qty, short_qty |
+
+### Stores (sto_) and Quality (qc_)
+
+| Table | Key columns |
+|---|---|
+| sto_gate_pass, sto_gate_pass_line | type (returnable, non_returnable), party_id, hsn, qty, expected_return |
+| sto_grn, sto_grn_line | grn_type (goods_receipt, return_gatepass, repairing), po_id, ref_no, ref_date; lines: item_id, qty, accepted_qty, rejected_qty, qc_status |
+| sto_stock_ledger | item_id, godown_id, txn_type, ref_doc, qty_in, qty_out, rate, txn_date (append only) |
+| sto_stock_balance (view) | item_id, godown_id, on_hand, reserved, wip, available |
+| sto_serial | item_id, serial_no, production_order_id, invoice_line_id, warranty_start, warranty_end, status |
+| qc_inward, qc_inward_line | grn_id, godown_id, qc_by; lines: grn_line_id, accepted_qty, rejected_qty, reason |
+| qc_inspection, qc_inspection_line | part_no, supplier_id, project, deviation_notes; lines: accepted, conditional, rework, reject qty |
+| qc_rejection_memo | qc_inward_id, vendor_id, amount, debit_note_id |
+
+### Production (prd_)
+
+| Table | Key columns |
+|---|---|
+| prd_bom, prd_bom_line | item_id, for_qty, version, order_id (null if generic), is_locked, approved_by; lines: component_item_id, qty, source (make, buy), sub_bom_id, drawing_rev, vendor_id |
+| prd_order | type (so_production, sub_production, stock), parent_order_id, order_id, bom_id, qty, completed_qty |
+| prd_order_material | prd_order_id, item_id, required_qty, issued_qty, available (bool) |
+
+### Dispatch (dis_)
+
+| Table | Key columns |
+|---|---|
+| dis_invoice, dis_invoice_line | invoice_type (gst_tax, gst_service, gst_ogs, free_replacement), party_id, ship_to_id, order_id, irn, ack_no, eway_no, transporter_id, vehicle_no, totals; lines: item_id, hsn, qty, rate, tax, serial_nos |
+| dis_challan, dis_challan_line | challan_type (against_order, sample, returnable, repair_return), order_id, transporter_id, eway_no |
+| dis_dispatch_serial | invoice_line_id, serial_id |
+| int_einvoice_log | invoice_id, request, response, status, at |
+
+### Accounts (acc_)
+
+| Table | Key columns |
+|---|---|
+| acc_group | name, parent (account groups; Phase 4) |
+| mst_ledger | code, name, group, opening_balance today; later group_id (acc_group), party_id (auto-linked), gst_nature, payment_term_id. Table name kept (01_DECISIONS #28); permission `mst.ledger` |
+| acc_voucher, acc_voucher_line | voucher_type, narration; lines: ledger_id, debit, credit |
+| acc_vendor_bill, acc_vendor_bill_line | vendor_id, po_id, grn_id, bill_no, bill_date, match_status |
+| acc_open_item | party_id, doc_type, doc_id, amount, settled_amount, due_date |
+| acc_allocation | receipt_or_payment_id, open_item_id, amount |
+| acc_payment, acc_receipt | party_id, mode, bank_ledger_id, amount, reference |
+| acc_debit_note, acc_credit_note | party_id, source_doc (qc_rejection_memo or sales_return), amount |
+
+### Service (ser_)
+
+| Table | Key columns |
+|---|---|
+| ser_service_request | party_id, invoice_id, serial_id, service_type, complaint_by, service_by, close_date |
+| ser_free_replacement | invoice_id, fr_type, new_order_id, requested_by, approved_by |
+| ser_repair_jobcard | party_id, grn_id, type (chargeable, warranty), charges, invoice_id |
+| ser_sales_return, ser_sales_return_line | invoice_id, reason, decision (replace, repair, credit); lines: item_id, serial_id, qty |
+
+### Expense (exp_) and Communication (com_)
+
+| Table | Key columns |
+|---|---|
+| exp_cash_voucher, exp_petrol_bill, exp_ta_bill, exp_tour_advance, exp_event | user_id, date, amount, details, approver_id, status |
+| com_template | channel (email, sms), type, subject, body |
+| com_bulk_message, com_bulk_recipient | template_id, created_by; recipient party_id, status |
+
+
+## Tables the Technical Design does not list yet (design them when their phase starts)
+
+The legacy review shows these documents exist in the old system. They are not in the table list above and need a design before Phase 3 and 4:
+
+| Needed | Why | Notes from the legacy review |
+|---|---|---|
+| sys_voucher_type | Every voucher type is data: prefix, restart rule, which screen it uses and its **stock effect (+1, 0, -1)** | Legacy has a voucher-type master with a stock-effect column. GRN, opening stock, issue return, production return add stock; issue for production, returnable and non-returnable gate pass, challan reduce it; stock adjustment adjusts; repair job card has no effect. Copy this idea: stock direction is configuration, not code. |
+| sto_location, sto_location_type | Locations form a tree inside a godown (bin, rack, pallet, open space) | A rejected-stock location is needed to support the QC rejection flow. |
+| sto_requisition (+ _line) | Production asks Stores for material against a production order, order or job card | Buttons "Issue" and "Indent" on the requisition create an issue or an indent. |
+| sto_issue, sto_issue_return (+ lines) | Issue to production and return from production | Issue carries production no, order no, job card no, serial ids. |
+| prd_jobcard (+ material lines + process lines) | Manufacturing job card with material cost lines and process lines (process, start, end, hours, cost) | Order costing needs labour and machine time. |
+| prd_order_bom (+ lines) | Hybrid BOM: a copy of the master BOM for one order that Design may change for that customer only | Master BOM is never changed by an order. Material shortage, indents, POs and job cards read the order BOM. |
+| sto_opening_stock, sto_adjustment | Year-start stock and stock journal | Adjustment is a voucher type with stock effect "adjusts". |
+| pur_inquiry, pur_vendor_quotation | Purchase inquiry and vendor quotation | Rarely used in the legacy login (no rights seen); confirm before building. |
+| acc_voucher_type (or reuse sys_voucher_type) | Prefix, restart number and screen for each accounting voucher | Legacy has 54 voucher types; many inactive. |
+| acc_tds_section, acc_tax, acc_tax_class | TDS and tax masters | TDS is per party (applicable, section, rate) and applied on the vendor bill, with an "on basic amount" option. |
+| sal_exhibition | Exhibition register | Participation type, place, dates, participation by, booth size. Inquiry links to an exhibition. |
+| sal_customer_setup (machinery) | Customer machines and competitor equipment | Treated as customer intelligence, not a transaction. |
+
+## Legacy volumes (aggregate, for sizing and import tests only)
+
+About 37,900 items, 9,200 parties, 10,700 ledgers, 4,700 BOMs, 70 payment terms, 6 currencies, 35 users, 233 registered computers, 2,600 cities, about 11,000 GRN lines waiting for QC. Plan the import tools and list performance for tables of this size. No client names or amounts are stored in this project.

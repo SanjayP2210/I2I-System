@@ -17,7 +17,7 @@ export default function Users() {
       <PageHeader
         title="Users"
         description="Who can sign in, and with which roles"
-        actions={can(user, 'sys.users.create') && <Link to="/system/users/new"><Button><Plus className="h-4 w-4" /> New user</Button></Link>}
+        actions={can(user, 'sys.user.create') && <Link to="/admin/users/new"><Button><Plus className="h-4 w-4" /> New user</Button></Link>}
       />
       {users.isLoading && <Loading />}
       {users.error && <Alert>{errorText(users.error)}</Alert>}
@@ -30,7 +30,7 @@ export default function Users() {
             <tbody>
               {users.data.map((u) => (
                 <tr key={u.id} tabIndex={0} className="cursor-pointer border-t border-border hover:bg-accent/60"
-                  onClick={() => navigate(`/system/users/${u.id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/system/users/${u.id}`)}>
+                  onClick={() => navigate(`/admin/users/${u.id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/admin/users/${u.id}`)}>
                   <td className="px-3 py-2 font-medium">{u.username}</td>
                   <td className="px-3 py-2">{u.fullName}</td>
                   <td className="px-3 py-2 text-muted-foreground">{u.email}</td>

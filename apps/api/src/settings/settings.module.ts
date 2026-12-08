@@ -41,8 +41,8 @@ export class SettingsService {
 @Controller('settings')
 export class SettingsController {
   constructor(private svc: SettingsService) {}
-  @Get() @RequirePerm('sys.settings.view') get(@CurrentUser() u: AuthUser) { return this.svc.get(u.tenantId); }
-  @Put() @RequirePerm('sys.settings.edit') update(@CurrentUser() u: AuthUser, @Body() d: SettingsDto) { return this.svc.update(u, d); }
+  @Get() @RequirePerm('sys.setting.view') get(@CurrentUser() u: AuthUser) { return this.svc.get(u.tenantId); }
+  @Put() @RequirePerm('sys.setting.edit') update(@CurrentUser() u: AuthUser, @Body() d: SettingsDto) { return this.svc.update(u, d); }
 }
 
 @Module({ providers: [SettingsService, AuditService], controllers: [SettingsController], exports: [SettingsService] })

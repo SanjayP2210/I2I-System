@@ -31,7 +31,7 @@ export interface Ledger {
 }
 
 export interface Role {
-  id: string; name: string; description: string | null; isSystem: boolean; isActive: boolean; rowVersion: number;
+  id: string; key: string | null; name: string; description: string | null; isSystem: boolean; isActive: boolean; rowVersion: number;
   permissions: { permission: string; approvalLimit: string | null }[];
   hiddenFields: { field: string }[];
   _count: { users: number };

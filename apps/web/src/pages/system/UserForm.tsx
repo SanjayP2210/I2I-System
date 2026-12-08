@@ -29,11 +29,11 @@ export default function UserForm() {
   const { id = 'new' } = useParams();
   const isNew = id === 'new';
   const { user: me } = useAuth();
-  const canSave = can(me, isNew ? 'sys.users.create' : 'sys.users.edit');
+  const canSave = can(me, isNew ? 'sys.user.create' : 'sys.user.edit');
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users'), enabled: !isNew });
   const roles = useQuery({ queryKey: ['roles'], queryFn: () => api<Role[]>('/roles') });
   const u = users.data?.find((x) => x.id === id);
-  const save = useSave<object>({ key: 'users', path: '/users', id: isNew ? undefined : id, backTo: '/system/users' });
+  const save = useSave<object>({ key: 'users', path: '/users', id: isNew ? undefined : id, backTo: '/admin/users' });
   const isSelf = u?.id === me?.userId;
 
   const { register, control, handleSubmit, formState: { errors } } = useForm<FormValues>({
@@ -55,7 +55,7 @@ export default function UserForm() {
   return (
     <>
       <PageHeader title={isNew ? 'New user' : u!.fullName} description={isNew ? 'Sign-in account' : `Username ${u!.username}`} />
-      <FormPage onSubmit={submit} saving={save.isPending} canSave={canSave} backTo="/system/users" error={save.error}>
+      <FormPage onSubmit={submit} saving={save.isPending} canSave={canSave} backTo="/admin/users" error={save.error}>
         <fieldset disabled={!canSave} className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Username" htmlFor="username" error={errors.username?.message} hint={isNew ? undefined : 'Usernames cannot be changed'}>
@@ -88,7 +88,7 @@ export default function UserForm() {
               )}
             />
             {errors.roleIds && <p className="mt-1 text-xs text-destructive" role="alert">{errors.roleIds.message}</p>}
-            {!isNew && <p className="mt-2 text-xs text-muted-foreground">Role changes apply the next time the user signs in.</p>}
+            {!isNew && <p className="mt-2 text-xs text-muted-foreground">Role changes apply on the user's next request; they do not need to sign in again.</p>}
           </section>
 
           {!isNew && (

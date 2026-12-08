@@ -17,7 +17,7 @@ export default function Roles() {
       <PageHeader
         title="Role Master"
         description="What each role may see and do, the fields it cannot see, and its approval limits"
-        actions={can(user, 'sys.roles.create') && <Link to="/system/roles/new"><Button><Plus className="h-4 w-4" /> New role</Button></Link>}
+        actions={can(user, 'sys.role.create') && <Link to="/admin/roles/new"><Button><Plus className="h-4 w-4" /> New role</Button></Link>}
       />
       {roles.isLoading && <Loading />}
       {roles.error && <Alert>{errorText(roles.error)}</Alert>}
@@ -30,10 +30,10 @@ export default function Roles() {
             <tbody>
               {roles.data.map((r) => (
                 <tr key={r.id} tabIndex={0} className="cursor-pointer border-t border-border hover:bg-accent/60"
-                  onClick={() => navigate(`/system/roles/${r.id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/system/roles/${r.id}`)}>
-                  <td className="px-3 py-2 font-medium">{r.name} {r.isSystem && <Badge tone="info">System</Badge>}</td>
+                  onClick={() => navigate(`/admin/roles/${r.id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/admin/roles/${r.id}`)}>
+                  <td className="px-3 py-2 font-medium">{r.name} {r.isSystem && <Badge tone="info">Seeded</Badge>}</td>
                   <td className="px-3 py-2 text-muted-foreground">{r.description}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{r.isSystem ? 'All' : r.permissions.length}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{r.permissions.length}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{r._count.users}</td>
                   <td className="px-3 py-2"><ActiveBadge active={r.isActive} /></td>
                 </tr>

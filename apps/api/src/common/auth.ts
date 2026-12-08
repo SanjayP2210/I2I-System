@@ -4,6 +4,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
+import { ADMIN_ROLE } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 
 /** The signed-in user as every handler sees it. Built from the database on each request, never from the token alone. */
@@ -11,7 +12,9 @@ export interface AuthUser {
   userId: string;
   tenantId: string;
   username: string;
+  /** Union of the permissions of the user's active roles. Admin too: its rights come from its role. */
   permissions: string[];
+  /** Holds the role with key `admin`. Used for the "never zero active Admins" rule, not to skip checks. */
   isAdmin: boolean;
 }
 
@@ -44,7 +47,7 @@ export async function loadAuthUser(prisma: PrismaService, userId: string, tenant
         id: true, username: true,
         roles: {
           where: { role: { tenantId, isActive: true } },
-          select: { role: { select: { name: true, isSystem: true, permissions: { select: { permission: true } } } } },
+          select: { role: { select: { key: true, permissions: { select: { permission: true } } } } },
         },
       },
     }),
@@ -55,7 +58,7 @@ export async function loadAuthUser(prisma: PrismaService, userId: string, tenant
     tenantId,
     username: user.username,
     permissions: [...new Set(user.roles.flatMap((r) => r.role.permissions.map((p) => p.permission)))],
-    isAdmin: user.roles.some((r) => r.role.name === 'Admin' && r.role.isSystem),
+    isAdmin: user.roles.some((r) => r.role.key === ADMIN_ROLE),
   };
 }
 
@@ -84,7 +87,8 @@ export class AuthGuard implements CanActivate {
     if (!user) throw new UnauthorizedException();
     req.user = user;
     const need = this.reflector.getAllAndOverride<string>(PERM, [ctx.getHandler(), ctx.getClass()]);
-    if (need && !user.isAdmin && !user.permissions.includes(need)) {
+    // No bypass for Admin: Admin edits its own role in Role Master, so its rights must come from that role.
+    if (need && !user.permissions.includes(need)) {
       throw new ForbiddenException(`Missing permission ${need}`);
     }
     return true;

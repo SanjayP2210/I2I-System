@@ -54,4 +54,4 @@ Tests: `npm test` (API, Jest) and `npm test -w apps/web` (web, Vitest).
 ## Where to read next
 
 - [CLAUDE.md](CLAUDE.md): working rules for this project (tenant isolation, permissions, audit, maker-checker)
-- [docs/](docs/): the source of truth. Start with `DECISIONS.md` and `ARCHITECTURE.md`. `CONTEXT.md` has the current build status.
+- [docs/](docs/): the source of truth. Start with `00_OVERVIEW.md` (document map), `01_DECISIONS.md` and `02_ARCHITECTURE.md`. `15_CURRENT_STATUS.md` has the current build status and the pages coverage.

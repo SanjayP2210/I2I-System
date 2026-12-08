@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Injectable, NotFoundException, BadRequestException, Module, Param, Post, Put } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { IsArray, IsInt, IsOptional, IsString } from 'class-validator';
-import { ACTIONS, HIDEABLE_FIELDS, MODULES } from '@erp/shared';
+import { ACTIONS, ADMIN_LOCKED_PERMISSIONS, ADMIN_ROLE, HIDEABLE_FIELDS, isKnownPermission, MODULES, withImpliedView } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
@@ -10,7 +10,7 @@ import { assertVersionMatched, versionBump } from '../common/versioning';
 class RoleDto {
   @IsString() name: string;
   @IsOptional() @IsString() description?: string;
-  /** Grid selections, e.g. ["mst.party.view", "ord.order.create"] */
+  /** Grid selections, e.g. ["mst.party.view", "ord.order.create"]. Any action includes View: the server adds it. */
   @IsArray() permissions: string[];
   @IsOptional() @IsArray() hiddenFields?: string[];
   /** Per-permission approval limits, e.g. {"ord.order.approve": 50000}. Missing = unlimited. */
@@ -21,14 +21,13 @@ class UpdateRoleDto extends RoleDto {
   @IsInt() rowVersion: number;
 }
 
-const VALID = new Set(MODULES.flatMap((m) => m.resources.flatMap((r) => ACTIONS.map((a) => `${m.key}.${r.key}.${a}`))));
-
 /** Error text for the first bad limit (not an Approve key, or not a non-negative amount with at most 2 decimals), else null. */
 export function invalidApprovalLimit(limits: unknown): string | null {
   if (limits == null) return null;
   if (typeof limits !== 'object' || Array.isArray(limits)) return 'approvalLimits must be an object';
   for (const [key, v] of Object.entries(limits)) {
     if (!key.endsWith('.approve')) return `Approval limit set on ${key}, which is not an Approve permission`;
+    // The 1e13 cap keeps paise exact in a JS number; the column (numeric 18,2) holds more.
     if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || Math.abs(v * 100 - Math.round(v * 100)) > 1e-6 || v >= 1e13) {
       return `Approval limit for ${key} must be an amount of 0 or more with at most 2 decimals`;
     }
@@ -41,11 +40,18 @@ export function withinApprovalLimit(limit: number | null | undefined, amount: nu
   return limit == null || amount <= limit;
 }
 
+/** The locked Admin rights missing from a permission set (01_DECISIONS #26). */
+export function missingAdminRights(permissions: readonly string[]): string[] {
+  return ADMIN_LOCKED_PERMISSIONS.filter((k) => !permissions.includes(k));
+}
+
 @Injectable()
 export class RolesService {
   constructor(private prisma: PrismaService, private audit: AuditService) {}
 
-  catalog() { return { modules: MODULES, actions: ACTIONS, hideableFields: HIDEABLE_FIELDS }; }
+  catalog() {
+    return { modules: MODULES, actions: ACTIONS, hideableFields: HIDEABLE_FIELDS, adminLockedPermissions: ADMIN_LOCKED_PERMISSIONS };
+  }
 
   list(tenantId: string) {
     return this.prisma.role.findMany({
@@ -54,30 +60,32 @@ export class RolesService {
     });
   }
 
-  private check(dto: RoleDto) {
-    const bad = dto.permissions.filter((p) => !VALID.has(p));
+  /** Validates the grid and returns its permissions with View added wherever another action is ticked. */
+  private check(dto: RoleDto): string[] {
+    const bad = dto.permissions.filter((p) => typeof p !== 'string' || !isKnownPermission(p));
     if (bad.length) throw new BadRequestException(`Unknown permissions: ${bad.join(', ')}`);
     const badFields = (dto.hiddenFields ?? []).filter((f) => !(HIDEABLE_FIELDS as readonly string[]).includes(f));
     if (badFields.length) throw new BadRequestException(`Unknown hidden fields: ${badFields.join(', ')}`);
     const badLimit = invalidApprovalLimit(dto.approvalLimits);
     if (badLimit) throw new BadRequestException(badLimit);
+    return withImpliedView(dto.permissions);
   }
 
   async create(u: AuthUser, dto: RoleDto) {
-    this.check(dto);
+    const permissions = this.check(dto);
     const role = await this.prisma.role.create({
       data: {
         tenantId: u.tenantId, name: dto.name, description: dto.description, createdBy: u.userId, updatedBy: u.userId,
-        permissions: { create: this.permissionRows(u, dto) },
+        permissions: { create: this.permissionRows(u, permissions, dto) },
         hiddenFields: { create: this.hiddenRows(u, dto) },
       },
     });
-    await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: 'role', entityId: role.id, after: dto });
+    await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: 'role', entityId: role.id, after: { ...dto, permissions } });
     return role;
   }
 
-  private permissionRows(u: AuthUser, dto: RoleDto) {
-    return dto.permissions.map((permission) => ({
+  private permissionRows(u: AuthUser, permissions: string[], dto: RoleDto) {
+    return permissions.map((permission) => ({
       tenantId: u.tenantId, permission, approvalLimit: dto.approvalLimits?.[permission] ?? null }));
   }
 
@@ -85,11 +93,17 @@ export class RolesService {
     return (dto.hiddenFields ?? []).map((field) => ({ tenantId: u.tenantId, field }));
   }
 
+  /** Every role is editable, seeded ones included; the Admin role keeps its locked rights. */
   async update(u: AuthUser, id: string, { rowVersion, ...dto }: UpdateRoleDto) {
-    this.check(dto);
+    const permissions = this.check(dto);
     const role = await this.prisma.role.findFirst({ where: { id, tenantId: u.tenantId }, include: { permissions: true } });
     if (!role) throw new NotFoundException();
-    if (role.isSystem) throw new BadRequestException('System roles cannot be edited');
+    if (role.key === ADMIN_ROLE) {
+      const missing = missingAdminRights(permissions);
+      if (missing.length) {
+        throw new BadRequestException(`The Admin role always keeps ${missing.join(' and ')}, so the company can always manage users and roles`);
+      }
+    }
     await this.prisma.$transaction(async (tx) => {
       // Version check first: if someone else saved the role, nothing below runs.
       const res = await tx.role.updateMany({
@@ -99,17 +113,17 @@ export class RolesService {
       assertVersionMatched(res.count);
       await tx.rolePermission.deleteMany({ where: { roleId: id } });
       await tx.roleHiddenField.deleteMany({ where: { roleId: id } });
-      await tx.rolePermission.createMany({ data: this.permissionRows(u, dto).map((p) => ({ ...p, roleId: id })) });
+      await tx.rolePermission.createMany({ data: this.permissionRows(u, permissions, dto).map((p) => ({ ...p, roleId: id })) });
       await tx.roleHiddenField.createMany({ data: this.hiddenRows(u, dto).map((h) => ({ ...h, roleId: id })) });
     });
-    await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: 'role', entityId: id, before: role.permissions.map((p) => p.permission), after: dto });
+    await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: 'role', entityId: id, before: role.permissions.map((p) => p.permission), after: { ...dto, permissions } });
     return { ok: true };
   }
 
   async remove(u: AuthUser, id: string) {
     const role = await this.prisma.role.findFirst({ where: { id, tenantId: u.tenantId }, include: { _count: { select: { users: true } } } });
     if (!role) throw new NotFoundException();
-    if (role.isSystem) throw new BadRequestException('System roles cannot be deleted');
+    if (role.isSystem) throw new BadRequestException('Seeded roles cannot be deleted');
     if (role._count.users) throw new BadRequestException('Role is assigned to users');
     await this.prisma.role.delete({ where: { id } });
     await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'DELETE', entity: 'role', entityId: id });
@@ -121,11 +135,11 @@ export class RolesService {
 @Controller('roles')
 export class RolesController {
   constructor(private svc: RolesService) {}
-  @Get('catalog') @RequirePerm('sys.roles.view') catalog() { return this.svc.catalog(); }
-  @Get() @RequirePerm('sys.roles.view') list(@CurrentUser() u: AuthUser) { return this.svc.list(u.tenantId); }
-  @Post() @RequirePerm('sys.roles.create') create(@CurrentUser() u: AuthUser, @Body() d: RoleDto) { return this.svc.create(u, d); }
-  @Put(':id') @RequirePerm('sys.roles.edit') update(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: UpdateRoleDto) { return this.svc.update(u, id, d); }
-  @Delete(':id') @RequirePerm('sys.roles.delete') remove(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.remove(u, id); }
+  @Get('catalog') @RequirePerm('sys.role.view') catalog() { return this.svc.catalog(); }
+  @Get() @RequirePerm('sys.role.view') list(@CurrentUser() u: AuthUser) { return this.svc.list(u.tenantId); }
+  @Post() @RequirePerm('sys.role.create') create(@CurrentUser() u: AuthUser, @Body() d: RoleDto) { return this.svc.create(u, d); }
+  @Put(':id') @RequirePerm('sys.role.edit') update(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: UpdateRoleDto) { return this.svc.update(u, id, d); }
+  @Delete(':id') @RequirePerm('sys.role.delete') remove(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.remove(u, id); }
 }
 
 @Module({ providers: [RolesService, AuditService], controllers: [RolesController] })

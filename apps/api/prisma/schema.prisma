@@ -85,6 +85,8 @@ model User {
 model Role {
   id           String            @id @default(uuid()) @db.Uuid
   tenantId     String            @map("tenant_id") @db.Uuid
+  // One of the 12 seeded role keys (packages/shared ROLE_KEYS); null for a company's own roles. Admin = key "admin".
+  key          String?
   name         String
   description  String?
   isSystem     Boolean           @default(false) @map("is_system")
@@ -99,6 +101,7 @@ model Role {
   rowVersion   Int               @default(1) @map("row_version")
 
   @@unique([tenantId, name])
+  @@unique([tenantId, key])
   @@map("sys_role")
 }
 

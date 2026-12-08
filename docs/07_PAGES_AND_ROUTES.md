@@ -1,0 +1,136 @@
+# 07 React pages and routes
+
+The complete page list for the new ERP: about 70 pages that replace the 98 pages of the legacy system (see `09_LEGACY_PAGE_MAP.md`). Source: Technical Design, "React pages and routes".
+
+Phase numbers here match `14_BUILD_PLAN.md`: 1 masters and system, 2 order to cash core, 3 purchase and stores, 4 accounts, 5 after-sales and support modules, 6 reports and dashboard.
+
+Rules for every page:
+- One folder per page under `apps/web/src/pages/<module>/` with the same files: List, Form (or Record view), hooks.
+- Routes: the list at the path, `/new` for a new record, `/:id` for a record.
+- Every page declares the permission key it needs; the router hides pages the user cannot view.
+- Behaviour of each page is in `08_PAGE_GUIDE.md`; field-level detail from the legacy screens is in `12_*_SCREEN_REFERENCE.md`.
+
+## React pages and routes
+
+Each page is a folder under apps/web/src/pages with the same files: List, Form (or Record view), and hooks. Routes: list at the path, new at /new, a record at /:id. Phase: 1 masters and system, 2 order to cash core, 3 purchase and stores, 4 accounts, 5 after-sales and support modules, 6 reports and dashboard.
+
+### Shell and shared
+
+| Page | Route | Phase |
+|---|---|---|
+| Login | /login | 1 |
+| My work | /my-work | 2 |
+| Global search results | /search | 2 |
+| Profile and password | /profile | 1 |
+| Management View | /dashboard/management | 6 |
+
+### A. Sales
+
+| Page | Route | Module | Role | Phase |
+|---|---|---|---|---|
+| Inquiry Entry | /sales/inquiries | SalesModule | sales | 5 |
+| Visit Entry | /sales/visits | SalesModule | sales | 5 |
+| Sales Activity | /sales/activity | SalesModule | sales | 5 |
+| Customer Quotation Entry | /sales/quotations | SalesModule | sales | 2 |
+| Proforma Invoice | /sales/proformas | SalesModule | sales | 2 |
+| Order Entry | /orders | OrdersModule | sales | 2 |
+| Customer Setup | /sales/customer-setup | SalesModule | sales | 5 |
+
+### B. Order control
+
+| Page | Route | Module | Role | Phase |
+|---|---|---|---|---|
+| Order Clearance | /orders/clearance and the order record tab | OrdersModule | order_control | 2 |
+| Order Stock Block | /orders/stock-block | OrdersModule | order_control | 2 |
+| Production Planning | /orders/planning | OrdersModule | order_control | 2 |
+| Invoice Clearance | /orders/invoice-clearance | OrdersModule | order_control, admin (override) | 2 |
+| Order Report | /reports/orders | ReportsModule | order_control, owner | 6 |
+
+### C. Purchase
+
+| Page | Route | Module | Role | Phase |
+|---|---|---|---|---|
+| Material Shortage List | /purchase/shortage | PurchaseModule | purchase | 3 |
+| Indent List | /purchase/indents | PurchaseModule | purchase, production | 3 |
+| Purchase Order | /purchase/orders | PurchaseModule | purchase | 3 |
+| Purchase Lines View | /purchase/lines | PurchaseModule | purchase | 3 |
+
+### D. Stores and Quality
+
+| Page | Route | Module | Role | Phase |
+|---|---|---|---|---|
+| Gate Pass | /stores/gate-passes | StoresModule | stores | 3 |
+| Goods Receipt Note | /stores/grn | StoresModule | stores | 3 |
+| GRN and Pending Views | /stores/grn-pending | StoresModule | stores, quality | 3 |
+| QC Inward | /quality/inward | QualityModule | quality | 3 |
+| Daily Inspection | /quality/inspection | QualityModule | quality, production | 3 |
+| Stock Statement | /stores/stock | StoresModule | stores, purchase | 3 |
+| Stock in WIP | /stores/stock/wip | StoresModule | stores, production | 3 |
+| Item Consumption | /stores/stock/consumption | StoresModule | stores | 3 |
+| Min and Max Report | /stores/stock/min-max | StoresModule | stores, purchase | 3 |
+
+### E. Production
+
+| Page | Route | Module | Role | Phase |
+|---|---|---|---|---|
+| Bill of Material | /production/boms | ProductionModule | design | 2 |
+| Production Order List | /production/orders | ProductionModule | production | 2 |
+
+### F. Dispatch and Invoice
+
+| Page | Route | Module | Role | Phase |
+|---|---|---|---|---|
+| Invoice Entry | /dispatch/invoices | DispatchModule | billing | 2 |
+| Dispatch Serial Numbers | /dispatch/serials | DispatchModule | stores, billing | 2 |
+| Dispatch Challan | /dispatch/challans | DispatchModule | billing, stores | 2 |
+| Invoice Report | /reports/invoices | ReportsModule | billing, owner | 6 |
+
+### G. Accounts
+
+| Page | Route | Module | Role | Phase |
+|---|---|---|---|---|
+| Vendor Bill | /accounts/vendor-bills | AccountsModule | accounts | 4 |
+| Payment | /accounts/payments | AccountsModule | accounts | 4 |
+| Receipt | /accounts/receipts | AccountsModule | accounts | 4 |
+| Journal | /accounts/journals | AccountsModule | accounts | 4 |
+| Debit and Credit Notes | /accounts/notes | AccountsModule | accounts | 4 |
+| Ledger View | /accounts/ledger | AccountsModule | accounts | 4 |
+| Party Balance | /accounts/party-balance | AccountsModule | accounts, owner | 4 |
+| Receivables | /accounts/receivables | AccountsModule | accounts, owner | 4 |
+| Ledger Master | /masters/ledgers | AccountsModule | accounts | 1 |
+| Currency Master | /masters/currencies | MastersModule | accounts | 1 |
+| Payment Terms | /masters/payment-terms | MastersModule | accounts | 1 |
+
+### H. After-sales
+
+| Page | Route | Module | Role | Phase |
+|---|---|---|---|---|
+| Service Request | /service/requests | ServiceModule | service | 5 |
+| Free Replacement Req | /service/free-replacements | ServiceModule | service | 5 |
+| Repair JobCard | /service/repairs | ServiceModule | service | 5 |
+| Sales Return | /service/returns | ServiceModule | service, sales | 5 |
+
+### I. Admin and masters
+
+| Page | Route | Module | Role | Phase |
+|---|---|---|---|---|
+| Party Master | /masters/parties | MastersModule | admin, sales, accounts | 1 |
+| Geography (country, state, city) | /masters/geography | MastersModule | admin | 1 |
+| Item Master | /masters/items | MastersModule | admin, design, stores, purchase | 1 |
+| User Master | /admin/users | UsersModule | admin | 1 |
+| Role Master | /admin/roles | RolesModule | admin | 1 |
+| Registered Devices | /admin/devices | AuthModule | admin | 1 |
+| Number Series | /admin/numbering | NumberingModule | admin | 1 |
+| Approval Rules | /admin/approvals | WorkflowModule | admin | 1 |
+| Audit and Override Log | /admin/audit | AuditModule | admin, owner | 1 |
+| Settings | /admin/settings | TenantModule (code: SettingsModule) | admin | 1 |
+| Data Import | /admin/import | ImportModule | admin | 1 |
+| Communication | /admin/communication | CommunicationModule | admin, sales | 5 |
+| Staff Expenses | /expenses | ExpenseModule | all users | 5 |
+
+
+## What is built
+
+The Pages coverage table in `15_CURRENT_STATUS.md` lists every page above with its phase and whether it is built, partly built or not started. Update that table, not this file, when a page is built.
+
+Pages still missing from Phase 1 (Profile, Geography, Currency, Payment Terms, Registered Devices, Number Series, Approval Rules, and the UOM, HSN and tax, godown and machine masters, which have no page row yet) are Phase 1 gaps in `14_BUILD_PLAN.md`.

@@ -1,3 +1,4 @@
+import { BookOpen, FileUp, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
 /** One sidebar entry. `permission` is what the route needs; the sidebar, Ctrl+K and route guard all read it. */
@@ -5,6 +6,8 @@ export interface NavItem {
   label: string;
   path: string;
   permission: string;
+  /** Shown beside the label, and alone when the sidebar is collapsed. Each page has its own. */
+  icon: LucideIcon;
   keywords?: string;
 }
 
@@ -13,24 +16,24 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-/** Sidebar grouped by cluster (docs/UX_GUIDELINES.md). Later phases add Sales, Orders, Purchase, ... groups. */
+/** Sidebar grouped by cluster (docs/13_UX_GUIDELINES.md). Later phases add Sales, Orders, Purchase, ... groups. */
 export const NAV: NavGroup[] = [
   {
     label: 'Masters',
     items: [
-      { label: 'Party Master', path: '/masters/parties', permission: 'mst.party.view', keywords: 'customer vendor supplier gstin' },
-      { label: 'Item Master', path: '/masters/items', permission: 'mst.item.view', keywords: 'product hsn rate' },
-      { label: 'Ledger Master', path: '/masters/ledgers', permission: 'mst.ledger.view', keywords: 'account opening balance' },
+      { label: 'Party Master', path: '/masters/parties', permission: 'mst.party.view', icon: Handshake, keywords: 'customer vendor supplier gstin' },
+      { label: 'Item Master', path: '/masters/items', permission: 'mst.item.view', icon: Package, keywords: 'product hsn rate' },
+      { label: 'Ledger Master', path: '/masters/ledgers', permission: 'mst.ledger.view', icon: BookOpen, keywords: 'account opening balance' },
     ],
   },
   {
     label: 'System',
     items: [
-      { label: 'Role Master', path: '/system/roles', permission: 'sys.roles.view', keywords: 'permission access approval limit' },
-      { label: 'Users', path: '/system/users', permission: 'sys.users.view', keywords: 'login password' },
-      { label: 'Settings', path: '/system/settings', permission: 'sys.settings.view', keywords: 'challan valuation gsp fifo' },
-      { label: 'Data Import', path: '/system/import', permission: 'sys.import.create', keywords: 'excel upload' },
-      { label: 'Audit Log', path: '/system/audit', permission: 'sys.audit.view', keywords: 'history changes who' },
+      { label: 'Role Master', path: '/admin/roles', permission: 'sys.role.view', icon: ShieldCheck, keywords: 'permission access approval limit' },
+      { label: 'Users', path: '/admin/users', permission: 'sys.user.view', icon: Users, keywords: 'login password' },
+      { label: 'Settings', path: '/admin/settings', permission: 'sys.setting.view', icon: Settings, keywords: 'challan valuation gsp fifo' },
+      { label: 'Data Import', path: '/admin/import', permission: 'sys.import.create', icon: FileUp, keywords: 'excel upload' },
+      { label: 'Audit Log', path: '/admin/audit', permission: 'sys.audit.view', icon: History, keywords: 'history changes who' },
     ],
   },
 ];

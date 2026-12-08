@@ -17,9 +17,8 @@ export function stripHidden<T extends object>(row: T, hidden: ReadonlySet<string
 export class HiddenFieldsService {
   constructor(private prisma: PrismaService) {}
 
-  /** Fields hidden from this user by any of their roles. Admin sees everything. */
+  /** Fields hidden from this user by any of their active roles (Admin included: its role is editable too). */
   async forUser(u: AuthUser): Promise<Set<string>> {
-    if (u.isAdmin) return new Set();
     const rows = await this.prisma.roleHiddenField.findMany({
       where: { tenantId: u.tenantId, role: { tenantId: u.tenantId, isActive: true, users: { some: { userId: u.userId } } } },
     });

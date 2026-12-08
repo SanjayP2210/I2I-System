@@ -2,6 +2,8 @@ import { BadRequestException, Body, Controller, Get, Injectable, Module, NotFoun
 import { ApiTags } from '@nestjs/swagger';
 import { IsArray, IsBoolean, IsInt, IsOptional, IsString, MinLength } from 'class-validator';
 import * as bcrypt from 'bcryptjs';
+import { Prisma } from '@prisma/client';
+import { ADMIN_ROLE } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
@@ -25,6 +27,21 @@ class UpdateUserDto {
 }
 
 const SAFE = { id: true, username: true, fullName: true, email: true, isActive: true, rowVersion: true, roles: { select: { role: { select: { id: true, name: true } } } } } as const;
+
+/**
+ * Never zero active Admins (01_DECISIONS #27). Call inside the transaction that changes a user, after the change.
+ * The lock on the company's Admin role row makes concurrent user changes wait for each other, so two people cannot
+ * each remove "the other" last Admin at the same time.
+ */
+export async function lockAdminRole(tx: Prisma.TransactionClient, tenantId: string): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM "sys_role" WHERE "tenant_id" = ${tenantId}::uuid AND "key" = ${ADMIN_ROLE} FOR UPDATE`;
+}
+export async function assertAnAdminRemains(tx: Prisma.TransactionClient, tenantId: string): Promise<void> {
+  const admins = await tx.user.count({
+    where: { tenantId, isActive: true, roles: { some: { role: { tenantId, key: ADMIN_ROLE, isActive: true } } } },
+  });
+  if (admins === 0) throw new BadRequestException('The company must keep at least one active user with the Admin role');
+}
 
 @Injectable()
 export class UsersService {
@@ -62,6 +79,7 @@ export class UsersService {
     const roleIds = dto.roleIds && (await this.rolesInTenant(u.tenantId, dto.roleIds));
     const passwordHash = dto.password ? await bcrypt.hash(dto.password, 10) : undefined;
     await this.prisma.$transaction(async (tx) => {
+      await lockAdminRole(tx, u.tenantId);
       // Version check first: if someone else saved the user, nothing below runs.
       const res = await tx.user.updateMany({
         where: { id, tenantId: u.tenantId, rowVersion },
@@ -77,6 +95,8 @@ export class UsersService {
       if (dto.isActive === false || passwordHash) {
         await tx.userDevice.updateMany({ where: { userId: id, tenantId: u.tenantId, revokedAt: null }, data: { revokedAt: new Date(), updatedBy: u.userId } });
       }
+      // Deactivating a user or taking the Admin role away must leave someone who can manage the company.
+      await assertAnAdminRemains(tx, u.tenantId);
     });
     await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: 'user', entityId: id, before: existing, after: { ...dto, roleIds, password: dto.password ? '***' : undefined } });
     return this.prisma.user.findFirstOrThrow({ where: { id, tenantId: u.tenantId }, select: SAFE });
@@ -87,9 +107,9 @@ export class UsersService {
 @Controller('users')
 export class UsersController {
   constructor(private svc: UsersService) {}
-  @Get() @RequirePerm('sys.users.view') list(@CurrentUser() u: AuthUser) { return this.svc.list(u.tenantId); }
-  @Post() @RequirePerm('sys.users.create') create(@CurrentUser() u: AuthUser, @Body() d: CreateUserDto) { return this.svc.create(u, d); }
-  @Put(':id') @RequirePerm('sys.users.edit') update(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: UpdateUserDto) { return this.svc.update(u, id, d); }
+  @Get() @RequirePerm('sys.user.view') list(@CurrentUser() u: AuthUser) { return this.svc.list(u.tenantId); }
+  @Post() @RequirePerm('sys.user.create') create(@CurrentUser() u: AuthUser, @Body() d: CreateUserDto) { return this.svc.create(u, d); }
+  @Put(':id') @RequirePerm('sys.user.edit') update(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: UpdateUserDto) { return this.svc.update(u, id, d); }
 }
 
 @Module({ providers: [UsersService, AuditService], controllers: [UsersController] })

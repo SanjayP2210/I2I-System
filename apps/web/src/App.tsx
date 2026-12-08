@@ -1,5 +1,5 @@
 import { lazy, ReactNode } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
 import { RequireAuth, RequirePerm } from '@/components/guards';
 import Login from '@/pages/Login';
@@ -19,8 +19,14 @@ const Settings = lazy(() => import('@/pages/system/Settings'));
 const Import = lazy(() => import('@/pages/system/Import'));
 const Audit = lazy(() => import('@/pages/system/Audit'));
 
-/** Route permissions match docs/PAGES.md and lib/nav.ts. The server checks the same keys on every call. */
+/** Route permissions match docs/07_PAGES_AND_ROUTES.md and lib/nav.ts. The server checks the same keys on every call. */
 const guard = (permission: string, page: ReactNode) => <RequirePerm permission={permission}>{page}</RequirePerm>;
+
+/** Admin pages moved from /system/* to /admin/*: old bookmarks land on the same page. */
+function MovedToAdmin() {
+  const { pathname, search } = useLocation();
+  return <Navigate to={pathname.replace(/^\/system/, '/admin') + search} replace />;
+}
 
 export default function App() {
   return (
@@ -34,13 +40,14 @@ export default function App() {
         <Route path="masters/items/:id" element={guard('mst.item.view', <ItemForm />)} />
         <Route path="masters/ledgers" element={guard('mst.ledger.view', <Ledgers />)} />
         <Route path="masters/ledgers/:id" element={guard('mst.ledger.view', <LedgerForm />)} />
-        <Route path="system/roles" element={guard('sys.roles.view', <Roles />)} />
-        <Route path="system/roles/:id" element={guard('sys.roles.view', <RoleForm />)} />
-        <Route path="system/users" element={guard('sys.users.view', <Users />)} />
-        <Route path="system/users/:id" element={guard('sys.users.view', <UserForm />)} />
-        <Route path="system/settings" element={guard('sys.settings.view', <Settings />)} />
-        <Route path="system/import" element={guard('sys.import.create', <Import />)} />
-        <Route path="system/audit" element={guard('sys.audit.view', <Audit />)} />
+        <Route path="admin/roles" element={guard('sys.role.view', <Roles />)} />
+        <Route path="admin/roles/:id" element={guard('sys.role.view', <RoleForm />)} />
+        <Route path="admin/users" element={guard('sys.user.view', <Users />)} />
+        <Route path="admin/users/:id" element={guard('sys.user.view', <UserForm />)} />
+        <Route path="admin/settings" element={guard('sys.setting.view', <Settings />)} />
+        <Route path="admin/import" element={guard('sys.import.create', <Import />)} />
+        <Route path="admin/audit" element={guard('sys.audit.view', <Audit />)} />
+        <Route path="system/*" element={<MovedToAdmin />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

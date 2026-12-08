@@ -9,7 +9,7 @@ import { Alert, Button, Card, Checkbox, Field, Input, Loading, PageHeader, Selec
 export default function Settings() {
   const { user } = useAuth();
   const qc = useQueryClient();
-  const canEdit = can(user, 'sys.settings.edit');
+  const canEdit = can(user, 'sys.setting.edit');
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api<TenantSettings>('/settings') });
   const save = useMutation({
     mutationFn: (s: TenantSettings) => api<TenantSettings>('/settings', { method: 'PUT', json: s }),
