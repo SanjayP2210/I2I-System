@@ -4,11 +4,13 @@ import { api, errorText } from '@/lib/api';
 import { ImportReport } from '@/lib/types';
 import { Alert, Button, Card, Field, Input, PageHeader, Select } from '@/components/ui';
 
-type Kind = 'parties' | 'items';
+type Kind = 'parties' | 'items' | 'cities' | 'hsn';
 
 const COLUMNS: Record<Kind, { required: string[]; optional: string[] }> = {
-  parties: { required: ['code', 'name'], optional: ['type (CUSTOMER, VENDOR or BOTH; default CUSTOMER)', 'gstin', 'city', 'state', 'phone', 'email'] },
-  items: { required: ['code', 'name'], optional: ['uom', 'hsn', 'gstrate', 'salesrate', 'purchaserate'] },
+  parties: { required: ['code', 'name'], optional: ['type (CUSTOMER, VENDOR or BOTH; default CUSTOMER)', 'gstin', 'state (name, code or GST code; else from the GSTIN)', 'city (added under the state if new)', 'paymentterm (code)', 'phone', 'email'] },
+  items: { required: ['code', 'name'], optional: ['uom (unit code; default NOS)', 'hsn (an existing HSN/SAC code)', 'salesrate', 'purchaserate'] },
+  cities: { required: ['name', 'state (name, code or GST code)'], optional: ['stdcode'] },
+  hsn: { required: ['code', 'description', 'gstrate (e.g. 18: an active GST rate)'], optional: [] },
 };
 
 /** Two steps: preview (dry run, nothing saved) then import the clean rows. Rows with errors are never imported. */
@@ -40,7 +42,7 @@ export default function Import() {
 
   return (
     <>
-      <PageHeader title="Data Import" description="Load parties or items from Excel. Check the preview first; only clean rows are imported." />
+      <PageHeader title="Data Import" description="Load parties, items, cities or HSN codes from Excel. Check the preview first; only clean rows are imported." />
       <div className="max-w-4xl space-y-4">
         <Card className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -48,6 +50,8 @@ export default function Import() {
               <Select id="kind" value={kind} onChange={(e) => { setKind(e.target.value as Kind); reset(); }}>
                 <option value="parties">Parties (customers and vendors)</option>
                 <option value="items">Items</option>
+                <option value="cities">Cities</option>
+                <option value="hsn">HSN and SAC codes</option>
               </Select>
             </Field>
             <Field label="Excel file (.xlsx)" htmlFor="file">

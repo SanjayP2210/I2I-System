@@ -20,9 +20,9 @@ export default function Items() {
   const columns: ColumnDef<Item, any>[] = [
     col.accessor('code', { header: 'Code' }),
     col.accessor('name', { header: 'Name', cell: (c) => <span className="font-medium">{c.getValue()}</span> }),
-    col.accessor('uom', { header: 'UOM' }),
-    col.accessor('hsn', { header: 'HSN' }),
-    col.accessor('gstRate', { header: 'GST %', cell: (c) => formatNumber(c.getValue()), meta: { align: 'right' } }),
+    col.accessor((i) => i.uom.code, { id: 'uom', header: 'Unit' }),
+    col.accessor((i) => i.hsn?.code ?? '', { id: 'hsn', header: 'HSN / SAC' }),
+    col.accessor((i) => i.hsn?.tax.rate ?? null, { id: 'gst', header: 'GST %', cell: (c) => formatNumber(c.getValue()), meta: { align: 'right' } }),
     col.accessor('salesRate', { header: 'Sales rate', cell: (c) => formatINR(c.getValue()), meta: { align: 'right' } }),
     ...(showCost ? [col.accessor('purchaseRate', { header: 'Purchase rate', cell: (c) => formatINR(c.getValue()), meta: { align: 'right' } })] : []),
     col.accessor('isActive', { header: 'Status', cell: (c) => <ActiveBadge active={c.getValue()} /> }),

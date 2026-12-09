@@ -1,6 +1,6 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-09. `main` holds the review fixes (fast-forwarded locally, not pushed). Branch `feat/branch-and-fy` adds Phase 1 gap 1, branch and financial year, in five commits.
+Last updated 2026-12-09. `main` on GitHub is still at cccf25f: the review fixes and branch-and-FY work are on `feat/branch-and-fy` (PR not yet merged). Phase 1 gap 2 is on `feat/phase1-masters`, based on it.
 
 ## Summary
 
@@ -40,6 +40,21 @@ Last updated 2026-12-09. `main` holds the review fixes (fast-forwarded locally, 
 **Local dev database** (invented data, not in the repo or the seed; safe to delete). Each tenant has one branch, HO, and every user works there (migration branch_and_fy). Tenants DEMO, TESTB and UI<hex> (browser checks); in DEMO, role Clerk, users clerk1 / clerk<digits>, parties SMOKE1 / SMK<digits>, items SMOKE-I1 / IMP<digits>A.
 
 **Repository.** `origin` is github.com/SanjayP2210/I2I-System, branch `main`. `.env` is ignored and untracked; the only env file tracked is `.env.example`, which holds no secrets.
+
+## In progress: Phase 1 gap 2, the remaining masters (branch `feat/phase1-masters`)
+
+Done and committed:
+- Masters with API, pages, audit, rowVersion and tenant isolation: Geography (country, state with GST state code, city), Currency, Payment Terms, UOM, GST Rates (CGST, SGST, IGST from the total), HSN and SAC codes, Godowns (per branch; the location tree comes later as sto_location), Machines. Routes under `/masters/...`; Geography at `/masters/geography/{states,cities,countries}`. Permissions mst.geography, currency, payment_term, uom, tax, hsn, godown, machine; the migration grants them to every Admin role and gives seeded roles view-only rights on the masters their forms pick from.
+- Standard data per company: India's 37 states and UTs with GST codes, 8 currencies (no exchange rates), 18 GST units (UQC), GST slabs 0, 0.25, 3, 5, 18, 40 (12 and 28 kept inactive, retired 22 September 2025). Migrations `phase1_masters`, `link_masters`.
+- Links: item to unit (required) and HSN code (its GST rate is the code's); party to city, state and payment terms (city and GSTIN must agree with the state); branch state from the state master. Existing data moved by the migration (tested on a copy of the dev database).
+- Import: parties, items, cities and HSN codes, by code or name. Profile page `/profile` with own password change (`POST /auth/password`, other sessions signed out).
+- Tests: API unit 60, web 48, e2e 202 (each master: CRUD, 409, duplicate, validation, isolation, audit; links; imports; profile).
+
+Next (fresh session):
+1. Update docs 03 (new tables and links), 07 (routes of the new pages; Geography tabs; /profile built), 14 (gap 2 closed) and the Pages coverage table below.
+2. Push `feat/phase1-masters`, check CI, open its PR (base `feat/branch-and-fy` until that is merged).
+3. Investigate: once (2026-12-09) the whole master-links e2e suite failed in a full run (its setup), then passed alone and in the next full run; the log was not kept. Runs now have their own databases, so it is not the earlier overlap. Next time keep the log: `npm run test:e2e > e2e.log 2>&1`.
+4. To confirm with the owner: GST slabs seeded as in force since 22 September 2025 (0, 0.25, 3, 5, 18, 40).
 
 ## Known issues from the code review (checked against the code on 2026-12-08)
 
