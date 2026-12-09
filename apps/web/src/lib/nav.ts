@@ -1,4 +1,4 @@
-import { BookOpen, Building2, CalendarRange, FileUp, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { Barcode, BookOpen, Building2, CalendarRange, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
 /** One sidebar entry. `permission` is what the route needs; the sidebar, Ctrl+K and route guard all read it. */
@@ -23,6 +23,14 @@ export const NAV: NavGroup[] = [
     items: [
       { label: 'Party Master', path: '/masters/parties', permission: 'mst.party.view', icon: Handshake, keywords: 'customer vendor supplier gstin' },
       { label: 'Item Master', path: '/masters/items', permission: 'mst.item.view', icon: Package, keywords: 'product hsn rate' },
+      { label: 'Geography', path: '/masters/geography/states', permission: 'mst.geography.view', icon: Globe, keywords: 'country state city gst state code' },
+      { label: 'Units of Measure', path: '/masters/uoms', permission: 'mst.uom.view', icon: Ruler, keywords: 'uom uqc unit' },
+      { label: 'HSN and SAC Codes', path: '/masters/hsn', permission: 'mst.hsn.view', icon: Barcode, keywords: 'hsn sac gst code' },
+      { label: 'GST Rates', path: '/masters/tax-rates', permission: 'mst.tax.view', icon: Percent, keywords: 'gst tax cgst sgst igst slab' },
+      { label: 'Currency Master', path: '/masters/currencies', permission: 'mst.currency.view', icon: Coins, keywords: 'currency exchange rate inr usd' },
+      { label: 'Payment Terms', path: '/masters/payment-terms', permission: 'mst.payment_term.view', icon: HandCoins, keywords: 'advance credit days terms' },
+      { label: 'Godowns', path: '/masters/godowns', permission: 'mst.godown.view', icon: Warehouse, keywords: 'godown store warehouse' },
+      { label: 'Machines', path: '/masters/machines', permission: 'mst.machine.view', icon: Cog, keywords: 'machine model warranty' },
       { label: 'Ledger Master', path: '/masters/ledgers', permission: 'mst.ledger.view', icon: BookOpen, keywords: 'account opening balance' },
     ],
   },

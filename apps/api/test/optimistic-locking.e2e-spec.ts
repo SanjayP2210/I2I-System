@@ -35,7 +35,8 @@ describe('Optimistic locking (e2e)', () => {
     ['parties', 'party', { code: 'OL-P', name: 'Lock Party', type: 'CUSTOMER' }],
     ['items', 'item', { code: 'OL-I', name: 'Lock Item' }],
     ['ledgers', 'ledger', { code: 'OL-L', name: 'Lock Ledger', group: 'ASSET' }],
-  ] as const)('masters/%s: a stale save gets 409 and changes nothing', async (path, model, body) => {
+  ] as const)('masters/%s: a stale save gets 409 and changes nothing', async (path, model, given) => {
+    const body = path === 'items' ? { ...given, uomId: co.uomId } : given;
     const created = await t.http().post(`/api/v1/masters/${path}`).set(bearer(admin)).send(body);
     expect(created.status).toBe(201);
     const id = created.body.id as string;

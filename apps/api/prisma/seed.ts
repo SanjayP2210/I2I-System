@@ -2,10 +2,11 @@ import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { DEFAULT_SETTINGS } from '@erp/shared';
 import { provisionTenantRoles } from '../src/roles/provision';
+import { provisionStandardData } from '../src/masters/standard-data';
 
 const prisma = new PrismaClient();
 
-/** Creates one demo company with a Head Office branch, the year 2627, its 12 seeded roles and an admin user who works at HO. Credentials come from env, never hardcoded. */
+/** Creates one demo company with the standard data (states, currencies, units, GST rates), a Head Office branch, the year 2627, its 12 seeded roles and an admin user who works at HO. Credentials come from env, never hardcoded. */
 async function main() {
   const code = process.env.SEED_TENANT_CODE || 'DEMO';
   const username = process.env.SEED_ADMIN_USER || 'admin';
@@ -28,6 +29,7 @@ async function main() {
     create: { tenantId: tenant.id, code: '2627', startDate: new Date('2026-04-01'), endDate: new Date('2027-03-31'), isCurrent: true },
   });
 
+  await provisionStandardData(prisma, tenant.id);
   const roles = await provisionTenantRoles(prisma, tenant.id);
   await prisma.user.upsert({
     where: { tenantId_username: { tenantId: tenant.id, username } },

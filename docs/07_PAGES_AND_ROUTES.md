@@ -22,7 +22,7 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Choose branch and year (after sign-in; switch from the sidebar) | /context | 1 |
 | My work | /my-work | 2 |
 | Global search results | /search | 2 |
-| Profile and password | /profile | 1 |
+| Profile and password (own details, branches, roles; change own password, which signs out other sessions) | /profile | 1 |
 | Management View | /dashboard/management | 6 |
 
 ### A. Sales
@@ -116,7 +116,14 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Page | Route | Module | Role | Phase |
 |---|---|---|---|---|
 | Party Master | /masters/parties | MastersModule | admin, sales, accounts | 1 |
-| Geography (country, state, city) | /masters/geography | MastersModule | admin | 1 |
+| Geography (tabs: states, cities, countries; /masters/geography opens states) | /masters/geography/states, /cities, /countries | ReferenceMastersModule | admin | 1 |
+| Currency Master | /masters/currencies | ReferenceMastersModule | admin, accounts | 1 |
+| Payment Terms | /masters/payment-terms | ReferenceMastersModule | admin, accounts | 1 |
+| Units of Measure | /masters/uoms | ReferenceMastersModule | admin, design, stores, purchase | 1 |
+| GST Rates | /masters/tax-rates | ReferenceMastersModule | admin, accounts | 1 |
+| HSN and SAC Codes | /masters/hsn | ReferenceMastersModule | admin, accounts, design | 1 |
+| Godowns | /masters/godowns | ReferenceMastersModule | admin, stores | 1 |
+| Machines | /masters/machines | ReferenceMastersModule | admin, sales, service | 1 |
 | Item Master | /masters/items | MastersModule | admin, design, stores, purchase | 1 |
 | User Master | /admin/users | UsersModule | admin | 1 |
 | Role Master | /admin/roles | RolesModule | admin | 1 |
@@ -136,4 +143,4 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 The Pages coverage table in `15_CURRENT_STATUS.md` lists every page above with its phase and whether it is built, partly built or not started. Update that table, not this file, when a page is built.
 
-Pages still missing from Phase 1 (Profile, Geography, Currency, Payment Terms, Registered Devices, Number Series, Approval Rules, and the UOM, HSN and tax, godown and machine masters, which have no page row yet) are Phase 1 gaps in `14_BUILD_PLAN.md`.
+Pages still missing from Phase 1 (Registered Devices, Number Series, Approval Rules) are Phase 1 gaps in `14_BUILD_PLAN.md`. The reference masters (Geography to Machines) share one list and form pattern (`apps/web/src/pages/masters/reference.tsx`); roles other than those listed may have view-only lookup access (`LOOKUP_ROLES` in packages/shared).

@@ -1,6 +1,6 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-09. `main` holds the review fixes (fast-forwarded locally, not pushed). Branch `feat/branch-and-fy` adds Phase 1 gap 1, branch and financial year, in five commits.
+Last updated 2026-12-09. `main` on GitHub is still at cccf25f: the review fixes and branch-and-FY work are on `feat/branch-and-fy` (PR not yet merged). Phase 1 gap 2 is on `feat/phase1-masters`, based on it.
 
 ## Summary
 
@@ -41,6 +41,21 @@ Last updated 2026-12-09. `main` holds the review fixes (fast-forwarded locally, 
 
 **Repository.** `origin` is github.com/SanjayP2210/I2I-System, branch `main`. `.env` is ignored and untracked; the only env file tracked is `.env.example`, which holds no secrets.
 
+## In progress: Phase 1 gap 2, the remaining masters (branch `feat/phase1-masters`)
+
+Done and committed:
+- Masters with API, pages, audit, rowVersion and tenant isolation: Geography (country, state with GST state code, city), Currency, Payment Terms, UOM, GST Rates (CGST, SGST, IGST from the total), HSN and SAC codes, Godowns (per branch; the location tree comes later as sto_location), Machines. Routes under `/masters/...`; Geography at `/masters/geography/{states,cities,countries}`. Permissions mst.geography, currency, payment_term, uom, tax, hsn, godown, machine; the migration grants them to every Admin role and gives seeded roles view-only rights on the masters their forms pick from.
+- Standard data per company: India's 37 states and UTs with GST codes, 8 currencies (no exchange rates), 18 GST units (UQC), GST slabs 0, 0.25, 3, 5, 18, 40 (12 and 28 kept inactive, retired 22 September 2025). Migrations `phase1_masters`, `link_masters`.
+- Links: item to unit (required) and HSN code (its GST rate is the code's); party to city, state and payment terms (city and GSTIN must agree with the state); branch state from the state master. Existing data moved by the migration (tested on a copy of the dev database).
+- Import: parties, items, cities and HSN codes, by code or name. Profile page `/profile` with own password change (`POST /auth/password`, other sessions signed out).
+- Tests: API unit 60, web 48, e2e 203 (each master: CRUD, 409, duplicate, validation, isolation, audit; links; imports; profile).
+
+Next (fresh session):
+1. Done: docs 03, 07, 14 and the Pages coverage table updated for the masters and Profile.
+2. Push `feat/phase1-masters`, check CI, open its PR (base `feat/branch-and-fy` until that is merged).
+3. Done: the one-time master-links failure (2026-12-09). Cause: `PrismaService` never disconnected, so `app.close()` left each suite's connection pool open; in one e2e run (one Jest worker) connections climbed from 7 to about 56, and with a second run or the dev API on the same Postgres (max_connections 100) a suite's setup was refused a connection. Measured with a probe per suite; the original log was lost. Fix: `onModuleDestroy` disconnects; test in run-isolation (fails without the fix: 5 connections left vs 1). The master-links setup now fails with the response instead of 11 unrelated failures. Afterwards master-links passed 10 of 10 runs; full e2e 203 passed.
+4. To confirm with the owner: GST slabs seeded as in force since 22 September 2025 (0, 0.25, 3, 5, 18, 40).
+
 ## Known issues from the code review (checked against the code on 2026-12-08)
 
 | # | Issue | State in the code | Remaining fix | Test |
@@ -53,7 +68,7 @@ Last updated 2026-12-09. `main` holds the review fixes (fast-forwarded locally, 
 | 6 | Phase 0 build; confirm CI | **Fixed** (commit 3): `.github/workflows/ci.yml` installs, builds, runs unit tests and e2e tests on a Postgres 16 service | Confirm the first run once the branch is pushed | The workflow runs the same commands that pass locally |
 | 7 | Orders under `sal` | **Fixed** (commit 1): orders under `ord`, invoice `dis.invoice`, sales return `ser.sales_return`, singular `sys` resources; stored role rights migrated (`role_keys_and_catalog`) | None | Unit `roles/catalog.spec.ts`; e2e `roles-and-admins` refuses old keys |
 | 8 | New orders `OP`, `OB` only a legacy status | **Fixed** (commit 2): series `OP`; order and document status codes and transitions in `packages/shared/src/statuses.ts` | None | Unit `numbering.spec`, `statuses.spec`; e2e `numbering` (OP numbers, OB refused as a series) |
-| 9 | Phase 1 gaps in 14_BUILD_PLAN | Partly open. Done: refresh tokens, per-request permissions, cross-tenant role check, e2e for isolation and guards; **branch and financial year** (branch `feat/branch-and-fy`). Not started: device approval, geography, UOM, HSN and tax, currency, payment terms, godown, machine masters, Number Series page, Approval Rules page, ledger import, maker-checker on masters, profile page | Each gap as its own step | Each with its own tests |
+| 9 | Phase 1 gaps in 14_BUILD_PLAN | Partly open. Done: refresh tokens, per-request permissions, cross-tenant role check, e2e for isolation and guards; **branch and financial year** (branch `feat/branch-and-fy`). Done also: invoice series per GSTIN; the reference masters and Profile (branch `feat/phase1-masters`). Not started: device approval, Number Series page, Approval Rules page, ledger import, maker-checker on masters | Each gap as its own step | Each with its own tests |
 
 ## Code compared with the docs (2026-12-08)
 
@@ -133,7 +148,7 @@ Plan column: **Fix** = with the known issues; **Gap** = part of known issue 9; *
 
 Every page in `07_PAGES_AND_ROUTES.md`, with its phase. **Built**: the page covers its phase scope in 08 and 03. **Partly built**: the page exists but documented parts are missing (listed). **Not started**: no page.
 
-Totals: 67 pages in 07. Built 4, partly built 8, not started 55.
+Totals: 72 pages in 07. Built 13, partly built 8, not started 51.
 
 | Cluster | Page | Route (07) | Phase | Status | What exists, what is missing |
 |---|---|---|---|---|---|
@@ -141,7 +156,7 @@ Totals: 67 pages in 07. Built 4, partly built 8, not started 55.
 | Shell | Choose branch and year | /context | 1 | Built | After sign-in (skipped with one branch and a current year) and from the sidebar; sent as X-Branch and X-FY |
 | Shell | My work | /my-work | 2 | Not started | Home (`/`) lists the pages the user may open |
 | Shell | Global search results | /search | 2 | Not started | Ctrl+K finds pages only |
-| Shell | Profile and password | /profile | 1 | Not started | Only an admin can reset a password (Users) |
+| Shell | Profile and password | /profile | 1 | Built | Own name, username, email, branches and roles; change own password (current password checked, other sessions signed out, audited). An admin can still reset any password (Users) |
 | Shell | Management View | /dashboard/management | 6 | Not started | |
 | A Sales | Inquiry Entry | /sales/inquiries | 5 | Not started | |
 | A Sales | Visit Entry | /sales/visits | 5 | Not started | |
@@ -183,29 +198,34 @@ Totals: 67 pages in 07. Built 4, partly built 8, not started 55.
 | G Accounts | Party Balance | /accounts/party-balance | 4 | Not started | |
 | G Accounts | Receivables | /accounts/receivables | 4 | Not started | |
 | G Accounts | Ledger Master | /masters/ledgers | 1 | Partly built | Code, name, fixed group (asset, liability, income, expense), opening balance. Missing: account groups master, party link, GST nature, payment term, Excel import, maker-checker |
-| G Accounts | Currency Master | /masters/currencies | 1 | Not started | |
-| G Accounts | Payment Terms | /masters/payment-terms | 1 | Not started | |
+| G Accounts | Currency Master | /masters/currencies | 1 | Built | Code (fixed), name, symbol, rate to INR (INR always 1); 8 common currencies seeded without rates |
+| G Accounts | Payment Terms | /masters/payment-terms | 1 | Built | Code, name, advance and balance % (add up to 100), trigger (order, dispatch, delivery, invoice), days |
 | H After-sales | Service Request | /service/requests | 5 | Not started | |
 | H After-sales | Free Replacement Req | /service/free-replacements | 5 | Not started | |
 | H After-sales | Repair JobCard | /service/repairs | 5 | Not started | |
 | H After-sales | Sales Return | /service/returns | 5 | Not started | |
-| I Admin and masters | Party Master | /masters/parties | 1 | Partly built | Code, name, type (customer, vendor, both), GSTIN with format check, PAN, city and state as text, phone, email, credit days; Excel import. Missing: party roles (customer, supplier, principal, transporter, group company), addresses, contacts, category, region, industry, payment term, marketing user, duplicate check on GSTIN and name, GSTIN lookup, maker-checker |
-| I Admin and masters | Geography (country, state, city) | /masters/geography | 1 | Not started | |
-| I Admin and masters | Item Master | /masters/items | 1 | Partly built | Code, name, UOM and HSN as text, GST rate, sales and purchase rate (purchase rate hidden per role); Excel import. Missing: group, category, type, source, UOM and HSN masters, serial flag, usage flags, vendor price grid, godown min and max, part-code prefix, maker-checker |
+| I Admin and masters | Party Master | /masters/parties | 1 | Partly built | Code, name, type (customer, vendor, both), GSTIN with format check, PAN, city, state (from the city or GSTIN; a mismatch is refused) and payment terms from their masters, phone, email; Excel import (cities created when missing). Missing: party roles (customer, supplier, principal, transporter, group company), addresses, contacts, category, region, industry, marketing user, duplicate check on GSTIN and name, GSTIN lookup, maker-checker |
+| I Admin and masters | Geography (country, state, city) | /masters/geography | 1 | Built | Tabs for states (GST state code), cities (STD code) and countries; India and its 37 states and UTs seeded; city import |
+| I Admin and masters | Units of Measure | /masters/uoms | 1 | Built | Code (GST UQC), name; 18 units seeded |
+| I Admin and masters | GST Rates | /masters/tax-rates | 1 | Built | Total rate, CGST and SGST half each, IGST the total, effective dates; standard slabs seeded |
+| I Admin and masters | HSN and SAC Codes | /masters/hsn | 1 | Built | Code (HSN 4 to 8 digits, SAC 6 digits starting 99), description, GST rate; import |
+| I Admin and masters | Godowns | /masters/godowns | 1 | Built | Branch, code, name, address. Storage locations (rack, bin) come with Stores, Phase 3 |
+| I Admin and masters | Machines | /masters/machines | 1 | Built | Model, name, category, warranty months |
+| I Admin and masters | Item Master | /masters/items | 1 | Partly built | Code, name, unit and HSN from their masters (GST rate from the HSN code), sales and purchase rate (purchase rate hidden per role); Excel import by unit and HSN code. Missing: group, category, type, source, serial flag, usage flags, vendor price grid, godown min and max, part-code prefix, maker-checker |
 | I Admin and masters | User Master | /admin/users | 1 | Partly built | Create, edit, deactivate, reset password, roles and branches from the same tenant only. Missing: reporting head, mobile, department |
 | I Admin and masters | Role Master | /admin/roles | 1 | Partly built | Per-screen grid of the permission catalog, approval limit on Approve, hidden fields, user count per role, the 12 seeded roles (Admin editable, locked rights). Missing: Users tab, copy rights from another role, "who can do this screen" search |
 | I Admin and masters | Registered Devices | /admin/devices | 1 | Not started | Sign-in sessions are stored per device, with no approval step |
 | I Admin and masters | Number Series | /admin/numbering | 1 | Not started | Numbering service exists, no API |
 | I Admin and masters | Approval Rules | /admin/approvals | 1 | Not started | Role approval limits work through Role Master |
 | I Admin and masters | Audit and Override Log | /admin/audit | 1 | Partly built | Audit list with filters, hidden fields removed per viewer. Missing: override log (with invoice clearance, Phase 2), reason column |
-| I Admin and masters | Branches | /admin/branches | 1 | Built | Code (fixed), name, GSTIN, state code, address, active; the creator works in the new branch; at least one active branch |
+| I Admin and masters | Branches | /admin/branches | 1 | Built | Code (fixed), name, GSTIN, state from the state master (must match the GSTIN), address, active; the creator works in the new branch; at least one active branch |
 | I Admin and masters | Financial Years | /admin/financial-years | 1 | Built | 1 April to 31 March; one current year, which must be open; closing a year stops new numbers |
 | I Admin and masters | Settings | /admin/settings | 1 | Built | Challan before invoice, stock valuation, GSP provider and username, number patterns for invoices and gate passes. GSP secrets come with the GSP integration (Phase 2) |
-| I Admin and masters | Data Import | /admin/import | 1 | Partly built | Parties and items, dry run, row errors, clean rows only. Missing: ledger import (Phase 1), BOM import (Phase 2) |
+| I Admin and masters | Data Import | /admin/import | 1 | Partly built | Parties, items, cities and HSN codes, dry run, row errors, clean rows only. Missing: ledger import (Phase 1), BOM import (Phase 2) |
 | I Admin and masters | Communication | /admin/communication | 5 | Not started | |
 | I Admin and masters | Staff Expenses | /expenses | 5 | Not started | |
 
 ## Next
 1. Review and merge `feat/branch-and-fy` into `main`; push; check the first CI run.
-2. Next Phase 1 gaps, one at a time: geography, UOM, HSN and tax, currency, payment terms, godown, machine; Number Series and Approval Rules pages; device approval; ledger import; maker-checker on masters; profile page. Then walk the Phase 1 "done when" in the browser and record it here.
+2. Next Phase 1 gaps, one at a time: Number Series and Approval Rules pages; device approval; ledger import; maker-checker on masters. Then walk the Phase 1 "done when" in the browser and record it here.
 3. Phase 2, starting with Quotation and Order Entry (fields in `12_SALES_SCREEN_REFERENCE.md`). Document routes take `@Context()` and filter by branch and year.

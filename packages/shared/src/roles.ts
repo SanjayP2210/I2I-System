@@ -38,6 +38,13 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'mst.party': ['sales', 'accounts'],
   'mst.item': ['design', 'stores', 'purchase'],
   'mst.ledger': ['accounts'],
+  'mst.currency': ['accounts'],
+  'mst.payment_term': ['accounts'],
+  'mst.uom': ['design', 'stores', 'purchase'],
+  'mst.tax': ['accounts'],
+  'mst.hsn': ['accounts', 'design'],
+  'mst.godown': ['stores'],
+  'mst.machine': ['sales', 'service'],
   'sal.inquiry': ['sales'],
   'sal.visit': ['sales'],
   'sal.quotation': ['sales'],
@@ -77,6 +84,21 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'rpt.management': ['owner'],
 };
 
+/**
+ * Masters a role picks from in its own forms without maintaining them: View only. An Item form needs the units and
+ * HSN codes, a Party form the cities and payment terms, a Godown pick list the godowns.
+ */
+const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
+  'mst.geography': ['sales', 'accounts', 'purchase'],
+  'mst.currency': ['sales', 'purchase'],
+  'mst.payment_term': ['sales', 'purchase'],
+  'mst.uom': ['sales', 'production', 'billing', 'quality'],
+  'mst.tax': ['design', 'stores', 'purchase', 'sales', 'billing'],
+  'mst.hsn': ['stores', 'purchase', 'sales', 'billing'],
+  'mst.godown': ['purchase', 'production', 'quality'],
+  'mst.machine': ['order_control', 'production', 'billing'],
+};
+
 /** Every user has staff expenses (05: base access), so every seeded role gets them. */
 const BASE_MODULE = 'exp';
 
@@ -93,12 +115,15 @@ export function defaultRolePermissions(role: RoleKey): string[] {
   for (const m of MODULES) {
     for (const r of m.resources) {
       const screen = `${m.key}.${r.key}`;
-      if (m.key !== BASE_MODULE && !SCREEN_ROLES[screen]?.includes(role)) continue;
-      for (const a of r.actions) if (WORKING_ACTIONS.includes(a)) out.push(permKey(m.key, r.key, a));
+      if (m.key === BASE_MODULE || SCREEN_ROLES[screen]?.includes(role)) {
+        for (const a of r.actions) if (WORKING_ACTIONS.includes(a)) out.push(permKey(m.key, r.key, a));
+      } else if (LOOKUP_ROLES[screen]?.includes(role) && r.actions.includes('view')) {
+        out.push(permKey(m.key, r.key, 'view'));
+      }
     }
   }
   return out;
 }
 
 /** Screens listed in SCREEN_ROLES, for tests: each must exist in the catalog. */
-export const SEEDED_SCREENS: readonly string[] = Object.keys(SCREEN_ROLES);
+export const SEEDED_SCREENS: readonly string[] = [...Object.keys(SCREEN_ROLES), ...Object.keys(LOOKUP_ROLES)];

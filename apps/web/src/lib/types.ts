@@ -25,13 +25,18 @@ export interface Page<T> { items: T[]; total: number; page: number; pageSize: nu
 
 export interface Party {
   id: string; code: string; name: string; type: 'CUSTOMER' | 'VENDOR' | 'BOTH';
-  gstin: string | null; pan: string | null; city: string | null; state: string | null;
-  phone: string | null; email: string | null; creditDays: number; isActive: boolean; rowVersion: number;
+  gstin: string | null; pan: string | null; phone: string | null; email: string | null; isActive: boolean; rowVersion: number;
+  cityId: string | null; stateId: string | null; paymentTermId: string | null;
+  city: { id: string; name: string } | null;
+  state: { id: string; code: string; name: string; gstStateCode: string | null } | null;
+  paymentTerm: { id: string; code: string; name: string } | null;
 }
 
 export interface Item {
-  id: string; code: string; name: string; uom: string; hsn: string | null;
-  gstRate: string; salesRate: string; purchaseRate?: string; isActive: boolean; rowVersion: number;
+  id: string; code: string; name: string; uomId: string; hsnId: string | null;
+  uom: { id: string; code: string; name: string };
+  hsn: { id: string; code: string; description: string; tax: { code: string; rate: string } } | null;
+  salesRate: string; purchaseRate?: string; isActive: boolean; rowVersion: number;
 }
 
 export interface Ledger {
@@ -54,6 +59,7 @@ export interface User {
 
 export interface Branch {
   id: string; code: string; name: string; gstin: string | null; stateCode: string | null; address: string | null;
+  stateId: string | null; state: { id: string; code: string; name: string; gstStateCode: string | null } | null;
   isActive: boolean; rowVersion: number;
 }
 

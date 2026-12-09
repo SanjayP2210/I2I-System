@@ -11,6 +11,7 @@ import { UsersModule } from './users/users.module';
 import { SettingsModule } from './settings/settings.module';
 import { MastersModule } from './masters/masters.module';
 import { TenantModule } from './tenant/tenant.module';
+import { ReferenceMastersModule } from './masters/reference-masters.module';
 import { ImportModule } from './import/import.module';
 import { AuditModule } from './audit/audit.module';
 import { WorkflowModule } from './workflow/approval.service';
@@ -20,7 +21,7 @@ import { NumberingService } from './numbering/numbering.service';
   imports: [
     PrismaModule, AuditCoreModule,
     JwtModule.register({ global: true, secret: process.env.JWT_SECRET }),
-    AuthModule, RolesModule, UsersModule, SettingsModule, TenantModule, MastersModule, ImportModule, AuditModule, WorkflowModule,
+    AuthModule, RolesModule, UsersModule, SettingsModule, TenantModule, MastersModule, ReferenceMastersModule, ImportModule, AuditModule, WorkflowModule,
   ],
   // The guard runs first (it loads the user); the interceptor then removes that user's hidden fields both ways.
   providers: [{ provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_INTERCEPTOR, useClass: HiddenFieldsInterceptor }, NumberingService],

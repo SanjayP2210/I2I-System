@@ -139,7 +139,7 @@ export function Layout() {
             </button>
           </div>
           <div className="flex items-center gap-3 text-sm">
-            <span><span className="font-medium">{user?.fullName}</span> <span className="text-muted-foreground">({user?.username})</span></span>
+            <NavLink to="/profile" title="Profile and password" className="rounded px-1 hover:bg-accent"><span className="font-medium">{user?.fullName}</span> <span className="text-muted-foreground">({user?.username})</span></NavLink>
             <button type="button" onClick={signOut} className="flex items-center gap-1 rounded px-2 py-1 text-muted-foreground hover:bg-accent hover:text-foreground">
               <LogOut className="h-4 w-4" aria-hidden /> Sign out
             </button>

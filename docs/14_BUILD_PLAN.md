@@ -14,15 +14,15 @@ Source: Technical Design phases, aligned with what the owner decided (Role Maste
 
 Each phase ends with: unit tests on the rules, API tests on the flow, one Playwright path, a Swagger export and a demo on sample data. Tenant isolation tests (a user of tenant A can never read tenant B) and permission guard tests are mandatory from Phase 1.
 
-## Phase 1 pages so far (10, partly built)
+## Phase 1 pages so far
 
-Login, app shell and home, Role Master, Users, Settings, Party Master, Item Master, Ledger Master, Data Import, Audit Log. What each still lacks is in the Pages coverage table of `15_CURRENT_STATUS.md`.
+Login, choose branch and year, app shell and home, Profile, Role Master, Users, Branches, Financial Years, Settings, Party Master, Item Master, Ledger Master, Geography, Currency, Payment Terms, Units of Measure, GST Rates, HSN and SAC, Godowns, Machines, Data Import, Audit Log. What each still lacks is in the Pages coverage table of `15_CURRENT_STATUS.md`.
 
 ## Phase 1 gaps
 
-Closed, with tests: refresh tokens; per-request permission check; cross-tenant role check; e2e tests for tenant isolation and route guards; permission catalog by owning module; the 12 seeded roles with their keys, Admin editable, never zero active Admins; rowVersion on every edit including Settings; standard columns on every table; hidden fields removed on every request and response (imports included); audit in the same transaction as the change; list envelope and error shape; CI; branch and financial year (masters, choice at login, X-Branch and X-FY, branch access from sys_user_branch, per-branch numbering).
+Closed, with tests: refresh tokens; per-request permission check; cross-tenant role check; e2e tests for tenant isolation and route guards; permission catalog by owning module; the 12 seeded roles with their keys, Admin editable, never zero active Admins; rowVersion on every edit including Settings; standard columns on every table; hidden fields removed on every request and response (imports included); audit in the same transaction as the change; list envelope and error shape; CI; branch and financial year (masters, choice at login, X-Branch and X-FY, branch access from sys_user_branch, per-branch numbering); invoice series per GSTIN; reference masters (geography, currency, payment terms, UOM, GST rates, HSN and SAC, godown, machine) with generic standard data, linked to item, party and branch, with imports for cities and HSN; profile and own password change.
 
-Still open: device registration (approval), geography, UOM, HSN and tax, currency, payment terms, godown and machine masters, Number Series page, Approval Rules page, ledger import, maker-checker on masters, profile page, Sales' own-party scope.
+Still open: device registration (approval), Number Series page, Approval Rules page, ledger import, maker-checker on masters, Sales' own-party scope, godown storage locations (tree, with Stores in Phase 3).
 
 ## Order of work inside later phases
 

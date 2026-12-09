@@ -1,5 +1,4 @@
 import { BRANCH_CODE_RE, fyForStartYear, invalidFinancialYear } from '@erp/shared';
-import { branchStateCode } from './tenant.module';
 
 describe('financial years (April to March)', () => {
   it('names the year by its two two-digit years', () => {
@@ -15,13 +14,6 @@ describe('financial years (April to March)', () => {
 });
 
 describe('branches', () => {
-  it('takes the state code from the GSTIN, checks a given one, allows none', () => {
-    expect(branchStateCode('27ABCDE1234F1Z5', undefined)).toBe('27');
-    expect(branchStateCode('27ABCDE1234F1Z5', '27')).toBe('27');
-    expect(() => branchStateCode('27ABCDE1234F1Z5', '24')).toThrow(/does not match/);
-    expect(branchStateCode(null, '24')).toBe('24');
-    expect(branchStateCode(undefined, undefined)).toBeNull();
-  });
   it('allows short capital codes for branches', () => {
     expect(BRANCH_CODE_RE.test('HO')).toBe(true);
     expect(BRANCH_CODE_RE.test('PUNE-2')).toBe(true);

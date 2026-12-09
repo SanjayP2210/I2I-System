@@ -20,6 +20,15 @@ const Settings = lazy(() => import('@/pages/system/Settings'));
 const Import = lazy(() => import('@/pages/system/Import'));
 const Audit = lazy(() => import('@/pages/system/Audit'));
 const Branches = lazy(() => import('@/pages/system/Branches'));
+const Profile = lazy(() => import('@/pages/Profile'));
+const RefList = lazy(() => import('@/pages/masters/reference').then((m) => ({ default: ({ k }: { k: string }) => <m.ReferenceList def={m.MASTERS[k]} /> })));
+const RefForm = lazy(() => import('@/pages/masters/reference').then((m) => ({ default: ({ k }: { k: string }) => <m.ReferenceForm def={m.MASTERS[k]} /> })));
+/** Reference masters: key in MASTERS, route under /masters, permission prefix. */
+const REFERENCE: [string, string, string][] = [
+  ['states', 'geography/states', 'mst.geography'], ['cities', 'geography/cities', 'mst.geography'], ['countries', 'geography/countries', 'mst.geography'],
+  ['currencies', 'currencies', 'mst.currency'], ['payment-terms', 'payment-terms', 'mst.payment_term'], ['uoms', 'uoms', 'mst.uom'],
+  ['tax-rates', 'tax-rates', 'mst.tax'], ['hsn', 'hsn', 'mst.hsn'], ['godowns', 'godowns', 'mst.godown'], ['machines', 'machines', 'mst.machine'],
+];
 const BranchForm = lazy(() => import('@/pages/system/BranchForm'));
 const FinancialYears = lazy(() => import('@/pages/system/FinancialYears'));
 const FinancialYearForm = lazy(() => import('@/pages/system/FinancialYearForm'));
@@ -54,6 +63,12 @@ export default function App() {
         <Route path="admin/settings" element={guard('sys.setting.view', <Settings />)} />
         <Route path="admin/import" element={guard('sys.import.create', <Import />)} />
         <Route path="admin/audit" element={guard('sys.audit.view', <Audit />)} />
+        <Route path="profile" element={<Profile />} />
+        <Route path="masters/geography" element={<Navigate to="/masters/geography/states" replace />} />
+        {REFERENCE.flatMap(([k, route, perm]) => [
+          <Route key={k} path={`masters/${route}`} element={guard(`${perm}.view`, <RefList k={k} />)} />,
+          <Route key={`${k}-id`} path={`masters/${route}/:id`} element={guard(`${perm}.view`, <RefForm k={k} />)} />,
+        ])}
         <Route path="admin/branches" element={guard('sys.branch.view', <Branches />)} />
         <Route path="admin/branches/:id" element={guard('sys.branch.view', <BranchForm />)} />
         <Route path="admin/financial-years" element={guard('sys.fy.view', <FinancialYears />)} />

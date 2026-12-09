@@ -1,4 +1,4 @@
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useParams } from 'react-router-dom';
@@ -9,6 +9,7 @@ import { useAuth } from '@/lib/auth';
 import { can } from '@/lib/permissions';
 import { Party } from '@/lib/types';
 import { blankToNull, FormPage, useSave } from '@/components/form';
+import { RefSelect } from '@/components/RefSelect';
 import { Alert, Checkbox, Field, Input, Loading, PageHeader, Select } from '@/components/ui';
 
 /** Same rule as the API (apps/api masters GSTIN_RE). */
@@ -21,17 +22,17 @@ const schema = z.object({
   type: z.enum(PARTY_TYPES),
   gstin: z.string().trim().toUpperCase().refine((v) => !v || GSTIN_RE.test(v), 'GSTIN must be 15 characters, e.g. 27ABCDE1234F1Z5'),
   pan: z.string().trim().toUpperCase().refine((v) => !v || PAN_RE.test(v), 'PAN must be 10 characters, e.g. ABCDE1234F'),
-  city: z.string().trim(),
-  state: z.string().trim(),
+  cityId: z.string().nullable(),
+  stateId: z.string().nullable(),
+  paymentTermId: z.string().nullable(),
   phone: z.string().trim(),
   email: z.string().trim().refine((v) => !v || z.email().safeParse(v).success, 'Enter a valid email'),
-  creditDays: z.coerce.number<string>().int('Whole days only').min(0, 'Cannot be negative'),
   isActive: z.boolean(),
 });
 type FormIn = z.input<typeof schema>;
 type FormOut = z.output<typeof schema>;
 
-const empty: FormIn = { code: '', name: '', type: 'CUSTOMER', gstin: '', pan: '', city: '', state: '', phone: '', email: '', creditDays: '0', isActive: true };
+const empty: FormIn = { code: '', name: '', type: 'CUSTOMER', gstin: '', pan: '', cityId: null, stateId: null, paymentTermId: null, phone: '', email: '', isActive: true };
 
 export default function PartyForm() {
   const { id = 'new' } = useParams();
@@ -42,11 +43,11 @@ export default function PartyForm() {
   const save = useSave<object>({ key: 'parties', path: '/masters/parties', id: isNew ? undefined : id, backTo: '/masters/parties' });
 
   const p = record.data;
-  const { register, handleSubmit, formState: { errors } } = useForm<FormIn, unknown, FormOut>({
+  const { register, control, watch, setValue, handleSubmit, formState: { errors } } = useForm<FormIn, unknown, FormOut>({
     resolver: zodResolver(schema),
     values: p ? {
-      code: p.code, name: p.name, type: p.type, gstin: p.gstin ?? '', pan: p.pan ?? '', city: p.city ?? '', state: p.state ?? '',
-      phone: p.phone ?? '', email: p.email ?? '', creditDays: String(p.creditDays), isActive: p.isActive,
+      code: p.code, name: p.name, type: p.type, gstin: p.gstin ?? '', pan: p.pan ?? '', cityId: p.cityId, stateId: p.stateId,
+      paymentTermId: p.paymentTermId, phone: p.phone ?? '', email: p.email ?? '', isActive: p.isActive,
     } : empty,
   });
 
@@ -69,13 +70,27 @@ export default function PartyForm() {
               <option value="BOTH">Customer &amp; vendor</option>
             </Select>
           </Field>
-          <Field label="Credit days" htmlFor="creditDays" error={errors.creditDays?.message}>
-            <Input id="creditDays" type="number" min={0} step={1} {...register('creditDays')} />
+          <Field label="Payment terms" htmlFor="paymentTermId">
+            <Controller control={control} name="paymentTermId" render={({ field }) => (
+              <RefSelect id="paymentTermId" endpoint="/masters/payment-terms" value={field.value} onChange={field.onChange} allowEmpty emptyLabel="None"
+                label={(t: { code: string; name: string }) => `${t.code}: ${t.name}`} current={p?.paymentTerm ?? null} />
+            )} />
           </Field>
           <Field label="GSTIN" htmlFor="gstin" error={errors.gstin?.message}><Input id="gstin" className="font-mono uppercase" maxLength={15} {...register('gstin')} /></Field>
           <Field label="PAN" htmlFor="pan" error={errors.pan?.message}><Input id="pan" className="font-mono uppercase" maxLength={10} {...register('pan')} /></Field>
-          <Field label="City" htmlFor="city"><Input id="city" {...register('city')} /></Field>
-          <Field label="State" htmlFor="state"><Input id="state" {...register('state')} /></Field>
+          <Field label="State" htmlFor="stateId" hint="Taken from the city, or from the GSTIN, when left empty">
+            <Controller control={control} name="stateId" render={({ field }) => (
+              <RefSelect id="stateId" endpoint="/masters/states" value={field.value} allowEmpty emptyLabel="None" current={p?.state ?? null}
+                onChange={(x) => { field.onChange(x); setValue('cityId', null); }}
+                label={(s: { name: string; gstStateCode: string | null }) => `${s.name}${s.gstStateCode ? ` (${s.gstStateCode})` : ''}`} />
+            )} />
+          </Field>
+          <Field label="City" htmlFor="cityId" hint="Cities of the state chosen; add new ones in Geography">
+            <Controller control={control} name="cityId" render={({ field }) => (
+              <RefSelect id="cityId" endpoint="/masters/cities" filter={{ stateId: watch('stateId') ?? undefined }} value={field.value} onChange={field.onChange}
+                allowEmpty searchable emptyLabel="None" label={(c: { name: string }) => c.name} current={p?.city ?? null} />
+            )} />
+          </Field>
           <Field label="Phone" htmlFor="phone"><Input id="phone" type="tel" {...register('phone')} /></Field>
           <Field label="Email" htmlFor="email" error={errors.email?.message}><Input id="email" type="email" {...register('email')} /></Field>
           <label className="flex items-center gap-2 text-sm sm:col-span-2"><Checkbox {...register('isActive')} /> Active (inactive parties cannot be used on new documents)</label>

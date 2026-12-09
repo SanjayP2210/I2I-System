@@ -1,4 +1,4 @@
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useParams } from 'react-router-dom';
@@ -8,6 +8,7 @@ import { useAuth } from '@/lib/auth';
 import { can, isHidden } from '@/lib/permissions';
 import { Item } from '@/lib/types';
 import { FormPage, useSave } from '@/components/form';
+import { RefSelect } from '@/components/RefSelect';
 import { Alert, Checkbox, Field, Input, Loading, PageHeader } from '@/components/ui';
 
 /** Rates are numeric(18,4) (01_DECISIONS #29). */
@@ -16,9 +17,8 @@ const rate = z.coerce.number<string>().min(0, 'Cannot be negative').multipleOf(0
 const schema = z.object({
   code: z.string().trim().min(1, 'Code is required').max(30),
   name: z.string().trim().min(1, 'Name is required').max(200),
-  uom: z.string().trim().min(1, 'UOM is required').max(10).toUpperCase(),
-  hsn: z.string().trim().refine((v) => !v || /^[0-9]{4,8}$/.test(v), 'HSN/SAC is 4 to 8 digits'),
-  gstRate: z.coerce.number<string>().min(0, 'Cannot be negative').max(100, 'At most 100'),
+  uomId: z.string().min(1, 'Choose a unit'),
+  hsnId: z.string().nullable(),
   salesRate: rate,
   purchaseRate: rate,
   isActive: z.boolean(),
@@ -26,8 +26,9 @@ const schema = z.object({
 type FormIn = z.input<typeof schema>;
 type FormOut = z.output<typeof schema>;
 
-const empty: FormIn = { code: '', name: '', uom: 'NOS', hsn: '', gstRate: '18', salesRate: '0', purchaseRate: '0', isActive: true };
+const empty: FormIn = { code: '', name: '', uomId: '', hsnId: null, salesRate: '0', purchaseRate: '0', isActive: true };
 
+/** Item Master: the unit and the HSN/SAC code come from their masters; the GST rate is the HSN code's rate. */
 export default function ItemForm() {
   const { id = 'new' } = useParams();
   const isNew = id === 'new';
@@ -38,24 +39,16 @@ export default function ItemForm() {
   const save = useSave<object>({ key: 'items', path: '/masters/items', id: isNew ? undefined : id, backTo: '/masters/items' });
 
   const it = record.data;
-  const { register, handleSubmit, formState: { errors } } = useForm<FormIn, unknown, FormOut>({
-    // A hidden purchase rate keeps its '0' placeholder (valid) and is never sent; the API ignores it for these roles anyway.
+  const { register, control, handleSubmit, formState: { errors } } = useForm<FormIn, unknown, FormOut>({
+    // A hidden purchase rate keeps its '0' placeholder (valid) and is never sent; the server strips it for these roles anyway.
     resolver: zodResolver(schema),
-    values: it ? {
-      code: it.code, name: it.name, uom: it.uom, hsn: it.hsn ?? '', gstRate: it.gstRate, salesRate: it.salesRate,
-      purchaseRate: it.purchaseRate ?? '0', isActive: it.isActive,
-    } : empty,
+    values: it ? { code: it.code, name: it.name, uomId: it.uomId, hsnId: it.hsnId, salesRate: it.salesRate, purchaseRate: it.purchaseRate ?? '0', isActive: it.isActive } : empty,
   });
 
   if (!isNew && record.isLoading) return <Loading />;
   if (record.error) return <Alert>Item not found.</Alert>;
 
-  const submit = handleSubmit(({ purchaseRate, hsn, ...v }) => save.mutate({
-    ...v,
-    hsn: hsn || null,
-    ...(hideCost ? {} : { purchaseRate }),
-    ...(it ? { rowVersion: it.rowVersion } : {}),
-  }));
+  const submit = handleSubmit(({ purchaseRate, ...v }) => save.mutate({ ...v, ...(hideCost ? {} : { purchaseRate }), ...(it ? { rowVersion: it.rowVersion } : {}) }));
 
   return (
     <>
@@ -64,9 +57,17 @@ export default function ItemForm() {
         <fieldset disabled={!canSave} className="grid gap-4 sm:grid-cols-2">
           <Field label="Code" htmlFor="code" error={errors.code?.message}><Input id="code" {...register('code')} /></Field>
           <Field label="Name" htmlFor="name" error={errors.name?.message}><Input id="name" {...register('name')} /></Field>
-          <Field label="Unit of measure" htmlFor="uom" error={errors.uom?.message} hint="e.g. NOS, KG, MTR, SET"><Input id="uom" className="uppercase" {...register('uom')} /></Field>
-          <Field label="HSN / SAC" htmlFor="hsn" error={errors.hsn?.message}><Input id="hsn" inputMode="numeric" maxLength={8} {...register('hsn')} /></Field>
-          <Field label="GST rate (%)" htmlFor="gstRate" error={errors.gstRate?.message}><Input id="gstRate" type="number" min={0} max={100} step="0.01" {...register('gstRate')} /></Field>
+          <Field label="Unit" htmlFor="uomId" error={errors.uomId?.message}>
+            <Controller control={control} name="uomId" render={({ field }) => (
+              <RefSelect id="uomId" endpoint="/masters/uoms" value={field.value} onChange={(x) => field.onChange(x ?? '')} label={(u: { code: string; name: string }) => `${u.code} (${u.name})`} current={it?.uom ?? null} />
+            )} />
+          </Field>
+          <Field label="HSN / SAC code" htmlFor="hsnId" hint={it?.hsn ? `GST ${it.hsn.tax.code}` : 'The GST rate comes from the HSN code'}>
+            <Controller control={control} name="hsnId" render={({ field }) => (
+              <RefSelect id="hsnId" endpoint="/masters/hsn" value={field.value} onChange={field.onChange} allowEmpty searchable emptyLabel="None"
+                label={(h: { code: string; description: string; tax?: { code: string } }) => `${h.code} ${h.description}${h.tax ? ` (${h.tax.code})` : ''}`} current={it?.hsn ?? null} />
+            )} />
+          </Field>
           <Field label="Sales rate (₹)" htmlFor="salesRate" error={errors.salesRate?.message}><Input id="salesRate" type="number" min={0} step="0.0001" {...register('salesRate')} /></Field>
           {!hideCost && (
             <Field label="Purchase rate (₹)" htmlFor="purchaseRate" error={errors.purchaseRate?.message}><Input id="purchaseRate" type="number" min={0} step="0.0001" {...register('purchaseRate')} /></Field>

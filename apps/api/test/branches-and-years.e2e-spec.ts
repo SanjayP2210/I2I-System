@@ -35,7 +35,12 @@ describe('Branches and financial years (e2e)', () => {
     it('refuses a duplicate code, a bad code, a state code that contradicts the GSTIN', async () => {
       expect((await req(a).post('/branches', { code: 'HO', name: 'Again' })).body.code).toBe('DUPLICATE');
       expect((await req(a).post('/branches', { code: 'HEAD OFFICE', name: 'X' })).body.code).toBe('VALIDATION_FAILED');
-      expect((await req(a).post('/branches', { code: 'SUR', name: 'Surat', gstin: '27ABCDE1234F1Z5', stateCode: '24' })).body.code).toBe('STATE_CODE_MISMATCH');
+      const gujarat = await t.prisma.state.findFirstOrThrow({ where: { tenantId: A.id, code: 'GJ' } });
+      expect((await req(a).post('/branches', { code: 'SUR', name: 'Surat', gstin: '27ABCDE1234F1Z5', stateId: gujarat.id })).body.code).toBe('STATE_CODE_MISMATCH');
+      const surat = await req(a).post('/branches', { code: 'SUR', name: 'Surat', stateId: gujarat.id });
+      expect(surat.body).toMatchObject({ stateCode: '24', state: { code: 'GJ', gstStateCode: '24' } });
+      const foreign = await t.prisma.state.findFirstOrThrow({ where: { tenantId: B.id, code: 'GJ' } });
+      expect((await req(a).post('/branches', { code: 'SUR2', name: 'X', stateId: foreign.id })).status).toBe(404);
     });
 
     it('never changes a code; a stale save gets 409', async () => {

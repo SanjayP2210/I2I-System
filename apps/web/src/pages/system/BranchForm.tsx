@@ -1,14 +1,15 @@
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BRANCH_CODE_RE, STATE_CODE_RE } from '@erp/shared';
+import { BRANCH_CODE_RE } from '@erp/shared';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { can } from '@/lib/permissions';
 import { Branch } from '@/lib/types';
 import { blankToNull, FormPage, useSave } from '@/components/form';
+import { RefSelect } from '@/components/RefSelect';
 import { Alert, Checkbox, Field, Input, Loading, PageHeader, Textarea } from '@/components/ui';
 import { GSTIN_RE } from '../masters/PartyForm';
 
@@ -16,12 +17,12 @@ const schema = z.object({
   code: z.string().trim().toUpperCase().regex(BRANCH_CODE_RE, '1 to 10 capital letters, digits or "-"'),
   name: z.string().trim().min(1, 'Name is required').max(100),
   gstin: z.string().trim().toUpperCase().refine((v) => !v || GSTIN_RE.test(v), 'GSTIN must be 15 characters, e.g. 27ABCDE1234F1Z5'),
-  stateCode: z.string().trim().refine((v) => !v || STATE_CODE_RE.test(v), 'Two digits, e.g. 27'),
+  stateId: z.string().nullable(),
   address: z.string().trim().max(300),
   isActive: z.boolean(),
-}).refine((v) => !v.gstin || !v.stateCode || v.gstin.slice(0, 2) === v.stateCode, { path: ['stateCode'], message: 'Does not match the GSTIN' });
+});
 type FormValues = z.input<typeof schema>;
-const empty: FormValues = { code: '', name: '', gstin: '', stateCode: '', address: '', isActive: true };
+const empty: FormValues = { code: '', name: '', gstin: '', stateId: null, address: '', isActive: true };
 
 export default function BranchForm() {
   const { id = 'new' } = useParams();
@@ -31,9 +32,9 @@ export default function BranchForm() {
   const record = useQuery({ queryKey: ['branches', id], queryFn: () => api<Branch>(`/branches/${id}`), enabled: !isNew });
   const save = useSave<object>({ key: 'branches', path: '/branches', id: isNew ? undefined : id, backTo: '/admin/branches' });
   const b = record.data;
-  const { register, handleSubmit, formState: { errors } } = useForm<FormValues>({
+  const { register, control, handleSubmit, formState: { errors } } = useForm<FormValues>({
     resolver: zodResolver(schema),
-    values: b ? { code: b.code, name: b.name, gstin: b.gstin ?? '', stateCode: b.stateCode ?? '', address: b.address ?? '', isActive: b.isActive } : empty,
+    values: b ? { code: b.code, name: b.name, gstin: b.gstin ?? '', stateId: b.stateId, address: b.address ?? '', isActive: b.isActive } : empty,
   });
 
   if (!isNew && record.isLoading) return <Loading />;
@@ -51,8 +52,11 @@ export default function BranchForm() {
           </Field>
           <Field label="Name" htmlFor="name" error={errors.name?.message}><Input id="name" {...register('name')} /></Field>
           <Field label="GSTIN" htmlFor="gstin" error={errors.gstin?.message}><Input id="gstin" className="uppercase" maxLength={15} {...register('gstin')} /></Field>
-          <Field label="GST state code" htmlFor="stateCode" error={errors.stateCode?.message} hint="Taken from the GSTIN when left blank">
-            <Input id="stateCode" inputMode="numeric" maxLength={2} {...register('stateCode')} />
+          <Field label="State" htmlFor="stateId" hint="Taken from the GSTIN when left empty; must match it">
+            <Controller control={control} name="stateId" render={({ field }) => (
+              <RefSelect id="stateId" endpoint="/masters/states" value={field.value} onChange={field.onChange} allowEmpty emptyLabel="From the GSTIN"
+                current={b?.state ?? null} label={(x: { name: string; gstStateCode: string | null }) => `${x.name}${x.gstStateCode ? ` (${x.gstStateCode})` : ''}`} />
+            )} />
           </Field>
           <Field label="Address" htmlFor="address" className="sm:col-span-2"><Textarea id="address" rows={3} {...register('address')} /></Field>
           <label className="flex items-center gap-2 text-sm sm:col-span-2"><Checkbox {...register('isActive')} /> Active (nobody works in an inactive branch; the company keeps at least one)</label>
