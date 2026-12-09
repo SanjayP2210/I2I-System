@@ -64,7 +64,7 @@ describe('Approval limits and maker-checker (e2e)', () => {
   });
 
   it('a limit on a different approve permission does not apply', async () => {
-    const u = await asUser([await makeRole(t.prisma, co.id, ['acc.invoice.approve'], { limits: { 'acc.invoice.approve': null } })]);
+    const u = await asUser([await makeRole(t.prisma, co.id, ['dis.invoice.approve'], { limits: { 'dis.invoice.approve': null } })]);
     await refused(approvals.assertCanApprove(u, P, 1));
   });
 

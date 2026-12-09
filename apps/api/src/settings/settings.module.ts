@@ -1,12 +1,12 @@
-import { Body, Controller, Get, Injectable, Module, Put } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Injectable, Module, Put } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsBoolean, IsIn, IsOptional, IsString, ValidateNested } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
-import { DEFAULT_SETTINGS, TenantSettings } from '@erp/shared';
+import { CONFIGURABLE_SERIES, DEFAULT_SETTINGS, invalidSeriesPattern, isConfigurableSeries, TenantSettings } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
-import { versionBump } from '../common/versioning';
+import { assertVersionMatched, versionBump } from '../common/versioning';
 
 class GspDto {
   @IsString() provider: string;
@@ -17,23 +17,57 @@ class SettingsDto {
   @IsOptional() @IsBoolean() challanRequiredBeforeInvoice?: boolean;
   @IsOptional() @IsIn(['FIFO', 'WEIGHTED_AVG']) stockValuation?: 'FIFO' | 'WEIGHTED_AVG';
   @IsOptional() @ValidateNested() @Type(() => GspDto) gsp?: GspDto;
+  /** The company's number patterns for invoices and gate passes; a blank one goes back to the default. */
+  @IsOptional() @IsObject() numberPatterns?: Record<string, string>;
+  /** The rowVersion the client loaded; a mismatch means someone else saved first (409). */
+  @IsInt() rowVersion: number;
+}
+
+/** Settings as the API returns them: the company's settings plus the rowVersion to send back on save. */
+export type SettingsView = TenantSettings & { rowVersion: number };
+
+/** Checks every pattern and drops blank ones (blank = use the default). Throws 400 naming the series. */
+export function cleanNumberPatterns(input: Record<string, unknown>, tenantCode: string): TenantSettings['numberPatterns'] {
+  const out: TenantSettings['numberPatterns'] = {};
+  const fieldErrors: { field: string; message: string }[] = [];
+  for (const [docType, value] of Object.entries(input)) {
+    const field = `numberPatterns.${docType}`;
+    if (!isConfigurableSeries(docType)) { fieldErrors.push({ field, message: `${docType} is not a series a company can change` }); continue; }
+    if (typeof value !== 'string') { fieldErrors.push({ field, message: 'Must be text' }); continue; }
+    if (!value.trim()) continue;
+    const bad = invalidSeriesPattern(docType, value, tenantCode);
+    if (bad) fieldErrors.push({ field, message: `${CONFIGURABLE_SERIES[docType]}: ${bad}` });
+    else out[docType] = value.trim();
+  }
+  if (fieldErrors.length) {
+    throw new BadRequestException({ code: 'VALIDATION_FAILED', message: fieldErrors.map((e) => e.message).join('; '), fieldErrors });
+  }
+  return out;
 }
 
 @Injectable()
 export class SettingsService {
   constructor(private prisma: PrismaService, private audit: AuditService) {}
 
-  async get(tenantId: string): Promise<TenantSettings> {
+  async get(tenantId: string): Promise<SettingsView> {
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId } });
-    return { ...DEFAULT_SETTINGS, ...(t.settings as object) } as TenantSettings;
+    return { ...DEFAULT_SETTINGS, ...(t.settings as object), rowVersion: t.rowVersion } as SettingsView;
   }
 
-  async update(u: AuthUser, dto: SettingsDto) {
-    const before = await this.get(u.tenantId);
-    const after = { ...before, ...dto };
-    await this.prisma.tenant.update({ where: { id: u.tenantId }, data: { settings: after as any, ...versionBump(u) } });
-    await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: 'settings', before, after });
-    return after;
+  async update(u: AuthUser, { rowVersion, ...dto }: SettingsDto): Promise<SettingsView> {
+    const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: u.tenantId }, select: { code: true } });
+    const { rowVersion: _loaded, ...before } = await this.get(u.tenantId);
+    const after: TenantSettings = {
+      ...before, ...dto,
+      numberPatterns: dto.numberPatterns ? cleanNumberPatterns(dto.numberPatterns, tenant.code) : before.numberPatterns,
+    };
+    await this.prisma.$transaction(async (tx) => {
+      // Optimistic locking on the company row: a stale rowVersion changes nothing and gets 409.
+      const res = await tx.tenant.updateMany({ where: { id: u.tenantId, rowVersion }, data: { settings: after as object, ...versionBump(u) } });
+      assertVersionMatched(res.count);
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: 'settings', before, after }, tx);
+    });
+    return this.get(u.tenantId);
   }
 }
 
@@ -41,9 +75,9 @@ export class SettingsService {
 @Controller('settings')
 export class SettingsController {
   constructor(private svc: SettingsService) {}
-  @Get() @RequirePerm('sys.settings.view') get(@CurrentUser() u: AuthUser) { return this.svc.get(u.tenantId); }
-  @Put() @RequirePerm('sys.settings.edit') update(@CurrentUser() u: AuthUser, @Body() d: SettingsDto) { return this.svc.update(u, d); }
+  @Get() @RequirePerm('sys.setting.view') get(@CurrentUser() u: AuthUser) { return this.svc.get(u.tenantId); }
+  @Put() @RequirePerm('sys.setting.edit') update(@CurrentUser() u: AuthUser, @Body() d: SettingsDto) { return this.svc.update(u, d); }
 }
 
-@Module({ providers: [SettingsService, AuditService], controllers: [SettingsController], exports: [SettingsService] })
+@Module({ providers: [SettingsService], controllers: [SettingsController], exports: [SettingsService] })
 export class SettingsModule {}

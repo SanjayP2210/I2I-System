@@ -1,0 +1,119 @@
+# 05 Roles, permissions and approvals
+
+## Roles (seeded for every tenant)
+
+Every company gets these 12 roles when it is created (`provisionTenantRoles` in `apps/api/src/roles/provision.ts`; existing companies got them from migration `role_keys_and_catalog`). The role key is stored in `sys_role.key`; a company may rename a seeded role, but the key stays (01_DECISIONS #25).
+
+| Role key | Role | Main modules |
+|---|---|---|
+| admin | Admin | Tenant, Users, Roles, Masters, Audit |
+| owner | Owner / Management | Reports, dashboard, high-value approvals |
+| sales | Sales | SalesModule, order entry, party view |
+| order_control | Order control and planning | OrdersModule, planning, reports |
+| design | Design and BOM | ProductionModule (BOM), item master |
+| production | Production | ProductionModule, QualityModule (inspection) |
+| purchase | Purchase | PurchaseModule |
+| stores | Stores | StoresModule |
+| quality | Quality | QualityModule |
+| billing | Dispatch and billing | DispatchModule |
+| accounts | Accounts | AccountsModule |
+| service | Service | ServiceModule |
+
+Every user also has the base access (profile, My work, search, staff expenses): every seeded role starts with the staff expense screens.
+
+**Starting rights.** Admin starts with every key in the catalog. Each other seeded role starts with the working actions (view, create, edit, export, print) on the screens that `07_PAGES_AND_ROUTES.md` gives it in the Role column, plus staff expenses. Nobody but Admin starts with delete, approve, cancel or override: an admin grants those in Role Master, with approval limits, because limits are never hardcoded. The mapping is `defaultRolePermissions` in `packages/shared/src/roles.ts`.
+
+**The Admin role** (01_DECISIONS #26, #27).
+- Admin is the role with key `admin`, never a role found by its name.
+- Admin edits every role in Role Master, the Admin role included. So Admin's rights, approval limits and hidden fields come from its role like anyone's: the server does not wave Admin through.
+- The Admin role always keeps `sys.role.edit` and `sys.user.edit`, and with them `sys.role.view` and `sys.user.view` (any action includes View). The server refuses a save that removes them, so a company can always manage its users and roles.
+- The company never has zero active Admins. The server refuses to deactivate a user, or to take the Admin role away, when that would leave no active user holding the `admin` role. The check runs inside the same transaction, after a lock on the company's Admin role, so two people cannot each remove "the other" last Admin at the same moment.
+- Seeded roles cannot be deleted. A company's own roles can be, when no user holds them.
+
+## Permission keys
+
+Format: `<module>.<resource>.<action>` (01_DECISIONS #16, #24).
+- The **module** is the short prefix of the module that owns the data, which is also its table prefix.
+- The **resource** is the owning table's name without the prefix, in the singular: `dis.invoice` for `dis_invoice`.
+- The **action** comes from the list below.
+
+The catalog lives in `packages/shared/src/catalog.ts` (`MODULES`). Role Master reads it, and the server refuses any key that is not in it. Adding a key later means adding it to the catalog and granting it to every company's admin role in the migration that ships it.
+
+**Actions** (in Role Master column order): view, create, edit, delete, approve, cancel, override, export, print. Each screen offers only the actions that apply to it:
+
+| Screen type | Actions |
+|---|---|
+| Masters (party, item, ledger) | view, create, edit, approve (maker-checker on masters), export, print. No delete: masters are deactivated |
+| Documents (quotation, order, PO, GRN, invoice, ...) | view, create, edit, approve, cancel, export, print. No delete: documents are cancelled with a reason |
+| Registers kept by hand (dispatch serials) | view, create, edit, export, print |
+| Reports (stock, shortage, order, invoice, management) | view, export, print |
+| Users | view, create, edit, export, print (users are deactivated) |
+| Role Master | view, create, edit, delete, export, print |
+| Settings | view, edit |
+| Data Import | view, create |
+| Production planning | view, edit, export, print |
+| Invoice clearance | view, create (request), approve (release), override (pass the hard stop with a logged reason), export, print |
+
+**Any action includes View.** In the grid, ticking any action also ticks View, and clearing View clears the row. The server applies the same rule when it saves a role: it adds the View key of every screen the role acts on.
+
+**The catalog**
+
+| Module | Area | Resources |
+|---|---|---|
+| sys | System | user, role, setting, audit, import |
+| mst | Masters | party, item, ledger (geography, UOM, HSN and tax, currency, payment terms, godown and machine are added with their Phase 1 pages) |
+| sal | Sales | inquiry, visit, quotation, proforma |
+| ord | Orders | order, clearance, stock_block, plan, invoice_clearance |
+| pur | Purchase | shortage, indent, po |
+| sto | Stores | gate_pass, grn, issue, stock |
+| qc | Quality | inward, inspection, rejection_memo |
+| prd | Production | bom, order |
+| dis | Dispatch | invoice, challan, eway_bill, serial |
+| acc | Accounts | vendor_bill, payment, receipt, journal, note |
+| ser | After-sales | service_request, free_replacement, repair_jobcard, sales_return |
+| exp | Staff expenses | cash_voucher, petrol_bill, ta_bill, tour_advance |
+| rpt | Reports | order, invoice, management |
+
+Examples: `sal.quotation.create`, `ord.order.approve`, `ord.invoice_clearance.override`, `pur.po.approve`, `sto.grn.create`, `qc.inward.approve`, `dis.invoice.approve`, `acc.payment.approve`, `mst.item.edit`, `sys.role.edit`, `rpt.management.view`.
+
+The server checks the key on every route with a guard; the React app reads the same keys to hide menus, buttons and columns. A route test (`test/route-guards.e2e-spec.ts`) proves that every route names a key from the catalog, refuses users without it, and lets in users with exactly it.
+
+Older documents wrote keys with long module names (`sales.quotation.create`). Those are reading aids only; the code uses the short prefix. Orders were once under `sal` and moved to `ord` in migration `std_columns_and_perm_keys`. In migration `role_keys_and_catalog`, `acc.invoice` became `dis.invoice`, `dis.return` became `ser.sales_return`, and `sys.roles`, `sys.users` and `sys.settings` became singular.
+
+## Approval model
+
+Maker creates (entry_by). Checker (optional) checks. Approver authorises (auth_by). The three must be different people where the flow has more than one step.
+
+Approval limits are set per role per Approve permission in Role Master (`sys_role_permission.approval_limit`, null = unlimited, 01_DECISIONS #7). The approver's highest limit among their active roles must cover the document amount (`ApprovalService.assertCanApprove`); above it, the document goes to a role with a higher limit. Approval rules by document type, step and amount band (`sys_approval_rule`, for example a PO above a limit going to the Owner) come with the Approval Rules page.
+
+Pending approvals appear in each person's My work list with age; overdue ones escalate to the reporting head.
+
+The only override is Invoice Clearance (`ord.invoice_clearance.override`, given to Admin by default). It needs a reason, writes sys_override_log and shows in a report.
+
+## Scope and hidden data
+
+Branch scope from sys_user_branch: a user works only in the branches given in User Master, and every request naming another branch is refused (built; see 04, "Every request is scoped"). Sales sees only parties where marketing_user_id is the user or a report of the user (not built yet: Phase 1 gap).
+
+Hidden fields are set per role in Role Master (stored in `sys_role_hidden_field`, one row per role and field), for example purchase rate for stores. A field hidden by any of a user's active roles is hidden from that user, Admin included. The server removes hidden fields, so they never reach the browser, and a role cannot write a field it cannot see.
+
+## Role key mapping (owner's words)
+
+The owner described the client's roles in simpler words. Mapping:
+
+| Owner's word | Role key |
+|---|---|
+| Sales | sales |
+| Support (creates the order, checks payment, gives clearance) | order_control |
+| Design (part codes and BOM) | design |
+| Production (stock check, requisitions, indents for customised parts, marks ready) | production |
+| Store (GRN, issue to production) | stores |
+| Purchase | purchase |
+| Dispatch (packs, invoices, ships) | billing |
+| Admin (authorises where configured, overrides clearance) | admin |
+
+## Phase 1 implementation notes
+
+- Role Master grid: one row per screen, one column per action; a dash where the screen has no such action. Also hidden fields per role and an approval limit on each Approve cell (null = unlimited).
+- Permissions are read from the database on every request, never from the token, so a role change applies on the user's next request.
+- Branch scope and Sales' own-party scope are Phase 1 gaps (see `14_BUILD_PLAN.md`).
+- Cross-tenant guard: when roles are assigned to a user, every role id must belong to the same tenant. Done, and tested in `test/tenant-isolation.e2e-spec.ts`.

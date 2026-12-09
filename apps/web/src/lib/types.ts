@@ -1,3 +1,6 @@
+import type { TenantSettings as SharedSettings } from '@erp/shared';
+import type { BranchChoice, YearChoice } from './workContext';
+
 /** API shapes used by the web app (mirror apps/api responses). Decimals arrive as strings. */
 
 export interface Profile {
@@ -10,9 +13,15 @@ export interface Profile {
   permissions: string[];
   isAdmin: boolean;
   hiddenFields: string[];
+  /** Branches this user works in, and the company's years (current first). */
+  branches: BranchChoice[];
+  financialYears: YearChoice[];
+  /** Branch and year of this session, as the server checked them (null until chosen). */
+  context: { branch: BranchChoice | null; fy: { id: string; code: string; isOpen: boolean } | null };
 }
 
-export interface Page<T> { rows: T[]; total: number }
+/** Every list endpoint returns this envelope. */
+export interface Page<T> { items: T[]; total: number; page: number; pageSize: number }
 
 export interface Party {
   id: string; code: string; name: string; type: 'CUSTOMER' | 'VENDOR' | 'BOTH';
@@ -31,7 +40,7 @@ export interface Ledger {
 }
 
 export interface Role {
-  id: string; name: string; description: string | null; isSystem: boolean; isActive: boolean; rowVersion: number;
+  id: string; key: string | null; name: string; description: string | null; isSystem: boolean; isActive: boolean; rowVersion: number;
   permissions: { permission: string; approvalLimit: string | null }[];
   hiddenFields: { field: string }[];
   _count: { users: number };
@@ -40,13 +49,20 @@ export interface Role {
 export interface User {
   id: string; username: string; fullName: string; email: string | null; isActive: boolean; rowVersion: number;
   roles: { role: { id: string; name: string } }[];
+  branches: { branch: BranchChoice }[];
 }
 
-export interface TenantSettings {
-  challanRequiredBeforeInvoice: boolean;
-  stockValuation: 'FIFO' | 'WEIGHTED_AVG';
-  gsp: { provider: string; username: string; enabled: boolean };
+export interface Branch {
+  id: string; code: string; name: string; gstin: string | null; stateCode: string | null; address: string | null;
+  isActive: boolean; rowVersion: number;
 }
+
+export interface FinancialYear {
+  id: string; code: string; startDate: string; endDate: string; isCurrent: boolean; isOpen: boolean; isActive: boolean; rowVersion: number;
+}
+
+/** Settings as GET /settings returns them: the company's settings plus the rowVersion to send back on save. */
+export type TenantSettings = SharedSettings & { rowVersion: number };
 
 export interface AuditRow {
   id: string; userId: string | null; username: string | null; action: string; entity: string;

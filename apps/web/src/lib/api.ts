@@ -6,9 +6,37 @@
 const BASE = '/api/v1';
 const ACCESS_KEY = 'erp.token';
 const REFRESH_KEY = 'erp.refresh';
+const CONTEXT_KEY = 'erp.context';
 
+/** Branch and financial year (codes) chosen after sign-in; sent as X-Branch and X-FY on every call. Per tab. */
+export interface WorkContextChoice { branch: string; fy: string }
+export const contextStore = {
+  get: (): WorkContextChoice | null => {
+    try { return JSON.parse(sessionStorage.getItem(CONTEXT_KEY) ?? 'null'); } catch { return null; }
+  },
+  set: (c: WorkContextChoice) => sessionStorage.setItem(CONTEXT_KEY, JSON.stringify(c)),
+  clear: () => sessionStorage.removeItem(CONTEXT_KEY),
+};
+
+let onContextLost: () => void = () => {};
+/** Called when the server refuses the stored branch or year (taken away, deactivated): the user must choose again. */
+export const setContextLostHandler = (fn: () => void) => { onContextLost = fn; };
+const CONTEXT_CODES = ['BRANCH_NOT_ALLOWED', 'FY_NOT_FOUND'];
+
+export interface FieldError { field: string; message: string }
+
+/**
+ * A failed call, read from the server's error body: { statusCode, code, message, fieldErrors?, correlationId }.
+ * The code is stable (VALIDATION_FAILED, VERSION_CONFLICT, DUPLICATE, LAST_ADMIN, ...); the message is for people.
+ */
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(
+    public status: number,
+    message: string,
+    public code: string = 'ERROR',
+    public fieldErrors: FieldError[] = [],
+    public correlationId?: string,
+  ) {
     super(message);
   }
 }
@@ -24,7 +52,7 @@ export const tokenStore = {
     sessionStorage.setItem(ACCESS_KEY, p.accessToken);
     sessionStorage.setItem(REFRESH_KEY, p.refreshToken);
   },
-  clear: () => { sessionStorage.removeItem(ACCESS_KEY); sessionStorage.removeItem(REFRESH_KEY); },
+  clear: () => { sessionStorage.removeItem(ACCESS_KEY); sessionStorage.removeItem(REFRESH_KEY); contextStore.clear(); },
 };
 
 const isAuthCall = (path: string) => /^\/auth\/(login|refresh|logout)\b/.test(path);
@@ -59,12 +87,17 @@ export function endSession(): void {
   }
 }
 
-/** Nest error bodies carry message as a string or a list of validation messages. */
-function messageOf(body: unknown, fallback: string): string {
-  const m = (body as { message?: unknown } | null)?.message;
-  if (Array.isArray(m)) return m.join('; ');
-  if (typeof m === 'string') return m;
-  return fallback;
+/** Builds the ApiError for a failed response from the server's error body (or from the status alone). */
+export function apiErrorOf(status: number, statusText: string, body: unknown): ApiError {
+  const b = (body ?? {}) as { code?: unknown; message?: unknown; fieldErrors?: unknown; correlationId?: unknown };
+  const message = typeof b.message === 'string' ? b.message : Array.isArray(b.message) ? b.message.join('; ') : statusText;
+  return new ApiError(
+    status,
+    message,
+    typeof b.code === 'string' ? b.code : 'ERROR',
+    Array.isArray(b.fieldErrors) ? (b.fieldErrors as FieldError[]) : [],
+    typeof b.correlationId === 'string' ? b.correlationId : undefined,
+  );
 }
 
 export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
@@ -73,6 +106,8 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
     const headers = new Headers(init.headers);
     const token = tokenStore.get();
     if (token) headers.set('Authorization', `Bearer ${token}`);
+    const ctx = contextStore.get();
+    if (ctx && !isAuthCall(path)) { headers.set('X-Branch', ctx.branch); headers.set('X-FY', ctx.fy); }
     if (init.json !== undefined) {
       headers.set('Content-Type', 'application/json');
       body = JSON.stringify(init.json);
@@ -83,10 +118,13 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   // Access token expired (or the server refused it): try one refresh, then repeat the same request once.
   if (res.status === 401 && !isAuthCall(path) && (await refreshSession())) res = await send();
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data: unknown = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = null; } // e.g. an HTML error page from a proxy
   if (!res.ok) {
     if (res.status === 401 && !isAuthCall(path)) onUnauthorized();
-    throw new ApiError(res.status, messageOf(data, res.statusText));
+    const err = apiErrorOf(res.status, res.statusText, data);
+    if (CONTEXT_CODES.includes(err.code) && contextStore.get()) { contextStore.clear(); onContextLost(); }
+    throw err;
   }
   return data as T;
 }
@@ -99,10 +137,11 @@ export function qs(params: Record<string, string | number | undefined | null>): 
   return s ? `?${s}` : '';
 }
 
-/** User-facing text for a failed call; 409 gets the reload hint. */
+/** User-facing text for a failed call. A server fault carries its reference, so support can find it in the log. */
 export function errorText(e: unknown): string {
   if (e instanceof ApiError) {
-    if (e.status === 403) return 'You do not have permission to do this.';
+    if (e.status === 403 && (e.code === 'FORBIDDEN' || e.code === 'ERROR')) return 'You do not have permission to do this.';
+    if (e.status >= 500) return `Something went wrong on our side. Please try again${e.correlationId ? `, or quote reference ${e.correlationId} to support` : ''}.`;
     return e.message;
   }
   return 'Something went wrong. Check your connection and try again.';

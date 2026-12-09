@@ -4,6 +4,7 @@ import { ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen, Search } from 'luci
 import { useAuth } from '@/lib/auth';
 import { useDocumentTitle } from '@/lib/brand';
 import { pageName, visibleNav } from '@/lib/nav';
+import { fyLabel } from '@/lib/workContext';
 import { CommandPalette } from './CommandPalette';
 import { Logo } from './Logo';
 import { cn, Loading } from './ui';
@@ -15,7 +16,7 @@ export function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   useDocumentTitle(pageName(useLocation().pathname));
-  // Whole sidebar: expanded (logo + menu) or a narrow rail showing only the mark.
+  // Whole sidebar: expanded (logo + menu) or a narrow rail with the mark and menu icons.
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem(SIDEBAR_KEY) === '1');
   const toggleSidebar = () => {
     const next = !sidebarCollapsed;
@@ -47,8 +48,24 @@ export function Layout() {
             <div className="mt-2 truncate text-xs opacity-70">{user?.tenantName}</div>
           </NavLink>
         )}
-        {!sidebarCollapsed && <nav className="flex-1 overflow-y-auto px-2 py-3" aria-label="Main">
-          {groups.map((g) => {
+        <nav className="flex-1 overflow-y-auto px-2 py-3" aria-label="Main">
+          {sidebarCollapsed ? groups.map((g, gi) => (
+            // Rail: icons only. Every item shows, because group headers (and so a way to reopen a closed group) are hidden here.
+            <ul key={g.label} aria-label={g.label} className={cn('space-y-1', gi > 0 && 'mt-2 border-t border-white/10 pt-2')}>
+              {g.items.map((i) => (
+                <li key={i.path}>
+                  <NavLink
+                    to={i.path}
+                    aria-label={i.label}
+                    title={i.label}
+                    className={({ isActive }) => cn('flex h-10 items-center justify-center rounded hover:bg-white/10', isActive && 'bg-white/15 text-white')}
+                  >
+                    <i.icon className="h-5 w-5" aria-hidden />
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          )) : groups.map((g) => {
             const open = !collapsed.includes(g.label);
             return (
               <div key={g.label} className="mb-2">
@@ -67,8 +84,9 @@ export function Layout() {
                       <li key={i.path}>
                         <NavLink
                           to={i.path}
-                          className={({ isActive }) => cn('block rounded px-3 py-1.5 text-sm hover:bg-white/10', isActive && 'bg-white/15 font-medium text-white')}
+                          className={({ isActive }) => cn('flex items-center gap-2.5 rounded px-3 py-1.5 text-sm hover:bg-white/10', isActive && 'bg-white/15 font-medium text-white')}
                         >
+                          <i.icon className="h-4 w-4 shrink-0 opacity-80" aria-hidden />
                           {i.label}
                         </NavLink>
                       </li>
@@ -78,7 +96,24 @@ export function Layout() {
               </div>
             );
           })}
-        </nav>}
+        </nav>
+        {/* Branch and year of this tab (13: branch and financial year at the bottom of the sidebar). */}
+        {user?.context.branch && user.context.fy && (
+          sidebarCollapsed ? (
+            <NavLink to="/context" title={`${user.context.branch.name}, ${fyLabel(user.context.fy.code)}: change`} aria-label="Change branch or year"
+              className="border-t border-white/10 px-1 py-3 text-center text-[10px] leading-tight opacity-80 hover:bg-white/10">
+              {user.context.branch.code}<br />{user.context.fy.code}
+            </NavLink>
+          ) : (
+            <div className="border-t border-white/10 px-4 py-3 text-xs">
+              <div className="truncate font-medium">{user.context.branch.name} ({user.context.branch.code})</div>
+              <div className="flex items-center justify-between opacity-80">
+                <span>FY {fyLabel(user.context.fy.code)}{user.context.fy.isOpen ? '' : ' (closed)'}</span>
+                <NavLink to="/context" className="underline hover:opacity-100">Change</NavLink>
+              </div>
+            </div>
+          )
+        )}
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">

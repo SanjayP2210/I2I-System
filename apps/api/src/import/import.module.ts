@@ -5,7 +5,9 @@ import * as ExcelJS from 'exceljs';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
+import { PARTY_TYPES } from '@erp/shared';
 import { GSTIN_RE } from '../masters/masters.module';
+import { hiddenKeys, stripHiddenDeep } from '../common/hidden-fields';
 
 export interface RowError { row: number; message: string }
 export interface ImportReport { dryRun: boolean; total: number; valid: number; duplicates: number; errors: RowError[]; created: number }
@@ -36,7 +38,7 @@ export async function readSheet(buf: Buffer): Promise<Record<string, string>[]> 
 export function validateParty(r: Record<string, string>): { ok?: PartyRow; error?: string } {
   if (!r.code || !r.name) return { error: 'code and name are required' };
   const type = (r.type || 'CUSTOMER').toUpperCase();
-  if (!['CUSTOMER', 'VENDOR', 'BOTH'].includes(type)) return { error: `invalid type ${r.type}` };
+  if (!(PARTY_TYPES as readonly string[]).includes(type)) return { error: `invalid type ${r.type}` };
   const gstin = r.gstin?.toUpperCase();
   if (gstin && !GSTIN_RE.test(gstin)) return { error: `invalid GSTIN ${r.gstin}` };
   return { ok: { code: r.code, name: r.name, type, gstin: gstin || undefined, city: r.city || undefined, state: r.state || undefined, phone: r.phone || undefined, email: r.email || undefined } };
@@ -79,12 +81,17 @@ export class ImportService {
 
     let created = 0;
     if (!dryRun && good.length) {
-      const data = good.map((g) => ({ ...g, tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId }));
-      const r = kind === 'parties'
-        ? await this.prisma.party.createMany({ data, skipDuplicates: true })
-        : await this.prisma.item.createMany({ data, skipDuplicates: true });
-      created = r.count;
-      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'IMPORT', entity: kind, after: { created, skipped: rows.length - created } });
+      // A file upload is not a JSON body, so HiddenFieldsInterceptor cannot see it: a role that may not see a field
+      // (the purchase rate, say) may not load it from a spreadsheet either. The column falls back to its default.
+      const keys = hiddenKeys(u.hiddenFields);
+      const data = good.map((g) => ({ ...stripHiddenDeep(g, keys), tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId }));
+      created = await this.prisma.$transaction(async (tx) => {
+        const r = kind === 'parties'
+          ? await tx.party.createMany({ data, skipDuplicates: true })
+          : await tx.item.createMany({ data, skipDuplicates: true });
+        await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'IMPORT', entity: kind, after: { created: r.count, skipped: rows.length - r.count } }, tx);
+        return r.count;
+      });
     }
     return { dryRun, total: rows.length, valid: good.length, duplicates, errors, created };
   }
@@ -109,5 +116,5 @@ export class ImportController {
   }
 }
 
-@Module({ providers: [ImportService, AuditService], controllers: [ImportController] })
+@Module({ providers: [ImportService], controllers: [ImportController] })
 export class ImportModule {}

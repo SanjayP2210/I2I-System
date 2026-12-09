@@ -3,6 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { PARTY_TYPES } from '@erp/shared';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { can } from '@/lib/permissions';
@@ -17,7 +18,7 @@ const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
 const schema = z.object({
   code: z.string().trim().min(1, 'Code is required').max(30),
   name: z.string().trim().min(1, 'Name is required').max(200),
-  type: z.enum(['CUSTOMER', 'VENDOR', 'BOTH']),
+  type: z.enum(PARTY_TYPES),
   gstin: z.string().trim().toUpperCase().refine((v) => !v || GSTIN_RE.test(v), 'GSTIN must be 15 characters, e.g. 27ABCDE1234F1Z5'),
   pan: z.string().trim().toUpperCase().refine((v) => !v || PAN_RE.test(v), 'PAN must be 10 characters, e.g. ABCDE1234F'),
   city: z.string().trim(),

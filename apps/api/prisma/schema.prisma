@@ -26,19 +26,23 @@ model Tenant {
 }
 
 model Branch {
-  id         String   @id @default(uuid()) @db.Uuid
-  tenantId   String   @map("tenant_id") @db.Uuid
-  code       String
-  name       String
-  gstin      String?
-  address    String?
-  isActive   Boolean  @default(true) @map("is_active")
-  tenant     Tenant   @relation(fields: [tenantId], references: [id])
-  createdAt  DateTime @default(now()) @map("created_at")
-  createdBy  String?  @map("created_by") @db.Uuid
-  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
-  updatedBy  String?  @map("updated_by") @db.Uuid
-  rowVersion Int      @default(1) @map("row_version")
+  id           String         @id @default(uuid()) @db.Uuid
+  tenantId     String         @map("tenant_id") @db.Uuid
+  code         String
+  name         String
+  gstin        String?
+  // GST state code (two digits): the first two characters of the GSTIN when there is one.
+  stateCode    String?        @map("state_code")
+  address      String?
+  isActive     Boolean        @default(true) @map("is_active")
+  tenant       Tenant         @relation(fields: [tenantId], references: [id])
+  numberSeries NumberSeries[]
+  users        UserBranch[]
+  createdAt    DateTime       @default(now()) @map("created_at")
+  createdBy    String?        @map("created_by") @db.Uuid
+  updatedAt    DateTime       @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?        @map("updated_by") @db.Uuid
+  rowVersion   Int            @default(1) @map("row_version")
 
   @@unique([tenantId, code])
   @@map("sys_branch")
@@ -50,7 +54,9 @@ model FinancialYear {
   code       String // e.g. 2627
   startDate  DateTime @map("start_date") @db.Date
   endDate    DateTime @map("end_date") @db.Date
-  isCurrent  Boolean  @default(false) @map("is_current")
+  isCurrent  Boolean  @default(false) @map("is_current") // the year offered first at login; one per company
+  isOpen     Boolean  @default(true) @map("is_open") // a closed year takes no new documents or numbers
+  isActive   Boolean  @default(true) @map("is_active")
   createdAt  DateTime @default(now()) @map("created_at")
   createdBy  String?  @map("created_by") @db.Uuid
   updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
@@ -68,9 +74,9 @@ model User {
   fullName     String       @map("full_name")
   email        String?
   passwordHash String       @map("password_hash")
-  branchId     String?      @map("branch_id") @db.Uuid
   isActive     Boolean      @default(true) @map("is_active")
   roles        UserRole[]
+  branches     UserBranch[]
   devices      UserDevice[]
   createdAt    DateTime     @default(now()) @map("created_at")
   createdBy    String?      @map("created_by") @db.Uuid
@@ -85,6 +91,8 @@ model User {
 model Role {
   id           String            @id @default(uuid()) @db.Uuid
   tenantId     String            @map("tenant_id") @db.Uuid
+  // One of the 12 seeded role keys (packages/shared ROLE_KEYS); null for a company's own roles. Admin = key "admin".
+  key          String?
   name         String
   description  String?
   isSystem     Boolean           @default(false) @map("is_system")
@@ -99,6 +107,7 @@ model Role {
   rowVersion   Int               @default(1) @map("row_version")
 
   @@unique([tenantId, name])
+  @@unique([tenantId, key])
   @@map("sys_role")
 }
 
@@ -106,34 +115,75 @@ model RolePermission {
   id            String   @id @default(uuid()) @db.Uuid
   tenantId      String   @map("tenant_id") @db.Uuid
   roleId        String   @map("role_id") @db.Uuid
-  permission    String // module.resource.action
-  // Approval limit is configured per tenant per role, never hardcoded. null = no limit.
-  approvalLimit Decimal? @map("approval_limit") @db.Decimal(15, 2)
+  permission    String // module.resource.action, from the catalog in packages/shared
+  // Approval limit is configured per tenant per role, never hardcoded. null = no limit. Money: numeric(18,2).
+  approvalLimit Decimal? @map("approval_limit") @db.Decimal(18, 2)
   role          Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at")
+  createdBy     String?  @map("created_by") @db.Uuid
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?  @map("updated_by") @db.Uuid
+  rowVersion    Int      @default(1) @map("row_version")
 
   @@unique([roleId, permission])
   @@map("sys_role_permission")
 }
 
 model RoleHiddenField {
-  id       String @id @default(uuid()) @db.Uuid
-  tenantId String @map("tenant_id") @db.Uuid
-  roleId   String @map("role_id") @db.Uuid
-  field    String
-  role     Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  roleId     String   @map("role_id") @db.Uuid
+  field      String
+  role       Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
 
   @@unique([roleId, field])
   @@map("sys_role_hidden_field")
 }
 
 model UserRole {
-  userId String @map("user_id") @db.Uuid
-  roleId String @map("role_id") @db.Uuid
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  roleId     String   @map("role_id") @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
 
-  @@id([userId, roleId])
+  @@unique([userId, roleId])
+  @@index([roleId])
   @@map("sys_user_role")
+}
+
+/// Branch access (05_ROLES_PERMISSIONS): a user works only in the branches listed here.
+model UserBranch {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  branchId   String   @map("branch_id") @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch     Branch   @relation(fields: [branchId], references: [id])
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+
+  @@unique([userId, branchId])
+  @@index([branchId])
+  @@map("sys_user_branch")
 }
 
 model UserDevice {
@@ -146,6 +196,7 @@ model UserDevice {
   expiresAt  DateTime  @map("expires_at")
   lastSeenAt DateTime  @default(now()) @map("last_seen_at")
   revokedAt  DateTime? @map("revoked_at")
+  isActive   Boolean   @default(true) @map("is_active")
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt  DateTime  @default(now()) @map("created_at")
   createdBy  String?   @map("created_by") @db.Uuid
@@ -154,36 +205,52 @@ model UserDevice {
   rowVersion Int       @default(1) @map("row_version")
 
   @@index([tenantId, userId])
+  @@index([userId])
   @@map("sys_user_device")
 }
 
 model NumberSeries {
   id         String   @id @default(uuid()) @db.Uuid
   tenantId   String   @map("tenant_id") @db.Uuid
-  docType    String   @map("doc_type") // e.g. QT, PRO, OB
+  // A series belongs to one branch, or (invoices) to one GSTIN registration: exactly one of branch_id and gstin is set
+  // (check constraint sys_number_series_scope_check, 01_DECISIONS #36).
+  branchId   String?  @map("branch_id") @db.Uuid
+  gstin      String? // invoice series (INV, SINV, FOC): shared by every branch with this GSTIN
+  docType    String   @map("doc_type") // e.g. QT, PRO, OP, INV
   fyCode     String   @map("fy_code")
-  pattern    String // e.g. {T}/QT/{N:5}/{FY}
+  pattern    String // e.g. {T}/QT/{N:5}/{FY}: the pattern last used
   nextNo     Int      @default(1) @map("next_no")
+  branch     Branch?  @relation(fields: [branchId], references: [id])
+  isActive   Boolean  @default(true) @map("is_active")
   createdAt  DateTime @default(now()) @map("created_at")
   createdBy  String?  @map("created_by") @db.Uuid
   updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
   updatedBy  String?  @map("updated_by") @db.Uuid
   rowVersion Int      @default(1) @map("row_version")
 
-  @@unique([tenantId, docType, fyCode])
+  @@unique([tenantId, branchId, docType, fyCode])
+  @@unique([tenantId, gstin, docType, fyCode])
+  @@index([branchId])
   @@map("sys_number_series")
 }
 
 model AuditLog {
-  id        String   @id @default(uuid()) @db.Uuid
-  tenantId  String   @map("tenant_id") @db.Uuid
-  userId    String?  @map("user_id") @db.Uuid
-  action    String // CREATE / UPDATE / DELETE / LOGIN / OVERRIDE
-  entity    String
-  entityId  String?  @map("entity_id")
-  before    Json?
-  after     Json?
-  createdAt DateTime @default(now()) @map("created_at")
+  // Append-only: rows are never updated. created_by is the acting user (same as user_id).
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  userId     String?  @map("user_id") @db.Uuid
+  action     String // CREATE / UPDATE / DELETE / LOGIN / LOGOUT / IMPORT / OVERRIDE
+  entity     String
+  entityId   String?  @map("entity_id")
+  before     Json?
+  after      Json?
+  reason     String? // required for overrides and cancellations
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
 
   @@index([tenantId, entity, entityId])
   @@map("sys_audit_log")
@@ -196,7 +263,7 @@ model Party {
   tenantId   String   @map("tenant_id") @db.Uuid
   code       String
   name       String
-  type       String // CUSTOMER / VENDOR / BOTH
+  type       String // PARTY_TYPES in packages/shared; check constraint mst_party_type_check
   gstin      String?
   pan        String?
   city       String?
@@ -223,9 +290,9 @@ model Item {
   name         String
   uom          String   @default("NOS")
   hsn          String?
-  gstRate      Decimal  @default(18) @map("gst_rate") @db.Decimal(5, 2)
-  salesRate    Decimal  @default(0) @map("sales_rate") @db.Decimal(15, 2)
-  purchaseRate Decimal  @default(0) @map("purchase_rate") @db.Decimal(15, 2)
+  gstRate      Decimal  @default(18) @map("gst_rate") @db.Decimal(5, 2) // a percentage, not a rate
+  salesRate    Decimal  @default(0) @map("sales_rate") @db.Decimal(18, 4)
+  purchaseRate Decimal  @default(0) @map("purchase_rate") @db.Decimal(18, 4)
   isActive     Boolean  @default(true) @map("is_active")
   createdAt    DateTime @default(now()) @map("created_at")
   createdBy    String?  @map("created_by") @db.Uuid
@@ -243,8 +310,8 @@ model Ledger {
   tenantId       String   @map("tenant_id") @db.Uuid
   code           String
   name           String
-  group          String // ASSET / LIABILITY / INCOME / EXPENSE
-  openingBalance Decimal  @default(0) @map("opening_balance") @db.Decimal(15, 2)
+  group          String // LEDGER_GROUPS in packages/shared; check constraint mst_ledger_group_check
+  openingBalance Decimal  @default(0) @map("opening_balance") @db.Decimal(18, 2)
   isActive       Boolean  @default(true) @map("is_active")
   createdAt      DateTime @default(now()) @map("created_at")
   createdBy      String?  @map("created_by") @db.Uuid

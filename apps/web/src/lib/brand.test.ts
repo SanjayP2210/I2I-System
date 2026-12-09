@@ -19,7 +19,7 @@ describe('product name and tab title', () => {
     expect(pageName('/')).toBe('Home');
     expect(pageName('/masters/parties')).toBe('Party Master');
     expect(pageName('/masters/parties/new')).toBe('Party Master');
-    expect(pageName('/system/audit')).toBe('Audit Log');
+    expect(pageName('/admin/audit')).toBe('Audit Log');
     expect(pageName('/masters/partiesx')).toBeUndefined();
     expect(pageName('/nowhere')).toBeUndefined();
   });

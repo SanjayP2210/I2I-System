@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-/** Product name as shown to users (docs/DECISIONS.md #12). */
+/** Product name as shown to users (docs/01_DECISIONS.md #1). */
 export const PRODUCT_NAME = 'I2I ERP System';
 
 /** Browser tab title: "<Page name> | I2I ERP System", or the bare product name when there is no page name. */

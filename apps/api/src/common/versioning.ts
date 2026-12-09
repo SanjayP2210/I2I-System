@@ -6,7 +6,9 @@ import { AuthUser } from './auth';
  * a count of 0 (after the row was already found in this tenant) means someone else saved first.
  */
 export function assertVersionMatched(count: number): void {
-  if (count === 0) throw new ConflictException('This record was changed by someone else. Reload it and try again.');
+  if (count === 0) {
+    throw new ConflictException({ code: 'VERSION_CONFLICT', message: 'This record was changed by someone else. Reload it and try again.' });
+  }
 }
 
 /** Fields every versioned update must set. */

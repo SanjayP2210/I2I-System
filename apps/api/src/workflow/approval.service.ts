@@ -16,14 +16,14 @@ export class ApprovalService {
    * - the approver entered the document (maker-checker), or
    * - none of the approver's active roles grants `permission`, or
    * - every role that grants it has a limit below `amount`.
-   * A role that grants the permission with no limit (null) allows any amount. The system Admin role has no limit.
+   * A role that grants the permission with no limit (null) allows any amount. Admin is no exception: its limits
+   * come from its role like any other (seeded with every Approve permission and no limit).
    */
   async assertCanApprove(u: AuthUser, permission: string, amount: number | string, entryUserId?: string | null): Promise<void> {
     if (!permission.endsWith('.approve')) throw new Error(`${permission} is not an approve permission`);
     if (entryUserId && entryUserId === u.userId) {
       throw new ForbiddenException('You entered this document, so another user must approve it');
     }
-    if (u.isAdmin) return;
     const grants = await this.prisma.rolePermission.findMany({
       where: {
         tenantId: u.tenantId, permission,

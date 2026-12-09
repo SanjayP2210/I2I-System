@@ -1,0 +1,104 @@
+import { Action, ALL_PERMISSIONS, MODULES, permKey } from './catalog';
+
+/** The 12 role keys seeded for every company (05_ROLES_PERMISSIONS). Stored in sys_role.key. */
+export const ROLE_KEYS = [
+  'admin', 'owner', 'sales', 'order_control', 'design', 'production',
+  'purchase', 'stores', 'quality', 'billing', 'accounts', 'service',
+] as const;
+export type RoleKey = (typeof ROLE_KEYS)[number];
+
+/** Admin is detected by this key, never by the role's name. */
+export const ADMIN_ROLE: RoleKey = 'admin';
+
+/** Name and description each seeded role starts with. A company may rename them; the key stays. */
+export const SEEDED_ROLES: Readonly<Record<RoleKey, { name: string; description: string }>> = {
+  admin: { name: 'Admin', description: 'Company, users, roles, masters and audit' },
+  owner: { name: 'Owner / Management', description: 'Reports, dashboard and high-value approvals' },
+  sales: { name: 'Sales', description: 'Inquiries, quotations, order entry and party view' },
+  order_control: { name: 'Order control and planning', description: 'Order clearance, stock block, planning and invoice clearance' },
+  design: { name: 'Design and BOM', description: 'Part codes and bills of material' },
+  production: { name: 'Production', description: 'Production orders, indents for customised parts, inspection' },
+  purchase: { name: 'Purchase', description: 'Shortage, indents and purchase orders' },
+  stores: { name: 'Stores', description: 'Gate pass, GRN, issue and stock' },
+  quality: { name: 'Quality', description: 'QC inward, inspection and rejection memos' },
+  billing: { name: 'Dispatch and billing', description: 'Invoices, challans, e-way bills and dispatch serials' },
+  accounts: { name: 'Accounts', description: 'Vendor bills, payments, receipts, journals and notes' },
+  service: { name: 'Service', description: 'Service requests, free replacements, repairs and returns' },
+};
+
+/**
+ * The admin role always keeps these (01_DECISIONS #26), so a company can always manage its users and roles.
+ * Their View keys stay too, because any action includes View.
+ */
+export const ADMIN_LOCKED_PERMISSIONS: readonly string[] = ['sys.role.edit', 'sys.user.edit'];
+
+/** Which seeded roles work on each screen: the Role column of 07_PAGES_AND_ROUTES. Admin has every key. */
+const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
+  'sys.audit': ['owner'],
+  'mst.party': ['sales', 'accounts'],
+  'mst.item': ['design', 'stores', 'purchase'],
+  'mst.ledger': ['accounts'],
+  'sal.inquiry': ['sales'],
+  'sal.visit': ['sales'],
+  'sal.quotation': ['sales'],
+  'sal.proforma': ['sales'],
+  'ord.order': ['sales', 'order_control'],
+  'ord.clearance': ['order_control'],
+  'ord.stock_block': ['order_control'],
+  'ord.plan': ['order_control'],
+  'ord.invoice_clearance': ['order_control'],
+  'pur.shortage': ['purchase'],
+  'pur.indent': ['purchase', 'production'],
+  'pur.po': ['purchase'],
+  'sto.gate_pass': ['stores'],
+  'sto.grn': ['stores'],
+  'sto.issue': ['stores'],
+  'sto.stock': ['stores', 'purchase', 'production'],
+  'qc.inward': ['quality'],
+  'qc.inspection': ['quality', 'production'],
+  'qc.rejection_memo': ['quality'],
+  'prd.bom': ['design'],
+  'prd.order': ['production'],
+  'dis.invoice': ['billing'],
+  'dis.challan': ['billing', 'stores'],
+  'dis.eway_bill': ['billing'],
+  'dis.serial': ['stores', 'billing'],
+  'acc.vendor_bill': ['accounts'],
+  'acc.payment': ['accounts'],
+  'acc.receipt': ['accounts'],
+  'acc.journal': ['accounts'],
+  'acc.note': ['accounts'],
+  'ser.service_request': ['service'],
+  'ser.free_replacement': ['service'],
+  'ser.repair_jobcard': ['service'],
+  'ser.sales_return': ['service', 'sales'],
+  'rpt.order': ['order_control', 'owner'],
+  'rpt.invoice': ['billing', 'owner'],
+  'rpt.management': ['owner'],
+};
+
+/** Every user has staff expenses (05: base access), so every seeded role gets them. */
+const BASE_MODULE = 'exp';
+
+/**
+ * Actions a seeded role starts with on its screens. Delete, approve, cancel and override are control actions:
+ * an admin grants them in Role Master, with approval limits, because limits are never hardcoded.
+ */
+const WORKING_ACTIONS: readonly Action[] = ['view', 'create', 'edit', 'export', 'print'];
+
+/** Starting rights of a seeded role. */
+export function defaultRolePermissions(role: RoleKey): string[] {
+  if (role === ADMIN_ROLE) return [...ALL_PERMISSIONS];
+  const out: string[] = [];
+  for (const m of MODULES) {
+    for (const r of m.resources) {
+      const screen = `${m.key}.${r.key}`;
+      if (m.key !== BASE_MODULE && !SCREEN_ROLES[screen]?.includes(role)) continue;
+      for (const a of r.actions) if (WORKING_ACTIONS.includes(a)) out.push(permKey(m.key, r.key, a));
+    }
+  }
+  return out;
+}
+
+/** Screens listed in SCREEN_ROLES, for tests: each must exist in the catalog. */
+export const SEEDED_SCREENS: readonly string[] = Object.keys(SCREEN_ROLES);

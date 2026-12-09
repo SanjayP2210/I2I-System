@@ -1,0 +1,99 @@
+/**
+ * Document number patterns (06_FLOWS "Number series"). Tokens: {T} the company's short code, {B} the branch code,
+ * {FY} the financial-year code (for example 2627), {N:5} the running number padded to 5 digits. Numbers restart every
+ * financial year. Invoice series run per GSTIN registration; every other series per branch ({B} may tell branches apart).
+ */
+export const DEFAULT_SERIES: Readonly<Record<string, string>> = {
+  VR: '{T}/VR/{N:4}/{FY}',
+  QT: '{T}/QT/{N:5}/{FY}',
+  PRO: '{T}/PRO/{N:4}/{FY}',
+  // New orders use OP; OB is only the status of imported legacy orders (01_DECISIONS #15).
+  OP: '{T}/OP/{N:5}/{FY}',
+  PROD: '{T}/PROD/{N:5}/{FY}',
+  IND: '{T}/IND/{N:5}/{FY}',
+  POI: '{T}/G/POI/{FY}/{N:4}',
+  GR: '{T}/GR/{FY}/{N:5}',
+  QC: '{T}/QC/{N:5}/{FY}',
+  RJC: '{T}/RJC/{N:5}/{FY}',
+  SR: '{T}/SR/{N:5}/{FY}',
+  DC: '{T}/DC/{N:5}/{FY}',
+  SRT: '{T}/SRT/{N:5}/{FY}',
+  // Each company sets these in Settings (01_DECISIONS #31). The defaults are neutral: no company code, and invoice
+  // numbers stay within the 16 characters GST allows.
+  INV: 'INV/{FY}/{N:4}',
+  SINV: 'SINV/{FY}/{N:4}',
+  FOC: 'FOC/{FY}/{N:4}',
+  RGP: 'RGP/{FY}/{N:5}',
+  NGP: 'NGP/{FY}/{N:5}',
+};
+
+/** Series a company may re-pattern in Settings, with the label shown there. */
+export const CONFIGURABLE_SERIES = {
+  INV: 'Goods invoice (GST tax and OGS)',
+  SINV: 'Service invoice',
+  FOC: 'Free replacement invoice',
+  RGP: 'Returnable gate pass',
+  NGP: 'Non-returnable gate pass',
+} as const;
+export type ConfigurableSeries = keyof typeof CONFIGURABLE_SERIES;
+export const isConfigurableSeries = (docType: string): docType is ConfigurableSeries =>
+  Object.prototype.hasOwnProperty.call(CONFIGURABLE_SERIES, docType);
+
+/** GST invoice numbers: at most 16 characters of letters, digits, "-" and "/" (CGST Rules, rule 46). */
+export const INVOICE_SERIES: readonly ConfigurableSeries[] = ['INV', 'SINV', 'FOC'];
+
+/**
+ * Invoice numbers run in one series per GSTIN registration and financial year (01_DECISIONS #36): branches that
+ * share a GSTIN share each invoice series; a branch with its own GSTIN has its own. Every other series is per branch.
+ */
+export const isInvoiceSeries = (docType: string): boolean => (INVOICE_SERIES as readonly string[]).includes(docType);
+export const GST_INVOICE_NO_MAX = 16;
+
+/** Pure formatter: fills the tokens of a pattern. */
+export function formatDocNo(pattern: string, ctx: { tenant: string; fy: string; no: number; branch?: string }): string {
+  return pattern
+    .replace('{T}', ctx.tenant)
+    .replace('{B}', ctx.branch ?? '')
+    .replace('{FY}', ctx.fy)
+    .replace(/\{N:(\d)\}/, (_m, w) => String(ctx.no).padStart(Number(w), '0'));
+}
+
+/** The pattern a company uses for a document type: its own setting for the configurable series, else the default. */
+export function seriesPattern(docType: string, settings?: { numberPatterns?: Partial<Record<string, string>> } | null): string | undefined {
+  const own = isConfigurableSeries(docType) ? settings?.numberPatterns?.[docType]?.trim() : undefined;
+  return own || DEFAULT_SERIES[docType];
+}
+
+/** The longest number a pattern can give within its padding, e.g. INV/2627/9999. */
+export function longestDocNo(pattern: string, tenantCode: string, branchCode = ''): string {
+  const width = Number(/\{N:(\d)\}/.exec(pattern)?.[1] ?? 1);
+  return formatDocNo(pattern, { tenant: tenantCode, fy: '2627', no: 10 ** width - 1, branch: branchCode });
+}
+
+/**
+ * Why a pattern cannot be used for this series, or null if it can. branchCode: the company's longest branch code,
+ * so the GST length check holds for every branch.
+ */
+export function invalidSeriesPattern(docType: string, pattern: string, tenantCode: string, branchCode = ''): string | null {
+  const p = pattern.trim();
+  if (!p) return 'Enter a pattern';
+  if (p.length > 40) return 'At most 40 characters';
+  const count = (re: RegExp) => (p.match(re) ?? []).length;
+  if (count(/\{N:[1-9]\}/g) !== 1 || count(/\{N/g) !== 1) return 'Must contain the running number once, for example {N:4}';
+  if (count(/\{FY\}/g) !== 1) return 'Must contain {FY} once: numbers restart every financial year';
+  if (count(/\{T\}/g) > 1) return '{T} may appear at most once';
+  if (count(/\{B\}/g) > 1) return '{B} may appear at most once';
+  if (isInvoiceSeries(docType) && count(/\{B\}/g)) {
+    return 'An invoice series is shared by every branch on the same GSTIN, so it cannot contain the branch code {B}';
+  }
+  const literal = p.replace(/\{N:[1-9]\}|\{FY\}|\{T\}|\{B\}/g, '');
+  if (/[{}]/.test(literal)) return 'Unknown token: use only {T}, {B}, {FY} and {N:digits}';
+  if (!/^[A-Za-z0-9/-]*$/.test(literal)) return 'Use only letters, digits, "/" and "-"';
+  if ((INVOICE_SERIES as readonly string[]).includes(docType)) {
+    const longest = longestDocNo(p, tenantCode, branchCode);
+    if (longest.length > GST_INVOICE_NO_MAX) {
+      return `GST allows at most ${GST_INVOICE_NO_MAX} characters in an invoice number; ${longest} has ${longest.length}`;
+    }
+  }
+  return null;
+}

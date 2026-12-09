@@ -1,0 +1,56 @@
+# Build and test on every push and pull request (01_DECISIONS #35).
+# Same steps as a developer runs locally: npm run build, npm test, npm run test:e2e.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      # Same image, credentials and host port as infra/docker-compose.yml. Test data only.
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: erp
+          POSTGRES_PASSWORD: erp
+          POSTGRES_DB: erp
+        ports: ['5433:5432']
+        options: >-
+          --health-cmd "pg_isready -U erp"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # Read by the Prisma schema; the e2e suite uses its own erp_e2e database and a random JWT secret (test/env-setup.ts).
+      DATABASE_URL: postgresql://erp:erp@localhost:5433/erp
+      E2E_DATABASE_URL: postgresql://erp:erp@localhost:5433/erp_e2e
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Build (shared, API with Prisma client, web)
+        run: npm run build
+
+      - name: Unit tests (API and web)
+        run: npm test
+
+      - name: End-to-end tests (API against Postgres)
+        run: npm run test:e2e

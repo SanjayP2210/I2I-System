@@ -27,13 +27,15 @@ export default function Login() {
   useDocumentTitle('Sign in');
 
   const from = (location.state as { from?: string } | null)?.from;
-  if (user) return <Navigate to={landingPath(user, from)} replace />;
+  if (user) return <Navigate to={user.context.branch && user.context.fy ? landingPath(user, from) : '/context'} replace state={{ from }} />;
 
   const onSubmit = async (v: Parsed) => {
     setError(null);
     try {
       const profile = await login(v.tenant, v.username, v.password);
-      navigate(landingPath(profile, from), { replace: true });
+      // With one branch and a current year the choice is made already; otherwise the user picks them next.
+      if (profile.context.branch && profile.context.fy) navigate(landingPath(profile, from), { replace: true });
+      else navigate('/context', { replace: true, state: { from } });
     } catch (e) {
       setError(e instanceof ApiError && e.status === 401 ? 'Company code, username or password is incorrect.' : errorText(e));
     }

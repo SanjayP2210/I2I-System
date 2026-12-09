@@ -11,7 +11,7 @@ const PAGE_SIZE = 25;
 
 /**
  * Server-paged list backed by ?q=&page= in the URL, so Back returns to the same page and search.
- * The API returns { rows, total } and caps pageSize at 100.
+ * The API returns { items, total, page, pageSize } and caps pageSize at 100.
  */
 export function useServerList<T>(key: string, path: string) {
   const [params, setParams] = useSearchParams();

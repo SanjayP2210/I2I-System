@@ -63,7 +63,7 @@ export default function Audit() {
               <tr><th className="px-3 py-2">When</th><th className="px-3 py-2">User</th><th className="px-3 py-2">Action</th><th className="px-3 py-2">Record</th><th className="px-3 py-2">Details</th></tr>
             </thead>
             <tbody>
-              {log.data?.rows.map((r) => (
+              {log.data?.items.map((r) => (
                 <Fragment key={r.id}>
                   <tr className="border-t border-border">
                     <td className="whitespace-nowrap px-3 py-2 tabular-nums">{formatDateTime(r.createdAt)}</td>
@@ -90,7 +90,7 @@ export default function Audit() {
                   )}
                 </Fragment>
               ))}
-              {!log.data?.rows.length && <tr><td colSpan={5} className="px-3 py-8 text-center text-muted-foreground">{log.isLoading ? 'Loading…' : 'No entries for these filters.'}</td></tr>}
+              {!log.data?.items.length && <tr><td colSpan={5} className="px-3 py-8 text-center text-muted-foreground">{log.isLoading ? 'Loading…' : 'No entries for these filters.'}</td></tr>}
             </tbody>
           </table>
           <div className="flex items-center justify-between border-t border-border px-3 py-2 text-sm text-muted-foreground">

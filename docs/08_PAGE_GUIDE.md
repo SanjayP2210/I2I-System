@@ -1,0 +1,96 @@
+# 08 Page-by-page guide
+
+How each screen of the new ERP works, cluster by cluster, in the order a user meets them. Every list page has the same tools: search, saved filters, group by, export and a New button. Every document has Entry By, Auth By and a change history, and every document number is a link. Pages marked (assumed) were locked in the legacy login and follow the proposed design in `10_LOCKED_PAGES_DESIGN.md`.
+
+### A. Sales and Pre-sales
+
+| Page | What the user does | What the system does | Next |
+|---|---|---|---|
+| Inquiry Entry | Sales records a lead: party, contact, machine interest, source (client, exhibition, visit) | Creates the lead; checks for a duplicate party; shows follow-ups due | Visit or quotation |
+| Visit Entry | Records a visit with date, people, outcome and next action ({T}/VR) | Links to the lead; adds the next action to My work | Quotation |
+| Sales Activity | One page for daily diary, minutes of meeting, application update, exhibition entry and visit report | Groups entries by customer and by day | Reports and follow-ups |
+| Customer Quotation Entry | Picks the party and items, sets price, business terms and payment terms ({T}/QT) | Fills prices from the item master; Sales head authorises; PDF is produced; Open and Close are filters on the list | Proforma or order |
+| Proforma Invoice | Raised when the client must pay in advance ({T}/PRO) | Copies items from the quotation; tracks the advance received | Order Entry |
+| Order Entry | Converts an accepted quotation with one click, or books directly; sets order type and the client PO number ({T}/OP; `OB` is only the status of imported legacy orders) | Copies items, terms and prices; status moves from Booked to Authorised after Auth By | Order Clearance |
+| Customer Setup | Maintains the client's addresses, GSTIN, payment terms and contacts | Duplicate check on GSTIN and name; fills city and state | Used by every order |
+
+### B. Order Control and Planning
+
+| Page | What the user does | What the system does | Next |
+|---|---|---|---|
+| Order Clearance | Order control opens an authorised order and sets the confirmed amount, production quantity, material rate and the Make Invoice flag | Checks credit and payment terms; checks that every item has a BOM and raises a Design task if one is missing | Stock Block |
+| Order Stock Block | Reserves stock against the order lines | Shows free stock and shortage per item; a hold, cancel or split releases the block automatically | Planning |
+| Production Planning | Sets design, purchase and production dates per order on one board | Warns when a date clashes with a shortage; updates the order timeline | Production order |
+| Order Report | One report for booking, region, in hand, pending summary, stock, BOM and PO status, and pending lines | Filters by month, region, customer and status; every figure opens the list behind it | Management View |
+| Invoice Clearance | Order control lists orders ready to invoice and releases them | Hard stop: payment terms must be met; only Admin can override, with a reason that is logged and reported | Invoice Entry |
+
+### C. Purchase
+
+| Page | What the user does | What the system does | Next |
+|---|---|---|---|
+| Material Shortage List | Purchase reviews what is short for confirmed orders | Calculates need from BOMs against stock and open POs; creates a draft indent | Indent List |
+| Indent List | Purchase or Factory raises or edits an indent ({T}/IND), optionally against an order or production order | Approver authorises; approved indents group by vendor into draft POs | Purchase Order |
+| Purchase Order | Reviews the draft PO, sets terms, tax, QC type and the order it serves ({T}/G/POI) | Fills vendor prices; checks the approval limit; sends to the vendor after Auth By | Gate Pass and GRN |
+| Purchase Lines View | Tracks pending indent, PO and requisition lines | One list with pending quantity and delivery date; overdue lines escalate | Follow-up with the vendor |
+
+### D. Stores and Quality
+
+| Page | What the user does | What the system does | Next |
+|---|---|---|---|
+| Gate Pass | Security or Stores records returnable and non-returnable movement in and out | Links to a PO or challan; open returnable passes show their age | GRN |
+| Goods Receipt Note | Stores opens the GRN from the PO; quantities are pre-filled; enters what arrived ({T}/GR) | Every line starts on QC hold; stock is not yet available | QC Inward |
+| QC Inward | Quality inspects each line and records accepted and rejected quantity ({T}/QC) | Accepted quantity releases stock; rejected quantity creates a rejection memo and a debit note draft | Stock, Vendor Bill |
+| GRN and Pending Views | Stores and Quality watch what is waiting | One list with age: GRNs waiting for QC, GRN lines, job-card GRNs | QC Inward |
+| Daily Inspection | Quality records measured deviations on machined parts with accept, conditional accept, rework or reject quantities | Keeps a history per item and per vendor | Production decisions |
+| Stock reports | Item Stock Statement, Stock in WIP, Item Consumption and Min/Max, rebuilt | One stock view per item: stock, WIP, reserved, shortage, consumption and reorder level | Indents |
+
+### E. Production
+
+| Page | What the user does | What the system does | Next |
+|---|---|---|---|
+| Bill of Material | Design builds a multi-level BOM: lines with make or buy source, sub-BOM, drawing revision, vendor; copies from another BOM; locks it | Part codes are created with the BOM; a locked BOM cannot change without a revision; shows cost roll-up and linked orders | Production order |
+| Prod. Order List | Production creates an order of one of three types: S.O. Production ({T}/PROD against an order), Sub Production (child of a parent) or Production Stock | Shows material availability per line as red or green; Auth By releases it; order status moves to Part Execute then Executed as work completes | Invoice Clearance |
+
+### F. Dispatch and Invoice
+
+| Page | What the user does | What the system does | Next |
+|---|---|---|---|
+| Invoice Entry | Billing opens the draft that Invoice Clearance created; checks party, ship-to, items, HSN and tax, business terms, transporter | Picks the type (GST Tax, GST Service, GST OGS, Free Replacement); numbers it (REG, RES, REFOC); Billing head authorises; the e-invoice IRN and e-way bill are generated in line | Dispatch Sr. No. |
+| Dispatch Sr. No. | Stores scans or enters the serial number of each machine per invoice line | Writes to the serial register linked to item, production order, invoice and warranty | Goods leave |
+| Dispatch Challan (assumed) | Dispatch raises a challan for goods that leave before an invoice or without a sale | Takes serial numbers from Dispatch Sr. No.; stock leaves on the challan; converts to the invoice in one click | Invoice Entry |
+| Invoice Report | One report for invoice list, industry, region summary, dispatch details, pending orders and production-invoice links | Filters by period, party, region and industry; exports | Management View |
+
+### G. Accounts
+
+| Page | What the user does | What the system does | Next |
+|---|---|---|---|
+| Vendor Bill | Accounts enters the supplier's bill against a PO and GRN | Shows the three-way match (PO, accepted GRN quantity, bill); flags any difference; Checked By then Auth By | Payment |
+| Payment | Accounts selects the supplier's open bills and pays | Pays accepted quantity only; reduces the payable by any debit note; blocked until the match passes | Ledger |
+| Receipt | Accounts records a customer receipt and allocates it to invoices | Allocates against the open items the invoice created; handles part and advance receipts | Ledger |
+| Journal, Debit and Credit Notes | Accounts posts adjustments; debit note comes from a rejection, credit note from a sales return | Drafts are created automatically from the source document; Accounts head approves | Ledger |
+| Ledger View, Party Balance, Form Receivable | Accounts and Owner read ledgers, balances and receivable ageing | Paged and indexed; ageing by party; drill from a balance to the open items | Follow-up on dues |
+| Ledger Master, Currency Master, Payment Terms List | Accounts maintains ledgers, 6 currencies and the payment terms | Payment terms are structured (advance %, balance %, trigger, days); legacy ledger boxes are not carried over | Used by orders and bills |
+
+### H. After-sales
+
+| Page | What the user does | What the system does | Next |
+|---|---|---|---|
+| Service Request | Service records a client's call ({T}/SR) with machine serial number and problem | Finds the machine and warranty from the serial register; assigns an engineer | Visit, repair or replacement |
+| Free Replacement Req | Service requests a replacement under warranty | Warranty check from the serial register; approver authorises; creates a free-replacement order and a REFOC invoice with no payment step | Order and Invoice Entry |
+| Repair JobCard | Service opens a job card for a chargeable or warranty repair ({T}/RJC) | A GRN records the part received; a chargeable job creates an invoice, a warranty job closes without one | Invoice Entry or close |
+| Sales Return (assumed) | Sales raises a return against an invoice; Stores receives; Quality inspects | Fills items and serial numbers from the invoice; outcome is replacement, repair or a credit note | Credit note or order |
+
+### I. Admin and Masters
+
+| Page | What the user does | What the system does | Next |
+|---|---|---|---|
+| Party Master | Maintains customers, suppliers, principals, transporters and group companies in one record with roles | Mandatory category, region and industry; duplicate check on GSTIN and name; GSTIN lookup | Used everywhere |
+| CITY | Maintains country, state and city | Validates the party address and fills the state code for GST | Party Master |
+| Item Master | Stores, Design and Purchase maintain items in one record; each role sees its own columns | Auto prefix for part codes; vendor price grid, godown min and max, serial flag; Admin, Basic, Sales, Stores and Vendor views become role views | BOM, orders, POs |
+| User Master | Admin creates users and sets the reporting tree | Assigns roles and branch; a user cannot approve their own documents | Role Master |
+| Role Master | Admin sets screen rights, approval limits, hidden fields and users per role, for the 12 seeded roles (the Admin role included) and the company's own roles | Applies on each user's next request, without signing in again; every change is logged; the Admin role always keeps Users: Edit and Role Master: Edit; the company never has zero active Admins | All pages |
+| Computer Registration | Admin approves a device before a user can log in from it | Blocks unregistered devices | Login |
+| Communication Module | Admin and Sales set email types, templates and bulk email or SMS | Sends and logs messages; one place for templates | Customers |
+| Staff Expense Module | Staff enter cash vouchers, events, petrol, T.A. bills and tour advances | Routes to the reporting head for approval | Accounts |
+| Management View (assumed) | Owner reads the dashboard: orders booked, confirmed, invoiced, received, balance, top customers and red flags | Every figure opens the list behind it | Reports |
+| Menu, search and profile | Everyone uses the sidebar, Ctrl K search and My work; password change is in the profile menu | Replaces Menu List, Calculator, Help File and Change Password pages | Any page |

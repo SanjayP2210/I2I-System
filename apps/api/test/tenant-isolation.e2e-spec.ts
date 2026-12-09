@@ -32,7 +32,7 @@ describe('Tenant isolation (e2e)', () => {
     bIds.item = await post('/masters/items', { code: 'BI1', name: 'Beta Bolt', purchaseRate: 7 });
     bIds.ledger = await post('/masters/ledgers', { code: 'BL1', name: 'Beta Cash', group: 'ASSET' });
     bIds.role = await post('/roles', { name: 'Beta Clerk', permissions: ['mst.item.view'] });
-    bIds.user = await post('/users', { username: 'betaclerk', fullName: 'Beta Clerk', password: invented(), roleIds: [bIds.role] });
+    bIds.user = await post('/users', { username: 'betaclerk', fullName: 'Beta Clerk', password: invented(), roleIds: [bIds.role], branchIds: [B.branchId] });
   });
   afterAll(() => t.close());
 
@@ -44,7 +44,7 @@ describe('Tenant isolation (e2e)', () => {
     it(`tenant A cannot see tenant B's ${key} in lists or search`, async () => {
       const all = await t.http().get(`/api/v1/masters/${path}?pageSize=100`).set(bearer(a));
       expect(all.status).toBe(200);
-      expect(all.body.rows.every((r: { tenantId: string }) => r.tenantId === A.id)).toBe(true);
+      expect(all.body.items.every((r: { tenantId: string }) => r.tenantId === A.id)).toBe(true);
       const search = await t.http().get(`/api/v1/masters/${path}?q=Beta`).set(bearer(a));
       expect(search.body.total).toBe(0);
     });
@@ -64,10 +64,11 @@ describe('Tenant isolation (e2e)', () => {
   });
 
   it("tenant A's user list never includes tenant B's users, and editing one is 404", async () => {
-    const list = await t.http().get('/api/v1/users').set(bearer(a));
+    const list = await t.http().get('/api/v1/users?pageSize=100').set(bearer(a));
     expect(list.status).toBe(200);
-    expect(list.body.map((u: { id: string }) => u.id)).not.toContain(bIds.user);
-    expect(list.body.map((u: { id: string }) => u.id)).not.toContain(B.admin.id);
+    expect(list.body.items.map((u: { id: string }) => u.id)).not.toContain(bIds.user);
+    expect(list.body.items.map((u: { id: string }) => u.id)).not.toContain(B.admin.id);
+    expect((await t.http().get(`/api/v1/users/${bIds.user}`).set(bearer(a))).status).toBe(404);
     const edit = await t.http().put(`/api/v1/users/${bIds.user}`).set(bearer(a)).send({ rowVersion: 1, fullName: 'Taken over', isActive: false });
     expect(edit.status).toBe(404);
     const after = await t.prisma.user.findUniqueOrThrow({ where: { id: bIds.user } });
@@ -76,8 +77,9 @@ describe('Tenant isolation (e2e)', () => {
   });
 
   it("tenant A's role list never includes tenant B's roles, and editing or deleting one is 404", async () => {
-    const list = await t.http().get('/api/v1/roles').set(bearer(a));
-    const ids = list.body.map((r: { id: string }) => r.id);
+    const list = await t.http().get('/api/v1/roles?pageSize=100').set(bearer(a));
+    const ids = list.body.items.map((r: { id: string }) => r.id);
+    expect((await t.http().get(`/api/v1/roles/${bIds.role}`).set(bearer(a))).status).toBe(404);
     expect(ids).not.toContain(bIds.role);
     expect(ids).not.toContain(B.adminRoleId);
     const edit = await t.http().put(`/api/v1/roles/${bIds.role}`).set(bearer(a)).send({ rowVersion: 1, name: 'Taken over', permissions: [] });
@@ -88,20 +90,33 @@ describe('Tenant isolation (e2e)', () => {
 
   it("tenant A cannot give its users tenant B's roles (including B's Admin), on create or edit", async () => {
     const create = await t.http().post('/api/v1/users').set(bearer(a))
-      .send({ username: 'crossuser', fullName: 'Cross User', password: invented(), roleIds: [B.adminRoleId] });
+      .send({ username: 'crossuser', fullName: 'Cross User', password: invented(), roleIds: [B.adminRoleId], branchIds: [A.branchId] });
     expect(create.status).toBe(404);
 
-    const me = (await t.http().get('/api/v1/users').set(bearer(a))).body.find((u: { id: string }) => u.id === A.admin.id);
+    const me = (await t.http().get(`/api/v1/users/${A.admin.id}`).set(bearer(a))).body;
     const edit = await t.http().put(`/api/v1/users/${A.admin.id}`).set(bearer(a)).send({ rowVersion: me.rowVersion, roleIds: [A.adminRoleId, B.adminRoleId] });
     expect(edit.status).toBe(404);
     const links = await t.prisma.userRole.findMany({ where: { userId: A.admin.id } });
     expect(links.map((l) => l.roleId)).toEqual([A.adminRoleId]);
   });
 
+  it("tenant A cannot give its users tenant B's branches, on create or edit, nor work in one", async () => {
+    const create = await t.http().post('/api/v1/users').set(bearer(a))
+      .send({ username: 'crossbranch', fullName: 'Cross Branch', password: invented(), roleIds: [A.roles.sales], branchIds: [B.branchId] });
+    expect(create.status).toBe(404);
+    const me = (await t.http().get(`/api/v1/users/${A.admin.id}`).set(bearer(a))).body;
+    const edit = await t.http().put(`/api/v1/users/${A.admin.id}`).set(bearer(a)).send({ rowVersion: me.rowVersion, branchIds: [A.branchId, B.branchId] });
+    expect(edit.status).toBe(404);
+    expect((await t.prisma.userBranch.findMany({ where: { userId: A.admin.id } })).map((l) => l.branchId)).toEqual([A.branchId]);
+    // Both companies have a branch coded HO: the header names A's own, never B's.
+    const res = await t.http().get('/api/v1/auth/me').set(bearer(a)).set('X-Branch', 'HO');
+    expect(res.body.context.branch.id).toBe(A.branchId);
+  });
+
   it("tenant A's audit log never shows tenant B's entries", async () => {
     const all = await t.http().get('/api/v1/audit?pageSize=100').set(bearer(a));
     expect(all.status).toBe(200);
-    expect(all.body.rows.every((r: { tenantId: string }) => r.tenantId === A.id)).toBe(true);
+    expect(all.body.items.every((r: { tenantId: string }) => r.tenantId === A.id)).toBe(true);
     for (const id of Object.values(bIds)) {
       const one = await t.http().get(`/api/v1/audit?entityId=${id}`).set(bearer(a));
       expect(one.body.total).toBe(0);
@@ -112,7 +127,9 @@ describe('Tenant isolation (e2e)', () => {
 
   it("tenant A changing its settings does not touch tenant B's settings", async () => {
     const before = (await t.http().get('/api/v1/settings').set(bearer(b))).body;
-    const res = await t.http().put('/api/v1/settings').set(bearer(a)).send({ challanRequiredBeforeInvoice: !before.challanRequiredBeforeInvoice, stockValuation: 'FIFO' });
+    const own = (await t.http().get('/api/v1/settings').set(bearer(a))).body;
+    const res = await t.http().put('/api/v1/settings').set(bearer(a))
+      .send({ rowVersion: own.rowVersion, challanRequiredBeforeInvoice: !before.challanRequiredBeforeInvoice, stockValuation: 'FIFO', numberPatterns: { INV: 'AL/{FY}/{N:4}' } });
     expect(res.status).toBe(200);
     expect((await t.http().get('/api/v1/settings').set(bearer(b))).body).toEqual(before);
   });

@@ -1,31 +1,25 @@
 import { execSync } from 'child_process';
 import { join } from 'path';
 import { PrismaClient } from '@prisma/client';
-import { e2eDatabaseName, e2eDatabaseUrl } from './e2e-db';
+import { isStaleRun, newRunName, RUN_ENV, urlFor } from './e2e-db';
 
-/** Creates the e2e database if needed, applies all migrations, and deletes every row so each run starts empty. */
+/**
+ * Creates this run's own database and applies all migrations (see e2e-db.ts for why each run has its own).
+ * Also drops run databases left over by killed runs. Never empties a database another run may be using.
+ */
 export default async function globalSetup() {
-  const url = e2eDatabaseUrl();
-  const name = e2eDatabaseName();
-
-  const server = new URL(url);
-  server.pathname = '/postgres';
-  const admin = new PrismaClient({ datasources: { db: { url: server.toString() } } });
+  const name = newRunName();
+  const admin = new PrismaClient({ datasources: { db: { url: urlFor('postgres') } } });
   try {
-    const found = await admin.$queryRaw<{ n: number }[]>`SELECT 1 AS n FROM pg_database WHERE datname = ${name}`;
-    if (!found.length) await admin.$executeRawUnsafe(`CREATE DATABASE "${name}"`); // name checked by e2eDatabaseUrl
+    const all = await admin.$queryRaw<{ datname: string }[]>`SELECT datname FROM pg_database`;
+    for (const { datname } of all) {
+      if (isStaleRun(datname)) await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${datname}" WITH (FORCE)`);
+    }
+    await admin.$executeRawUnsafe(`CREATE DATABASE "${name}"`); // name made by newRunName: letters, digits, _
   } finally {
     await admin.$disconnect();
   }
-
-  execSync('npx prisma migrate deploy', { cwd: join(__dirname, '..'), env: { ...process.env, DATABASE_URL: url }, stdio: 'pipe' });
-
-  const db = new PrismaClient({ datasources: { db: { url } } });
-  try {
-    const tables = await db.$queryRaw<{ tablename: string }[]>`
-      SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
-    if (tables.length) await db.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(', ')} CASCADE`);
-  } finally {
-    await db.$disconnect();
-  }
+  execSync('npx prisma migrate deploy', { cwd: join(__dirname, '..'), env: { ...process.env, DATABASE_URL: urlFor(name) }, stdio: 'pipe' });
+  // Test workers start after global setup and inherit this.
+  process.env[RUN_ENV] = name;
 }

@@ -91,8 +91,8 @@ describe('Route guards (e2e)', () => {
 
   it('every permission a route names exists in the catalog Role Master shows', async () => {
     const catalog = (await t.http().get('/api/v1/roles/catalog').set(bearer((await signIn(t, co.code, co.admin)).accessToken))).body;
-    const valid = new Set(catalog.modules.flatMap((m: { key: string; resources: { key: string }[] }) =>
-      m.resources.flatMap((r) => catalog.actions.map((a: string) => `${m.key}.${r.key}.${a}`))));
+    const valid = new Set(catalog.modules.flatMap((m: { key: string; resources: { key: string; actions: string[] }[] }) =>
+      m.resources.flatMap((r) => r.actions.map((a) => `${m.key}.${r.key}.${a}`))));
     const unknown = routes.filter((r) => r.permission && !valid.has(r.permission)).map((r) => `${key(r)} -> ${r.permission}`);
     expect(unknown).toEqual([]);
   });

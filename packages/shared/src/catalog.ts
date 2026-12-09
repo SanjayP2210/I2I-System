@@ -1,0 +1,135 @@
+/**
+ * Permission catalog: every key the server checks and Role Master shows (05_ROLES_PERMISSIONS).
+ * Key format: <module>.<resource>.<action>. The module is the short prefix of the module that owns the data
+ * (its table prefix, 01_DECISIONS #16); the resource is the owning table without its prefix, singular.
+ * Adding a key later: add it here, and grant it to every company's admin role in the migration that ships it.
+ */
+
+/** Every action, in the order Role Master shows them. Each resource lists the ones that apply to it. */
+export const ACTIONS = ['view', 'create', 'edit', 'delete', 'approve', 'cancel', 'override', 'export', 'print'] as const;
+export type Action = (typeof ACTIONS)[number];
+
+/** The 13 module prefixes. */
+export const MODULE_KEYS = ['sys', 'mst', 'sal', 'ord', 'pur', 'sto', 'qc', 'prd', 'dis', 'acc', 'ser', 'exp', 'rpt'] as const;
+export type ModuleKey = (typeof MODULE_KEYS)[number];
+
+export interface CatalogResource { key: string; label: string; actions: readonly Action[] }
+export interface CatalogModule { key: ModuleKey; label: string; resources: readonly CatalogResource[] }
+
+/** Masters are deactivated, never deleted (02 rule 5); approve is for maker-checker on masters. */
+const MASTER: readonly Action[] = ['view', 'create', 'edit', 'approve', 'export', 'print'];
+/** Documents move through status steps and are cancelled with a reason, never deleted (05 actions). */
+const DOCUMENT: readonly Action[] = ['view', 'create', 'edit', 'approve', 'cancel', 'export', 'print'];
+/** Registers kept by hand, with no approval step. */
+const RECORD: readonly Action[] = ['view', 'create', 'edit', 'export', 'print'];
+/** Read-only reports. */
+const REPORT: readonly Action[] = ['view', 'export', 'print'];
+
+const res = (key: string, label: string, actions: readonly Action[]): CatalogResource => ({ key, label, actions });
+
+export const MODULES: readonly CatalogModule[] = [
+  { key: 'sys', label: 'System', resources: [
+    res('user', 'Users', ['view', 'create', 'edit', 'export', 'print']),
+    res('role', 'Role Master', ['view', 'create', 'edit', 'delete', 'export', 'print']),
+    res('setting', 'Settings', ['view', 'edit']),
+    res('branch', 'Branches', ['view', 'create', 'edit', 'export', 'print']),
+    res('fy', 'Financial Years', ['view', 'create', 'edit', 'export', 'print']),
+    res('audit', 'Audit Log', REPORT),
+    res('import', 'Data Import', ['view', 'create']),
+  ] },
+  { key: 'mst', label: 'Masters', resources: [
+    res('party', 'Party Master', MASTER),
+    res('item', 'Item Master', MASTER),
+    res('ledger', 'Ledger Master', MASTER),
+  ] },
+  { key: 'sal', label: 'Sales', resources: [
+    res('inquiry', 'Inquiry', DOCUMENT),
+    res('visit', 'Visit', DOCUMENT),
+    res('quotation', 'Quotation', DOCUMENT),
+    res('proforma', 'Proforma Invoice', DOCUMENT),
+  ] },
+  { key: 'ord', label: 'Orders', resources: [
+    res('order', 'Order Entry', DOCUMENT),
+    res('clearance', 'Order Clearance', DOCUMENT),
+    res('stock_block', 'Order Stock Block', DOCUMENT),
+    res('plan', 'Production Planning', ['view', 'edit', 'export', 'print']),
+    // Approve releases an order for invoicing; override passes the hard stop with a logged reason (Admin by default).
+    res('invoice_clearance', 'Invoice Clearance', ['view', 'create', 'approve', 'override', 'export', 'print']),
+  ] },
+  { key: 'pur', label: 'Purchase', resources: [
+    res('shortage', 'Material Shortage List', REPORT),
+    res('indent', 'Indent', DOCUMENT),
+    res('po', 'Purchase Order', DOCUMENT),
+  ] },
+  { key: 'sto', label: 'Stores', resources: [
+    res('gate_pass', 'Gate Pass', DOCUMENT),
+    res('grn', 'Goods Receipt Note', DOCUMENT),
+    res('issue', 'Issue to Production', DOCUMENT),
+    res('stock', 'Stock Reports', REPORT),
+  ] },
+  { key: 'qc', label: 'Quality', resources: [
+    res('inward', 'QC Inward', DOCUMENT),
+    res('inspection', 'Daily Inspection', DOCUMENT),
+    res('rejection_memo', 'Rejection Memo', DOCUMENT),
+  ] },
+  { key: 'prd', label: 'Production', resources: [
+    res('bom', 'Bill of Material', DOCUMENT),
+    res('order', 'Production Order', DOCUMENT),
+  ] },
+  { key: 'dis', label: 'Dispatch', resources: [
+    res('invoice', 'Invoice', DOCUMENT),
+    res('challan', 'Dispatch Challan', DOCUMENT),
+    res('eway_bill', 'E-way Bill', DOCUMENT),
+    res('serial', 'Dispatch Serial Numbers', RECORD),
+  ] },
+  { key: 'acc', label: 'Accounts', resources: [
+    res('vendor_bill', 'Vendor Bill', DOCUMENT),
+    res('payment', 'Payment', DOCUMENT),
+    res('receipt', 'Receipt', DOCUMENT),
+    res('journal', 'Journal', DOCUMENT),
+    res('note', 'Debit and Credit Notes', DOCUMENT),
+  ] },
+  { key: 'ser', label: 'After-sales', resources: [
+    res('service_request', 'Service Request', DOCUMENT),
+    res('free_replacement', 'Free Replacement', DOCUMENT),
+    res('repair_jobcard', 'Repair Job Card', DOCUMENT),
+    res('sales_return', 'Sales Return', DOCUMENT),
+  ] },
+  { key: 'exp', label: 'Staff Expenses', resources: [
+    res('cash_voucher', 'Cash Voucher', DOCUMENT),
+    res('petrol_bill', 'Petrol Bill', DOCUMENT),
+    res('ta_bill', 'T.A. Bill', DOCUMENT),
+    res('tour_advance', 'Tour Advance', DOCUMENT),
+  ] },
+  { key: 'rpt', label: 'Reports', resources: [
+    res('order', 'Order Report', REPORT),
+    res('invoice', 'Invoice Report', REPORT),
+    res('management', 'Management View', REPORT),
+  ] },
+];
+
+export const permKey = (module: string, resource: string, action: string) => `${module}.${resource}.${action}`;
+
+/** Every key in the catalog. */
+export const ALL_PERMISSIONS: readonly string[] = MODULES.flatMap((m) =>
+  m.resources.flatMap((r) => r.actions.map((a) => permKey(m.key, r.key, a))));
+
+const KNOWN: ReadonlySet<string> = new Set(ALL_PERMISSIONS);
+export const isKnownPermission = (key: string): boolean => KNOWN.has(key);
+
+/** The View key of the screen a key belongs to ('sys.role.edit' gives 'sys.role.view'). */
+export const viewKeyOf = (key: string): string => `${key.slice(0, key.lastIndexOf('.'))}.view`;
+
+/**
+ * Role Master's rule "any action includes View": returns the keys, without duplicates, plus the View key of every
+ * screen they touch (when that screen has a View action).
+ */
+export function withImpliedView(keys: Iterable<string>): string[] {
+  const out = new Set<string>();
+  for (const k of keys) {
+    out.add(k);
+    const view = viewKeyOf(k);
+    if (KNOWN.has(view)) out.add(view);
+  }
+  return [...out];
+}

@@ -1,9 +1,10 @@
 import {
-  CanActivate, createParamDecorator, ExecutionContext, ForbiddenException,
+  BadRequestException, CanActivate, createParamDecorator, ExecutionContext, ForbiddenException,
   Injectable, SetMetadata, UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
+import { ADMIN_ROLE, BRANCH_HEADER, FY_HEADER } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 
 /** The signed-in user as every handler sees it. Built from the database on each request, never from the token alone. */
@@ -11,9 +12,22 @@ export interface AuthUser {
   userId: string;
   tenantId: string;
   username: string;
+  /** Union of the permissions of the user's active roles. Admin too: its rights come from its role. */
   permissions: string[];
+  /** Holds the role with key `admin`. Used for the "never zero active Admins" rule, not to skip checks. */
   isAdmin: boolean;
+  /** Fields (snake_case) hidden by any of the user's active roles; removed from every request and response. */
+  hiddenFields: string[];
+  /** Active branches this user works in (sys_user_branch). */
+  branches: BranchRef[];
+  /** The branch of this request (X-Branch), checked against `branches`; undefined when the header is not sent. */
+  branch?: BranchRef;
+  /** The financial year of this request (X-FY), checked against the company's years. */
+  fy?: FyRef;
 }
+
+export interface BranchRef { id: string; code: string; name: string }
+export interface FyRef { id: string; code: string; isOpen: boolean }
 
 /** What the access token carries: identity only. Permissions and the active flag are read fresh per request. */
 export interface AccessClaims {
@@ -42,9 +56,14 @@ export async function loadAuthUser(prisma: PrismaService, userId: string, tenant
       where: { id: userId, tenantId, isActive: true },
       select: {
         id: true, username: true,
+        branches: {
+          where: { isActive: true, branch: { tenantId, isActive: true } },
+          select: { branch: { select: { id: true, code: true, name: true } } },
+          orderBy: { branch: { code: 'asc' } },
+        },
         roles: {
           where: { role: { tenantId, isActive: true } },
-          select: { role: { select: { name: true, isSystem: true, permissions: { select: { permission: true } } } } },
+          select: { role: { select: { key: true, permissions: { select: { permission: true } }, hiddenFields: { select: { field: true } } } } },
         },
       },
     }),
@@ -55,13 +74,50 @@ export async function loadAuthUser(prisma: PrismaService, userId: string, tenant
     tenantId,
     username: user.username,
     permissions: [...new Set(user.roles.flatMap((r) => r.role.permissions.map((p) => p.permission)))],
-    isAdmin: user.roles.some((r) => r.role.name === 'Admin' && r.role.isSystem),
+    isAdmin: user.roles.some((r) => r.role.key === ADMIN_ROLE),
+    hiddenFields: [...new Set(user.roles.flatMap((r) => r.role.hiddenFields.map((h) => h.field)))],
+    branches: user.branches.map((b) => b.branch),
   };
 }
 
 /**
+ * Reads X-Branch and X-FY (codes) for a signed-in user. A branch must be one of the user's active branches
+ * (403 BRANCH_NOT_ALLOWED); a year must be an active year of the company (400 FY_NOT_FOUND).
+ */
+export async function resolveContext(prisma: PrismaService, user: AuthUser, headers: Record<string, string | string[] | undefined>): Promise<void> {
+  const one = (name: string) => { const v = headers[name.toLowerCase()]; return (Array.isArray(v) ? v[0] : v)?.trim(); };
+  const branchCode = one(BRANCH_HEADER);
+  if (branchCode) {
+    const branch = user.branches.find((b) => b.code === branchCode.toUpperCase());
+    if (!branch) throw new ForbiddenException({ code: 'BRANCH_NOT_ALLOWED', message: `You do not work in branch ${branchCode}` });
+    user.branch = branch;
+  }
+  const fyCode = one(FY_HEADER);
+  if (fyCode) {
+    const fy = await prisma.financialYear.findFirst({ where: { tenantId: user.tenantId, code: fyCode, isActive: true }, select: { id: true, code: true, isOpen: true } });
+    if (!fy) throw new BadRequestException({ code: 'FY_NOT_FOUND', message: `Unknown financial year ${fyCode}` });
+    user.fy = fy;
+  }
+}
+
+/** Branch and year a document is written in. Every query of branch-owned data filters by both. */
+export interface WorkContext { tenantId: string; branchId: string; branchCode: string; fyCode: string; fyOpen: boolean }
+
+/** The work context of a request; 400 CONTEXT_REQUIRED when X-Branch or X-FY is missing. */
+export function requireContext(user: AuthUser): WorkContext {
+  if (!user.branch || !user.fy) {
+    throw new BadRequestException({ code: 'CONTEXT_REQUIRED', message: 'Choose a branch and a financial year (X-Branch and X-FY headers)' });
+  }
+  return { tenantId: user.tenantId, branchId: user.branch.id, branchCode: user.branch.code, fyCode: user.fy.code, fyOpen: user.fy.isOpen };
+}
+
+/** Handler parameter for branch-owned routes: @Context() ctx: WorkContext. */
+export const Context = createParamDecorator((_d, ctx: ExecutionContext): WorkContext => requireContext(ctx.switchToHttp().getRequest().user));
+
+/**
  * Verifies the bearer token, then reloads the user from the database so a deactivation, a removed role or a
- * changed role takes effect on the very next request. Finally checks the route's required permission.
+ * changed role takes effect on the very next request. Then checks the route's required permission, and the branch
+ * and financial year the request names (X-Branch, X-FY).
  */
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -84,9 +140,12 @@ export class AuthGuard implements CanActivate {
     if (!user) throw new UnauthorizedException();
     req.user = user;
     const need = this.reflector.getAllAndOverride<string>(PERM, [ctx.getHandler(), ctx.getClass()]);
-    if (need && !user.isAdmin && !user.permissions.includes(need)) {
+    // No bypass for Admin: Admin edits its own role in Role Master, so its rights must come from that role.
+    if (need && !user.permissions.includes(need)) {
       throw new ForbiddenException(`Missing permission ${need}`);
     }
+    // Branch access (sys_user_branch) is enforced on every request that names a branch.
+    await resolveContext(this.prisma, user, req.headers);
     return true;
   }
 }

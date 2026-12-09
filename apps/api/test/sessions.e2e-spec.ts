@@ -1,5 +1,5 @@
 import { JwtService } from '@nestjs/jwt';
-import { e2eDatabaseName } from './e2e-db';
+import { isRunName, runDatabaseName } from './e2e-db';
 import { bearer, createTestApp, makeRole, makeTenant, makeUser, signIn, TestApp, TestTenant } from './helpers';
 
 /**
@@ -11,7 +11,7 @@ describe('Sessions and per-request access (e2e)', () => {
   let co: TestTenant;
   let adminToken: string;
 
-  const getUser = async (id: string) => (await t.http().get('/api/v1/users').set(bearer(adminToken))).body.find((u: { id: string }) => u.id === id);
+  const getUser = async (id: string) => (await t.http().get(`/api/v1/users/${id}`).set(bearer(adminToken))).body;
 
   beforeAll(async () => {
     t = await createTestApp();
@@ -20,9 +20,10 @@ describe('Sessions and per-request access (e2e)', () => {
   });
   afterAll(() => t.close());
 
-  it('runs against the e2e database, not the dev one', async () => {
+  it('runs against its own run database, not the dev one or another run', async () => {
     const [{ db }] = await t.prisma.$queryRaw<{ db: string }[]>`SELECT current_database() AS db`;
-    expect(db).toBe(e2eDatabaseName());
+    expect(db).toBe(runDatabaseName());
+    expect(isRunName(db)).toBe(true);
   });
 
   it('issues a 15-minute access token that carries identity only', async () => {
@@ -71,7 +72,7 @@ describe('Sessions and per-request access (e2e)', () => {
     const s = await signIn(t, co.code, u);
     expect((await t.http().get('/api/v1/masters/ledgers').set(bearer(s))).status).toBe(200);
 
-    const role = (await t.http().get('/api/v1/roles').set(bearer(adminToken))).body.find((r: { id: string }) => r.id === roleId);
+    const role = (await t.http().get(`/api/v1/roles/${roleId}`).set(bearer(adminToken))).body;
     const res = await t.http().put(`/api/v1/roles/${roleId}`).set(bearer(adminToken))
       .send({ rowVersion: role.rowVersion, name: 'Ledger reader', permissions: ['mst.item.view'] });
     expect(res.status).toBe(200);

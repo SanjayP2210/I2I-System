@@ -49,9 +49,9 @@ npm run test:e2e   # API end-to-end tests; needs `npm run db:up`. Uses its own e
 
 Sign in with company code `DEMO`, username `admin` and the password you seeded.
 
-Tests: `npm test` (API, Jest) and `npm test -w apps/web` (web, Vitest).
+CI (`.github/workflows/ci.yml`) runs the build, `npm test` and `npm run test:e2e` on every push and pull request.
 
 ## Where to read next
 
 - [CLAUDE.md](CLAUDE.md): working rules for this project (tenant isolation, permissions, audit, maker-checker)
-- [docs/](docs/): the source of truth. Start with `DECISIONS.md` and `ARCHITECTURE.md`. `CONTEXT.md` has the current build status.
+- [docs/](docs/): the source of truth. Start with `00_OVERVIEW.md` (document map), `01_DECISIONS.md` and `02_ARCHITECTURE.md`. `15_CURRENT_STATUS.md` has the current build status and the pages coverage.
