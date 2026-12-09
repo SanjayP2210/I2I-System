@@ -31,3 +31,14 @@ Reference when a page or flow needs field-level detail: 09_LEGACY_PAGE_MAP, 10_L
 - Work in small steps. After each step: build, run tests, fix errors, then update docs/15_CURRENT_STATUS.md (what is done, what is next).
 - Add a Jest test for every business rule (numbering, approval limits, gates, tenant isolation, permission guards).
 - Keep pages full-page (no pop-up forms) and follow docs/13_UX_GUIDELINES.md.
+
+## Token-saving rules (follow these to keep usage low)
+- Read only the files a task needs. Start from the docs named in the prompt; open the large references (docs/09, 12_*, 16) only when the task touches that area. Never read the whole repo to "get oriented".
+- Search before reading: use grep or file search to find the right file and lines, then read just that part.
+- While working, run only the tests that cover the files you changed. Run the full suite once before each commit and once before reporting.
+- Show only failing test output (the failing lines), not the whole log.
+- Keep replies short: a summary of at most 10 lines, then the commands the owner must run. No recaps of steps already taken.
+- Use small, focused commits. Do not re-verify work that tests already prove.
+- When the context meter passes about 50%, finish the current step, update docs/15_CURRENT_STATUS.md and tell the owner to start a fresh session.
+- Do not start background loops, watchers or repeated test runs. Never leave a process running after the task.
+- Prefer the smaller model for mechanical work (renames, docs edits, small fixes) when the owner allows it.
