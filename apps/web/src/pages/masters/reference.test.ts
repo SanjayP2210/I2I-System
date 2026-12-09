@@ -21,4 +21,16 @@ describe('reference master forms', () => {
       expect(d.fields.length).toBeGreaterThan(0);
     }
   });
+
+  it('lock a standard GST slab (only Active can change) and leave a company slab editable', () => {
+    const row = { id: 'x', rowVersion: 1, isActive: true };
+    expect(MASTERS['tax-rates'].locked!({ ...row, isStandard: true })).toMatch(/vendor/);
+    expect(MASTERS['tax-rates'].locked!({ ...row, isStandard: false })).toBeNull();
+  });
+
+  it('send the date a changed HSN rate applies from', () => {
+    const body = toBody(MASTERS.hsn, { code: '84581100', description: 'Lathe', taxId: 't5', rateFrom: '2025-09-22', isService: false, isActive: true }, { id: 'x', rowVersion: 2, isActive: true });
+    expect(body).toMatchObject({ taxId: 't5', rateFrom: '2025-09-22', rowVersion: 2 });
+    expect(toBody(MASTERS.hsn, { code: '84581100', description: 'Lathe', taxId: 't5', rateFrom: '', isActive: true })).toMatchObject({ rateFrom: null });
+  });
 });

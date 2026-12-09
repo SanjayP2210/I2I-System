@@ -30,7 +30,7 @@ export async function provisionStandardData(db: Db, tenantId: string): Promise<v
     data: STANDARD_GST_RATES.map((t) => {
       const g = splitGst(t.rate);
       return {
-        tenantId, code: t.code, name: t.name, rate: t.rate, cgstRate: g.cgst, sgstRate: g.sgst, igstRate: g.igst, isActive: t.isActive,
+        tenantId, code: t.code, name: t.name, rate: t.rate, cgstRate: g.cgst, sgstRate: g.sgst, igstRate: g.igst, isActive: t.isActive, isStandard: true,
         effectiveFrom: t.effectiveFrom ? new Date(t.effectiveFrom) : null, effectiveTo: t.effectiveTo ? new Date(t.effectiveTo) : null,
       };
     }),

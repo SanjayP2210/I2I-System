@@ -93,8 +93,12 @@ export const STANDARD_UOMS: readonly { code: string; name: string }[] = [
 /**
  * GST rate slabs (total rate; intra-state it splits into equal CGST and SGST, inter-state it is IGST). The slabs in
  * force since 22 September 2025 are active; 12% and 28%, retired on that date, are kept inactive for older records.
- * Rates are statutory, so they are standard data, not company settings; a company can add or retire slabs.
+ * Rates are statutory, so they are standard data maintained by the vendor through migrations (01_DECISIONS #37):
+ * companies cannot change a standard slab, only deactivate or reactivate it (28% still applies to some tobacco goods),
+ * and they may add their own slabs for other special rates (for example concessional or notified rates).
  */
+/** The date GST began: the earliest rate date of an HSN/SAC code. */
+export const GST_START_DATE = '2017-07-01';
 export const STANDARD_GST_RATES: readonly { code: string; name: string; rate: string; isActive: boolean; effectiveFrom?: string; effectiveTo?: string }[] = [
   { code: 'GST0', name: 'Nil rated (0%)', rate: '0', isActive: true },
   { code: 'GST0.25', name: 'GST 0.25%', rate: '0.25', isActive: true },

@@ -2,7 +2,7 @@ import { BadRequestException, Controller, Injectable, Module, Param, Post, Query
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiTags } from '@nestjs/swagger';
 import * as ExcelJS from 'exceljs';
-import { PARTY_TYPES, splitGst } from '@erp/shared';
+import { PARTY_TYPES, splitGst, GST_START_DATE } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
@@ -204,6 +204,14 @@ export class ImportService {
         const data = good.map((g) => ({ ...stripHiddenDeep(g.data, keys), ...stamp }));
         const table = { parties: tx.party, items: tx.item, cities: tx.city, hsn: tx.hsn }[kind] as unknown as { createMany: (a: object) => Promise<{ count: number }> };
         const r = await table.createMany({ data, skipDuplicates: true });
+        if (kind === 'hsn') {
+          // Each new code's rate is dated from the start of GST or of its slab, whichever is later (01_DECISIONS #37).
+          await tx.$executeRaw`
+            INSERT INTO "mst_hsn_rate" ("id", "tenant_id", "hsn_id", "tax_id", "effective_from", "created_by", "updated_by")
+            SELECT gen_random_uuid(), h."tenant_id", h."id", h."tax_id", GREATEST(${GST_START_DATE}::date, COALESCE(t."effective_from", ${GST_START_DATE}::date)), ${u.userId}::uuid, ${u.userId}::uuid
+            FROM "mst_hsn" h JOIN "mst_tax" t ON t."id" = h."tax_id"
+            WHERE h."tenant_id" = ${u.tenantId}::uuid AND NOT EXISTS (SELECT 1 FROM "mst_hsn_rate" r WHERE r."hsn_id" = h."id")`;
+        }
         await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'IMPORT', entity: kind, after: { created: r.count, skipped: rows.length - r.count, newCities: newCities.size } }, tx);
         return r.count;
       });

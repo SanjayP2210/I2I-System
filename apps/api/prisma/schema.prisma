@@ -475,6 +475,9 @@ model Tax {
   effectiveFrom DateTime? @map("effective_from") @db.Date
   effectiveTo   DateTime? @map("effective_to") @db.Date
   hsnCodes      Hsn[]
+  hsnRates      HsnRate[]
+  /// A standard slab (vendor-maintained by migration, 01 #37): companies may only deactivate or reactivate it
+  isStandard    Boolean   @default(false) @map("is_standard")
   isActive      Boolean   @default(true) @map("is_active")
   createdAt     DateTime  @default(now()) @map("created_at")
   createdBy     String?   @map("created_by") @db.Uuid
@@ -487,24 +490,48 @@ model Tax {
 }
 
 model Hsn {
-  id          String   @id @default(uuid()) @db.Uuid
-  tenantId    String   @map("tenant_id") @db.Uuid
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
   code        String // HSN (goods, 4 to 8 digits) or SAC (services, 6 digits starting 99)
   description String
-  isService   Boolean  @default(false) @map("is_service")
-  taxId       String   @map("tax_id") @db.Uuid
-  tax         Tax      @relation(fields: [taxId], references: [id])
-  isActive    Boolean  @default(true) @map("is_active")
-  createdAt   DateTime @default(now()) @map("created_at")
-  createdBy   String?  @map("created_by") @db.Uuid
-  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
-  updatedBy   String?  @map("updated_by") @db.Uuid
-  rowVersion  Int      @default(1) @map("row_version")
+  isService   Boolean   @default(false) @map("is_service")
+  taxId       String    @map("tax_id") @db.Uuid
+  tax         Tax       @relation(fields: [taxId], references: [id])
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  rowVersion  Int       @default(1) @map("row_version")
   items       Item[]
+  rates       HsnRate[]
 
   @@unique([tenantId, code])
   @@index([taxId])
   @@map("mst_hsn")
+}
+
+/// The GST rate of an HSN/SAC code from a date (01 #37): a document takes the rate in force on its own date, so a
+/// rate change never alters old documents. mst_hsn.tax_id is the rate with the latest effective_from.
+model HsnRate {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  hsnId         String   @map("hsn_id") @db.Uuid
+  hsn           Hsn      @relation(fields: [hsnId], references: [id])
+  taxId         String   @map("tax_id") @db.Uuid
+  tax           Tax      @relation(fields: [taxId], references: [id])
+  effectiveFrom DateTime @map("effective_from") @db.Date
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at")
+  createdBy     String?  @map("created_by") @db.Uuid
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?  @map("updated_by") @db.Uuid
+  rowVersion    Int      @default(1) @map("row_version")
+
+  @@unique([tenantId, hsnId, effectiveFrom])
+  @@index([hsnId])
+  @@index([taxId])
+  @@map("mst_hsn_rate")
 }
 
 model Godown {

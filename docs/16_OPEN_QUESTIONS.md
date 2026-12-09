@@ -156,6 +156,15 @@ Which Master pages (Email Bulk, SMS, Suggestion Box, Screen Marquee) are still u
 - Cloud provider, data residency, WhatsApp and SMS provider, languages.
 - Bill-wise settlement detail in Accounts (the legacy forms do not show it; the open-items design in `11_ACCOUNTS_PROCESS.md` is the proposal).
 
+## Resolved on 2026-12-10 (recorded in 01_DECISIONS.md)
+
+- GST slabs seeded per company (0, 0.25, 3, 5, 18, 40; 12 and 28 inactive), who maintains them, and old documents keeping old rates: standard slabs vendor-maintained and locked, companies deactivate or add their own; dated HSN rates (01 #37).
+
+## Still open on GST (Phase 2)
+
+- Tax category on the item or HSN code (nil rated, exempt, non-GST, zero-rated): decided in principle (01 #37); where it sits (item, HSN code or both) and how it maps to GSTR-1 and GSTR-3B are settled when Phase 2 invoicing starts.
+- Reverse charge (RCM) on SAC codes for purchase bills, and whether any client needs compensation cess (tobacco only since 22 September 2025): to confirm with a client's CA.
+
 ## Resolved on 2026-12-09 (recorded in 01_DECISIONS.md)
 
 - "At least two Admins" (10, proposal): replaced by never zero active Admins (01 #27).
