@@ -31,10 +31,13 @@ model Branch {
   code         String
   name         String
   gstin        String?
+  // GST state code (two digits): the first two characters of the GSTIN when there is one.
+  stateCode    String?        @map("state_code")
   address      String?
   isActive     Boolean        @default(true) @map("is_active")
   tenant       Tenant         @relation(fields: [tenantId], references: [id])
   numberSeries NumberSeries[]
+  users        UserBranch[]
   createdAt    DateTime       @default(now()) @map("created_at")
   createdBy    String?        @map("created_by") @db.Uuid
   updatedAt    DateTime       @default(now()) @updatedAt @map("updated_at")
@@ -51,7 +54,8 @@ model FinancialYear {
   code       String // e.g. 2627
   startDate  DateTime @map("start_date") @db.Date
   endDate    DateTime @map("end_date") @db.Date
-  isCurrent  Boolean  @default(false) @map("is_current")
+  isCurrent  Boolean  @default(false) @map("is_current") // the year offered first at login; one per company
+  isOpen     Boolean  @default(true) @map("is_open") // a closed year takes no new documents or numbers
   isActive   Boolean  @default(true) @map("is_active")
   createdAt  DateTime @default(now()) @map("created_at")
   createdBy  String?  @map("created_by") @db.Uuid
@@ -70,9 +74,9 @@ model User {
   fullName     String       @map("full_name")
   email        String?
   passwordHash String       @map("password_hash")
-  branchId     String?      @map("branch_id") @db.Uuid
   isActive     Boolean      @default(true) @map("is_active")
   roles        UserRole[]
+  branches     UserBranch[]
   devices      UserDevice[]
   createdAt    DateTime     @default(now()) @map("created_at")
   createdBy    String?      @map("created_by") @db.Uuid
@@ -162,6 +166,26 @@ model UserRole {
   @@map("sys_user_role")
 }
 
+/// Branch access (05_ROLES_PERMISSIONS): a user works only in the branches listed here.
+model UserBranch {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  branchId   String   @map("branch_id") @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch     Branch   @relation(fields: [branchId], references: [id])
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+
+  @@unique([userId, branchId])
+  @@index([branchId])
+  @@map("sys_user_branch")
+}
+
 model UserDevice {
   // One signed-in session (browser or device). Holds the hash of its current refresh token, never the token.
   id         String    @id @default(uuid()) @db.Uuid
@@ -188,7 +212,7 @@ model UserDevice {
 model NumberSeries {
   id         String   @id @default(uuid()) @db.Uuid
   tenantId   String   @map("tenant_id") @db.Uuid
-  // Null = one series for all branches. Per-branch series come with the branch work (the unique key then adds branch).
+  // Every series the app issues is per branch. Null is kept for a future "one series for all branches" option (01_DECISIONS #29).
   branchId   String?  @map("branch_id") @db.Uuid
   docType    String   @map("doc_type") // e.g. QT, PRO, OP, INV
   fyCode     String   @map("fy_code")
@@ -202,7 +226,7 @@ model NumberSeries {
   updatedBy  String?  @map("updated_by") @db.Uuid
   rowVersion Int      @default(1) @map("row_version")
 
-  @@unique([tenantId, docType, fyCode])
+  @@unique([tenantId, branchId, docType, fyCode])
   @@index([branchId])
   @@map("sys_number_series")
 }

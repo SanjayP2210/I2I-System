@@ -32,6 +32,8 @@ export const MODULES: readonly CatalogModule[] = [
     res('user', 'Users', ['view', 'create', 'edit', 'export', 'print']),
     res('role', 'Role Master', ['view', 'create', 'edit', 'delete', 'export', 'print']),
     res('setting', 'Settings', ['view', 'edit']),
+    res('branch', 'Branches', ['view', 'create', 'edit', 'export', 'print']),
+    res('fy', 'Financial Years', ['view', 'create', 'edit', 'export', 'print']),
     res('audit', 'Audit Log', REPORT),
     res('import', 'Data Import', ['view', 'create']),
   ] },

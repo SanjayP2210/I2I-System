@@ -37,15 +37,21 @@ export async function createTestApp(opts: { discovery?: boolean; override?: { pr
 }
 
 export interface TestUser { id: string; username: string; password: string }
-export interface TestTenant { id: string; code: string; adminRoleId: string; roles: Record<RoleKey, string>; admin: TestUser }
+export interface TestTenant {
+  id: string; code: string; adminRoleId: string; roles: Record<RoleKey, string>; admin: TestUser;
+  /** The Head Office branch (code HO) and the open, current financial year 2627, as the seed makes them. */
+  branchId: string; branchCode: string; fyCode: string;
+}
 
-/** An invented company with its 12 seeded roles and one admin user, like the seed creates. */
+/** An invented company with a Head Office branch, an open year 2627, its 12 seeded roles and one admin, like the seed. */
 export async function makeTenant(prisma: PrismaService, label = 'Test Co'): Promise<TestTenant> {
   const code = `T${uniq()}`;
   const tenant = await prisma.tenant.create({ data: { code, name: `${label} ${code}`, settings: DEFAULT_SETTINGS as object } });
+  const branch = await prisma.branch.create({ data: { tenantId: tenant.id, code: 'HO', name: 'Head Office' } });
+  await prisma.financialYear.create({ data: { tenantId: tenant.id, code: '2627', startDate: new Date('2026-04-01'), endDate: new Date('2027-03-31'), isCurrent: true } });
   const roles = await provisionTenantRoles(prisma, tenant.id);
   const admin = await makeUser(prisma, tenant.id, [roles.admin], 'admin');
-  return { id: tenant.id, code, adminRoleId: roles.admin, roles, admin };
+  return { id: tenant.id, code, adminRoleId: roles.admin, roles, admin, branchId: branch.id, branchCode: 'HO', fyCode: '2627' };
 }
 
 export async function makeRole(
@@ -62,7 +68,9 @@ export async function makeRole(
   return role.id;
 }
 
-export async function makeUser(prisma: PrismaService, tenantId: string, roleIds: string[], prefix = 'user'): Promise<TestUser> {
+/** A user with these roles, working in the given branches (by default every branch of the company). */
+export async function makeUser(prisma: PrismaService, tenantId: string, roleIds: string[], prefix = 'user', branchIds?: string[]): Promise<TestUser> {
+  const branches = branchIds ?? (await prisma.branch.findMany({ where: { tenantId }, select: { id: true } })).map((b) => b.id);
   const username = `${prefix}${uniq().toLowerCase()}`;
   const password = newPassword();
   const user = await prisma.user.create({
@@ -70,6 +78,7 @@ export async function makeUser(prisma: PrismaService, tenantId: string, roleIds:
       tenantId, username, fullName: `Sample ${prefix}`,
       passwordHash: await bcrypt.hash(password, 4), // low cost: test speed only
       roles: { create: roleIds.map((roleId) => ({ roleId, tenantId })) },
+      branches: { create: branches.map((branchId) => ({ branchId, tenantId })) },
     },
   });
   return { id: user.id, username, password };

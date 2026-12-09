@@ -1,6 +1,7 @@
 /**
- * Document number patterns (06_FLOWS "Number series"). Tokens: {T} the company's short code, {FY} the financial-year
- * code (for example 2627), {N:5} the running number padded to 5 digits. Numbers restart every financial year.
+ * Document number patterns (06_FLOWS "Number series"). Tokens: {T} the company's short code, {B} the branch code,
+ * {FY} the financial-year code (for example 2627), {N:5} the running number padded to 5 digits. Every branch has its
+ * own series, restarting every financial year; put {B} in a pattern to keep two branches' numbers apart.
  */
 export const DEFAULT_SERIES: Readonly<Record<string, string>> = {
   VR: '{T}/VR/{N:4}/{FY}',
@@ -43,9 +44,10 @@ export const INVOICE_SERIES: readonly ConfigurableSeries[] = ['INV', 'SINV', 'FO
 export const GST_INVOICE_NO_MAX = 16;
 
 /** Pure formatter: fills the tokens of a pattern. */
-export function formatDocNo(pattern: string, ctx: { tenant: string; fy: string; no: number }): string {
+export function formatDocNo(pattern: string, ctx: { tenant: string; fy: string; no: number; branch?: string }): string {
   return pattern
     .replace('{T}', ctx.tenant)
+    .replace('{B}', ctx.branch ?? '')
     .replace('{FY}', ctx.fy)
     .replace(/\{N:(\d)\}/, (_m, w) => String(ctx.no).padStart(Number(w), '0'));
 }
@@ -57,13 +59,16 @@ export function seriesPattern(docType: string, settings?: { numberPatterns?: Par
 }
 
 /** The longest number a pattern can give within its padding, e.g. INV/2627/9999. */
-export function longestDocNo(pattern: string, tenantCode: string): string {
+export function longestDocNo(pattern: string, tenantCode: string, branchCode = ''): string {
   const width = Number(/\{N:(\d)\}/.exec(pattern)?.[1] ?? 1);
-  return formatDocNo(pattern, { tenant: tenantCode, fy: '2627', no: 10 ** width - 1 });
+  return formatDocNo(pattern, { tenant: tenantCode, fy: '2627', no: 10 ** width - 1, branch: branchCode });
 }
 
-/** Why a pattern cannot be used for this series, or null if it can. */
-export function invalidSeriesPattern(docType: string, pattern: string, tenantCode: string): string | null {
+/**
+ * Why a pattern cannot be used for this series, or null if it can. branchCode: the company's longest branch code,
+ * so the GST length check holds for every branch.
+ */
+export function invalidSeriesPattern(docType: string, pattern: string, tenantCode: string, branchCode = ''): string | null {
   const p = pattern.trim();
   if (!p) return 'Enter a pattern';
   if (p.length > 40) return 'At most 40 characters';
@@ -71,11 +76,12 @@ export function invalidSeriesPattern(docType: string, pattern: string, tenantCod
   if (count(/\{N:[1-9]\}/g) !== 1 || count(/\{N/g) !== 1) return 'Must contain the running number once, for example {N:4}';
   if (count(/\{FY\}/g) !== 1) return 'Must contain {FY} once: numbers restart every financial year';
   if (count(/\{T\}/g) > 1) return '{T} may appear at most once';
-  const literal = p.replace(/\{N:[1-9]\}|\{FY\}|\{T\}/g, '');
-  if (/[{}]/.test(literal)) return 'Unknown token: use only {T}, {FY} and {N:digits}';
+  if (count(/\{B\}/g) > 1) return '{B} may appear at most once';
+  const literal = p.replace(/\{N:[1-9]\}|\{FY\}|\{T\}|\{B\}/g, '');
+  if (/[{}]/.test(literal)) return 'Unknown token: use only {T}, {B}, {FY} and {N:digits}';
   if (!/^[A-Za-z0-9/-]*$/.test(literal)) return 'Use only letters, digits, "/" and "-"';
   if ((INVOICE_SERIES as readonly string[]).includes(docType)) {
-    const longest = longestDocNo(p, tenantCode);
+    const longest = longestDocNo(p, tenantCode, branchCode);
     if (longest.length > GST_INVOICE_NO_MAX) {
       return `GST allows at most ${GST_INVOICE_NO_MAX} characters in an invoice number; ${longest} has ${longest.length}`;
     }
