@@ -29,7 +29,7 @@ describe('Tenant isolation (e2e)', () => {
       return res.body.id as string;
     };
     bIds.party = await post('/masters/parties', { code: 'BP1', name: 'Beta Customer', type: 'CUSTOMER' });
-    bIds.item = await post('/masters/items', { code: 'BI1', name: 'Beta Bolt', purchaseRate: 7 });
+    bIds.item = await post('/masters/items', { code: 'BI1', name: 'Beta Bolt', purchaseRate: 7, uomId: B.uomId });
     bIds.ledger = await post('/masters/ledgers', { code: 'BL1', name: 'Beta Cash', group: 'ASSET' });
     bIds.role = await post('/roles', { name: 'Beta Clerk', permissions: ['mst.item.view'] });
     bIds.user = await post('/users', { username: 'betaclerk', fullName: 'Beta Clerk', password: invented(), roleIds: [bIds.role], branchIds: [B.branchId] });
@@ -54,7 +54,8 @@ describe('Tenant isolation (e2e)', () => {
     });
 
     it(`tenant A gets 404 editing tenant B's ${key}, and the row is unchanged`, async () => {
-      const res = await t.http().put(`/api/v1/masters/${path}/${bIds[key]}`).set(bearer(a)).send({ ...body, rowVersion: 1 });
+      // A valid body (an item needs a unit), so the refusal is the tenant check, not validation.
+      const res = await t.http().put(`/api/v1/masters/${path}/${bIds[key]}`).set(bearer(a)).send({ ...body, ...(path === 'items' ? { uomId: A.uomId } : {}), rowVersion: 1 });
       expect(res.status).toBe(404);
       const own = await t.http().get(`/api/v1/masters/${path}/${bIds[key]}`).set(bearer(b));
       expect(own.status).toBe(200);

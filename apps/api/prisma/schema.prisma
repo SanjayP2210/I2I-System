@@ -44,8 +44,12 @@ model Branch {
   updatedAt    DateTime       @default(now()) @updatedAt @map("updated_at")
   updatedBy    String?        @map("updated_by") @db.Uuid
   rowVersion   Int            @default(1) @map("row_version")
+  // State from the state master; state_code keeps its GST code for printing
+  stateId      String?        @map("state_id") @db.Uuid
+  state        State?         @relation(fields: [stateId], references: [id])
 
   @@unique([tenantId, code])
+  @@index([stateId])
   @@map("sys_branch")
 }
 
@@ -260,27 +264,34 @@ model AuditLog {
 // ---------- Masters ----------
 
 model Party {
-  id         String   @id @default(uuid()) @db.Uuid
-  tenantId   String   @map("tenant_id") @db.Uuid
-  code       String
-  name       String
-  type       String // PARTY_TYPES in packages/shared; check constraint mst_party_type_check
-  gstin      String?
-  pan        String?
-  city       String?
-  state      String?
-  phone      String?
-  email      String?
-  creditDays Int      @default(0) @map("credit_days")
-  isActive   Boolean  @default(true) @map("is_active")
-  createdAt  DateTime @default(now()) @map("created_at")
-  createdBy  String?  @map("created_by") @db.Uuid
-  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
-  updatedBy  String?  @map("updated_by") @db.Uuid
-  rowVersion Int      @default(1) @map("row_version")
+  id            String       @id @default(uuid()) @db.Uuid
+  tenantId      String       @map("tenant_id") @db.Uuid
+  code          String
+  name          String
+  type          String // PARTY_TYPES in packages/shared; check constraint mst_party_type_check
+  gstin         String?
+  pan           String?
+  phone         String?
+  email         String?
+  isActive      Boolean      @default(true) @map("is_active")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  createdBy     String?      @map("created_by") @db.Uuid
+  updatedAt     DateTime     @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?      @map("updated_by") @db.Uuid
+  rowVersion    Int          @default(1) @map("row_version")
+  // Address: the city (which belongs to a state) and the state, which also checks the GSTIN state code
+  cityId        String?      @map("city_id") @db.Uuid
+  stateId       String?      @map("state_id") @db.Uuid
+  paymentTermId String?      @map("payment_term_id") @db.Uuid
+  city          City?        @relation(fields: [cityId], references: [id])
+  state         State?       @relation(fields: [stateId], references: [id])
+  paymentTerm   PaymentTerm? @relation(fields: [paymentTermId], references: [id])
 
   @@unique([tenantId, code])
   @@index([tenantId, name])
+  @@index([cityId])
+  @@index([stateId])
+  @@index([paymentTermId])
   @@map("mst_party")
 }
 
@@ -289,9 +300,6 @@ model Item {
   tenantId     String   @map("tenant_id") @db.Uuid
   code         String
   name         String
-  uom          String   @default("NOS")
-  hsn          String?
-  gstRate      Decimal  @default(18) @map("gst_rate") @db.Decimal(5, 2) // a percentage, not a rate
   salesRate    Decimal  @default(0) @map("sales_rate") @db.Decimal(18, 4)
   purchaseRate Decimal  @default(0) @map("purchase_rate") @db.Decimal(18, 4)
   isActive     Boolean  @default(true) @map("is_active")
@@ -300,9 +308,16 @@ model Item {
   updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
   updatedBy    String?  @map("updated_by") @db.Uuid
   rowVersion   Int      @default(1) @map("row_version")
+  // Unit and HSN/SAC code come from their masters; the GST rate is the HSN code's rate
+  uomId        String   @map("uom_id") @db.Uuid
+  hsnId        String?  @map("hsn_id") @db.Uuid
+  uom          Uom      @relation(fields: [uomId], references: [id])
+  hsn          Hsn?     @relation(fields: [hsnId], references: [id])
 
   @@unique([tenantId, code])
   @@index([tenantId, name])
+  @@index([uomId])
+  @@index([hsnId])
   @@map("mst_item")
 }
 
@@ -360,6 +375,8 @@ model State {
   updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
   updatedBy    String?  @map("updated_by") @db.Uuid
   rowVersion   Int      @default(1) @map("row_version")
+  parties      Party[]
+  branches     Branch[]
 
   @@unique([tenantId, code])
   @@unique([tenantId, gstStateCode])
@@ -380,6 +397,7 @@ model City {
   updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
   updatedBy  String?  @map("updated_by") @db.Uuid
   rowVersion Int      @default(1) @map("row_version")
+  parties    Party[]
 
   @@unique([tenantId, stateId, name])
   @@index([stateId])
@@ -421,6 +439,7 @@ model PaymentTerm {
   updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
   updatedBy  String?  @map("updated_by") @db.Uuid
   rowVersion Int      @default(1) @map("row_version")
+  parties    Party[]
 
   @@unique([tenantId, code])
   @@map("mst_payment_term")
@@ -437,6 +456,7 @@ model Uom {
   updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
   updatedBy  String?  @map("updated_by") @db.Uuid
   rowVersion Int      @default(1) @map("row_version")
+  items      Item[]
 
   @@unique([tenantId, code])
   @@map("mst_uom")
@@ -480,6 +500,7 @@ model Hsn {
   updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
   updatedBy   String?  @map("updated_by") @db.Uuid
   rowVersion  Int      @default(1) @map("row_version")
+  items       Item[]
 
   @@unique([tenantId, code])
   @@index([taxId])

@@ -38,7 +38,7 @@ describe('Audit in the same transaction (e2e)', () => {
     const before = await audits();
     for (const [path, body, count] of [
       ['/masters/parties', { code: 'AF-P', name: MARK, type: 'CUSTOMER' }, () => t.prisma.party.count({ where: { tenantId: co.id, code: 'AF-P' } })],
-      ['/masters/items', { code: 'AF-I', name: MARK }, () => t.prisma.item.count({ where: { tenantId: co.id, code: 'AF-I' } })],
+      ['/masters/items', { code: 'AF-I', name: MARK, uomId: co.uomId }, () => t.prisma.item.count({ where: { tenantId: co.id, code: 'AF-I' } })],
       ['/masters/ledgers', { code: 'AF-L', name: MARK, group: 'ASSET' }, () => t.prisma.ledger.count({ where: { tenantId: co.id, code: 'AF-L' } })],
       ['/roles', { name: MARK, permissions: ['mst.item.view'] }, () => t.prisma.role.count({ where: { tenantId: co.id, name: MARK } })],
       ['/users', { username: 'auditfail', fullName: MARK, password: 'long-enough-1', roleIds: [co.roles.sales], branchIds: [co.branchId] }, () => t.prisma.user.count({ where: { tenantId: co.id, username: 'auditfail' } })],
@@ -52,9 +52,9 @@ describe('Audit in the same transaction (e2e)', () => {
   });
 
   it('an update is rolled back when its audit row fails, and the row keeps its version', async () => {
-    const ok = await send('post', '/masters/items', { code: 'AF-U', name: 'Sample Pin' });
+    const ok = await send('post', '/masters/items', { code: 'AF-U', name: 'Sample Pin', uomId: co.uomId });
     expect(ok.status).toBe(201);
-    const res = await send('put', `/masters/items/${ok.body.id}`, { code: 'AF-U', name: MARK, rowVersion: ok.body.rowVersion });
+    const res = await send('put', `/masters/items/${ok.body.id}`, { code: 'AF-U', name: MARK, uomId: co.uomId, rowVersion: ok.body.rowVersion });
     expect(res.status).toBe(500);
     const row = await t.prisma.item.findUniqueOrThrow({ where: { id: ok.body.id } });
     expect(row.name).toBe('Sample Pin');

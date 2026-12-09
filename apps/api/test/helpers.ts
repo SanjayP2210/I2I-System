@@ -42,6 +42,8 @@ export interface TestTenant {
   id: string; code: string; adminRoleId: string; roles: Record<RoleKey, string>; admin: TestUser;
   /** The Head Office branch (code HO) and the open, current financial year 2627, as the seed makes them. */
   branchId: string; branchCode: string; fyCode: string;
+  /** The company's NOS unit (standard data): items need a unit. */
+  uomId: string;
 }
 
 /** An invented company with the standard data, a Head Office branch, an open year 2627, its 12 seeded roles and one admin, like the seed. */
@@ -53,7 +55,8 @@ export async function makeTenant(prisma: PrismaService, label = 'Test Co'): Prom
   await provisionStandardData(prisma, tenant.id);
   const roles = await provisionTenantRoles(prisma, tenant.id);
   const admin = await makeUser(prisma, tenant.id, [roles.admin], 'admin');
-  return { id: tenant.id, code, adminRoleId: roles.admin, roles, admin, branchId: branch.id, branchCode: 'HO', fyCode: '2627' };
+  const nos = await prisma.uom.findFirstOrThrow({ where: { tenantId: tenant.id, code: 'NOS' } });
+  return { id: tenant.id, code, adminRoleId: roles.admin, roles, admin, branchId: branch.id, branchCode: 'HO', fyCode: '2627', uomId: nos.id };
 }
 
 export async function makeRole(

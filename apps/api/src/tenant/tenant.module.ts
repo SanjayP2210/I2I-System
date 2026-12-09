@@ -1,8 +1,9 @@
 import { BadRequestException, Body, Controller, Get, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsBoolean, IsInt, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, IsString, IsUUID, Matches, MaxLength } from 'class-validator';
 import { Transform } from 'class-transformer';
-import { BRANCH_CODE_RE, invalidFinancialYear, STATE_CODE_RE } from '@erp/shared';
+import { Prisma } from '@prisma/client';
+import { BRANCH_CODE_RE, invalidFinancialYear } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
@@ -17,7 +18,8 @@ class BranchDto {
   @Transform(upper) @IsString() @Matches(BRANCH_CODE_RE, { message: 'code: 1 to 10 capital letters, digits or "-"' }) code: string;
   @IsString() @MaxLength(100) name: string;
   @IsOptional() @Transform(upper) @Transform(blankToNull) @IsString() @Matches(GSTIN_RE, { message: 'gstin must be 15 characters, e.g. 27ABCDE1234F1Z5' }) gstin?: string | null;
-  @IsOptional() @Transform(blankToNull) @IsString() @Matches(STATE_CODE_RE, { message: 'stateCode is the two-digit GST state code' }) stateCode?: string | null;
+  /** The branch's state (state master); its GST code is kept on the branch for printing. Taken from the GSTIN when not given. */
+  @IsOptional() @IsUUID() stateId?: string | null;
   @IsOptional() @Transform(blankToNull) @IsString() @MaxLength(300) address?: string | null;
   @IsOptional() @IsBoolean() isActive?: boolean;
 }
@@ -41,11 +43,27 @@ class UpdateFyDto {
 
 const fail = (code: string, message: string) => new BadRequestException({ code, message });
 
-/** The state code follows the GSTIN: given alone it is checked against it, missing it is taken from it. */
-export function branchStateCode(gstin?: string | null, stateCode?: string | null): string | null {
-  if (gstin && stateCode && gstin.slice(0, 2) !== stateCode) throw fail('STATE_CODE_MISMATCH', `stateCode ${stateCode} does not match the GSTIN, which is for state ${gstin.slice(0, 2)}`);
-  return stateCode ?? (gstin ? gstin.slice(0, 2) : null);
+/**
+ * The branch's state comes from the state master: given, it must be the company's and match the GSTIN; not given,
+ * the GSTIN names it. Returns stateId and the GST state code copied for printing (null when the state has none).
+ */
+export async function branchState(tx: Prisma.TransactionClient, tenantId: string, gstin?: string | null, stateId?: string | null) {
+  const gstCode = gstin ? gstin.slice(0, 2) : undefined;
+  if (stateId) {
+    const state = await tx.state.findFirst({ where: { id: stateId, tenantId }, select: { gstStateCode: true, name: true } });
+    if (!state) throw new NotFoundException('State not found');
+    if (gstCode && state.gstStateCode !== gstCode) throw fail('STATE_CODE_MISMATCH', `The GSTIN is registered in state ${gstCode}, not ${state.name}`);
+    return { stateId, stateCode: state.gstStateCode };
+  }
+  if (gstCode) {
+    const state = await tx.state.findFirst({ where: { tenantId, gstStateCode: gstCode }, select: { id: true } });
+    if (!state) throw fail('STATE_CODE_MISMATCH', `No state with GST code ${gstCode}: check the GSTIN or add the state in Geography`);
+    return { stateId: state.id, stateCode: gstCode };
+  }
+  return { stateId: stateId ?? null, stateCode: null };
 }
+
+const BRANCH_INCLUDE = { state: { select: { id: true, code: true, name: true, gstStateCode: true } } } as const;
 
 /** Branches of the company (sys_branch). The person who creates a branch can work in it straight away. */
 @Injectable()
@@ -56,22 +74,22 @@ export class BranchesService {
     const p = paging(q);
     const where = { tenantId: u.tenantId, ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' as const } }, { code: { contains: q.q, mode: 'insensitive' as const } }] } : {}) };
     const [items, total] = await Promise.all([
-      this.prisma.branch.findMany({ where, orderBy: { code: 'asc' }, take: p.take, skip: p.skip }),
+      this.prisma.branch.findMany({ where, orderBy: { code: 'asc' }, include: BRANCH_INCLUDE, take: p.take, skip: p.skip }),
       this.prisma.branch.count({ where }),
     ]);
     return listPage(items, total, p);
   }
 
   async get(u: AuthUser, id: string) {
-    const row = await this.prisma.branch.findFirst({ where: { id, tenantId: u.tenantId } });
+    const row = await this.prisma.branch.findFirst({ where: { id, tenantId: u.tenantId }, include: BRANCH_INCLUDE });
     if (!row) throw new NotFoundException();
     return row;
   }
 
   create(u: AuthUser, dto: BranchDto) {
-    const data = { ...dto, stateCode: branchStateCode(dto.gstin, dto.stateCode) };
     return this.prisma.$transaction(async (tx) => {
-      const row = await tx.branch.create({ data: { ...data, tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId } });
+      const data = { ...dto, ...(await branchState(tx, u.tenantId, dto.gstin, dto.stateId)) };
+      const row = await tx.branch.create({ data: { ...data, tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId }, include: BRANCH_INCLUDE });
       await tx.userBranch.create({ data: { tenantId: u.tenantId, userId: u.userId, branchId: row.id, createdBy: u.userId, updatedBy: u.userId } });
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: 'branch', entityId: row.id, after: data }, tx);
       return row;
@@ -84,7 +102,7 @@ export class BranchesService {
       if (!before) throw new NotFoundException();
       // The code is in the X-Branch header, in sessions and possibly in document numbers ({B}): it never changes.
       if (dto.code !== before.code) throw fail('CODE_FIXED', 'A branch code cannot be changed');
-      const data = { ...dto, stateCode: branchStateCode(dto.gstin, dto.stateCode) };
+      const data = { ...dto, ...(await branchState(tx, u.tenantId, dto.gstin, dto.stateId)) };
       if (data.isActive === false && before.isActive) {
         const others = await tx.branch.count({ where: { tenantId: u.tenantId, isActive: true, id: { not: id } } });
         if (!others) throw fail('LAST_BRANCH', 'The company must keep at least one active branch');
@@ -92,7 +110,7 @@ export class BranchesService {
       const res = await tx.branch.updateMany({ where: { id, tenantId: u.tenantId, rowVersion }, data: { ...data, ...versionBump(u) } });
       assertVersionMatched(res.count);
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: 'branch', entityId: id, before, after: data }, tx);
-      return tx.branch.findFirstOrThrow({ where: { id, tenantId: u.tenantId } });
+      return tx.branch.findFirstOrThrow({ where: { id, tenantId: u.tenantId }, include: BRANCH_INCLUDE });
     });
   }
 }

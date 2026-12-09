@@ -18,7 +18,7 @@ describe('Hidden fields (e2e)', () => {
     admin = (await signIn(t, co.code, co.admin)).accessToken;
     clerkRole = await makeRole(t.prisma, co.id, ['mst.item.view', 'mst.item.create', 'mst.item.edit', 'sys.audit.view'], { name: 'Clerk', hidden: ['purchase_rate'] });
     clerk = (await signIn(t, co.code, await makeUser(t.prisma, co.id, [clerkRole], 'clerk'))).accessToken;
-    const res = await t.http().post('/api/v1/masters/items').set(bearer(admin)).send({ code: 'HF-1', name: 'Sample Gear', salesRate: 100, purchaseRate: 60 });
+    const res = await t.http().post('/api/v1/masters/items').set(bearer(admin)).send({ code: 'HF-1', name: 'Sample Gear', uomId: co.uomId, salesRate: 100, purchaseRate: 60 });
     itemId = res.body.id;
   });
   afterAll(() => t.close());
@@ -41,7 +41,7 @@ describe('Hidden fields (e2e)', () => {
   it('the clerk cannot change it on update; other fields still save; the response hides it', async () => {
     const { rowVersion } = await dbItem();
     const res = await t.http().put(`/api/v1/masters/items/${itemId}`).set(bearer(clerk))
-      .send({ rowVersion, code: 'HF-1', name: 'Sample Gear', salesRate: 99, purchaseRate: 1 });
+      .send({ rowVersion, code: 'HF-1', name: 'Sample Gear', uomId: co.uomId, salesRate: 99, purchaseRate: 1 });
     expect(res.status).toBe(200);
     expect(res.body).not.toHaveProperty('purchaseRate');
     const row = await dbItem();
@@ -50,7 +50,7 @@ describe('Hidden fields (e2e)', () => {
   });
 
   it('the clerk cannot set it on create', async () => {
-    const res = await t.http().post('/api/v1/masters/items').set(bearer(clerk)).send({ code: 'HF-2', name: 'Sample Shaft', purchaseRate: 5 });
+    const res = await t.http().post('/api/v1/masters/items').set(bearer(clerk)).send({ code: 'HF-2', name: 'Sample Shaft', uomId: co.uomId, purchaseRate: 5 });
     expect(res.status).toBe(201);
     expect(res.body).not.toHaveProperty('purchaseRate');
     const row = await t.prisma.item.findUniqueOrThrow({ where: { id: res.body.id } });
