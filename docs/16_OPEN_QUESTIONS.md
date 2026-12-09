@@ -156,12 +156,9 @@ Which Master pages (Email Bulk, SMS, Suggestion Box, Screen Marquee) are still u
 - Cloud provider, data residency, WhatsApp and SMS provider, languages.
 - Bill-wise settlement detail in Accounts (the legacy forms do not show it; the open-items design in `11_ACCOUNTS_PROCESS.md` is the proposal).
 
-## New questions (2026-12-09)
-
-- Branches in the same state share a GSTIN, and GST needs invoice numbers unique per GSTIN. Every branch now has its own series, so with the default patterns two such branches could issue the same invoice number. Should invoice numbers include the branch code ({B} in the pattern), or should invoices of a GSTIN share one series? Today a company can put {B} in its invoice patterns in Settings.
-
 ## Resolved on 2026-12-09 (recorded in 01_DECISIONS.md)
 
 - "At least two Admins" (10, proposal): replaced by never zero active Admins (01 #27).
 - Who owns which permission key: the module that owns the data, per 05 (01 #24).
 - Invoice and gate-pass number patterns (06 shows a legacy company prefix): tenant settings with a neutral default (01 #31).
+- Invoice numbers across branches of one GSTIN: one invoice series per GSTIN registration and financial year, shared by its branches; other documents keep a series per branch (01 #36).

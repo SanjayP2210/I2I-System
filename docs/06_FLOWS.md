@@ -109,6 +109,8 @@ Note on the order status `OB`: it is a legacy "Old Booked" status. Do not confus
 
 Built (01_DECISIONS #31): the default patterns are `DEFAULT_SERIES` in `packages/shared/src/numbering.ts`. The invoice and gate-pass rows above show a legacy company's prefix, so those five series (goods, service and free-replacement invoice; returnable and non-returnable gate pass) are company settings with neutral defaults: `INV/{FY}/nnnn`, `SINV/{FY}/nnnn`, `FOC/{FY}/nnnn`, `RGP/{FY}/nnnnn`, `NGP/{FY}/nnnnn`. Each company may set its own in Settings. A pattern must hold one running number and `{FY}`, and an invoice number may have at most 16 characters (GST).
 
+Which series a number comes from (01_DECISIONS #36): invoices (goods INV, service SINV, free replacement FOC) run one series per GSTIN registration and financial year. Branches that share a GSTIN share the series, so two of them can never issue the same invoice number. A branch on a different GSTIN has its own, and a branch without a GSTIN cannot issue invoices (`GSTIN_REQUIRED`). Because the series is shared, an invoice pattern cannot contain the branch code `{B}`. Every other document has a series per branch and financial year; `{B}` may be used to tell branches apart.
+
 ## Confirmed business rules (from the product owner)
 
 1. Only Stores raises a GRN. Stock stays under QC hold until a separate QC step accepts it. Rejections go back to the vendor on a return gate pass.

@@ -212,8 +212,10 @@ model UserDevice {
 model NumberSeries {
   id         String   @id @default(uuid()) @db.Uuid
   tenantId   String   @map("tenant_id") @db.Uuid
-  // Every series the app issues is per branch. Null is kept for a future "one series for all branches" option (01_DECISIONS #29).
+  // A series belongs to one branch, or (invoices) to one GSTIN registration: exactly one of branch_id and gstin is set
+  // (check constraint sys_number_series_scope_check, 01_DECISIONS #36).
   branchId   String?  @map("branch_id") @db.Uuid
+  gstin      String? // invoice series (INV, SINV, FOC): shared by every branch with this GSTIN
   docType    String   @map("doc_type") // e.g. QT, PRO, OP, INV
   fyCode     String   @map("fy_code")
   pattern    String // e.g. {T}/QT/{N:5}/{FY}: the pattern last used
@@ -227,6 +229,7 @@ model NumberSeries {
   rowVersion Int      @default(1) @map("row_version")
 
   @@unique([tenantId, branchId, docType, fyCode])
+  @@unique([tenantId, gstin, docType, fyCode])
   @@index([branchId])
   @@map("sys_number_series")
 }

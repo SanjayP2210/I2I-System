@@ -37,6 +37,6 @@
 | 33 | API shapes | Lists return `{ items, total, page, pageSize }`. Errors return `code`, `message`, field errors and a correlation id. Keep the `pageSize` parameter and `/auth/me` |
 | 34 | Admin pages | Admin pages live under `/admin/*`, including Settings and Data Import |
 | 35 | CI | GitHub Actions builds and runs the unit and e2e tests on every push and pull request |
-| 36 | Branch and financial year | Chosen after sign-in from the user's branches (sys_user_branch) and the company's years; sent as the X-Branch and X-FY headers (codes) and checked on every request; branch-owned data and numbering are scoped by them. Decided 2026-12-09 |
+| 36 | Branch and financial year | Chosen after sign-in from the user's branches (sys_user_branch) and the company's years; sent as the X-Branch and X-FY headers (codes) and checked on every request; branch-owned data and numbering are scoped by them. Number series: invoices (goods, service, free replacement) run one series per GSTIN registration and financial year, shared by every branch on that GSTIN (a different GSTIN has its own; a branch without a GSTIN cannot issue invoices); every other document keeps a series per branch. Decided 2026-12-09 |
 
 Still open: see `16_OPEN_QUESTIONS.md`.

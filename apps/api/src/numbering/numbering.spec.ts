@@ -1,5 +1,5 @@
 import {
-  DEFAULT_SERIES, formatDocNo, GST_INVOICE_NO_MAX, INVOICE_SERIES, invalidSeriesPattern, longestDocNo, seriesPattern,
+  DEFAULT_SERIES, formatDocNo, GST_INVOICE_NO_MAX, INVOICE_SERIES, invalidSeriesPattern, isInvoiceSeries, longestDocNo, seriesPattern,
 } from '@erp/shared';
 
 describe('formatDocNo', () => {
@@ -57,5 +57,11 @@ describe('company patterns for invoices and gate passes (01_DECISIONS #31)', () 
     expect(invalidSeriesPattern('INV', '{T}/INV/{FY}/{N:4}', 'AC')).toBeNull(); // AC/INV/2627/9999 = 16
     expect(invalidSeriesPattern('INV', '{T}/INV/{FY}/{N:4}', 'ACME')).toMatch(/16 characters/);
     expect(invalidSeriesPattern('RGP', '{T}/RGP/{FY}/{N:5}', 'ACME')).toBeNull(); // gate passes are not GST invoices
+  });
+  it('keeps the branch code out of invoice patterns (one series per GSTIN), but allows it elsewhere', () => {
+    for (const t of INVOICE_SERIES) expect(invalidSeriesPattern(t, '{B}/{FY}/{N:4}', 'AC')).toMatch(/cannot contain the branch code/);
+    expect(invalidSeriesPattern('NGP', '{B}/NGP/{FY}/{N:4}', 'AC', 'PUNE')).toBeNull();
+    expect(isInvoiceSeries('INV') && isInvoiceSeries('SINV') && isInvoiceSeries('FOC')).toBe(true);
+    expect(isInvoiceSeries('DC') || isInvoiceSeries('RGP')).toBe(false);
   });
 });

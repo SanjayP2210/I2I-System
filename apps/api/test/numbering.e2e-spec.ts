@@ -14,6 +14,8 @@ describe('Document numbering (e2e)', () => {
     t = await createTestApp();
     numbers = t.app.get(NumberingService);
     co = await makeTenant(t.prisma, 'Numbering Co');
+    // Invoices need the issuing branch's GSTIN (invented sample).
+    await t.prisma.branch.update({ where: { id: co.branchId }, data: { gstin: '27AAAAA0000A1Z5', stateCode: '27' } });
   });
   afterAll(() => t.close());
 
@@ -64,6 +66,7 @@ describe('Document numbering (e2e)', () => {
       [{ INV: 'LONG-INVOICE/{FY}/{N:6}' }, /16 characters/],
       [{ SINV: 'SI/{N:4}' }, /\{FY\}/],
       [{ FOC: 'FOC/{FY}' }, /running number/],
+      [{ INV: '{B}/{FY}/{N:4}' }, /cannot contain the branch code/],
       [{ QT: 'Q/{FY}/{N:4}' }, /not a series a company can change/],
     ] as const) {
       const before = await settings();
@@ -76,16 +79,17 @@ describe('Document numbering (e2e)', () => {
   });
 
   describe('branch and financial year', () => {
-    it('gives every branch its own series; {B} keeps the numbers of two branches apart', async () => {
-      const b2 = await t.prisma.branch.create({ data: { tenantId: co.id, code: 'WKS', name: 'Works' } });
-      const ho = { tenantId: co.id, branchId: co.branchId, fyCode: '2627' };
-      const wks = { tenantId: co.id, branchId: b2.id, fyCode: '2627' };
-      expect(await numbers.next(ho, 'PROD')).toBe(`${co.code}/PROD/00001/2627`);
-      expect(await numbers.next(wks, 'PROD')).toBe(`${co.code}/PROD/00001/2627`);
-      expect(await numbers.next(ho, 'PROD')).toBe(`${co.code}/PROD/00002/2627`);
-      await t.prisma.tenant.update({ where: { id: co.id }, data: { settings: { numberPatterns: { FOC: '{B}/FOC/{FY}/{N:3}' } } } });
-      expect(await numbers.next(ho, 'FOC')).toBe('HO/FOC/2627/001');
-      expect(await numbers.next(wks, 'FOC')).toBe('WKS/FOC/2627/001');
+    it('gives every branch its own series for documents other than invoices; {B} keeps them apart', async () => {
+      const c2 = await makeTenant(t.prisma, 'Branch Series Co');
+      const b2 = await t.prisma.branch.create({ data: { tenantId: c2.id, code: 'WKS', name: 'Works' } });
+      const ho = { tenantId: c2.id, branchId: c2.branchId, fyCode: '2627' };
+      const wks = { tenantId: c2.id, branchId: b2.id, fyCode: '2627' };
+      expect(await numbers.next(ho, 'PROD')).toBe(`${c2.code}/PROD/00001/2627`);
+      expect(await numbers.next(wks, 'PROD')).toBe(`${c2.code}/PROD/00001/2627`);
+      expect(await numbers.next(ho, 'PROD')).toBe(`${c2.code}/PROD/00002/2627`);
+      await t.prisma.tenant.update({ where: { id: c2.id }, data: { settings: { numberPatterns: { NGP: '{B}/NGP/{FY}/{N:3}' } } } });
+      expect(await numbers.next(ho, 'NGP')).toBe('HO/NGP/2627/001');
+      expect(await numbers.next(wks, 'NGP')).toBe('WKS/NGP/2627/001');
     });
 
     it('refuses a closed financial year, an unknown one, an inactive branch and a branch of another company', async () => {
@@ -96,6 +100,65 @@ describe('Document numbering (e2e)', () => {
       await expect(numbers.next({ tenantId: co.id, branchId: other.branchId, fyCode: '2627' }, 'QT')).rejects.toThrow(/branch/);
       const shut = await t.prisma.branch.create({ data: { tenantId: co.id, code: 'OLD', name: 'Closed depot', isActive: false } });
       await expect(numbers.next({ tenantId: co.id, branchId: shut.id, fyCode: '2627' }, 'QT')).rejects.toThrow(/branch/);
+    });
+  });
+
+  describe('invoices: one series per GSTIN registration (01_DECISIONS #36)', () => {
+    let c: typeof co;
+    const GSTIN_A = '24BBBBB1111B1Z5';
+    const GSTIN_B = '29CCCCC2222C1Z5';
+    let surat: string; let vapi: string; let blr: string; let noGst: string;
+
+    beforeAll(async () => {
+      c = await makeTenant(t.prisma, 'Invoice Series Co');
+      await t.prisma.branch.update({ where: { id: c.branchId }, data: { gstin: GSTIN_A, stateCode: '24' } });
+      surat = c.branchId;
+      vapi = (await t.prisma.branch.create({ data: { tenantId: c.id, code: 'VAPI', name: 'Vapi Works', gstin: GSTIN_A, stateCode: '24' } })).id;
+      blr = (await t.prisma.branch.create({ data: { tenantId: c.id, code: 'BLR', name: 'Bengaluru', gstin: GSTIN_B, stateCode: '29' } })).id;
+      noGst = (await t.prisma.branch.create({ data: { tenantId: c.id, code: 'STORE', name: 'Store without GSTIN' } })).id;
+    });
+    const at = (branchId: string) => ({ tenantId: c.id, branchId, fyCode: '2627' });
+
+    it('two branches on one GSTIN never issue the same invoice number, even at the same moment', async () => {
+      const issued = await Promise.all(Array.from({ length: 30 }, (_, i) => numbers.next(at(i % 2 ? vapi : surat), 'INV')));
+      expect(new Set(issued).size).toBe(30);
+      const serials = issued.map((n) => Number(n.split('/')[2])).sort((a, b) => a - b);
+      expect(serials).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
+      // One series row for the GSTIN, none per branch.
+      expect(await t.prisma.numberSeries.count({ where: { tenantId: c.id, docType: 'INV' } })).toBe(1);
+      expect((await t.prisma.numberSeries.findFirstOrThrow({ where: { tenantId: c.id, docType: 'INV' } })).branchId).toBeNull();
+    });
+
+    it('a branch on another GSTIN has its own invoice series', async () => {
+      expect(await numbers.next(at(blr), 'INV')).toBe('INV/2627/0001');
+      expect(await numbers.next(at(surat), 'INV')).toBe('INV/2627/0031');
+    });
+
+    it('service and free-replacement invoices also run per GSTIN, each type in its own series', async () => {
+      expect(await numbers.next(at(surat), 'SINV')).toBe('SINV/2627/0001');
+      expect(await numbers.next(at(vapi), 'SINV')).toBe('SINV/2627/0002');
+      expect(await numbers.next(at(vapi), 'FOC')).toBe('FOC/2627/0001');
+      expect(await numbers.next(at(surat), 'FOC')).toBe('FOC/2627/0002');
+    });
+
+    it('other documents stay per branch, even on one GSTIN', async () => {
+      expect(await numbers.next(at(surat), 'DC')).toBe(`${c.code}/DC/00001/2627`);
+      expect(await numbers.next(at(vapi), 'DC')).toBe(`${c.code}/DC/00001/2627`);
+    });
+
+    it('the invoice series restarts every financial year', async () => {
+      await t.prisma.financialYear.create({ data: { tenantId: c.id, code: '2728', startDate: new Date('2027-04-01'), endDate: new Date('2028-03-31') } });
+      expect(await numbers.next({ ...at(vapi), fyCode: '2728' }, 'INV')).toBe('INV/2728/0001');
+    });
+
+    it('a branch without a GSTIN cannot number invoices, but can number other documents', async () => {
+      await expect(numbers.next(at(noGst), 'INV')).rejects.toMatchObject({ response: { code: 'GSTIN_REQUIRED' } });
+      expect(await numbers.next(at(noGst), 'QT')).toBe(`${c.code}/QT/00001/2627`);
+    });
+
+    it('the database refuses a series row tied to both a branch and a GSTIN, or to neither', async () => {
+      await expect(t.prisma.numberSeries.create({ data: { tenantId: c.id, branchId: surat, gstin: GSTIN_A, docType: 'X1', fyCode: '2627', pattern: 'X/{FY}/{N:3}' } })).rejects.toThrow();
+      await expect(t.prisma.numberSeries.create({ data: { tenantId: c.id, docType: 'X2', fyCode: '2627', pattern: 'X/{FY}/{N:3}' } })).rejects.toThrow();
     });
   });
 });

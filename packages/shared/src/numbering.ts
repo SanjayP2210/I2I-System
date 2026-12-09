@@ -1,7 +1,7 @@
 /**
  * Document number patterns (06_FLOWS "Number series"). Tokens: {T} the company's short code, {B} the branch code,
- * {FY} the financial-year code (for example 2627), {N:5} the running number padded to 5 digits. Every branch has its
- * own series, restarting every financial year; put {B} in a pattern to keep two branches' numbers apart.
+ * {FY} the financial-year code (for example 2627), {N:5} the running number padded to 5 digits. Numbers restart every
+ * financial year. Invoice series run per GSTIN registration; every other series per branch ({B} may tell branches apart).
  */
 export const DEFAULT_SERIES: Readonly<Record<string, string>> = {
   VR: '{T}/VR/{N:4}/{FY}',
@@ -41,6 +41,12 @@ export const isConfigurableSeries = (docType: string): docType is ConfigurableSe
 
 /** GST invoice numbers: at most 16 characters of letters, digits, "-" and "/" (CGST Rules, rule 46). */
 export const INVOICE_SERIES: readonly ConfigurableSeries[] = ['INV', 'SINV', 'FOC'];
+
+/**
+ * Invoice numbers run in one series per GSTIN registration and financial year (01_DECISIONS #36): branches that
+ * share a GSTIN share each invoice series; a branch with its own GSTIN has its own. Every other series is per branch.
+ */
+export const isInvoiceSeries = (docType: string): boolean => (INVOICE_SERIES as readonly string[]).includes(docType);
 export const GST_INVOICE_NO_MAX = 16;
 
 /** Pure formatter: fills the tokens of a pattern. */
@@ -77,6 +83,9 @@ export function invalidSeriesPattern(docType: string, pattern: string, tenantCod
   if (count(/\{FY\}/g) !== 1) return 'Must contain {FY} once: numbers restart every financial year';
   if (count(/\{T\}/g) > 1) return '{T} may appear at most once';
   if (count(/\{B\}/g) > 1) return '{B} may appear at most once';
+  if (isInvoiceSeries(docType) && count(/\{B\}/g)) {
+    return 'An invoice series is shared by every branch on the same GSTIN, so it cannot contain the branch code {B}';
+  }
   const literal = p.replace(/\{N:[1-9]\}|\{FY\}|\{T\}|\{B\}/g, '');
   if (/[{}]/.test(literal)) return 'Unknown token: use only {T}, {B}, {FY} and {N:digits}';
   if (!/^[A-Za-z0-9/-]*$/.test(literal)) return 'Use only letters, digits, "/" and "-"';
