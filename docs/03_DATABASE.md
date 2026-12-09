@@ -66,7 +66,7 @@ Key columns only; the common and document-header columns above apply to every ta
 | Table | Key columns |
 |---|---|
 | sys_tenant | name, code (the short code used as {T} in document numbers, for example RE), settings (json, see below), gstin, pan, plan (gstin, pan and plan not built yet) |
-| sys_branch | tenant_id, code (upper case, unique per tenant, never changed: it is the X-Branch value and the {B} token), name, gstin, state_code (two-digit GST state code, from the GSTIN when there is one), address, is_active (the company keeps at least one active branch); godown_default_id comes with the godown master |
+| sys_branch | tenant_id, code (upper case, unique per tenant, never changed: it is the X-Branch value and the {B} token), name, gstin, state_code (two-digit GST state code, from the GSTIN when there is one), address, state_id (mst_state; must match the GSTIN's state code), is_active (the company keeps at least one active branch); godown_default_id not built yet |
 | sys_fy | tenant_id, code (2627), start_date (1 April), end_date (31 March), is_current (one per company, offered first at sign-in; must be open), is_open (a closed year takes no new documents or numbers), is_active. Table name kept (01_DECISIONS #28) |
 | sys_user | login, name, email, mobile, password_hash, reports_to_id, department, is_locked (built: username, full_name, email, password_hash, is_active; the branch is not on the user but in sys_user_branch) |
 | sys_user_branch | tenant_id, user_id, branch_id (unique per user and branch). The branches a user works in: the X-Branch of every request must be one of them (01_DECISIONS #36); a user needs at least one to sign in |
@@ -89,22 +89,25 @@ Key columns only; the common and document-header columns above apply to every ta
 
 | Table | Key columns |
 |---|---|
-| mst_party | code, name, short_name, group_id, category_id, industry_id, region_id, gstin, pan, gst_nature, payment_term_id, marketing_user_id, status |
+| mst_party | code, name, short_name, group_id, category_id, industry_id, region_id, gstin, pan, gst_nature, payment_term_id, marketing_user_id, status (built: code, name, type, gstin, pan, phone, email, city_id, state_id, payment_term_id. The state comes from the city, or from the GSTIN's first two digits when there is no city; a city or GSTIN in another state is refused) |
 | mst_party_role | party_id, role (customer, supplier, principal, transporter, group_company), vendor_grade |
 | mst_party_address | party_id, type (bill, ship), line1, line2, city_id, pincode, is_default |
 | mst_party_contact | party_id, name, designation, mobile, email, is_primary |
 | mst_party_category, mst_industry, mst_region, mst_party_group | name, code |
-| mst_country, mst_state, mst_city | name, code, gst_state_code, std_code, parent id |
-| mst_item | part_code, name, short_name, item_type (item, component), group_id, category_id, source (mfg_inhouse, mfg_outsource, bought_out), uom_id, hsn_id, is_serialised, flags (against_order_only, for_sale, for_stock), usage, status |
+| mst_country | code (ISO 3166 alpha-2, unique per tenant), name. Seeded: IN |
+| mst_state | country_id, code (unique per tenant), name, gst_state_code (two digits, unique per tenant, null outside India). Seeded: the 37 Indian states and union territories with their GST state codes (`INDIAN_STATES` in packages/shared) |
+| mst_city | state_id, name (unique per tenant and state), std_code. Not seeded: added by hand or by import (a party import creates a missing city) |
+| mst_item | part_code, name, short_name, item_type (item, component), group_id, category_id, source (mfg_inhouse, mfg_outsource, bought_out), uom_id, hsn_id, is_serialised, flags (against_order_only, for_sale, for_stock), usage, status (built: code, name, sales_rate, purchase_rate, uom_id (required), hsn_id; the GST rate comes from the HSN's tax rate, not from the item) |
 | mst_item_group, mst_item_category | name, code_prefix |
-| mst_uom | code, name |
-| mst_hsn, mst_tax | code, rates (cgst, sgst, igst), effective_from |
+| mst_uom | code (GST UQC where one exists, unique per tenant), name. Seeded: 18 common UQC units (`STANDARD_UOMS`) |
+| mst_tax | code (unique per tenant, e.g. GST18), name, rate, cgst_rate, sgst_rate, igst_rate (numeric(7,4); CGST and SGST are half the rate, IGST the whole), effective_from, effective_to (from must not be after to). Seeded: the GST slabs 0, 0.25, 3, 5, 18 and 40 active from 22 Sep 2025; 12 and 28 inactive, ending 21 Sep 2025 (`GST_SLABS`) |
+| mst_hsn | code (unique per tenant; HSN for goods, 4 to 8 digits, or SAC for services, 6 digits starting 99, flagged by is_service), description, tax_id. Not seeded |
 | mst_item_vendor_price | item_id, vendor_id, rate, currency_id, valid_from, valid_to |
-| mst_godown | branch_id, name, code |
+| mst_godown | branch_id, code (unique per tenant), name, address. Storage locations inside a godown come later as a tree (sto_location: godown_id, parent_id) |
 | mst_item_stock_level | item_id, godown_id, min_qty, max_qty, batch_qty |
-| mst_currency | code, name, symbol, rate_to_inr |
-| mst_payment_term | code, name, advance_pct, balance_pct, trigger (order, dispatch, delivery), days |
-| mst_machine | model, name, category, warranty_months |
+| mst_currency | code (ISO 4217, unique per tenant, never changed), name, symbol, rate_to_inr (numeric(18,4), entered by the company; INR is always 1). Seeded: 8 common currencies, without rates |
+| mst_payment_term | code, name, advance_pct, balance_pct (numeric(5,2), the two add up to 100), trigger (ORDER, DISPATCH, DELIVERY, INVOICE: `PAYMENT_TRIGGERS`), days. Not seeded; party credit days moved into terms coded CR<n> by the link_masters migration |
+| mst_machine | model (unique per tenant), name, category, warranty_months |
 
 ### Sales (sal_)
 
