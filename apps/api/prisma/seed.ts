@@ -5,7 +5,7 @@ import { provisionTenantRoles } from '../src/roles/provision';
 
 const prisma = new PrismaClient();
 
-/** Creates one demo company with its 12 seeded roles and an admin user. Credentials come from env, never hardcoded. */
+/** Creates one demo company with a Head Office branch, the year 2627, its 12 seeded roles and an admin user who works at HO. Credentials come from env, never hardcoded. */
 async function main() {
   const code = process.env.SEED_TENANT_CODE || 'DEMO';
   const username = process.env.SEED_ADMIN_USER || 'admin';
@@ -17,7 +17,7 @@ async function main() {
     update: {},
     create: { code, name: process.env.SEED_TENANT_NAME || 'Demo Company', settings: DEFAULT_SETTINGS as any },
   });
-  await prisma.branch.upsert({
+  const branch = await prisma.branch.upsert({
     where: { tenantId_code: { tenantId: tenant.id, code: 'HO' } },
     update: {},
     create: { tenantId: tenant.id, code: 'HO', name: 'Head Office' },
@@ -32,7 +32,7 @@ async function main() {
   await prisma.user.upsert({
     where: { tenantId_username: { tenantId: tenant.id, username } },
     update: {},
-    create: { tenantId: tenant.id, username, fullName: 'Administrator', passwordHash: await bcrypt.hash(password, 10), roles: { create: [{ roleId: roles.admin, tenantId: tenant.id }] } },
+    create: { tenantId: tenant.id, username, fullName: 'Administrator', passwordHash: await bcrypt.hash(password, 10), roles: { create: [{ roleId: roles.admin, tenantId: tenant.id }] }, branches: { create: [{ branchId: branch.id, tenantId: tenant.id }] } },
   });
   console.log(`Seeded tenant ${code} with 12 roles and admin user ${username}`);
 }

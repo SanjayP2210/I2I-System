@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Injectable, Module, Post, Req, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, HttpCode, Injectable, Module, Post, Req, UnauthorizedException } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { IsString, MaxLength } from 'class-validator';
 import type { Request } from 'express';
@@ -32,11 +32,17 @@ export class AuthService {
     // Same loader the guard uses, so the login response and every later request agree on permissions.
     const auth = await loadAuthUser(this.prisma, user.id, tenant.id);
     if (!auth) throw new UnauthorizedException('Invalid credentials');
+    // Every piece of work happens in a branch (05: branch scope), so a user without one cannot sign in.
+    if (!auth.branches.length) {
+      throw new ForbiddenException({ code: 'NO_BRANCH', message: 'You are not set up to work in any branch. Ask an administrator to give you a branch.' });
+    }
     const tokens = await this.sessions.start(user.id, tenant.id, device);
     await this.audit.log({ tenantId: tenant.id, userId: user.id, action: 'LOGIN', entity: 'user', entityId: user.id });
     return {
       ...tokens,
       user: { id: user.id, username: user.username, fullName: user.fullName, isAdmin: auth.isAdmin, permissions: auth.permissions, tenant: tenant.name },
+      // What the sign-in page offers next: the user's branches and the company's years (the current one first).
+      ...(await workChoices(this.prisma, auth)),
     };
   }
 
@@ -47,7 +53,20 @@ export class AuthService {
   }
 }
 
-/** Profile for the web app: the signed-in user plus display names and the fields this user's roles hide. */
+/** The branches a user may choose and the company's active financial years, the current year first. */
+export async function workChoices(prisma: PrismaService, u: AuthUser) {
+  const years = await prisma.financialYear.findMany({
+    where: { tenantId: u.tenantId, isActive: true },
+    orderBy: [{ isCurrent: 'desc' }, { code: 'desc' }],
+    select: { id: true, code: true, startDate: true, endDate: true, isCurrent: true, isOpen: true },
+  });
+  return { branches: u.branches, financialYears: years };
+}
+
+/**
+ * Profile for the web app: the signed-in user, display names, hidden fields, the branch and year choices, and the
+ * branch and year of this request (X-Branch, X-FY) once chosen.
+ */
 @Injectable()
 export class ProfileService {
   constructor(private prisma: PrismaService) {}
@@ -58,7 +77,11 @@ export class ProfileService {
       this.prisma.tenant.findUnique({ where: { id: u.tenantId }, select: { name: true, code: true } }),
     ]);
     if (!user || !tenant) throw new UnauthorizedException();
-    return { ...u, fullName: user.fullName, tenantName: tenant.name, tenantCode: tenant.code, hiddenFields: u.hiddenFields };
+    return {
+      ...u, fullName: user.fullName, tenantName: tenant.name, tenantCode: tenant.code, hiddenFields: u.hiddenFields,
+      ...(await workChoices(this.prisma, u)),
+      context: { branch: u.branch ?? null, fy: u.fy ?? null },
+    };
   }
 }
 

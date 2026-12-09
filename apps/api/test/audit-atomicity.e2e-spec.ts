@@ -41,7 +41,7 @@ describe('Audit in the same transaction (e2e)', () => {
       ['/masters/items', { code: 'AF-I', name: MARK }, () => t.prisma.item.count({ where: { tenantId: co.id, code: 'AF-I' } })],
       ['/masters/ledgers', { code: 'AF-L', name: MARK, group: 'ASSET' }, () => t.prisma.ledger.count({ where: { tenantId: co.id, code: 'AF-L' } })],
       ['/roles', { name: MARK, permissions: ['mst.item.view'] }, () => t.prisma.role.count({ where: { tenantId: co.id, name: MARK } })],
-      ['/users', { username: 'auditfail', fullName: MARK, password: 'long-enough-1', roleIds: [co.roles.sales] }, () => t.prisma.user.count({ where: { tenantId: co.id, username: 'auditfail' } })],
+      ['/users', { username: 'auditfail', fullName: MARK, password: 'long-enough-1', roleIds: [co.roles.sales], branchIds: [co.branchId] }, () => t.prisma.user.count({ where: { tenantId: co.id, username: 'auditfail' } })],
     ] as const) {
       const res = await send('post', path, body);
       expect(res.status).toBe(500);

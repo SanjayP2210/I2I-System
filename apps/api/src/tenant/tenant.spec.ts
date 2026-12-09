@@ -28,3 +28,15 @@ describe('branches', () => {
     for (const bad of ['ho', 'HEAD OFFICE', 'A_B', '', 'ABCDEFGHIJK']) expect(BRANCH_CODE_RE.test(bad)).toBe(false);
   });
 });
+
+describe('work context', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { requireContext } = require('../common/auth');
+  const base = { userId: 'u', tenantId: 't', username: 'x', permissions: [], isAdmin: false, hiddenFields: [], branches: [] };
+  it('needs both a branch and a year', () => {
+    expect(() => requireContext(base)).toThrow(/Choose a branch/);
+    expect(() => requireContext({ ...base, branch: { id: 'b', code: 'HO', name: 'Head Office' } })).toThrow(/Choose a branch/);
+    expect(requireContext({ ...base, branch: { id: 'b', code: 'HO', name: 'Head Office' }, fy: { id: 'f', code: '2627', isOpen: true } }))
+      .toEqual({ tenantId: 't', branchId: 'b', branchCode: 'HO', fyCode: '2627', fyOpen: true });
+  });
+});

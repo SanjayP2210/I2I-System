@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Get, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsArray, IsBoolean, IsInt, IsOptional, IsString, MinLength } from 'class-validator';
+import { ArrayMinSize, IsArray, IsBoolean, IsInt, IsOptional, IsString, IsUUID, MinLength } from 'class-validator';
 import * as bcrypt from 'bcryptjs';
 import { Prisma } from '@prisma/client';
 import { ADMIN_ROLE } from '@erp/shared';
@@ -16,6 +16,8 @@ class CreateUserDto {
   @IsOptional() @IsString() email?: string;
   @IsString() @MinLength(8) password: string;
   @IsArray() roleIds: string[];
+  /** Branches the user works in (sys_user_branch); at least one, or the user cannot sign in. */
+  @IsArray() @ArrayMinSize(1, { message: 'Give the user at least one branch' }) @IsUUID('all', { each: true }) branchIds: string[];
 }
 class UpdateUserDto {
   @IsOptional() @IsString() fullName?: string;
@@ -23,11 +25,12 @@ class UpdateUserDto {
   @IsOptional() @IsBoolean() isActive?: boolean;
   @IsOptional() @IsString() @MinLength(8) password?: string;
   @IsOptional() @IsArray() roleIds?: string[];
+  @IsOptional() @IsArray() @ArrayMinSize(1, { message: 'Give the user at least one branch' }) @IsUUID('all', { each: true }) branchIds?: string[];
   /** The rowVersion the client loaded; a mismatch means someone else saved first (409). */
   @IsInt() rowVersion: number;
 }
 
-const SAFE = { id: true, username: true, fullName: true, email: true, isActive: true, rowVersion: true, roles: { select: { role: { select: { id: true, name: true } } } } } as const;
+const SAFE = { id: true, username: true, fullName: true, email: true, isActive: true, rowVersion: true, roles: { select: { role: { select: { id: true, name: true } } } }, branches: { select: { branch: { select: { id: true, code: true, name: true } } } } } as const;
 
 /**
  * Never zero active Admins (01_DECISIONS #27). Call inside the transaction that changes a user, after the change.
@@ -72,8 +75,17 @@ export class UsersService {
     return ids;
   }
 
+  /** Branch ids come from the request body: every one must be a branch of the caller's tenant. */
+  private async branchesInTenant(tenantId: string, branchIds: string[]): Promise<string[]> {
+    const ids = [...new Set(branchIds)];
+    const found = await this.prisma.branch.count({ where: { tenantId, id: { in: ids } } });
+    if (found !== ids.length) throw new NotFoundException('Branch not found');
+    return ids;
+  }
+
   async create(u: AuthUser, dto: CreateUserDto) {
     const roleIds = await this.rolesInTenant(u.tenantId, dto.roleIds);
+    const branchIds = await this.branchesInTenant(u.tenantId, dto.branchIds);
     const passwordHash = await bcrypt.hash(dto.password, 10);
     return this.prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
@@ -81,10 +93,11 @@ export class UsersService {
         tenantId: u.tenantId, username: dto.username, fullName: dto.fullName, email: dto.email,
         passwordHash, createdBy: u.userId, updatedBy: u.userId,
         roles: { create: roleIds.map((roleId) => ({ roleId, tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId })) },
+        branches: { create: branchIds.map((branchId) => ({ branchId, tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId })) },
       },
       select: SAFE,
       });
-      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: 'user', entityId: user.id, after: { username: dto.username, fullName: dto.fullName, roleIds } }, tx);
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: 'user', entityId: user.id, after: { username: dto.username, fullName: dto.fullName, roleIds, branchIds } }, tx);
       return user;
     });
   }
@@ -95,6 +108,7 @@ export class UsersService {
     // Stops an administrator locking themselves (and possibly the company) out.
     if (id === u.userId && dto.isActive === false) throw new BadRequestException({ code: 'SELF_DEACTIVATION', message: 'You cannot deactivate your own account' });
     const roleIds = dto.roleIds && (await this.rolesInTenant(u.tenantId, dto.roleIds));
+    const branchIds = dto.branchIds && (await this.branchesInTenant(u.tenantId, dto.branchIds));
     const passwordHash = dto.password ? await bcrypt.hash(dto.password, 10) : undefined;
     return this.prisma.$transaction(async (tx) => {
       await lockAdminRole(tx, u.tenantId);
@@ -108,6 +122,11 @@ export class UsersService {
         await tx.userRole.deleteMany({ where: { userId: id } });
         await tx.userRole.createMany({ data: roleIds.map((roleId) => ({ userId: id, roleId, tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId })) });
       }
+      // Branch access applies on the user's next request, like roles (AuthGuard re-reads it).
+      if (branchIds) {
+        await tx.userBranch.deleteMany({ where: { userId: id, tenantId: u.tenantId } });
+        await tx.userBranch.createMany({ data: branchIds.map((branchId) => ({ userId: id, branchId, tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId })) });
+      }
       // Deactivation or a password reset signs the user out everywhere: their refresh tokens stop working.
       // (Access tokens are already refused on the next request by AuthGuard, which re-reads the user.)
       if (dto.isActive === false || passwordHash) {
@@ -115,7 +134,7 @@ export class UsersService {
       }
       // Deactivating a user or taking the Admin role away must leave someone who can manage the company.
       await assertAnAdminRemains(tx, u.tenantId);
-      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: 'user', entityId: id, before: existing, after: { ...dto, roleIds, password: dto.password ? '***' : undefined } }, tx);
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: 'user', entityId: id, before: existing, after: { ...dto, roleIds, branchIds, password: dto.password ? '***' : undefined } }, tx);
       return tx.user.findFirstOrThrow({ where: { id, tenantId: u.tenantId }, select: SAFE });
     });
   }

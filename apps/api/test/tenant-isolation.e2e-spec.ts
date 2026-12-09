@@ -32,7 +32,7 @@ describe('Tenant isolation (e2e)', () => {
     bIds.item = await post('/masters/items', { code: 'BI1', name: 'Beta Bolt', purchaseRate: 7 });
     bIds.ledger = await post('/masters/ledgers', { code: 'BL1', name: 'Beta Cash', group: 'ASSET' });
     bIds.role = await post('/roles', { name: 'Beta Clerk', permissions: ['mst.item.view'] });
-    bIds.user = await post('/users', { username: 'betaclerk', fullName: 'Beta Clerk', password: invented(), roleIds: [bIds.role] });
+    bIds.user = await post('/users', { username: 'betaclerk', fullName: 'Beta Clerk', password: invented(), roleIds: [bIds.role], branchIds: [B.branchId] });
   });
   afterAll(() => t.close());
 
@@ -90,7 +90,7 @@ describe('Tenant isolation (e2e)', () => {
 
   it("tenant A cannot give its users tenant B's roles (including B's Admin), on create or edit", async () => {
     const create = await t.http().post('/api/v1/users').set(bearer(a))
-      .send({ username: 'crossuser', fullName: 'Cross User', password: invented(), roleIds: [B.adminRoleId] });
+      .send({ username: 'crossuser', fullName: 'Cross User', password: invented(), roleIds: [B.adminRoleId], branchIds: [A.branchId] });
     expect(create.status).toBe(404);
 
     const me = (await t.http().get(`/api/v1/users/${A.admin.id}`).set(bearer(a))).body;
@@ -98,6 +98,19 @@ describe('Tenant isolation (e2e)', () => {
     expect(edit.status).toBe(404);
     const links = await t.prisma.userRole.findMany({ where: { userId: A.admin.id } });
     expect(links.map((l) => l.roleId)).toEqual([A.adminRoleId]);
+  });
+
+  it("tenant A cannot give its users tenant B's branches, on create or edit, nor work in one", async () => {
+    const create = await t.http().post('/api/v1/users').set(bearer(a))
+      .send({ username: 'crossbranch', fullName: 'Cross Branch', password: invented(), roleIds: [A.roles.sales], branchIds: [B.branchId] });
+    expect(create.status).toBe(404);
+    const me = (await t.http().get(`/api/v1/users/${A.admin.id}`).set(bearer(a))).body;
+    const edit = await t.http().put(`/api/v1/users/${A.admin.id}`).set(bearer(a)).send({ rowVersion: me.rowVersion, branchIds: [A.branchId, B.branchId] });
+    expect(edit.status).toBe(404);
+    expect((await t.prisma.userBranch.findMany({ where: { userId: A.admin.id } })).map((l) => l.branchId)).toEqual([A.branchId]);
+    // Both companies have a branch coded HO: the header names A's own, never B's.
+    const res = await t.http().get('/api/v1/auth/me').set(bearer(a)).set('X-Branch', 'HO');
+    expect(res.body.context.branch.id).toBe(A.branchId);
   });
 
   it("tenant A's audit log never shows tenant B's entries", async () => {

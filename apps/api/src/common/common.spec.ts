@@ -42,7 +42,7 @@ describe('optimistic locking', () => {
     expect(() => assertVersionMatched(1)).not.toThrow();
   });
   it('bumps the version and records the updater', () => {
-    const u = { userId: 'u1', tenantId: 't1', username: 'x', permissions: [], isAdmin: false, hiddenFields: [] };
+    const u = { userId: 'u1', tenantId: 't1', username: 'x', permissions: [], isAdmin: false, hiddenFields: [], branches: [] };
     expect(versionBump(u)).toEqual({ rowVersion: { increment: 1 }, updatedBy: 'u1' });
   });
 });
