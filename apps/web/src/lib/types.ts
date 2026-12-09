@@ -1,4 +1,5 @@
 import type { TenantSettings as SharedSettings } from '@erp/shared';
+import type { BranchChoice, YearChoice } from './workContext';
 
 /** API shapes used by the web app (mirror apps/api responses). Decimals arrive as strings. */
 
@@ -12,6 +13,11 @@ export interface Profile {
   permissions: string[];
   isAdmin: boolean;
   hiddenFields: string[];
+  /** Branches this user works in, and the company's years (current first). */
+  branches: BranchChoice[];
+  financialYears: YearChoice[];
+  /** Branch and year of this session, as the server checked them (null until chosen). */
+  context: { branch: BranchChoice | null; fy: { id: string; code: string; isOpen: boolean } | null };
 }
 
 /** Every list endpoint returns this envelope. */
@@ -43,6 +49,16 @@ export interface Role {
 export interface User {
   id: string; username: string; fullName: string; email: string | null; isActive: boolean; rowVersion: number;
   roles: { role: { id: string; name: string } }[];
+  branches: { branch: BranchChoice }[];
+}
+
+export interface Branch {
+  id: string; code: string; name: string; gstin: string | null; stateCode: string | null; address: string | null;
+  isActive: boolean; rowVersion: number;
+}
+
+export interface FinancialYear {
+  id: string; code: string; startDate: string; endDate: string; isCurrent: boolean; isOpen: boolean; isActive: boolean; rowVersion: number;
 }
 
 /** Settings as GET /settings returns them: the company's settings plus the rowVersion to send back on save. */

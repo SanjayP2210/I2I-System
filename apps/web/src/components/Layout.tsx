@@ -4,6 +4,7 @@ import { ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen, Search } from 'luci
 import { useAuth } from '@/lib/auth';
 import { useDocumentTitle } from '@/lib/brand';
 import { pageName, visibleNav } from '@/lib/nav';
+import { fyLabel } from '@/lib/workContext';
 import { CommandPalette } from './CommandPalette';
 import { Logo } from './Logo';
 import { cn, Loading } from './ui';
@@ -96,6 +97,23 @@ export function Layout() {
             );
           })}
         </nav>
+        {/* Branch and year of this tab (13: branch and financial year at the bottom of the sidebar). */}
+        {user?.context.branch && user.context.fy && (
+          sidebarCollapsed ? (
+            <NavLink to="/context" title={`${user.context.branch.name}, ${fyLabel(user.context.fy.code)}: change`} aria-label="Change branch or year"
+              className="border-t border-white/10 px-1 py-3 text-center text-[10px] leading-tight opacity-80 hover:bg-white/10">
+              {user.context.branch.code}<br />{user.context.fy.code}
+            </NavLink>
+          ) : (
+            <div className="border-t border-white/10 px-4 py-3 text-xs">
+              <div className="truncate font-medium">{user.context.branch.name} ({user.context.branch.code})</div>
+              <div className="flex items-center justify-between opacity-80">
+                <span>FY {fyLabel(user.context.fy.code)}{user.context.fy.isOpen ? '' : ' (closed)'}</span>
+                <NavLink to="/context" className="underline hover:opacity-100">Change</NavLink>
+              </div>
+            </div>
+          )
+        )}
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">

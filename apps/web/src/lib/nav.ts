@@ -1,4 +1,4 @@
-import { BookOpen, FileUp, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { BookOpen, Building2, CalendarRange, FileUp, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
 /** One sidebar entry. `permission` is what the route needs; the sidebar, Ctrl+K and route guard all read it. */
@@ -31,6 +31,8 @@ export const NAV: NavGroup[] = [
     items: [
       { label: 'Role Master', path: '/admin/roles', permission: 'sys.role.view', icon: ShieldCheck, keywords: 'permission access approval limit' },
       { label: 'Users', path: '/admin/users', permission: 'sys.user.view', icon: Users, keywords: 'login password' },
+      { label: 'Branches', path: '/admin/branches', permission: 'sys.branch.view', icon: Building2, keywords: 'location gstin state branch' },
+      { label: 'Financial Years', path: '/admin/financial-years', permission: 'sys.fy.view', icon: CalendarRange, keywords: 'fy year april march close' },
       { label: 'Settings', path: '/admin/settings', permission: 'sys.setting.view', icon: Settings, keywords: 'challan valuation gsp fifo' },
       { label: 'Data Import', path: '/admin/import', permission: 'sys.import.create', icon: FileUp, keywords: 'excel upload' },
       { label: 'Audit Log', path: '/admin/audit', permission: 'sys.audit.view', icon: History, keywords: 'history changes who' },

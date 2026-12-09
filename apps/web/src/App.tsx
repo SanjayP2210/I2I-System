@@ -1,9 +1,10 @@
 import { lazy, ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
-import { RequireAuth, RequirePerm } from '@/components/guards';
+import { RequireAuth, RequireContext, RequirePerm } from '@/components/guards';
 import Login from '@/pages/Login';
 import Home from '@/pages/Home';
+import ChooseContext from '@/pages/ChooseContext';
 
 const Parties = lazy(() => import('@/pages/masters/Parties'));
 const PartyForm = lazy(() => import('@/pages/masters/PartyForm'));
@@ -18,6 +19,10 @@ const UserForm = lazy(() => import('@/pages/system/UserForm'));
 const Settings = lazy(() => import('@/pages/system/Settings'));
 const Import = lazy(() => import('@/pages/system/Import'));
 const Audit = lazy(() => import('@/pages/system/Audit'));
+const Branches = lazy(() => import('@/pages/system/Branches'));
+const BranchForm = lazy(() => import('@/pages/system/BranchForm'));
+const FinancialYears = lazy(() => import('@/pages/system/FinancialYears'));
+const FinancialYearForm = lazy(() => import('@/pages/system/FinancialYearForm'));
 
 /** Route permissions match docs/07_PAGES_AND_ROUTES.md and lib/nav.ts. The server checks the same keys on every call. */
 const guard = (permission: string, page: ReactNode) => <RequirePerm permission={permission}>{page}</RequirePerm>;
@@ -32,7 +37,9 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
-      <Route element={<RequireAuth><Layout /></RequireAuth>}>
+      {/* After sign-in, and to switch: the branch and financial year of this tab (sent as X-Branch, X-FY). */}
+      <Route path="/context" element={<RequireAuth><ChooseContext /></RequireAuth>} />
+      <Route element={<RequireAuth><RequireContext><Layout /></RequireContext></RequireAuth>}>
         <Route index element={<Home />} />
         <Route path="masters/parties" element={guard('mst.party.view', <Parties />)} />
         <Route path="masters/parties/:id" element={guard('mst.party.view', <PartyForm />)} />
@@ -47,6 +54,10 @@ export default function App() {
         <Route path="admin/settings" element={guard('sys.setting.view', <Settings />)} />
         <Route path="admin/import" element={guard('sys.import.create', <Import />)} />
         <Route path="admin/audit" element={guard('sys.audit.view', <Audit />)} />
+        <Route path="admin/branches" element={guard('sys.branch.view', <Branches />)} />
+        <Route path="admin/branches/:id" element={guard('sys.branch.view', <BranchForm />)} />
+        <Route path="admin/financial-years" element={guard('sys.fy.view', <FinancialYears />)} />
+        <Route path="admin/financial-years/:id" element={guard('sys.fy.view', <FinancialYearForm />)} />
         <Route path="system/*" element={<MovedToAdmin />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

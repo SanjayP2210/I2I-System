@@ -13,6 +13,16 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+/** The signed-in area needs a branch and year (X-Branch, X-FY): until they are chosen, the user goes to /context. */
+export function RequireContext({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  const location = useLocation();
+  if (user && (!user.context.branch || !user.context.fy)) {
+    return <Navigate to="/context" replace state={{ from: location.pathname + location.search }} />;
+  }
+  return <>{children}</>;
+}
+
 /** Page-level permission check (the server enforces the same permission on every call). */
 export function RequirePerm({ permission, children }: { permission: string; children: ReactNode }) {
   const { user } = useAuth();

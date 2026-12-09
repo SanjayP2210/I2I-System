@@ -107,3 +107,51 @@ describe('api() errors', () => {
     await expect(api('/x')).rejects.toMatchObject({ status: 502, code: 'ERROR', message: 'Bad Gateway' });
   });
 });
+
+describe('api() branch and year', () => {
+  let lost = 0;
+  beforeEach(async () => {
+    store.clear();
+    lost = 0;
+    const m = await import('./api');
+    m.setContextLostHandler(() => { lost++; });
+    tokenStore.set({ accessToken: 'a', refreshToken: 'r' });
+  });
+
+  it('sends X-Branch and X-FY once chosen, but not to sign-in calls', async () => {
+    const { contextStore } = await import('./api');
+    const fetchMock = vi.fn(async () => json(200, {}));
+    vi.stubGlobal('fetch', fetchMock);
+    await api('/masters/parties');
+    expect(new Headers((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].headers).get('X-Branch')).toBeNull();
+    contextStore.set({ branch: 'HO', fy: '2627' });
+    await api('/masters/parties');
+    const h = new Headers((fetchMock.mock.calls[1] as unknown as [string, RequestInit])[1].headers);
+    expect([h.get('X-Branch'), h.get('X-FY')]).toEqual(['HO', '2627']);
+    await api('/auth/login', { method: 'POST', json: {} });
+    expect(new Headers((fetchMock.mock.calls[2] as unknown as [string, RequestInit])[1].headers).get('X-Branch')).toBeNull();
+  });
+
+  it('forgets a branch the server refuses and asks the user to choose again', async () => {
+    const { contextStore } = await import('./api');
+    contextStore.set({ branch: 'WKS', fy: '2627' });
+    vi.stubGlobal('fetch', vi.fn(async () => json(403, { statusCode: 403, code: 'BRANCH_NOT_ALLOWED', message: 'You do not work in branch WKS', correlationId: 'c' })));
+    const err = (await api('/masters/parties').catch((e: unknown) => e)) as InstanceType<typeof ApiError>;
+    expect(err.code).toBe('BRANCH_NOT_ALLOWED');
+    expect(contextStore.get()).toBeNull();
+    expect(lost).toBe(1);
+    expect(errorText(err)).toBe('You do not work in branch WKS');
+  });
+
+  it('shows the server\'s reason for a 403 that is not a missing permission (no branch at sign-in)', () => {
+    expect(errorText(new ApiError(403, 'You are not set up to work in any branch.', 'NO_BRANCH'))).toMatch(/any branch/);
+    expect(errorText(new ApiError(403, 'Missing permission mst.item.view', 'FORBIDDEN'))).toBe('You do not have permission to do this.');
+  });
+
+  it('signing out forgets the branch and year too', async () => {
+    const { contextStore } = await import('./api');
+    contextStore.set({ branch: 'HO', fy: '2627' });
+    tokenStore.clear();
+    expect(contextStore.get()).toBeNull();
+  });
+});
