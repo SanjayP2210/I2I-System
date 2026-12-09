@@ -66,16 +66,16 @@ Key columns only; the common and document-header columns above apply to every ta
 | Table | Key columns |
 |---|---|
 | sys_tenant | name, code (the short code used as {T} in document numbers, for example RE), settings (json, see below), gstin, pan, plan (gstin, pan and plan not built yet) |
-| sys_branch | tenant_id, name, code, address, state_code, gstin, godown_default_id |
-| sys_fy | tenant_id, code (2627), start_date, end_date, is_current (table name kept, 01_DECISIONS #28) |
-| sys_user | login, name, email, mobile, password_hash, reports_to_id, department, is_locked |
-| sys_user_branch | user_id, branch_id |
+| sys_branch | tenant_id, code (upper case, unique per tenant, never changed: it is the X-Branch value and the {B} token), name, gstin, state_code (two-digit GST state code, from the GSTIN when there is one), address, is_active (the company keeps at least one active branch); godown_default_id comes with the godown master |
+| sys_fy | tenant_id, code (2627), start_date (1 April), end_date (31 March), is_current (one per company, offered first at sign-in; must be open), is_open (a closed year takes no new documents or numbers), is_active. Table name kept (01_DECISIONS #28) |
+| sys_user | login, name, email, mobile, password_hash, reports_to_id, department, is_locked (built: username, full_name, email, password_hash, is_active; the branch is not on the user but in sys_user_branch) |
+| sys_user_branch | tenant_id, user_id, branch_id (unique per user and branch). The branches a user works in: the X-Branch of every request must be one of them (01_DECISIONS #36); a user needs at least one to sign in |
 | sys_role | key (one of the 12 role keys, null for a company's own roles; unique per tenant), name, description, is_system (seeded: cannot be deleted) |
 | sys_role_permission | role_id, permission (the key, module.resource.action), approval_limit (null = unlimited, 01_DECISIONS #7). There is no permission table: the catalog of valid keys is `MODULES` in `packages/shared` |
 | sys_role_hidden_field | role_id, field (snake_case, from `HIDEABLE_FIELDS` in `packages/shared`) |
 | sys_user_role | id, tenant_id, user_id, role_id (unique per user and role) |
 | sys_user_device | user_id, device_name, token_hash (hash of the current refresh token), expires_at, last_seen_at, revoked_at: one row per signed-in session. Device approval (status pending, approved, blocked; approved_by) is a Phase 1 gap and will extend this table or add sys_device |
-| sys_number_series | doc_type, branch_id (nullable: null = one series for all branches), fy_code, pattern (the pattern last used: `{T}/QT/{N:5}/{FY}` style, padding inside the pattern), next_no. Unique per tenant, doc_type and fy_code until per-branch series arrive. Default patterns are `DEFAULT_SERIES` in packages/shared; invoice and gate-pass patterns are company settings (01_DECISIONS #31) |
+| sys_number_series | branch_id, doc_type, fy_code, pattern (the pattern last used: `{T}/QT/{N:5}/{FY}` style, padding inside the pattern), next_no. Unique per tenant, branch, doc_type and fy_code: every branch numbers its own documents, restarting each financial year, and a closed or unknown year gets no number. branch_id stays nullable (01_DECISIONS #29), reserved for a possible "one series for all branches" option. Default patterns are `DEFAULT_SERIES` in packages/shared; invoice and gate-pass patterns are company settings (01_DECISIONS #31); the {B} token puts the branch code in a number |
 | (sys_setting) | Not a table today: company settings are JSON in `sys_tenant.settings` (shape `TenantSettings` in `packages/shared`). A sys_setting table (key, value, scope) comes only if branch- or user-level settings are needed |
 | sys_audit_log | entity, entity_id, action, before, after, user_id, created_at, reason (append-only) |
 | sys_override_log | rule (for example invoice_clearance), entity_id, approver_id, reason, at |

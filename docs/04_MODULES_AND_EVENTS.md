@@ -11,7 +11,7 @@ One module per business area. The cluster letter matches the functional document
 | Module | Cluster | Prefix | Responsibility |
 |---|---|---|---|
 | AuthModule | I | sys_ | Login, refresh token, device check, password change |
-| TenantModule | I | sys_ | Companies, branches, financial years, settings |
+| TenantModule | I | sys_ | Branches and financial years (`apps/api/src/tenant`); company settings are in SettingsModule |
 | UsersModule | I | sys_ | Users, reporting tree, branch access |
 | RolesModule | I | sys_ | Roles, permissions, approval limits, hidden fields |
 | MastersModule | I | mst_ | Party, item, geography, UOM, HSN and tax, currency, payment terms, machine |
@@ -80,14 +80,19 @@ Errors: every failed request returns (01_DECISIONS #33):
   "fieldErrors": [{ "field": "code", "message": "code must be a string" }], "correlationId": "4f0c..." }
 ```
 
-- `code` is stable, for programs. General codes: BAD_REQUEST, VALIDATION_FAILED, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, DUPLICATE (a unique field already used), PAYLOAD_TOO_LARGE, INTERNAL_ERROR. Business codes: VERSION_CONFLICT, LAST_ADMIN, ADMIN_RIGHTS_LOCKED, SELF_DEACTIVATION, SEEDED_ROLE, ROLE_IN_USE, UNKNOWN_PERMISSION.
+- `code` is stable, for programs. General codes: BAD_REQUEST, VALIDATION_FAILED, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, DUPLICATE (a unique field already used), PAYLOAD_TOO_LARGE, INTERNAL_ERROR. Business codes: VERSION_CONFLICT, LAST_ADMIN, ADMIN_RIGHTS_LOCKED, SELF_DEACTIVATION, SEEDED_ROLE, ROLE_IN_USE, UNKNOWN_PERMISSION; branch and year: NO_BRANCH, BRANCH_NOT_ALLOWED, BRANCH_NOT_FOUND, FY_NOT_FOUND, FY_CLOSED, CONTEXT_REQUIRED, CODE_FIXED, LAST_BRANCH, STATE_CODE_MISMATCH, FY_INVALID, FY_CURRENT_REQUIRED.
 - `message` is plain words for the user. A 500 says only that something went wrong and gives the reference: the stack and SQL go to the server log, never to the browser.
 - `fieldErrors` names each field, with dotted paths for nested ones (`gsp.provider`, `numberPatterns.INV`).
 - `correlationId` is also sent in the `X-Correlation-Id` response header and written in the server log. A caller may send its own `X-Correlation-Id` (8 to 64 letters, digits, dot, dash or underscore); otherwise the server makes one.
 
 Built in `apps/api/src/common/errors.ts`, wired in `app.setup.ts`, tested in `test/api-shapes.e2e-spec.ts`.
 
-Every response is scoped by the tenant in the token. Branch and financial year (in the token or in the X-Branch and X-FY headers) come with the branch and financial-year work (Phase 1 gap).
+Every request is scoped by the tenant in the token, and by the branch and financial year the user chose after sign-in, sent as headers with their codes (01_DECISIONS #36):
+
+- `X-Branch: HO` must be one of the user's active branches (sys_user_branch), or the request gets 403 `BRANCH_NOT_ALLOWED`, on every route.
+- `X-FY: 2627` must be an active year of the company, or 400 `FY_NOT_FOUND`. A closed year may be chosen to read; numbering refuses it (`FY_CLOSED`).
+- Routes that write branch-owned data (documents, from Phase 2) take `@Context() ctx: WorkContext` and filter every query by `ctx.tenantId`, `ctx.branchId` and the year; without both headers they return 400 `CONTEXT_REQUIRED`. Numbering (`NumberingService.next(ctx, docType, tx)`) is per branch and year.
+- Masters, users, roles and settings are company-wide: they accept the headers (and check them) but do not filter by them.
 
 All routes are documented in Swagger and exported to docs/ on each release.
 
@@ -95,8 +100,9 @@ All routes are documented in Swagger and exported to docs/ on each release.
 
 | Action | Endpoint |
 |---|---|
-| Login, refresh, logout | POST /auth/login, /auth/refresh, /auth/logout |
-| Current user with permissions | GET /auth/me (kept, 01_DECISIONS #33) |
+| Login, refresh, logout | POST /auth/login (returns tokens, the user's branches and the company's years, current first; 403 NO_BRANCH without a branch), /auth/refresh, /auth/logout |
+| Branches and financial years | GET, POST /branches; GET, PUT /branches/:id; the same for /financial-years (sys.branch.*, sys.fy.*) |
+| Current user with permissions | GET /auth/me (kept, 01_DECISIONS #33): also the branch and year choices and the context of the request |
 | My work inbox | GET /my-work (approvals, QC, hard stops, ageing) |
 | Global search | GET /search?q= |
 | Convert quotation to order | POST /sales/quotations/:id/convert |

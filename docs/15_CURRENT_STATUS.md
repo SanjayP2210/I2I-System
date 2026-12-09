@@ -1,28 +1,28 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-09, on branch `fix/review-issues-and-doc-alignment` (review fixes in three commits; not yet merged into `main`). This file replaces `docs/CONTEXT.md`: it holds where the build stands and what comes next. Decisions, design and rules live in the other docs. Setup steps are in the root `README.md`.
+Last updated 2026-12-09. `main` holds the review fixes (fast-forwarded locally, not pushed). Branch `feat/branch-and-fy` adds Phase 1 gap 1, branch and financial year, in five commits.
 
 ## Summary
 
 | Phase (14_BUILD_PLAN) | State |
 |---|---|
 | 0 | Done. Build and tests pass locally; GitHub Actions runs them on every push (`.github/workflows/ci.yml`; not yet run on GitHub, because the branch is not pushed) |
-| 1 | Partly built. Role Master (12 seeded roles per company), users, settings, audit log, Excel import and three masters (party, item, ledger) work. The rest of the Phase 1 scope in `14_BUILD_PLAN.md` is not started (known issue 9) |
+| 1 | Partly built. Role Master (12 seeded roles per company), users with branch access, branches, financial years, settings, audit log, Excel import and three masters (party, item, ledger) work; branch and year are chosen after sign-in. The rest of the Phase 1 scope in `14_BUILD_PLAN.md` is not started (known issue 9) |
 | 2 to 6 | Not started |
 
 ## What is built
 
-**API (`apps/api`).** Auth (login with company code, username and password; refresh; logout; me), Role Master (per-screen grid from the permission catalog, approval limits, hidden fields; the 12 seeded roles per company; Admin editable but keeps Role Master: Edit and Users: Edit; never zero active Admins), users, settings, audit log (write and list), masters (party, item, ledger; deactivate, never delete), Excel import (parties, items; dry run, clean rows only), numbering service (gap-free under concurrent saves; `OP` for orders; company patterns for invoices and gate passes; no API or page yet), ApprovalService (maker-checker and role limits, for Phase 2 documents to call). Migrations: `init`, `std_columns_and_perm_keys`, `auth_sessions`, `role_keys_and_catalog`, `standard_columns`.
+**API (`apps/api`).** Auth (login with company code, username and password, returning the user's branches and the company's years; refresh; logout; me), branch and financial year of every request (X-Branch, X-FY; checked against sys_user_branch and the company's years), Branch and Financial Year masters, Role Master (per-screen grid from the permission catalog, approval limits, hidden fields; the 12 seeded roles per company; Admin editable but keeps Role Master: Edit and Users: Edit; never zero active Admins), users, settings, audit log (write and list), masters (party, item, ledger; deactivate, never delete), Excel import (parties, items; dry run, clean rows only), numbering service (per branch and financial year, refusing a closed year; gap-free under concurrent saves; {B} token; `OP` for orders; company patterns for invoices and gate passes; no API or page yet), ApprovalService (maker-checker and role limits, for Phase 2 documents to call). Migrations: `init`, `std_columns_and_perm_keys`, `auth_sessions`, `role_keys_and_catalog`, `standard_columns`, `branch_and_fy`.
 
-**Web (`apps/web`).** 10 pages: login, home, Role Master, users, settings, audit log, data import, party, item and ledger masters. Admin pages are under `/admin/*`; old `/system/*` links redirect. Sidebar grouped Masters and System, an icon per page; collapsed, it becomes a rail of icons with tooltips. Ctrl+K jumps to any page the user may open.
+**Web (`apps/web`).** 13 pages: login, choose branch and year (skipped with one branch and a current year; Change link in the sidebar footer), home, branches, financial years, Role Master, users, settings, audit log, data import, party, item and ledger masters. Admin pages are under `/admin/*`; old `/system/*` links redirect. Sidebar grouped Masters and System, an icon per page; collapsed, it becomes a rail of icons with tooltips. Ctrl+K jumps to any page the user may open.
 
 **Branding.** Product name I2I ERP System. Logo files are in `brand/` (source) and `apps/web/public/brand/` (served copies). Favicons, tab titles "<Page name> | I2I ERP System", a `<Logo>` component (full and mark) on the login page and in the sidebar header, a collapse toggle, and Space Grotesk (self-hosted, `@fontsource/space-grotesk`) for the wordmark and headings. Swagger title: I2I ERP System API.
 
 **Access control.** The access token lives 15 minutes and carries identity only. AuthGuard reloads the user's active flag, roles and permissions from the database on every request, scoped by tenant, so deactivation, a removed role or a changed role is refused on the very next request. Refresh tokens are opaque, stored as hashes in `sys_user_device`, rotate on every use, and are revoked on sign-out, deactivation and password reset. The web app refreshes once on a 401 and signs out if that fails.
 
-**Tests** (all green on 2026-12-09, after commit 3).
-- Unit: API 46 (Jest), web 37 (vitest). `npm test`.
-- E2E: 98 (Jest + Supertest) against a separate `erp_e2e` database that is created, migrated and emptied on each run. `npm run test:e2e` (needs `npm run db:up`). Covers tenant isolation for parties, items, ledgers, users, roles, audit log and settings; 401 and 403 on every route, found automatically from the app; hidden fields on read, write and audit; approval limits and maker-checker; per-request refusal after deactivation, role removal or permission change; refresh rotation and sign-out; seeded roles, Admin without bypass, locked Admin rights, any action includes View, never zero active Admins; 409 on a stale save for every editable resource; standard columns on every table, every foreign key indexed, enum checks, numeric types; numbering under 25 simultaneous saves, per FY and per company, company patterns and their rules; hidden fields on Excel import and on Admin; audit rolled back with the change; the list envelope on every list and the error shape for every status.
+**Tests** (all green on 2026-12-09, branch `feat/branch-and-fy`).
+- Unit: API 53 (Jest), web 44 (vitest). `npm test`.
+- E2E: 118 (Jest + Supertest) against a separate `erp_e2e` database that is created, migrated and emptied on each run. `npm run test:e2e` (needs `npm run db:up`). Covers tenant isolation for parties, items, ledgers, users, roles, audit log and settings; 401 and 403 on every route, found automatically from the app; hidden fields on read, write and audit; approval limits and maker-checker; per-request refusal after deactivation, role removal or permission change; refresh rotation and sign-out; seeded roles, Admin without bypass, locked Admin rights, any action includes View, never zero active Admins; 409 on a stale save for every editable resource; standard columns on every table, every foreign key indexed, enum checks, numeric types; numbering under 25 simultaneous saves, per FY and per company, company patterns and their rules; hidden fields on Excel import and on Admin; audit rolled back with the change; the list envelope on every list and the error shape for every status; branch and year masters (rules, 409, isolation); branch scope (login choices, no branch, refused branch or year, next-request effect, inactive branch); per-branch numbering and closed years; Admin grant of new permission keys (migration re-run, and every catalog key covered by a migration).
 - Browser: 32 checks in headless Edge, run by hand (driver kept outside the repo).
 - Build: `npm run build` passes. On Windows, `prisma generate` (first step of the API build, and of every migration) cannot replace the query-engine DLL while `npm run dev:api` is running: stop the dev API first.
 
@@ -31,11 +31,12 @@ Last updated 2026-12-09, on branch `fix/review-issues-and-doc-alignment` (review
 - A refresh token reused after rotation is refused, but the session is not closed as stolen (no reuse detection yet).
 - Tokens are kept in sessionStorage, per browser tab: a new tab needs a new sign-in.
 - On a 409 the form offers a reload, which drops the user's unsaved edits.
+- Once (2026-12-09) the whole e2e sessions suite failed in a full run and passed on three runs after; the cause was not captured (Postgres did not restart). If it recurs, keep the log (`npm run test:e2e > e2e.log 2>&1`).
 - Role Master and the user form load roles with one page of 100; a company with more roles than that would need paging there.
 - Approval limits are tested on ApprovalService; no document has an approve endpoint until Phase 2.
 - Not built yet from 13_UX_GUIDELINES: the 5-open-items strip, saved filters, column chooser, export, record timeline, document search in Ctrl+K (pages only for now).
 
-**Local dev database** (invented data, not in the repo or the seed; safe to delete). Tenants DEMO, TESTB and UI<hex> (browser checks); in DEMO, role Clerk, users clerk1 / clerk<digits>, parties SMOKE1 / SMK<digits>, items SMOKE-I1 / IMP<digits>A.
+**Local dev database** (invented data, not in the repo or the seed; safe to delete). Each tenant has one branch, HO, and every user works there (migration branch_and_fy). Tenants DEMO, TESTB and UI<hex> (browser checks); in DEMO, role Clerk, users clerk1 / clerk<digits>, parties SMOKE1 / SMK<digits>, items SMOKE-I1 / IMP<digits>A.
 
 **Repository.** `origin` is github.com/SanjayP2210/I2I-System, branch `main`. `.env` is ignored and untracked; the only env file tracked is `.env.example`, which holds no secrets.
 
@@ -51,7 +52,7 @@ Last updated 2026-12-09, on branch `fix/review-issues-and-doc-alignment` (review
 | 6 | Phase 0 build; confirm CI | **Fixed** (commit 3): `.github/workflows/ci.yml` installs, builds, runs unit tests and e2e tests on a Postgres 16 service | Confirm the first run once the branch is pushed | The workflow runs the same commands that pass locally |
 | 7 | Orders under `sal` | **Fixed** (commit 1): orders under `ord`, invoice `dis.invoice`, sales return `ser.sales_return`, singular `sys` resources; stored role rights migrated (`role_keys_and_catalog`) | None | Unit `roles/catalog.spec.ts`; e2e `roles-and-admins` refuses old keys |
 | 8 | New orders `OP`, `OB` only a legacy status | **Fixed** (commit 2): series `OP`; order and document status codes and transitions in `packages/shared/src/statuses.ts` | None | Unit `numbering.spec`, `statuses.spec`; e2e `numbering` (OP numbers, OB refused as a series) |
-| 9 | Phase 1 gaps in 14_BUILD_PLAN | Mostly open. Done: refresh tokens, per-request permissions, cross-tenant role check, e2e for isolation and guards. Not started: device approval, branch and FY endpoints and pages (and choosing them at login), geography, UOM, HSN and tax, currency, payment terms, godown, machine masters, Number Series page, Approval Rules page, ledger import, maker-checker on masters, profile page | Each gap as its own step | Each with its own tests |
+| 9 | Phase 1 gaps in 14_BUILD_PLAN | Partly open. Done: refresh tokens, per-request permissions, cross-tenant role check, e2e for isolation and guards; **branch and financial year** (branch `feat/branch-and-fy`). Not started: device approval, geography, UOM, HSN and tax, currency, payment terms, godown, machine masters, Number Series page, Approval Rules page, ledger import, maker-checker on masters, profile page | Each gap as its own step | Each with its own tests |
 
 ## Code compared with the docs (2026-12-08)
 
@@ -75,7 +76,7 @@ Plan column: **Fix** = with the known issues; **Gap** = part of known issue 9; *
 | R3 | Admin sets each role's rights in Role Master | Every system role is locked | **Done** (commit 1): every role editable; Admin keeps `sys.role.edit` and `sys.user.edit`; seeded roles cannot be deleted |
 | R4 | At least two Admin users (10, unconfirmed proposal) | Only self-deactivation is blocked | **Done** (commit 1): owner decided "never zero active Admins"; enforced in the same transaction |
 | R5 | Role change applies on the next request (02 rule 6, 10 decisions) | Same | **Done**: 08, 10 and the Users page now say "next request" |
-| R6 | Branch scope (`sys_user_branch`); Sales sees only its own parties | Not built | Gap |
+| R6 | Branch scope (`sys_user_branch`); Sales sees only its own parties | Not built | **Done** for branch scope (`feat/branch-and-fy`); Sales' own-party scope: Gap |
 
 **Phases**
 | # | Docs | Code | Plan |
@@ -95,7 +96,7 @@ Plan column: **Fix** = with the known issues; **Gap** = part of known issue 9; *
 | C3 | Enumerations: text with a check constraint, values in `packages/shared` | Party type and ledger group live only in the API DTOs | **Done** (commit 2): values in `packages/shared`, check constraints in the database |
 | C4 | `sys_financial_year` (is_open), `sys_device` (device approval), `sys_setting`, `acc_ledger`, hidden fields as JSON on `sys_role_permission`, `amount_limit`, `sys_permission` table | `sys_fy` (is_current), `sys_user_device` (sessions), settings JSON on `sys_tenant`, `mst_ledger`, `sys_role_hidden_field`, `approval_limit` (decision 7), catalog in `packages/shared` | **Done**: 03 updated; table names kept (01_DECISIONS #28) |
 | C5 | Party, item and user columns in 03 (roles, addresses, contacts, category, region, industry, payment term, marketing user; item group, source, UOM and HSN masters, serial flag; user reporting head, mobile, department) | Thin versions | Gap |
-| C6 | Number series unique per tenant, branch, type and FY | No branch; FY as a code | **Done** (commit 2): nullable `branch_id`; per-branch series with the branch work (Gap) |
+| C6 | Number series unique per tenant, branch, type and FY | No branch; FY as a code | **Done**: series per branch and year (`feat/branch-and-fy`) |
 
 **rowVersion**
 | # | Docs | Code | Plan |
@@ -119,7 +120,7 @@ Plan column: **Fix** = with the known issues; **Gap** = part of known issue 9; *
 | X2 | Audit written for every change in the same transaction | Written after the change commits; a failed audit write leaves an unaudited change | **Done** (commit 3): `AuditService.log(entry, tx)` in every change; e2e `audit-atomicity` |
 | X3 | API: list returns items, total, page, summary; `page_size`, `sort`, `date_from`, `date_to`; `GET /me`; PATCH; errors with code, message, field errors, correlation id; X-Branch and X-FY headers; `/admin/roles/:id/permissions` | rows and total; `pageSize`; `/auth/me`; PUT; Nest's default error body; no headers; `PUT /roles/:id` | **Done** (commit 3): envelope `{ items, total, page, pageSize }` and error shape; kept `pageSize`, `/auth/me`, PUT (01_DECISIONS #33); 04 updated. X-Branch and X-FY: Gap |
 | X4 | Web routes `/admin/users`, `/admin/roles`, `/admin/audit`; `/profile`, `/my-work`, `/search` | `/system/...`; the other three missing | **Done** (commit 1) for the admin pages; `/profile`, `/my-work`, `/search`: Gap and Phase 2 |
-| X5 | Branch and FY chosen at login; device approval | Company, username, password | Gap |
+| X5 | Branch and FY chosen at login; device approval | Company, username, password | **Done** for branch and FY (`feat/branch-and-fy`); device approval: Gap |
 | X6 | Modules under `src/modules/<name>/`, NumberingModule, TenantModule | `src/<name>/<name>.module.ts`; numbering is a bare provider | **Done**: 04 keeps `src/<name>/`; NumberingModule with the Number Series page (Gap) |
 | X7 | Masters go through maker-checker ("created, approved and imported") | Masters save directly | Gap |
 | X8 | Sidebar by cluster (Ledger Master under Accounts), open-items strip, saved filters, column chooser, export, timeline | Masters and System groups; none of the rest | Phase 2 list and record components |
@@ -131,11 +132,12 @@ Plan column: **Fix** = with the known issues; **Gap** = part of known issue 9; *
 
 Every page in `07_PAGES_AND_ROUTES.md`, with its phase. **Built**: the page covers its phase scope in 08 and 03. **Partly built**: the page exists but documented parts are missing (listed). **Not started**: no page.
 
-Totals: 64 pages in 07. Built 1, partly built 8, not started 55.
+Totals: 67 pages in 07. Built 4, partly built 8, not started 55.
 
 | Cluster | Page | Route (07) | Phase | Status | What exists, what is missing |
 |---|---|---|---|---|---|
-| Shell | Login | /login | 1 | Partly built | Company code, username, password, refresh tokens. Missing: branch and FY choice, device check |
+| Shell | Login | /login | 1 | Partly built | Company code, username, password, refresh tokens; a user without a branch cannot sign in. Missing: device check |
+| Shell | Choose branch and year | /context | 1 | Built | After sign-in (skipped with one branch and a current year) and from the sidebar; sent as X-Branch and X-FY |
 | Shell | My work | /my-work | 2 | Not started | Home (`/`) lists the pages the user may open |
 | Shell | Global search results | /search | 2 | Not started | Ctrl+K finds pages only |
 | Shell | Profile and password | /profile | 1 | Not started | Only an admin can reset a password (Users) |
@@ -189,18 +191,21 @@ Totals: 64 pages in 07. Built 1, partly built 8, not started 55.
 | I Admin and masters | Party Master | /masters/parties | 1 | Partly built | Code, name, type (customer, vendor, both), GSTIN with format check, PAN, city and state as text, phone, email, credit days; Excel import. Missing: party roles (customer, supplier, principal, transporter, group company), addresses, contacts, category, region, industry, payment term, marketing user, duplicate check on GSTIN and name, GSTIN lookup, maker-checker |
 | I Admin and masters | Geography (country, state, city) | /masters/geography | 1 | Not started | |
 | I Admin and masters | Item Master | /masters/items | 1 | Partly built | Code, name, UOM and HSN as text, GST rate, sales and purchase rate (purchase rate hidden per role); Excel import. Missing: group, category, type, source, UOM and HSN masters, serial flag, usage flags, vendor price grid, godown min and max, part-code prefix, maker-checker |
-| I Admin and masters | User Master | /admin/users | 1 | Partly built | Create, edit, deactivate, reset password, roles from the same tenant only. Missing: reporting head, branch access, mobile, department |
+| I Admin and masters | User Master | /admin/users | 1 | Partly built | Create, edit, deactivate, reset password, roles and branches from the same tenant only. Missing: reporting head, mobile, department |
 | I Admin and masters | Role Master | /admin/roles | 1 | Partly built | Per-screen grid of the permission catalog, approval limit on Approve, hidden fields, user count per role, the 12 seeded roles (Admin editable, locked rights). Missing: Users tab, copy rights from another role, "who can do this screen" search |
 | I Admin and masters | Registered Devices | /admin/devices | 1 | Not started | Sign-in sessions are stored per device, with no approval step |
 | I Admin and masters | Number Series | /admin/numbering | 1 | Not started | Numbering service exists, no API |
 | I Admin and masters | Approval Rules | /admin/approvals | 1 | Not started | Role approval limits work through Role Master |
 | I Admin and masters | Audit and Override Log | /admin/audit | 1 | Partly built | Audit list with filters, hidden fields removed per viewer. Missing: override log (with invoice clearance, Phase 2), reason column |
+| I Admin and masters | Branches | /admin/branches | 1 | Built | Code (fixed), name, GSTIN, state code, address, active; the creator works in the new branch; at least one active branch |
+| I Admin and masters | Financial Years | /admin/financial-years | 1 | Built | 1 April to 31 March; one current year, which must be open; closing a year stops new numbers |
 | I Admin and masters | Settings | /admin/settings | 1 | Built | Challan before invoice, stock valuation, GSP provider and username, number patterns for invoices and gate passes. GSP secrets come with the GSP integration (Phase 2) |
 | I Admin and masters | Data Import | /admin/import | 1 | Partly built | Parties and items, dry run, row errors, clean rows only. Missing: ledger import (Phase 1), BOM import (Phase 2) |
 | I Admin and masters | Communication | /admin/communication | 5 | Not started | |
 | I Admin and masters | Staff Expenses | /expenses | 5 | Not started | |
 
 ## Next
-1. Merge `fix/review-issues-and-doc-alignment` into `main` and push; check the first CI run.
-2. Close the Phase 1 gaps (known issue 9), one at a time, each with tests, then walk the Phase 1 "done when" in the browser and record it here.
-3. Phase 2, starting with Quotation and Order Entry (fields in `12_SALES_SCREEN_REFERENCE.md`).
+1. Review and merge `feat/branch-and-fy` into `main`; push; check the first CI run.
+2. Answer the new question in 16 (invoice numbers across branches of one GSTIN).
+3. Next Phase 1 gaps, one at a time: geography, UOM, HSN and tax, currency, payment terms, godown, machine; Number Series and Approval Rules pages; device approval; ledger import; maker-checker on masters; profile page. Then walk the Phase 1 "done when" in the browser and record it here.
+4. Phase 2, starting with Quotation and Order Entry (fields in `12_SALES_SCREEN_REFERENCE.md`). Document routes take `@Context()` and filter by branch and year.

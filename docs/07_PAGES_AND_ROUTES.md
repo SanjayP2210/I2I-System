@@ -19,6 +19,7 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Page | Route | Phase |
 |---|---|---|
 | Login | /login | 1 |
+| Choose branch and year (after sign-in; switch from the sidebar) | /context | 1 |
 | My work | /my-work | 2 |
 | Global search results | /search | 2 |
 | Profile and password | /profile | 1 |
@@ -123,7 +124,9 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Number Series | /admin/numbering | NumberingModule | admin | 1 |
 | Approval Rules | /admin/approvals | WorkflowModule | admin | 1 |
 | Audit and Override Log | /admin/audit | AuditModule | admin, owner | 1 |
-| Settings | /admin/settings | TenantModule (code: SettingsModule) | admin | 1 |
+| Branches | /admin/branches | TenantModule | admin | 1 |
+| Financial Years | /admin/financial-years | TenantModule | admin | 1 |
+| Settings | /admin/settings | SettingsModule | admin | 1 |
 | Data Import | /admin/import | ImportModule | admin | 1 |
 | Communication | /admin/communication | CommunicationModule | admin, sales | 5 |
 | Staff Expenses | /expenses | ExpenseModule | all users | 5 |

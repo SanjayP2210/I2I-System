@@ -92,7 +92,7 @@ The only override is Invoice Clearance (`ord.invoice_clearance.override`, given 
 
 ## Scope and hidden data
 
-Branch scope from sys_user_branch; Sales sees only parties where marketing_user_id is the user or a report of the user. (Not built yet: Phase 1 gap.)
+Branch scope from sys_user_branch: a user works only in the branches given in User Master, and every request naming another branch is refused (built; see 04, "Every request is scoped"). Sales sees only parties where marketing_user_id is the user or a report of the user (not built yet: Phase 1 gap).
 
 Hidden fields are set per role in Role Master (stored in `sys_role_hidden_field`, one row per role and field), for example purchase rate for stores. A field hidden by any of a user's active roles is hidden from that user, Admin included. The server removes hidden fields, so they never reach the browser, and a role cannot write a field it cannot see.
 

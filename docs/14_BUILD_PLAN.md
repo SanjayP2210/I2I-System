@@ -20,9 +20,9 @@ Login, app shell and home, Role Master, Users, Settings, Party Master, Item Mast
 
 ## Phase 1 gaps
 
-Closed, with tests: refresh tokens; per-request permission check; cross-tenant role check; e2e tests for tenant isolation and route guards; permission catalog by owning module; the 12 seeded roles with their keys, Admin editable, never zero active Admins; rowVersion on every edit including Settings; standard columns on every table; hidden fields removed on every request and response (imports included); audit in the same transaction as the change; list envelope and error shape; CI.
+Closed, with tests: refresh tokens; per-request permission check; cross-tenant role check; e2e tests for tenant isolation and route guards; permission catalog by owning module; the 12 seeded roles with their keys, Admin editable, never zero active Admins; rowVersion on every edit including Settings; standard columns on every table; hidden fields removed on every request and response (imports included); audit in the same transaction as the change; list envelope and error shape; CI; branch and financial year (masters, choice at login, X-Branch and X-FY, branch access from sys_user_branch, per-branch numbering).
 
-Still open: device registration (approval), branch and financial year endpoints and pages (and choosing them at login), geography, UOM, HSN and tax, currency, payment terms, godown and machine masters, Number Series page, Approval Rules page, ledger import, maker-checker on masters, profile page, branch scope and Sales' own-party scope.
+Still open: device registration (approval), geography, UOM, HSN and tax, currency, payment terms, godown and machine masters, Number Series page, Approval Rules page, ledger import, maker-checker on masters, profile page, Sales' own-party scope.
 
 ## Order of work inside later phases
 
