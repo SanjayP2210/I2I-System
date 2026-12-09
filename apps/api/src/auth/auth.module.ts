@@ -1,12 +1,12 @@
-import { Body, Controller, ForbiddenException, Get, HttpCode, Injectable, Module, Post, Req, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Injectable, Module, Post, Req, UnauthorizedException } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsString, MaxLength } from 'class-validator';
+import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import type { Request } from 'express';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, loadAuthUser, Public } from '../common/auth';
-import { SessionsService } from './sessions.service';
+import { hashToken, SessionsService } from './sessions.service';
 
 class LoginDto {
   @IsString() @MaxLength(20) tenant: string; // tenant code, e.g. RE
@@ -15,6 +15,12 @@ class LoginDto {
 }
 class RefreshDto {
   @IsString() @MaxLength(200) refreshToken: string;
+}
+class ChangePasswordDto {
+  @IsString() @MaxLength(200) currentPassword: string;
+  @IsString() @MinLength(8, { message: 'newPassword: at least 8 characters' }) @MaxLength(200) newPassword: string;
+  /** This session's refresh token: it stays signed in; every other session of the user is signed out. */
+  @IsOptional() @IsString() @MaxLength(200) refreshToken?: string;
 }
 
 const deviceOf = (req: Request) => String(req.headers['user-agent'] ?? 'unknown');
@@ -44,6 +50,32 @@ export class AuthService {
       // What the sign-in page offers next: the user's branches and the company's years (the current one first).
       ...(await workChoices(this.prisma, auth)),
     };
+  }
+
+  /**
+   * Profile page: a user changes their own password. The current password must be right and the new one different.
+   * Every other session of the user ends (their refresh tokens stop working); the session sending its refresh token
+   * stays signed in. Audited without any password.
+   */
+  async changePassword(u: AuthUser, dto: ChangePasswordDto) {
+    const user = await this.prisma.user.findFirstOrThrow({ where: { id: u.userId, tenantId: u.tenantId } });
+    if (!(await bcrypt.compare(dto.currentPassword, user.passwordHash))) {
+      throw new BadRequestException({ code: 'WRONG_PASSWORD', message: 'The current password is not right', fieldErrors: [{ field: 'currentPassword', message: 'Not right' }] });
+    }
+    if (dto.currentPassword === dto.newPassword) {
+      throw new BadRequestException({ code: 'SAME_PASSWORD', message: 'Choose a password different from the current one', fieldErrors: [{ field: 'newPassword', message: 'Same as the current one' }] });
+    }
+    const keep = dto.refreshToken ? hashToken(dto.refreshToken) : undefined;
+    const passwordHash = await bcrypt.hash(dto.newPassword, 10);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: user.id }, data: { passwordHash, rowVersion: { increment: 1 }, updatedBy: u.userId } });
+      const ended = await tx.userDevice.updateMany({
+        where: { userId: user.id, tenantId: u.tenantId, revokedAt: null, ...(keep ? { tokenHash: { not: keep } } : {}) },
+        data: { revokedAt: new Date(), updatedBy: u.userId },
+      });
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'PASSWORD_CHANGE', entity: 'user', entityId: user.id, after: { otherSessionsEnded: ended.count } }, tx);
+    });
+    return { ok: true };
   }
 
   async logout(refreshToken: string) {
@@ -103,6 +135,10 @@ export class AuthController {
 
   @Get('me')
   me(@CurrentUser() u: AuthUser) { return this.profile.me(u); }
+
+  /** Any signed-in user, for their own password (Profile page); no permission key. */
+  @Post('password') @HttpCode(200)
+  changePassword(@CurrentUser() u: AuthUser, @Body() dto: ChangePasswordDto) { return this.svc.changePassword(u, dto); }
 }
 
 @Module({

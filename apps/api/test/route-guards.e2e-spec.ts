@@ -10,7 +10,7 @@ interface RouteInfo { method: string; path: string; permission?: string; isPubli
 /** The only routes that may be called without a token. */
 const PUBLIC = ['POST /api/v1/auth/login', 'POST /api/v1/auth/logout', 'POST /api/v1/auth/refresh'];
 /** The only routes any signed-in user may call without a specific permission. */
-const SIGNED_IN_ONLY = ['GET /api/v1/auth/me'];
+const SIGNED_IN_ONLY = ['GET /api/v1/auth/me', 'POST /api/v1/auth/password'];
 
 /** Every route in the running app, read from Nest's own metadata, so a new route is covered automatically. */
 function discoverRoutes(t: TestApp): RouteInfo[] {
@@ -132,7 +132,8 @@ describe('Route guards (e2e)', () => {
     await setProbePermissions([]);
     for (const k of SIGNED_IN_ONLY) {
       const r = routes.find((x) => key(x) === k)!;
-      expect((await call(t, r, bearer(probe))).status).toBe(200);
+      // Past the guard: 200, or 400 for the empty body the probe sends to the password route.
+      expect([200, 400]).toContain((await call(t, r, bearer(probe))).status);
     }
   });
 });
