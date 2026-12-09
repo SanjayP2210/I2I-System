@@ -9,6 +9,7 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { PrismaService } from '../src/prisma.service';
 import { provisionTenantRoles } from '../src/roles/provision';
+import { provisionStandardData } from '../src/masters/standard-data';
 
 const uniq = () => randomBytes(4).toString('hex').toUpperCase();
 /** Random per-run password; never logged. */
@@ -43,12 +44,13 @@ export interface TestTenant {
   branchId: string; branchCode: string; fyCode: string;
 }
 
-/** An invented company with a Head Office branch, an open year 2627, its 12 seeded roles and one admin, like the seed. */
+/** An invented company with the standard data, a Head Office branch, an open year 2627, its 12 seeded roles and one admin, like the seed. */
 export async function makeTenant(prisma: PrismaService, label = 'Test Co'): Promise<TestTenant> {
   const code = `T${uniq()}`;
   const tenant = await prisma.tenant.create({ data: { code, name: `${label} ${code}`, settings: DEFAULT_SETTINGS as object } });
   const branch = await prisma.branch.create({ data: { tenantId: tenant.id, code: 'HO', name: 'Head Office' } });
   await prisma.financialYear.create({ data: { tenantId: tenant.id, code: '2627', startDate: new Date('2026-04-01'), endDate: new Date('2027-03-31'), isCurrent: true } });
+  await provisionStandardData(prisma, tenant.id);
   const roles = await provisionTenantRoles(prisma, tenant.id);
   const admin = await makeUser(prisma, tenant.id, [roles.admin], 'admin');
   return { id: tenant.id, code, adminRoleId: roles.admin, roles, admin, branchId: branch.id, branchCode: 'HO', fyCode: '2627' };

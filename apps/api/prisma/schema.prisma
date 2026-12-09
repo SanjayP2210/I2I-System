@@ -38,6 +38,7 @@ model Branch {
   tenant       Tenant         @relation(fields: [tenantId], references: [id])
   numberSeries NumberSeries[]
   users        UserBranch[]
+  godowns      Godown[]
   createdAt    DateTime       @default(now()) @map("created_at")
   createdBy    String?        @map("created_by") @db.Uuid
   updatedAt    DateTime       @default(now()) @updatedAt @map("updated_at")
@@ -321,4 +322,206 @@ model Ledger {
 
   @@unique([tenantId, code])
   @@map("mst_ledger")
+}
+
+// ---------- Masters: geography, currency, payment terms, UOM, GST, HSN, godown, machine (Phase 1) ----------
+// Standard data for each company: packages/shared standard-data.ts. Check constraints in migration phase1_masters.
+
+model Country {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  code       String // ISO 3166 alpha-2, e.g. IN
+  name       String
+  states     State[]
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+
+  @@unique([tenantId, code])
+  @@map("mst_country")
+}
+
+model State {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  countryId    String   @map("country_id") @db.Uuid
+  code         String
+  name         String
+  // GST state code: the first two digits of a GSTIN; null for states outside India
+  gstStateCode String?  @map("gst_state_code")
+  country      Country  @relation(fields: [countryId], references: [id])
+  cities       City[]
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  createdBy    String?  @map("created_by") @db.Uuid
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?  @map("updated_by") @db.Uuid
+  rowVersion   Int      @default(1) @map("row_version")
+
+  @@unique([tenantId, code])
+  @@unique([tenantId, gstStateCode])
+  @@index([countryId])
+  @@map("mst_state")
+}
+
+model City {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  stateId    String   @map("state_id") @db.Uuid
+  name       String
+  stdCode    String?  @map("std_code")
+  state      State    @relation(fields: [stateId], references: [id])
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+
+  @@unique([tenantId, stateId, name])
+  @@index([stateId])
+  @@map("mst_city")
+}
+
+model Currency {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  code       String // ISO 4217
+  name       String
+  symbol     String
+  // Rate to INR, entered by the company (business data, never seeded); INR is 1
+  rateToInr  Decimal? @map("rate_to_inr") @db.Decimal(18, 4)
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+
+  @@unique([tenantId, code])
+  @@map("mst_currency")
+}
+
+model PaymentTerm {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  code       String
+  name       String
+  // Advance on order and balance after the trigger plus days; the two add up to 100
+  advancePct Decimal  @default(0) @map("advance_pct") @db.Decimal(5, 2)
+  balancePct Decimal  @default(100) @map("balance_pct") @db.Decimal(5, 2)
+  trigger    String // PAYMENT_TRIGGERS in packages/shared
+  days       Int      @default(0)
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+
+  @@unique([tenantId, code])
+  @@map("mst_payment_term")
+}
+
+model Uom {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  code       String // GST UQC where one exists, e.g. NOS, KGS
+  name       String
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+
+  @@unique([tenantId, code])
+  @@map("mst_uom")
+}
+
+model Tax {
+  id            String    @id @default(uuid()) @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  code          String // e.g. GST18
+  name          String
+  // Total GST rate (a percentage); intra-state CGST + SGST, inter-state IGST
+  rate          Decimal   @db.Decimal(7, 4)
+  cgstRate      Decimal   @map("cgst_rate") @db.Decimal(7, 4)
+  sgstRate      Decimal   @map("sgst_rate") @db.Decimal(7, 4)
+  igstRate      Decimal   @map("igst_rate") @db.Decimal(7, 4)
+  effectiveFrom DateTime? @map("effective_from") @db.Date
+  effectiveTo   DateTime? @map("effective_to") @db.Date
+  hsnCodes      Hsn[]
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  createdBy     String?   @map("created_by") @db.Uuid
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?   @map("updated_by") @db.Uuid
+  rowVersion    Int       @default(1) @map("row_version")
+
+  @@unique([tenantId, code])
+  @@map("mst_tax")
+}
+
+model Hsn {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  code        String // HSN (goods, 4 to 8 digits) or SAC (services, 6 digits starting 99)
+  description String
+  isService   Boolean  @default(false) @map("is_service")
+  taxId       String   @map("tax_id") @db.Uuid
+  tax         Tax      @relation(fields: [taxId], references: [id])
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?  @map("updated_by") @db.Uuid
+  rowVersion  Int      @default(1) @map("row_version")
+
+  @@unique([tenantId, code])
+  @@index([taxId])
+  @@map("mst_hsn")
+}
+
+model Godown {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  branchId   String   @map("branch_id") @db.Uuid
+  code       String
+  name       String
+  address    String?
+  // Storage locations inside a godown (bin, rack, rejected-stock area) come later as sto_location rows
+  // with godown_id and parent_id: a tree per godown (03_DATABASE "Tables ... design them when their phase starts").
+  branch     Branch   @relation(fields: [branchId], references: [id])
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+
+  @@unique([tenantId, code])
+  @@index([branchId])
+  @@map("mst_godown")
+}
+
+model Machine {
+  id             String   @id @default(uuid()) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  model          String // the product model, unique per company
+  name           String
+  category       String?
+  warrantyMonths Int?     @map("warranty_months")
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  createdBy      String?  @map("created_by") @db.Uuid
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?  @map("updated_by") @db.Uuid
+  rowVersion     Int      @default(1) @map("row_version")
+
+  @@unique([tenantId, model])
+  @@map("mst_machine")
 }

@@ -1,0 +1,39 @@
+import { Prisma, PrismaClient } from '@prisma/client';
+import {
+  HOME_CURRENCY, splitGst, STANDARD_COUNTRY, STANDARD_CURRENCIES, STANDARD_GST_RATES, STANDARD_STATES, STANDARD_UOMS,
+} from '@erp/shared';
+
+type Db = PrismaClient | Prisma.TransactionClient;
+
+/**
+ * Gives a company the standard data (packages/shared standard-data.ts): India and its states with GST state codes,
+ * common currencies (no exchange rates), GST units and the GST rate slabs. Safe to run again: rows that exist by
+ * code are left alone. Used by the seed and the tests; companies that existed before got it from migration
+ * phase1_masters.
+ */
+export async function provisionStandardData(db: Db, tenantId: string): Promise<void> {
+  const country = await db.country.upsert({
+    where: { tenantId_code: { tenantId, code: STANDARD_COUNTRY.code } },
+    update: {},
+    create: { tenantId, code: STANDARD_COUNTRY.code, name: STANDARD_COUNTRY.name },
+  });
+  await db.state.createMany({
+    data: STANDARD_STATES.map((s) => ({ tenantId, countryId: country.id, code: s.code, name: s.name, gstStateCode: s.gstStateCode })),
+    skipDuplicates: true,
+  });
+  await db.currency.createMany({
+    data: STANDARD_CURRENCIES.map((c) => ({ tenantId, ...c, rateToInr: c.code === HOME_CURRENCY ? 1 : null })),
+    skipDuplicates: true,
+  });
+  await db.uom.createMany({ data: STANDARD_UOMS.map((u) => ({ tenantId, ...u })), skipDuplicates: true });
+  await db.tax.createMany({
+    data: STANDARD_GST_RATES.map((t) => {
+      const g = splitGst(t.rate);
+      return {
+        tenantId, code: t.code, name: t.name, rate: t.rate, cgstRate: g.cgst, sgstRate: g.sgst, igstRate: g.igst, isActive: t.isActive,
+        effectiveFrom: t.effectiveFrom ? new Date(t.effectiveFrom) : null, effectiveTo: t.effectiveTo ? new Date(t.effectiveTo) : null,
+      };
+    }),
+    skipDuplicates: true,
+  });
+}
