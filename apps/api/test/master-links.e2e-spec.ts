@@ -25,7 +25,11 @@ describe('Master links (e2e)', () => {
     ref.kgs = (await find('uom', A.id, 'KGS')).id;
     ref.kgsB = (await find('uom', B.id, 'KGS')).id;
     ref.gst18 = (await find('tax', A.id, 'GST18')).id;
-    const post = async (p: string, body: object) => (await t.http().post(`/api/v1/masters${p}`).set(bearer(a)).send(body)).body;
+    const post = async (p: string, body: object) => {
+      const res = await t.http().post(`/api/v1/masters${p}`).set(bearer(a)).send(body);
+      if (res.status !== 201) throw new Error(`setup POST ${p} failed: ${res.status} ${JSON.stringify(res.body)}`); // fail here, not in 11 tests
+      return res.body;
+    };
     ref.pune = (await post('/cities', { stateId: ref.mh, name: 'Pune' })).id;
     ref.hsn = (await post('/hsn', { code: '73181500', description: 'Bolts', taxId: ref.gst18 })).id;
     ref.term = (await post('/payment-terms', { code: 'CR30', name: 'Credit 30 days', advancePct: 0, balancePct: 100, trigger: 'INVOICE', days: 30 })).id;

@@ -48,12 +48,12 @@ Done and committed:
 - Standard data per company: India's 37 states and UTs with GST codes, 8 currencies (no exchange rates), 18 GST units (UQC), GST slabs 0, 0.25, 3, 5, 18, 40 (12 and 28 kept inactive, retired 22 September 2025). Migrations `phase1_masters`, `link_masters`.
 - Links: item to unit (required) and HSN code (its GST rate is the code's); party to city, state and payment terms (city and GSTIN must agree with the state); branch state from the state master. Existing data moved by the migration (tested on a copy of the dev database).
 - Import: parties, items, cities and HSN codes, by code or name. Profile page `/profile` with own password change (`POST /auth/password`, other sessions signed out).
-- Tests: API unit 60, web 48, e2e 202 (each master: CRUD, 409, duplicate, validation, isolation, audit; links; imports; profile).
+- Tests: API unit 60, web 48, e2e 203 (each master: CRUD, 409, duplicate, validation, isolation, audit; links; imports; profile).
 
 Next (fresh session):
 1. Done: docs 03, 07, 14 and the Pages coverage table updated for the masters and Profile.
 2. Push `feat/phase1-masters`, check CI, open its PR (base `feat/branch-and-fy` until that is merged).
-3. Investigate: once (2026-12-09) the whole master-links e2e suite failed in a full run (its setup), then passed alone and in the next full run; the log was not kept. Runs now have their own databases, so it is not the earlier overlap. Next time keep the log: `npm run test:e2e > e2e.log 2>&1`.
+3. Done: the one-time master-links failure (2026-12-09). Cause: `PrismaService` never disconnected, so `app.close()` left each suite's connection pool open; in one e2e run (one Jest worker) connections climbed from 7 to about 56, and with a second run or the dev API on the same Postgres (max_connections 100) a suite's setup was refused a connection. Measured with a probe per suite; the original log was lost. Fix: `onModuleDestroy` disconnects; test in run-isolation (fails without the fix: 5 connections left vs 1). The master-links setup now fails with the response instead of 11 unrelated failures. Afterwards master-links passed 10 of 10 runs; full e2e 203 passed.
 4. To confirm with the owner: GST slabs seeded as in force since 22 September 2025 (0, 0.25, 3, 5, 18, 40).
 
 ## Known issues from the code review (checked against the code on 2026-12-08)

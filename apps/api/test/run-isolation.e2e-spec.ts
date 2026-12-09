@@ -15,6 +15,23 @@ describe('E2E runs are isolated (e2e)', () => {
 
   const admin = () => new PrismaClient({ datasources: { db: { url: urlFor('postgres') } } });
 
+  it('closing an app releases its database connections, so suites do not pile them up', async () => {
+    // The cause of the 2026-12-09 master-links failure: app.close() left Prisma's pool open, about two connections per
+    // suite, until a suite's setup was refused a connection once another run or the dev API shared the server.
+    const db = admin();
+    const count = async () => (await db.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = ${runDatabaseName()}`)[0].n;
+    try {
+      const before = await count();
+      const other = await createTestApp();
+      await Promise.all([1, 2, 3, 4].map(() => other.prisma.tenant.count())); // open several pooled connections
+      expect(await count()).toBeGreaterThan(before);
+      await other.close();
+      expect(await count()).toBe(before);
+    } finally {
+      await db.$disconnect();
+    }
+  });
+
   it('another run starting in the middle of this one leaves this run\'s data alone', async () => {
     const co = await makeTenant(t.prisma, 'Isolation Co');
     const token = (await signIn(t, co.code, co.admin)).accessToken;
