@@ -1,17 +1,25 @@
-import { useQuery } from '@tanstack/react-query';
+import { createColumnHelper } from '@tanstack/react-table';
 import { Link, useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
-import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { can } from '@/lib/permissions';
 import { User } from '@/lib/types';
-import { ActiveBadge, Alert, Button, Loading, PageHeader } from '@/components/ui';
+import { DataTable, SearchBox, useServerList } from '@/components/DataTable';
+import { ActiveBadge, Button, PageHeader } from '@/components/ui';
+
+const col = createColumnHelper<User>();
+const columns = [
+  col.accessor('username', { header: 'Username', cell: (c) => <span className="font-medium">{c.getValue()}</span> }),
+  col.accessor('fullName', { header: 'Full name' }),
+  col.accessor('email', { header: 'Email', cell: (c) => <span className="text-muted-foreground">{c.getValue()}</span> }),
+  col.accessor((u) => u.roles.map((r) => r.role.name).join(', '), { id: 'roles', header: 'Roles' }),
+  col.accessor('isActive', { header: 'Status', cell: (c) => <ActiveBadge active={c.getValue()} /> }),
+];
 
 export default function Users() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users') });
-
+  const list = useServerList<User>('users', '/users');
   return (
     <>
       <PageHeader
@@ -19,29 +27,18 @@ export default function Users() {
         description="Who can sign in, and with which roles"
         actions={can(user, 'sys.user.create') && <Link to="/admin/users/new"><Button><Plus className="h-4 w-4" /> New user</Button></Link>}
       />
-      {users.isLoading && <Loading />}
-      {users.error && <Alert>{errorText(users.error)}</Alert>}
-      {users.data && (
-        <div className="overflow-hidden rounded-lg border border-border bg-background">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
-              <tr><th className="px-3 py-2">Username</th><th className="px-3 py-2">Full name</th><th className="px-3 py-2">Email</th><th className="px-3 py-2">Roles</th><th className="px-3 py-2">Status</th></tr>
-            </thead>
-            <tbody>
-              {users.data.map((u) => (
-                <tr key={u.id} tabIndex={0} className="cursor-pointer border-t border-border hover:bg-accent/60"
-                  onClick={() => navigate(`/admin/users/${u.id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/admin/users/${u.id}`)}>
-                  <td className="px-3 py-2 font-medium">{u.username}</td>
-                  <td className="px-3 py-2">{u.fullName}</td>
-                  <td className="px-3 py-2 text-muted-foreground">{u.email}</td>
-                  <td className="px-3 py-2">{u.roles.map((r) => r.role.name).join(', ')}</td>
-                  <td className="px-3 py-2"><ActiveBadge active={u.isActive} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <div className="mb-3"><SearchBox value={list.q} onChange={list.setSearch} placeholder="Search username or name" /></div>
+      <DataTable
+        columns={columns}
+        rows={list.query.data?.items ?? []}
+        total={list.query.data?.total ?? 0}
+        page={list.page}
+        pageSize={list.pageSize}
+        loading={list.query.isLoading}
+        error={list.query.error}
+        onPageChange={list.setPage}
+        onRowClick={(u) => navigate(`/admin/users/${u.id}`)}
+      />
     </>
   );
 }

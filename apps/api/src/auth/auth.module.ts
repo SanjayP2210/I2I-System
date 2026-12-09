@@ -6,7 +6,6 @@ import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, loadAuthUser, Public } from '../common/auth';
-import { HiddenFieldsService } from '../common/hidden-fields';
 import { SessionsService } from './sessions.service';
 
 class LoginDto {
@@ -51,16 +50,15 @@ export class AuthService {
 /** Profile for the web app: the signed-in user plus display names and the fields this user's roles hide. */
 @Injectable()
 export class ProfileService {
-  constructor(private prisma: PrismaService, private hiddenFields: HiddenFieldsService) {}
+  constructor(private prisma: PrismaService) {}
 
   async me(u: AuthUser) {
-    const [user, tenant, hidden] = await Promise.all([
+    const [user, tenant] = await Promise.all([
       this.prisma.user.findFirst({ where: { id: u.userId, tenantId: u.tenantId }, select: { fullName: true } }),
       this.prisma.tenant.findUnique({ where: { id: u.tenantId }, select: { name: true, code: true } }),
-      this.hiddenFields.forUser(u),
     ]);
     if (!user || !tenant) throw new UnauthorizedException();
-    return { ...u, fullName: user.fullName, tenantName: tenant.name, tenantCode: tenant.code, hiddenFields: [...hidden] };
+    return { ...u, fullName: user.fullName, tenantName: tenant.name, tenantCode: tenant.code, hiddenFields: u.hiddenFields };
   }
 }
 
@@ -85,8 +83,7 @@ export class AuthController {
 }
 
 @Module({
-  providers: [AuthService, AuditService, ProfileService, HiddenFieldsService, SessionsService],
+  providers: [AuthService, ProfileService, SessionsService],
   controllers: [AuthController],
-  exports: [AuditService],
 })
 export class AuthModule {}

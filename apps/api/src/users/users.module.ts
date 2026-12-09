@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Injectable, Module, NotFoundException, Param, Post, Put } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { IsArray, IsBoolean, IsInt, IsOptional, IsString, MinLength } from 'class-validator';
 import * as bcrypt from 'bcryptjs';
@@ -8,6 +8,7 @@ import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
 import { assertVersionMatched, versionBump } from '../common/versioning';
+import { listPage, ListQuery, paging } from '../common/list';
 
 class CreateUserDto {
   @IsString() username: string;
@@ -40,14 +41,28 @@ export async function assertAnAdminRemains(tx: Prisma.TransactionClient, tenantI
   const admins = await tx.user.count({
     where: { tenantId, isActive: true, roles: { some: { role: { tenantId, key: ADMIN_ROLE, isActive: true } } } },
   });
-  if (admins === 0) throw new BadRequestException('The company must keep at least one active user with the Admin role');
+  if (admins === 0) throw new BadRequestException({ code: 'LAST_ADMIN', message: 'The company must keep at least one active user with the Admin role' });
 }
 
 @Injectable()
 export class UsersService {
   constructor(private prisma: PrismaService, private audit: AuditService) {}
 
-  list(tenantId: string) { return this.prisma.user.findMany({ where: { tenantId }, select: SAFE, orderBy: { username: 'asc' } }); }
+  async list(tenantId: string, q: ListQuery) {
+    const p = paging(q);
+    const where = { tenantId, ...(q.q ? { OR: [{ username: { contains: q.q, mode: 'insensitive' as const } }, { fullName: { contains: q.q, mode: 'insensitive' as const } }] } : {}) };
+    const [items, total] = await Promise.all([
+      this.prisma.user.findMany({ where, select: SAFE, orderBy: { username: 'asc' }, take: p.take, skip: p.skip }),
+      this.prisma.user.count({ where }),
+    ]);
+    return listPage(items, total, p);
+  }
+
+  async get(tenantId: string, id: string) {
+    const user = await this.prisma.user.findFirst({ where: { id, tenantId }, select: SAFE });
+    if (!user) throw new NotFoundException();
+    return user;
+  }
 
   /** Role ids come from the request body: every one must belong to the caller's tenant. Returns them de-duplicated. */
   private async rolesInTenant(tenantId: string, roleIds: string[]): Promise<string[]> {
@@ -59,26 +74,29 @@ export class UsersService {
 
   async create(u: AuthUser, dto: CreateUserDto) {
     const roleIds = await this.rolesInTenant(u.tenantId, dto.roleIds);
-    const user = await this.prisma.user.create({
+    const passwordHash = await bcrypt.hash(dto.password, 10);
+    return this.prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
       data: {
         tenantId: u.tenantId, username: dto.username, fullName: dto.fullName, email: dto.email,
-        passwordHash: await bcrypt.hash(dto.password, 10), createdBy: u.userId, updatedBy: u.userId,
+        passwordHash, createdBy: u.userId, updatedBy: u.userId,
         roles: { create: roleIds.map((roleId) => ({ roleId, tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId })) },
       },
       select: SAFE,
+      });
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: 'user', entityId: user.id, after: { username: dto.username, fullName: dto.fullName, roleIds } }, tx);
+      return user;
     });
-    await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: 'user', entityId: user.id, after: { username: dto.username, roleIds } });
-    return user;
   }
 
   async update(u: AuthUser, id: string, { rowVersion, ...dto }: UpdateUserDto) {
     const existing = await this.prisma.user.findFirst({ where: { id, tenantId: u.tenantId }, select: SAFE });
     if (!existing) throw new NotFoundException();
     // Stops an administrator locking themselves (and possibly the company) out.
-    if (id === u.userId && dto.isActive === false) throw new BadRequestException('You cannot deactivate your own account');
+    if (id === u.userId && dto.isActive === false) throw new BadRequestException({ code: 'SELF_DEACTIVATION', message: 'You cannot deactivate your own account' });
     const roleIds = dto.roleIds && (await this.rolesInTenant(u.tenantId, dto.roleIds));
     const passwordHash = dto.password ? await bcrypt.hash(dto.password, 10) : undefined;
-    await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
       await lockAdminRole(tx, u.tenantId);
       // Version check first: if someone else saved the user, nothing below runs.
       const res = await tx.user.updateMany({
@@ -97,9 +115,9 @@ export class UsersService {
       }
       // Deactivating a user or taking the Admin role away must leave someone who can manage the company.
       await assertAnAdminRemains(tx, u.tenantId);
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: 'user', entityId: id, before: existing, after: { ...dto, roleIds, password: dto.password ? '***' : undefined } }, tx);
+      return tx.user.findFirstOrThrow({ where: { id, tenantId: u.tenantId }, select: SAFE });
     });
-    await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: 'user', entityId: id, before: existing, after: { ...dto, roleIds, password: dto.password ? '***' : undefined } });
-    return this.prisma.user.findFirstOrThrow({ where: { id, tenantId: u.tenantId }, select: SAFE });
   }
 }
 
@@ -107,10 +125,11 @@ export class UsersService {
 @Controller('users')
 export class UsersController {
   constructor(private svc: UsersService) {}
-  @Get() @RequirePerm('sys.user.view') list(@CurrentUser() u: AuthUser) { return this.svc.list(u.tenantId); }
+  @Get() @RequirePerm('sys.user.view') list(@CurrentUser() u: AuthUser, @Query() q: ListQuery) { return this.svc.list(u.tenantId, q); }
+  @Get(':id') @RequirePerm('sys.user.view') get(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.svc.get(u.tenantId, id); }
   @Post() @RequirePerm('sys.user.create') create(@CurrentUser() u: AuthUser, @Body() d: CreateUserDto) { return this.svc.create(u, d); }
-  @Put(':id') @RequirePerm('sys.user.edit') update(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: UpdateUserDto) { return this.svc.update(u, id, d); }
+  @Put(':id') @RequirePerm('sys.user.edit') update(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: UpdateUserDto) { return this.svc.update(u, id, d); }
 }
 
-@Module({ providers: [UsersService, AuditService], controllers: [UsersController] })
+@Module({ providers: [UsersService], controllers: [UsersController] })
 export class UsersModule {}

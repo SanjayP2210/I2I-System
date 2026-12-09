@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { can } from '@/lib/permissions';
-import { Role, User } from '@/lib/types';
+import { Page, Role, User } from '@/lib/types';
 import { FormPage, useSave } from '@/components/form';
 import { Alert, Checkbox, Field, Input, Loading, PageHeader } from '@/components/ui';
 
@@ -30,9 +30,9 @@ export default function UserForm() {
   const isNew = id === 'new';
   const { user: me } = useAuth();
   const canSave = can(me, isNew ? 'sys.user.create' : 'sys.user.edit');
-  const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users'), enabled: !isNew });
-  const roles = useQuery({ queryKey: ['roles'], queryFn: () => api<Role[]>('/roles') });
-  const u = users.data?.find((x) => x.id === id);
+  const users = useQuery({ queryKey: ['users', id], queryFn: () => api<User>(`/users/${id}`), enabled: !isNew });
+  const roles = useQuery({ queryKey: ['roles', 'list'], queryFn: () => api<Page<Role>>('/roles?pageSize=100') });
+  const u = users.data;
   const save = useSave<object>({ key: 'users', path: '/users', id: isNew ? undefined : id, backTo: '/admin/users' });
   const isSelf = u?.id === me?.userId;
 
@@ -75,7 +75,7 @@ export default function UserForm() {
               name="roleIds"
               render={({ field }) => (
                 <div className="grid gap-2 sm:grid-cols-3">
-                  {roles.data!.map((r) => (
+                  {roles.data!.items.map((r) => (
                     <label key={r.id} className="flex items-center gap-2 text-sm">
                       <Checkbox
                         checked={field.value.includes(r.id)}

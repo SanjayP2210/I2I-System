@@ -61,10 +61,12 @@ export class SettingsService {
       ...before, ...dto,
       numberPatterns: dto.numberPatterns ? cleanNumberPatterns(dto.numberPatterns, tenant.code) : before.numberPatterns,
     };
-    // Optimistic locking on the company row: a stale rowVersion changes nothing and gets 409.
-    const res = await this.prisma.tenant.updateMany({ where: { id: u.tenantId, rowVersion }, data: { settings: after as object, ...versionBump(u) } });
-    assertVersionMatched(res.count);
-    await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: 'settings', before, after });
+    await this.prisma.$transaction(async (tx) => {
+      // Optimistic locking on the company row: a stale rowVersion changes nothing and gets 409.
+      const res = await tx.tenant.updateMany({ where: { id: u.tenantId, rowVersion }, data: { settings: after as object, ...versionBump(u) } });
+      assertVersionMatched(res.count);
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: 'settings', before, after }, tx);
+    });
     return this.get(u.tenantId);
   }
 }
@@ -77,5 +79,5 @@ export class SettingsController {
   @Put() @RequirePerm('sys.setting.edit') update(@CurrentUser() u: AuthUser, @Body() d: SettingsDto) { return this.svc.update(u, d); }
 }
 
-@Module({ providers: [SettingsService, AuditService], controllers: [SettingsController], exports: [SettingsService] })
+@Module({ providers: [SettingsService], controllers: [SettingsController], exports: [SettingsService] })
 export class SettingsModule {}

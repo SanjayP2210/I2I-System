@@ -7,8 +7,20 @@ const BASE = '/api/v1';
 const ACCESS_KEY = 'erp.token';
 const REFRESH_KEY = 'erp.refresh';
 
+export interface FieldError { field: string; message: string }
+
+/**
+ * A failed call, read from the server's error body: { statusCode, code, message, fieldErrors?, correlationId }.
+ * The code is stable (VALIDATION_FAILED, VERSION_CONFLICT, DUPLICATE, LAST_ADMIN, ...); the message is for people.
+ */
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(
+    public status: number,
+    message: string,
+    public code: string = 'ERROR',
+    public fieldErrors: FieldError[] = [],
+    public correlationId?: string,
+  ) {
     super(message);
   }
 }
@@ -59,12 +71,17 @@ export function endSession(): void {
   }
 }
 
-/** Nest error bodies carry message as a string or a list of validation messages. */
-function messageOf(body: unknown, fallback: string): string {
-  const m = (body as { message?: unknown } | null)?.message;
-  if (Array.isArray(m)) return m.join('; ');
-  if (typeof m === 'string') return m;
-  return fallback;
+/** Builds the ApiError for a failed response from the server's error body (or from the status alone). */
+export function apiErrorOf(status: number, statusText: string, body: unknown): ApiError {
+  const b = (body ?? {}) as { code?: unknown; message?: unknown; fieldErrors?: unknown; correlationId?: unknown };
+  const message = typeof b.message === 'string' ? b.message : Array.isArray(b.message) ? b.message.join('; ') : statusText;
+  return new ApiError(
+    status,
+    message,
+    typeof b.code === 'string' ? b.code : 'ERROR',
+    Array.isArray(b.fieldErrors) ? (b.fieldErrors as FieldError[]) : [],
+    typeof b.correlationId === 'string' ? b.correlationId : undefined,
+  );
 }
 
 export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
@@ -83,10 +100,11 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   // Access token expired (or the server refused it): try one refresh, then repeat the same request once.
   if (res.status === 401 && !isAuthCall(path) && (await refreshSession())) res = await send();
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data: unknown = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = null; } // e.g. an HTML error page from a proxy
   if (!res.ok) {
     if (res.status === 401 && !isAuthCall(path)) onUnauthorized();
-    throw new ApiError(res.status, messageOf(data, res.statusText));
+    throw apiErrorOf(res.status, res.statusText, data);
   }
   return data as T;
 }
@@ -99,10 +117,11 @@ export function qs(params: Record<string, string | number | undefined | null>): 
   return s ? `?${s}` : '';
 }
 
-/** User-facing text for a failed call; 409 gets the reload hint. */
+/** User-facing text for a failed call. A server fault carries its reference, so support can find it in the log. */
 export function errorText(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.status === 403) return 'You do not have permission to do this.';
+    if (e.status >= 500) return `Something went wrong on our side. Please try again${e.correlationId ? `, or quote reference ${e.correlationId} to support` : ''}.`;
     return e.message;
   }
   return 'Something went wrong. Check your connection and try again.';

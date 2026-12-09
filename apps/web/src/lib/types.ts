@@ -14,7 +14,8 @@ export interface Profile {
   hiddenFields: string[];
 }
 
-export interface Page<T> { rows: T[]; total: number }
+/** Every list endpoint returns this envelope. */
+export interface Page<T> { items: T[]; total: number; page: number; pageSize: number }
 
 export interface Party {
   id: string; code: string; name: string; type: 'CUSTOMER' | 'VENDOR' | 'BOTH';

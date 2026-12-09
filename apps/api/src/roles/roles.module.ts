@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Injectable, NotFoundException, BadRequestException, Module, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Injectable, NotFoundException, BadRequestException, Module, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { IsArray, IsInt, IsOptional, IsString } from 'class-validator';
 import { ACTIONS, ADMIN_LOCKED_PERMISSIONS, ADMIN_ROLE, HIDEABLE_FIELDS, isKnownPermission, MODULES, withImpliedView } from '@erp/shared';
@@ -6,6 +6,7 @@ import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
 import { assertVersionMatched, versionBump } from '../common/versioning';
+import { listPage, ListQuery, paging } from '../common/list';
 
 class RoleDto {
   @IsString() name: string;
@@ -53,17 +54,28 @@ export class RolesService {
     return { modules: MODULES, actions: ACTIONS, hideableFields: HIDEABLE_FIELDS, adminLockedPermissions: ADMIN_LOCKED_PERMISSIONS };
   }
 
-  list(tenantId: string) {
-    return this.prisma.role.findMany({
-      where: { tenantId }, orderBy: { name: 'asc' },
-      include: { permissions: true, hiddenFields: true, _count: { select: { users: true } } },
-    });
+  private readonly include = { permissions: true, hiddenFields: true, _count: { select: { users: true } } } as const;
+
+  async list(tenantId: string, q: ListQuery) {
+    const p = paging(q);
+    const where = { tenantId, ...(q.q ? { name: { contains: q.q, mode: 'insensitive' as const } } : {}) };
+    const [items, total] = await Promise.all([
+      this.prisma.role.findMany({ where, orderBy: { name: 'asc' }, include: this.include, take: p.take, skip: p.skip }),
+      this.prisma.role.count({ where }),
+    ]);
+    return listPage(items, total, p);
+  }
+
+  async get(tenantId: string, id: string) {
+    const role = await this.prisma.role.findFirst({ where: { id, tenantId }, include: this.include });
+    if (!role) throw new NotFoundException();
+    return role;
   }
 
   /** Validates the grid and returns its permissions with View added wherever another action is ticked. */
   private check(dto: RoleDto): string[] {
     const bad = dto.permissions.filter((p) => typeof p !== 'string' || !isKnownPermission(p));
-    if (bad.length) throw new BadRequestException(`Unknown permissions: ${bad.join(', ')}`);
+    if (bad.length) throw new BadRequestException({ code: 'UNKNOWN_PERMISSION', message: `Unknown permissions: ${bad.join(', ')}` });
     const badFields = (dto.hiddenFields ?? []).filter((f) => !(HIDEABLE_FIELDS as readonly string[]).includes(f));
     if (badFields.length) throw new BadRequestException(`Unknown hidden fields: ${badFields.join(', ')}`);
     const badLimit = invalidApprovalLimit(dto.approvalLimits);
@@ -73,15 +85,17 @@ export class RolesService {
 
   async create(u: AuthUser, dto: RoleDto) {
     const permissions = this.check(dto);
-    const role = await this.prisma.role.create({
-      data: {
-        tenantId: u.tenantId, name: dto.name, description: dto.description, createdBy: u.userId, updatedBy: u.userId,
-        permissions: { create: this.permissionRows(u, permissions, dto) },
-        hiddenFields: { create: this.hiddenRows(u, dto) },
-      },
+    return this.prisma.$transaction(async (tx) => {
+      const role = await tx.role.create({
+        data: {
+          tenantId: u.tenantId, name: dto.name, description: dto.description, createdBy: u.userId, updatedBy: u.userId,
+          permissions: { create: this.permissionRows(u, permissions, dto) },
+          hiddenFields: { create: this.hiddenRows(u, dto) },
+        },
+      });
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: 'role', entityId: role.id, after: { ...dto, permissions } }, tx);
+      return role;
     });
-    await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: 'role', entityId: role.id, after: { ...dto, permissions } });
-    return role;
   }
 
   private permissionRows(u: AuthUser, permissions: string[], dto: RoleDto) {
@@ -101,7 +115,7 @@ export class RolesService {
     if (role.key === ADMIN_ROLE) {
       const missing = missingAdminRights(permissions);
       if (missing.length) {
-        throw new BadRequestException(`The Admin role always keeps ${missing.join(' and ')}, so the company can always manage users and roles`);
+        throw new BadRequestException({ code: 'ADMIN_RIGHTS_LOCKED', message: `The Admin role always keeps ${missing.join(' and ')}, so the company can always manage users and roles` });
       }
     }
     await this.prisma.$transaction(async (tx) => {
@@ -115,18 +129,20 @@ export class RolesService {
       await tx.roleHiddenField.deleteMany({ where: { roleId: id } });
       await tx.rolePermission.createMany({ data: this.permissionRows(u, permissions, dto).map((p) => ({ ...p, roleId: id })) });
       await tx.roleHiddenField.createMany({ data: this.hiddenRows(u, dto).map((h) => ({ ...h, roleId: id })) });
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: 'role', entityId: id, before: role.permissions.map((p) => p.permission), after: { ...dto, permissions } }, tx);
     });
-    await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: 'role', entityId: id, before: role.permissions.map((p) => p.permission), after: { ...dto, permissions } });
     return { ok: true };
   }
 
   async remove(u: AuthUser, id: string) {
     const role = await this.prisma.role.findFirst({ where: { id, tenantId: u.tenantId }, include: { _count: { select: { users: true } } } });
     if (!role) throw new NotFoundException();
-    if (role.isSystem) throw new BadRequestException('Seeded roles cannot be deleted');
-    if (role._count.users) throw new BadRequestException('Role is assigned to users');
-    await this.prisma.role.delete({ where: { id } });
-    await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'DELETE', entity: 'role', entityId: id });
+    if (role.isSystem) throw new BadRequestException({ code: 'SEEDED_ROLE', message: 'Seeded roles cannot be deleted' });
+    if (role._count.users) throw new BadRequestException({ code: 'ROLE_IN_USE', message: 'Role is assigned to users' });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.role.delete({ where: { id } });
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'DELETE', entity: 'role', entityId: id, before: { name: role.name } }, tx);
+    });
     return { ok: true };
   }
 }
@@ -136,11 +152,12 @@ export class RolesService {
 export class RolesController {
   constructor(private svc: RolesService) {}
   @Get('catalog') @RequirePerm('sys.role.view') catalog() { return this.svc.catalog(); }
-  @Get() @RequirePerm('sys.role.view') list(@CurrentUser() u: AuthUser) { return this.svc.list(u.tenantId); }
+  @Get() @RequirePerm('sys.role.view') list(@CurrentUser() u: AuthUser, @Query() q: ListQuery) { return this.svc.list(u.tenantId, q); }
+  @Get(':id') @RequirePerm('sys.role.view') get(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.svc.get(u.tenantId, id); }
   @Post() @RequirePerm('sys.role.create') create(@CurrentUser() u: AuthUser, @Body() d: RoleDto) { return this.svc.create(u, d); }
-  @Put(':id') @RequirePerm('sys.role.edit') update(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: UpdateRoleDto) { return this.svc.update(u, id, d); }
-  @Delete(':id') @RequirePerm('sys.role.delete') remove(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.remove(u, id); }
+  @Put(':id') @RequirePerm('sys.role.edit') update(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: UpdateRoleDto) { return this.svc.update(u, id, d); }
+  @Delete(':id') @RequirePerm('sys.role.delete') remove(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.svc.remove(u, id); }
 }
 
-@Module({ providers: [RolesService, AuditService], controllers: [RolesController] })
+@Module({ providers: [RolesService], controllers: [RolesController] })
 export class RolesModule {}

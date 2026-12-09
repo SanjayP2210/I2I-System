@@ -1,0 +1,96 @@
+import { ArgumentsHost, BadRequestException, Catch, ExceptionFilter, HttpException, HttpStatus, Logger, ValidationError } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { randomUUID } from 'crypto';
+import type { NextFunction, Request, Response } from 'express';
+
+/**
+ * Error body of every failed request (04 API conventions, 01_DECISIONS #33):
+ * { statusCode, code, message, fieldErrors?, correlationId }. The message is plain words for the user; the
+ * correlation id is also in the X-Correlation-Id header and in the server log, for support.
+ */
+export interface ErrorBody {
+  statusCode: number;
+  code: string;
+  message: string;
+  fieldErrors?: { field: string; message: string }[];
+  correlationId: string;
+}
+
+export const CORRELATION_HEADER = 'X-Correlation-Id';
+const SAFE_ID = /^[A-Za-z0-9._-]{8,64}$/;
+
+/** Gives every request a correlation id: the caller's (if it looks safe) or a new one, echoed in the response. */
+export function correlationId(req: Request & { correlationId?: string }, res: Response, next: NextFunction) {
+  const given = req.header(CORRELATION_HEADER);
+  req.correlationId = given && SAFE_ID.test(given) ? given : randomUUID();
+  res.setHeader(CORRELATION_HEADER, req.correlationId);
+  next();
+}
+
+/** class-validator errors as field errors with dotted paths (gsp.provider). */
+export function flattenValidation(errors: ValidationError[], parent = ''): { field: string; message: string }[] {
+  return errors.flatMap((e) => {
+    const field = parent ? `${parent}.${e.property}` : e.property;
+    const own = Object.values(e.constraints ?? {}).map((message) => ({ field, message }));
+    return [...own, ...flattenValidation(e.children ?? [], field)];
+  });
+}
+
+/** Used by the global ValidationPipe. */
+export function validationFailed(errors: ValidationError[]) {
+  const fieldErrors = flattenValidation(errors);
+  return new BadRequestException({
+    code: 'VALIDATION_FAILED',
+    message: `Some fields are not valid: ${[...new Set(fieldErrors.map((f) => f.field))].join(', ')}`,
+    fieldErrors,
+  });
+}
+
+const DEFAULT_CODE: Record<number, string> = {
+  400: 'BAD_REQUEST', 401: 'UNAUTHORIZED', 403: 'FORBIDDEN', 404: 'NOT_FOUND', 409: 'CONFLICT',
+  413: 'PAYLOAD_TOO_LARGE', 422: 'UNPROCESSABLE', 429: 'TOO_MANY_REQUESTS',
+};
+
+/** Turns any thrown error into the error body. Internal details (stack, SQL) are logged, never sent. */
+export function toErrorBody(err: unknown, correlation: string): ErrorBody {
+  if (err instanceof HttpException) {
+    const status = err.getStatus();
+    const r = err.getResponse();
+    const o = (typeof r === 'object' && r !== null ? r : { message: r }) as { code?: string; message?: unknown; fieldErrors?: ErrorBody['fieldErrors'] };
+    const message = Array.isArray(o.message) ? o.message.join('; ') : typeof o.message === 'string' ? o.message : err.message;
+    return { statusCode: status, code: o.code ?? DEFAULT_CODE[status] ?? (status >= 500 ? 'INTERNAL_ERROR' : 'ERROR'), message, ...(o.fieldErrors ? { fieldErrors: o.fieldErrors } : {}), correlationId: correlation };
+  }
+  if (err instanceof Prisma.PrismaClientKnownRequestError) {
+    if (err.code === 'P2002') {
+      const fields = ([] as string[]).concat((err.meta?.target as string[] | string | undefined) ?? []).filter((f) => f !== 'tenant_id' && f !== 'tenantId');
+      return {
+        statusCode: HttpStatus.CONFLICT, code: 'DUPLICATE',
+        message: `A record with this ${fields.join(' and ') || 'value'} already exists`,
+        fieldErrors: fields.map((field) => ({ field, message: 'Already used by another record' })),
+        correlationId: correlation,
+      };
+    }
+    if (err.code === 'P2025') return { statusCode: 404, code: 'NOT_FOUND', message: 'Not found', correlationId: correlation };
+  }
+  return {
+    statusCode: HttpStatus.INTERNAL_SERVER_ERROR, code: 'INTERNAL_ERROR',
+    message: `Something went wrong on our side. Quote reference ${correlation} to support.`, correlationId: correlation,
+  };
+}
+
+@Catch()
+export class AllExceptionsFilter implements ExceptionFilter {
+  private readonly log = new Logger('Error');
+
+  catch(err: unknown, host: ArgumentsHost) {
+    const ctx = host.switchToHttp();
+    const req = ctx.getRequest<Request & { correlationId?: string }>();
+    const res = ctx.getResponse<Response>();
+    const correlation = req.correlationId ?? randomUUID();
+    const body = toErrorBody(err, correlation);
+    if (body.statusCode >= 500) {
+      this.log.error(`${correlation} ${req.method} ${req.originalUrl}: ${err instanceof Error ? err.stack ?? err.message : String(err)}`);
+    }
+    if (!res.headersSent) res.status(body.statusCode).setHeader(CORRELATION_HEADER, correlation).json(body);
+  }
+}

@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { PrismaModule } from './prisma.service';
 import { AuthGuard } from './common/auth';
+import { AuditCoreModule } from './common/audit.service';
+import { HiddenFieldsInterceptor } from './common/hidden-fields';
 import { AuthModule } from './auth/auth.module';
 import { RolesModule } from './roles/roles.module';
 import { UsersModule } from './users/users.module';
@@ -15,11 +17,12 @@ import { NumberingService } from './numbering/numbering.service';
 
 @Module({
   imports: [
-    PrismaModule,
+    PrismaModule, AuditCoreModule,
     JwtModule.register({ global: true, secret: process.env.JWT_SECRET }),
     AuthModule, RolesModule, UsersModule, SettingsModule, MastersModule, ImportModule, AuditModule, WorkflowModule,
   ],
-  providers: [{ provide: APP_GUARD, useClass: AuthGuard }, NumberingService],
+  // The guard runs first (it loads the user); the interceptor then removes that user's hidden fields both ways.
+  providers: [{ provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_INTERCEPTOR, useClass: HiddenFieldsInterceptor }, NumberingService],
   exports: [NumberingService],
 })
 export class AppModule {}

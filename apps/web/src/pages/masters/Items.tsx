@@ -38,7 +38,7 @@ export default function Items() {
       <div className="mb-3"><SearchBox value={list.q} onChange={list.setSearch} placeholder="Search name or code" /></div>
       <DataTable
         columns={columns}
-        rows={list.query.data?.rows ?? []}
+        rows={list.query.data?.items ?? []}
         total={list.query.data?.total ?? 0}
         page={list.page}
         pageSize={list.pageSize}

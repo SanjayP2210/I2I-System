@@ -59,17 +59,35 @@ One module per business area. The cluster letter matches the functional document
 
 Base path /api/v1. Resources are plural nouns in kebab-case: /sales/quotations, /stores/grn.
 
-List: GET /resource with page, page_size, sort, q (search), filters as plain query parameters, date_from and date_to. Response: items, total, page, summary (when requested).
+List: GET /resource with `q` (search), `page` and `pageSize` (default 25, at most 100), plus filters as plain query parameters. Sort and date_from and date_to are added per list as needed (the audit log has `from` and `to`). Response, for every list (01_DECISIONS #33):
+
+```json
+{ "items": [ ... ], "total": 137, "page": 1, "pageSize": 25 }
+```
+
+A summary block (totals for the filtered rows) is added to the envelope when a list needs one.
 
 Record: GET /resource/:id returns the header, lines, status, allowed actions and the linked documents (for the side panel and timeline).
 
-Create and update: POST /resource, PATCH /resource/:id with row_version; a stale row_version returns 409.
+Create and update: POST /resource, PUT /resource/:id with the full record and the `rowVersion` the client loaded (01_DECISIONS #30); a stale `rowVersion` returns 409 `VERSION_CONFLICT` and changes nothing. Ids in the path are UUIDs; anything else is a 400.
 
 Status actions are explicit endpoints, never a free status field: POST /resource/:id/submit, /check, /authorise, /reject, /cancel, /hold.
 
-Errors: a JSON body with code, message (plain words for the user), field errors, and a correlation id for support.
+Errors: every failed request returns (01_DECISIONS #33):
 
-Every response is scoped by the tenant, branch and financial year in the token or in the X-Branch and X-FY headers.
+```json
+{ "statusCode": 400, "code": "VALIDATION_FAILED", "message": "Some fields are not valid: code, type",
+  "fieldErrors": [{ "field": "code", "message": "code must be a string" }], "correlationId": "4f0c..." }
+```
+
+- `code` is stable, for programs. General codes: BAD_REQUEST, VALIDATION_FAILED, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, DUPLICATE (a unique field already used), PAYLOAD_TOO_LARGE, INTERNAL_ERROR. Business codes: VERSION_CONFLICT, LAST_ADMIN, ADMIN_RIGHTS_LOCKED, SELF_DEACTIVATION, SEEDED_ROLE, ROLE_IN_USE, UNKNOWN_PERMISSION.
+- `message` is plain words for the user. A 500 says only that something went wrong and gives the reference: the stack and SQL go to the server log, never to the browser.
+- `fieldErrors` names each field, with dotted paths for nested ones (`gsp.provider`, `numberPatterns.INV`).
+- `correlationId` is also sent in the `X-Correlation-Id` response header and written in the server log. A caller may send its own `X-Correlation-Id` (8 to 64 letters, digits, dot, dash or underscore); otherwise the server makes one.
+
+Built in `apps/api/src/common/errors.ts`, wired in `app.setup.ts`, tested in `test/api-shapes.e2e-spec.ts`.
+
+Every response is scoped by the tenant in the token. Branch and financial year (in the token or in the X-Branch and X-FY headers) come with the branch and financial-year work (Phase 1 gap).
 
 All routes are documented in Swagger and exported to docs/ on each release.
 
@@ -78,7 +96,7 @@ All routes are documented in Swagger and exported to docs/ on each release.
 | Action | Endpoint |
 |---|---|
 | Login, refresh, logout | POST /auth/login, /auth/refresh, /auth/logout |
-| Current user with permissions | GET /me |
+| Current user with permissions | GET /auth/me (kept, 01_DECISIONS #33) |
 | My work inbox | GET /my-work (approvals, QC, hard stops, ageing) |
 | Global search | GET /search?q= |
 | Convert quotation to order | POST /sales/quotations/:id/convert |
@@ -95,7 +113,7 @@ All routes are documented in Swagger and exported to docs/ on each release.
 | Record dispatch serials | POST /dispatch/invoices/:id/serials |
 | Receipt with allocation | POST /accounts/receipts (with allocations to open items) |
 | Vendor bill with three-way match | POST /accounts/vendor-bills; GET /accounts/vendor-bills/:id/match |
-| Role rights | GET and PUT /admin/roles/:id/permissions |
+| Role rights | GET /roles/catalog; GET /roles, GET /roles/:id; PUT /roles/:id with permissions, hidden fields and approval limits |
 
 ### Cross-cutting services
 
@@ -103,7 +121,8 @@ All routes are documented in Swagger and exported to docs/ on each release.
 |---|---|
 | Status engine | One table-driven definition per document type of allowed transitions, who can do them and what each triggers. Rejected transitions return an error and are logged. |
 | Approvals | WorkflowModule reads sys_approval_rule, creates sys_approval_request rows, fills My work, and blocks self-approval. |
-| Audit | An interceptor writes sys_audit_log for every create, update and status action with old and new values; overrides also write sys_override_log. |
+| Audit | Every create, update, delete, approve and override writes sys_audit_log with old and new values, in the same transaction as the change (`AuditService.log(entry, tx)`), so a change is never saved without its audit row (01_DECISIONS #32). Overrides also write sys_override_log. |
+| Hidden fields | `HiddenFieldsInterceptor` (global) removes the user's hidden fields from every JSON request body, before validation, and from every response, at any depth. File imports apply the same rule to their rows. |
 | Attachments and comments | Any record can hold files and comments through sys_attachment and sys_comment; one component serves every page. |
 | Notifications | Events create sys_notification rows; BullMQ jobs send email, WhatsApp or SMS; each user can set which alerts they receive. |
 | Ageing and escalation | A nightly job finds documents pending beyond a set age (QC, indents, POs, clearances, invoices) and notifies the owner, then the reporting head. |

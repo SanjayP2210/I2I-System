@@ -22,8 +22,10 @@ export interface TestApp {
 }
 
 /** Boots the real AppModule with the production prefix, CORS and validation (see src/app.setup.ts). */
-export async function createTestApp(opts: { discovery?: boolean } = {}): Promise<TestApp> {
-  const mod = await Test.createTestingModule({ imports: opts.discovery ? [AppModule, DiscoveryModule] : [AppModule] }).compile();
+export async function createTestApp(opts: { discovery?: boolean; override?: { provide: unknown; useClass: new (...args: any[]) => unknown } } = {}): Promise<TestApp> {
+  let builder = Test.createTestingModule({ imports: opts.discovery ? [AppModule, DiscoveryModule] : [AppModule] });
+  if (opts.override) builder = builder.overrideProvider(opts.override.provide).useClass(opts.override.useClass);
+  const mod = await builder.compile();
   const app = configureApp(mod.createNestApplication());
   await app.init();
   return {

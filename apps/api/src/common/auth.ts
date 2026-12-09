@@ -16,6 +16,8 @@ export interface AuthUser {
   permissions: string[];
   /** Holds the role with key `admin`. Used for the "never zero active Admins" rule, not to skip checks. */
   isAdmin: boolean;
+  /** Fields (snake_case) hidden by any of the user's active roles; removed from every request and response. */
+  hiddenFields: string[];
 }
 
 /** What the access token carries: identity only. Permissions and the active flag are read fresh per request. */
@@ -47,7 +49,7 @@ export async function loadAuthUser(prisma: PrismaService, userId: string, tenant
         id: true, username: true,
         roles: {
           where: { role: { tenantId, isActive: true } },
-          select: { role: { select: { key: true, permissions: { select: { permission: true } } } } },
+          select: { role: { select: { key: true, permissions: { select: { permission: true } }, hiddenFields: { select: { field: true } } } } },
         },
       },
     }),
@@ -59,6 +61,7 @@ export async function loadAuthUser(prisma: PrismaService, userId: string, tenant
     username: user.username,
     permissions: [...new Set(user.roles.flatMap((r) => r.role.permissions.map((p) => p.permission)))],
     isAdmin: user.roles.some((r) => r.role.key === ADMIN_ROLE),
+    hiddenFields: [...new Set(user.roles.flatMap((r) => r.role.hiddenFields.map((h) => h.field)))],
   };
 }
 

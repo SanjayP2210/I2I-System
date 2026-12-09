@@ -26,9 +26,9 @@ describe('Roles and Admins (e2e)', () => {
   afterAll(() => t.close());
 
   it('a new company has the 12 seeded roles with their keys; Admin holds every key in the catalog', async () => {
-    const res = await t.http().get('/api/v1/roles').set(bearer(admin));
+    const res = await t.http().get('/api/v1/roles?pageSize=100').set(bearer(admin));
     expect(res.status).toBe(200);
-    const seeded = res.body.filter((r: { key: string | null }) => r.key);
+    const seeded = res.body.items.filter((r: { key: string | null }) => r.key);
     expect(seeded.map((r: { key: string }) => r.key).sort()).toEqual([...ROLE_KEYS].sort());
     expect(seeded.every((r: { isSystem: boolean }) => r.isSystem)).toBe(true);
     expect(await rolePerms(co.roles.admin)).toEqual([...ALL_PERMISSIONS].sort());

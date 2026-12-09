@@ -49,7 +49,7 @@ npm run test:e2e   # API end-to-end tests; needs `npm run db:up`. Uses its own e
 
 Sign in with company code `DEMO`, username `admin` and the password you seeded.
 
-Tests: `npm test` (API, Jest) and `npm test -w apps/web` (web, Vitest).
+CI (`.github/workflows/ci.yml`) runs the build, `npm test` and `npm run test:e2e` on every push and pull request.
 
 ## Where to read next
 

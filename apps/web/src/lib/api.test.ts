@@ -8,7 +8,7 @@ vi.stubGlobal('sessionStorage', {
   removeItem: (k: string) => void store.delete(k),
 });
 
-const { api, endSession, setUnauthorizedHandler, tokenStore } = await import('./api');
+const { api, ApiError, endSession, errorText, setUnauthorizedHandler, tokenStore } = await import('./api');
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -74,5 +74,36 @@ describe('api() token refresh', () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('/api/v1/auth/logout');
     expect(JSON.parse(init.body)).toEqual({ refreshToken: 'r1' });
+  });
+});
+
+describe('api() errors', () => {
+  beforeEach(() => { store.clear(); tokenStore.set({ accessToken: 'a', refreshToken: 'r' }); });
+
+  it('reads the code, message, field errors and correlation id of the error body', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(400, {
+      statusCode: 400, code: 'VALIDATION_FAILED', message: 'Some fields are not valid: code',
+      fieldErrors: [{ field: 'code', message: 'code must be a string' }], correlationId: 'c-123',
+    })));
+    const err = await api('/masters/parties', { method: 'POST', json: {} }).catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 400, code: 'VALIDATION_FAILED', correlationId: 'c-123', fieldErrors: [{ field: 'code', message: 'code must be a string' }] });
+    expect(errorText(err)).toBe('Some fields are not valid: code');
+  });
+
+  it('a version conflict keeps its code, for the Reload offer', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(409, { statusCode: 409, code: 'VERSION_CONFLICT', message: 'This record was changed by someone else.', correlationId: 'c-9' })));
+    await expect(api('/settings', { method: 'PUT', json: {} })).rejects.toMatchObject({ status: 409, code: 'VERSION_CONFLICT' });
+  });
+
+  it('a server fault shows its reference, never internal details', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(500, { statusCode: 500, code: 'INTERNAL_ERROR', message: 'Something went wrong', correlationId: 'ref-42' })));
+    const err = await api('/x').catch((e) => e);
+    expect(errorText(err)).toContain('ref-42');
+  });
+
+  it('copes with a body that is not JSON (a proxy error page)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>Bad gateway</html>', { status: 502, statusText: 'Bad Gateway' })));
+    await expect(api('/x')).rejects.toMatchObject({ status: 502, code: 'ERROR', message: 'Bad Gateway' });
   });
 });

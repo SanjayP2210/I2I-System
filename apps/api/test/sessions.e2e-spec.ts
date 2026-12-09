@@ -11,7 +11,7 @@ describe('Sessions and per-request access (e2e)', () => {
   let co: TestTenant;
   let adminToken: string;
 
-  const getUser = async (id: string) => (await t.http().get('/api/v1/users').set(bearer(adminToken))).body.find((u: { id: string }) => u.id === id);
+  const getUser = async (id: string) => (await t.http().get(`/api/v1/users/${id}`).set(bearer(adminToken))).body;
 
   beforeAll(async () => {
     t = await createTestApp();
@@ -71,7 +71,7 @@ describe('Sessions and per-request access (e2e)', () => {
     const s = await signIn(t, co.code, u);
     expect((await t.http().get('/api/v1/masters/ledgers').set(bearer(s))).status).toBe(200);
 
-    const role = (await t.http().get('/api/v1/roles').set(bearer(adminToken))).body.find((r: { id: string }) => r.id === roleId);
+    const role = (await t.http().get(`/api/v1/roles/${roleId}`).set(bearer(adminToken))).body;
     const res = await t.http().put(`/api/v1/roles/${roleId}`).set(bearer(adminToken))
       .send({ rowVersion: role.rowVersion, name: 'Ledger reader', permissions: ['mst.item.view'] });
     expect(res.status).toBe(200);

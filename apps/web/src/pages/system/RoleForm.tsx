@@ -29,8 +29,8 @@ export default function RoleForm() {
   const isNew = id === 'new';
   const { user } = useAuth();
   const catalog = useQuery({ queryKey: ['roles', 'catalog'], queryFn: () => api<Catalog>('/roles/catalog'), staleTime: Infinity });
-  const roles = useQuery({ queryKey: ['roles'], queryFn: () => api<Role[]>('/roles'), enabled: !isNew });
-  const role = roles.data?.find((r) => r.id === id);
+  const roles = useQuery({ queryKey: ['roles', id], queryFn: () => api<Role>(`/roles/${id}`), enabled: !isNew });
+  const role = roles.data;
   const save = useSave<object>({ key: 'roles', path: '/roles', id: isNew ? undefined : id, backTo: '/admin/roles' });
 
   const [name, setName] = useState('');

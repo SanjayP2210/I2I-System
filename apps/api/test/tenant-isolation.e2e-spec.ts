@@ -44,7 +44,7 @@ describe('Tenant isolation (e2e)', () => {
     it(`tenant A cannot see tenant B's ${key} in lists or search`, async () => {
       const all = await t.http().get(`/api/v1/masters/${path}?pageSize=100`).set(bearer(a));
       expect(all.status).toBe(200);
-      expect(all.body.rows.every((r: { tenantId: string }) => r.tenantId === A.id)).toBe(true);
+      expect(all.body.items.every((r: { tenantId: string }) => r.tenantId === A.id)).toBe(true);
       const search = await t.http().get(`/api/v1/masters/${path}?q=Beta`).set(bearer(a));
       expect(search.body.total).toBe(0);
     });
@@ -64,10 +64,11 @@ describe('Tenant isolation (e2e)', () => {
   });
 
   it("tenant A's user list never includes tenant B's users, and editing one is 404", async () => {
-    const list = await t.http().get('/api/v1/users').set(bearer(a));
+    const list = await t.http().get('/api/v1/users?pageSize=100').set(bearer(a));
     expect(list.status).toBe(200);
-    expect(list.body.map((u: { id: string }) => u.id)).not.toContain(bIds.user);
-    expect(list.body.map((u: { id: string }) => u.id)).not.toContain(B.admin.id);
+    expect(list.body.items.map((u: { id: string }) => u.id)).not.toContain(bIds.user);
+    expect(list.body.items.map((u: { id: string }) => u.id)).not.toContain(B.admin.id);
+    expect((await t.http().get(`/api/v1/users/${bIds.user}`).set(bearer(a))).status).toBe(404);
     const edit = await t.http().put(`/api/v1/users/${bIds.user}`).set(bearer(a)).send({ rowVersion: 1, fullName: 'Taken over', isActive: false });
     expect(edit.status).toBe(404);
     const after = await t.prisma.user.findUniqueOrThrow({ where: { id: bIds.user } });
@@ -76,8 +77,9 @@ describe('Tenant isolation (e2e)', () => {
   });
 
   it("tenant A's role list never includes tenant B's roles, and editing or deleting one is 404", async () => {
-    const list = await t.http().get('/api/v1/roles').set(bearer(a));
-    const ids = list.body.map((r: { id: string }) => r.id);
+    const list = await t.http().get('/api/v1/roles?pageSize=100').set(bearer(a));
+    const ids = list.body.items.map((r: { id: string }) => r.id);
+    expect((await t.http().get(`/api/v1/roles/${bIds.role}`).set(bearer(a))).status).toBe(404);
     expect(ids).not.toContain(bIds.role);
     expect(ids).not.toContain(B.adminRoleId);
     const edit = await t.http().put(`/api/v1/roles/${bIds.role}`).set(bearer(a)).send({ rowVersion: 1, name: 'Taken over', permissions: [] });
@@ -91,7 +93,7 @@ describe('Tenant isolation (e2e)', () => {
       .send({ username: 'crossuser', fullName: 'Cross User', password: invented(), roleIds: [B.adminRoleId] });
     expect(create.status).toBe(404);
 
-    const me = (await t.http().get('/api/v1/users').set(bearer(a))).body.find((u: { id: string }) => u.id === A.admin.id);
+    const me = (await t.http().get(`/api/v1/users/${A.admin.id}`).set(bearer(a))).body;
     const edit = await t.http().put(`/api/v1/users/${A.admin.id}`).set(bearer(a)).send({ rowVersion: me.rowVersion, roleIds: [A.adminRoleId, B.adminRoleId] });
     expect(edit.status).toBe(404);
     const links = await t.prisma.userRole.findMany({ where: { userId: A.admin.id } });
@@ -101,7 +103,7 @@ describe('Tenant isolation (e2e)', () => {
   it("tenant A's audit log never shows tenant B's entries", async () => {
     const all = await t.http().get('/api/v1/audit?pageSize=100').set(bearer(a));
     expect(all.status).toBe(200);
-    expect(all.body.rows.every((r: { tenantId: string }) => r.tenantId === A.id)).toBe(true);
+    expect(all.body.items.every((r: { tenantId: string }) => r.tenantId === A.id)).toBe(true);
     for (const id of Object.values(bIds)) {
       const one = await t.http().get(`/api/v1/audit?entityId=${id}`).set(bearer(a));
       expect(one.body.total).toBe(0);

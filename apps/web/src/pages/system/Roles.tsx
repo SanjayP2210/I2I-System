@@ -4,13 +4,14 @@ import { Plus } from 'lucide-react';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { can } from '@/lib/permissions';
-import { Role } from '@/lib/types';
+import { Page, Role } from '@/lib/types';
 import { ActiveBadge, Alert, Badge, Button, Loading, PageHeader } from '@/components/ui';
 
 export default function Roles() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const roles = useQuery({ queryKey: ['roles'], queryFn: () => api<Role[]>('/roles') });
+  // A company has a few dozen roles at most: one page of 100 holds them all.
+  const roles = useQuery({ queryKey: ['roles', 'list'], queryFn: () => api<Page<Role>>('/roles?pageSize=100') });
 
   return (
     <>
@@ -28,7 +29,7 @@ export default function Roles() {
               <tr><th className="px-3 py-2">Role</th><th className="px-3 py-2">Description</th><th className="px-3 py-2 text-right">Permissions</th><th className="px-3 py-2 text-right">Users</th><th className="px-3 py-2">Status</th></tr>
             </thead>
             <tbody>
-              {roles.data.map((r) => (
+              {roles.data.items.map((r) => (
                 <tr key={r.id} tabIndex={0} className="cursor-pointer border-t border-border hover:bg-accent/60"
                   onClick={() => navigate(`/admin/roles/${r.id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/admin/roles/${r.id}`)}>
                   <td className="px-3 py-2 font-medium">{r.name} {r.isSystem && <Badge tone="info">Seeded</Badge>}</td>
