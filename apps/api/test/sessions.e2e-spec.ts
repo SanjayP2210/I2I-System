@@ -1,5 +1,5 @@
 import { JwtService } from '@nestjs/jwt';
-import { e2eDatabaseName } from './e2e-db';
+import { isRunName, runDatabaseName } from './e2e-db';
 import { bearer, createTestApp, makeRole, makeTenant, makeUser, signIn, TestApp, TestTenant } from './helpers';
 
 /**
@@ -20,9 +20,10 @@ describe('Sessions and per-request access (e2e)', () => {
   });
   afterAll(() => t.close());
 
-  it('runs against the e2e database, not the dev one', async () => {
+  it('runs against its own run database, not the dev one or another run', async () => {
     const [{ db }] = await t.prisma.$queryRaw<{ db: string }[]>`SELECT current_database() AS db`;
-    expect(db).toBe(e2eDatabaseName());
+    expect(db).toBe(runDatabaseName());
+    expect(isRunName(db)).toBe(true);
   });
 
   it('issues a 15-minute access token that carries identity only', async () => {
