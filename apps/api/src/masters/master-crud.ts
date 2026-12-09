@@ -1,0 +1,125 @@
+import {
+  Body, Controller, Get, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Type, ValidationPipe,
+} from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../prisma.service';
+import { AuditService } from '../common/audit.service';
+import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
+import { validationFailed } from '../common/errors';
+import { listPage, paging } from '../common/list';
+import { assertVersionMatched, versionBump } from '../common/versioning';
+
+type Tx = Prisma.TransactionClient;
+type Row = Record<string, unknown> & { id: string };
+
+/**
+ * One simple master (03_DATABASE): rows of one company, unique codes, deactivated rather than deleted, saved with
+ * rowVersion (409 when stale) and audited in the same transaction. Party, Item and Ledger follow the same rules by
+ * hand; these masters share this code.
+ */
+export interface MasterConfig {
+  /** Prisma delegate, e.g. 'state'. */
+  model: string;
+  /** Audit entity name. */
+  entity: string;
+  /** Fields matched by ?q= (case-insensitive contains). */
+  search: string[];
+  orderBy: Record<string, 'asc' | 'desc'>;
+  include?: Record<string, unknown>;
+  /** Extra list filters from the query string, e.g. ?stateId= (validated by the query DTO). */
+  filters?: (q: Record<string, unknown>) => Record<string, unknown>;
+  /**
+   * Checks a create or update and returns the row data: references must belong to the company (404), business rules
+   * throw 400 with a code. `before` is set on update.
+   */
+  prepare?: (tx: Tx, tenantId: string, dto: Record<string, unknown>, before?: Row) => Promise<Record<string, unknown>>;
+}
+
+export class MasterService {
+  constructor(private prisma: PrismaService, private audit: AuditService, readonly cfg: MasterConfig) {}
+
+  private table(db: Tx | PrismaService) {
+    return (db as unknown as Record<string, any>)[this.cfg.model];
+  }
+
+  async list(u: AuthUser, q: Record<string, unknown>) {
+    const p = paging(q as { page?: number; pageSize?: number });
+    const text = typeof q.q === 'string' && q.q ? q.q : undefined;
+    const where = {
+      tenantId: u.tenantId,
+      ...(this.cfg.filters?.(q) ?? {}),
+      ...(text ? { OR: this.cfg.search.map((f) => ({ [f]: { contains: text, mode: 'insensitive' } })) } : {}),
+    };
+    const [items, total] = await Promise.all([
+      this.table(this.prisma).findMany({ where, orderBy: this.cfg.orderBy, include: this.cfg.include, take: p.take, skip: p.skip }),
+      this.table(this.prisma).count({ where }),
+    ]);
+    return listPage(items, total, p);
+  }
+
+  async get(u: AuthUser, id: string) {
+    const row = await this.table(this.prisma).findFirst({ where: { id, tenantId: u.tenantId }, include: this.cfg.include });
+    if (!row) throw new NotFoundException();
+    return row;
+  }
+
+  create(u: AuthUser, dto: Record<string, unknown>) {
+    return this.prisma.$transaction(async (tx) => {
+      const data = this.cfg.prepare ? await this.cfg.prepare(tx, u.tenantId, dto) : dto;
+      const row = await this.table(tx).create({ data: { ...data, tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId }, include: this.cfg.include });
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: this.cfg.entity, entityId: row.id, after: data }, tx);
+      return row;
+    });
+  }
+
+  update(u: AuthUser, id: string, { rowVersion, ...dto }: Record<string, unknown> & { rowVersion: number }) {
+    return this.prisma.$transaction(async (tx) => {
+      const before = await this.table(tx).findFirst({ where: { id, tenantId: u.tenantId } });
+      if (!before) throw new NotFoundException();
+      const data = this.cfg.prepare ? await this.cfg.prepare(tx, u.tenantId, dto, before) : dto;
+      const res = await this.table(tx).updateMany({ where: { id, tenantId: u.tenantId, rowVersion }, data: { ...data, ...versionBump(u) } });
+      assertVersionMatched(res.count);
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: this.cfg.entity, entityId: id, before, after: data }, tx);
+      return this.table(tx).findFirstOrThrow({ where: { id, tenantId: u.tenantId }, include: this.cfg.include });
+    });
+  }
+}
+
+/** Validates a body or query against a DTO class (the global pipe cannot: the parameter type here is generic). */
+const pipeFor = (type: Type) => new ValidationPipe({ whitelist: true, transform: true, expectedType: type, exceptionFactory: validationFailed });
+
+/**
+ * Controller for a simple master at /masters/<path>, guarded by <permission>.view / .create / .edit.
+ * GET list (envelope), GET :id, POST, PUT :id (rowVersion). No delete: masters are deactivated (02 rule 5).
+ */
+export function masterController(path: string, permission: string, token: string, dtos: { create: Type; update: Type; query: Type }) {
+  @ApiTags('masters')
+  @Controller(`masters/${path}`)
+  class MasterController {
+    constructor(@Inject(token) readonly svc: MasterService) {}
+
+    @Get() @RequirePerm(`${permission}.view`)
+    list(@CurrentUser() u: AuthUser, @Query(pipeFor(dtos.query)) q: Record<string, unknown>) { return this.svc.list(u, q); }
+
+    @Get(':id') @RequirePerm(`${permission}.view`)
+    get(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.svc.get(u, id); }
+
+    @Post() @RequirePerm(`${permission}.create`)
+    create(@CurrentUser() u: AuthUser, @Body(pipeFor(dtos.create)) d: Record<string, unknown>) { return this.svc.create(u, d); }
+
+    @Put(':id') @RequirePerm(`${permission}.edit`)
+    update(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(pipeFor(dtos.update)) d: Record<string, unknown> & { rowVersion: number }) {
+      return this.svc.update(u, id, d);
+    }
+  }
+  Object.defineProperty(MasterController, 'name', { value: `Masters_${path.replace(/-/g, '_')}_Controller` });
+  return MasterController;
+}
+
+/** Provider for a master's service, by token. */
+export const masterProvider = (token: string, cfg: MasterConfig) => ({
+  provide: token,
+  useFactory: (prisma: PrismaService, audit: AuditService) => new MasterService(prisma, audit, cfg),
+  inject: [PrismaService, AuditService],
+});
