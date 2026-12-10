@@ -27,6 +27,8 @@ export async function provisionTenantRoles(db: Db, tenantId: string, byUserId?: 
     const role = await db.role.create({
       data: {
         tenantId, key, name, description, isSystem: true, createdBy: byUserId, updatedBy: byUserId,
+        // Sales scope (05): the Sales role sees only its own parties; a company can change it in Role Master.
+        ownPartiesOnly: key === 'sales',
         permissions: { create: defaultRolePermissions(key).map((permission) => ({ tenantId, permission })) },
       },
       select: { id: true },

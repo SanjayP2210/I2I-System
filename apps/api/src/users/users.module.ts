@@ -20,6 +20,8 @@ class CreateUserDto {
   @IsArray() roleIds: string[];
   /** Branches the user works in (sys_user_branch); at least one, or the user cannot sign in. */
   @IsArray() @ArrayMinSize(1, { message: 'Give the user at least one branch' }) @IsUUID('all', { each: true }) branchIds: string[];
+  /** Reporting head (08 User Master): Sales' own-party scope covers a user and everyone reporting to them. */
+  @IsOptional() @IsUUID() reportsToId?: string | null;
 }
 class UpdateUserDto {
   @IsOptional() @IsString() fullName?: string;
@@ -28,11 +30,12 @@ class UpdateUserDto {
   @IsOptional() @IsString() @MinLength(8, { message: 'Use at least 8 characters' }) @MaxLength(200) password?: string;
   @IsOptional() @IsArray() roleIds?: string[];
   @IsOptional() @IsArray() @ArrayMinSize(1, { message: 'Give the user at least one branch' }) @IsUUID('all', { each: true }) branchIds?: string[];
+  @IsOptional() @IsUUID() reportsToId?: string | null;
   /** The rowVersion the client loaded; a mismatch means someone else saved first (409). */
   @IsInt() rowVersion: number;
 }
 
-const SAFE = { id: true, username: true, fullName: true, email: true, isActive: true, lockedUntil: true, rowVersion: true, roles: { select: { role: { select: { id: true, name: true } } } }, branches: { select: { branch: { select: { id: true, code: true, name: true } } } } } as const;
+const SAFE = { id: true, username: true, fullName: true, email: true, isActive: true, lockedUntil: true, reportsToId: true, reportsTo: { select: { id: true, fullName: true } }, rowVersion: true, roles: { select: { role: { select: { id: true, name: true } } } }, branches: { select: { branch: { select: { id: true, code: true, name: true } } } } } as const;
 
 /**
  * Never zero active Admins (01_DECISIONS #27). Call inside the transaction that changes a user, after the change.
@@ -85,16 +88,35 @@ export class UsersService {
     return ids;
   }
 
+  /**
+   * The reporting head must be a user of the same company (404 otherwise) and may not be the user or anyone reporting
+   * to them, so the reporting tree has no loops (400 REPORTING_LOOP).
+   */
+  private async checkReportsTo(tenantId: string, userId: string | null, headId: string) {
+    if (!(await this.prisma.user.count({ where: { id: headId, tenantId } }))) throw new NotFoundException('Reporting head not found');
+    if (!userId) return;
+    const below = await this.prisma.$queryRaw<{ id: string }[]>`
+      WITH RECURSIVE tree AS (
+        SELECT "id" FROM "sys_user" WHERE "id" = ${userId}::uuid
+        UNION
+        SELECT c."id" FROM "sys_user" c JOIN tree ON c."reports_to_id" = tree."id" WHERE c."tenant_id" = ${tenantId}::uuid
+      ) SELECT "id"::text AS "id" FROM tree`;
+    if (below.some((r) => r.id === headId)) {
+      throw new BadRequestException({ code: 'REPORTING_LOOP', message: 'A user cannot report to themselves or to someone who reports to them', fieldErrors: [{ field: 'reportsToId', message: 'Would make a loop' }] });
+    }
+  }
+
   async create(u: AuthUser, dto: CreateUserDto) {
     const roleIds = await this.rolesInTenant(u.tenantId, dto.roleIds);
     const branchIds = await this.branchesInTenant(u.tenantId, dto.branchIds);
+    if (dto.reportsToId) await this.checkReportsTo(u.tenantId, null, dto.reportsToId);
     await assertPasswordAllowed(this.prisma, u.tenantId, dto.username, dto.password);
     const passwordHash = await bcrypt.hash(dto.password, 10);
     return this.prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
       data: {
         tenantId: u.tenantId, username: dto.username, fullName: dto.fullName, email: dto.email,
-        passwordHash, createdBy: u.userId, updatedBy: u.userId,
+        passwordHash, reportsToId: dto.reportsToId ?? null, createdBy: u.userId, updatedBy: u.userId,
         roles: { create: roleIds.map((roleId) => ({ roleId, tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId })) },
         branches: { create: branchIds.map((branchId) => ({ branchId, tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId })) },
       },
@@ -112,6 +134,7 @@ export class UsersService {
     if (id === u.userId && dto.isActive === false) throw new BadRequestException({ code: 'SELF_DEACTIVATION', message: 'You cannot deactivate your own account' });
     const roleIds = dto.roleIds && (await this.rolesInTenant(u.tenantId, dto.roleIds));
     const branchIds = dto.branchIds && (await this.branchesInTenant(u.tenantId, dto.branchIds));
+    if (dto.reportsToId) await this.checkReportsTo(u.tenantId, id, dto.reportsToId);
     if (dto.password) await assertPasswordAllowed(this.prisma, u.tenantId, existing.username, dto.password);
     const passwordHash = dto.password ? await bcrypt.hash(dto.password, 10) : undefined;
     return this.prisma.$transaction(async (tx) => {
@@ -120,7 +143,7 @@ export class UsersService {
       const res = await tx.user.updateMany({
         where: { id, tenantId: u.tenantId, rowVersion },
         // A password reset also lifts a sign-in lock (too many failed attempts).
-        data: { fullName: dto.fullName, email: dto.email, isActive: dto.isActive, passwordHash, ...(passwordHash ? { failedLogins: 0, lockedUntil: null } : {}), ...versionBump(u) },
+        data: { fullName: dto.fullName, email: dto.email, isActive: dto.isActive, passwordHash, ...(dto.reportsToId !== undefined ? { reportsToId: dto.reportsToId } : {}), ...(passwordHash ? { failedLogins: 0, lockedUntil: null } : {}), ...versionBump(u) },
       });
       assertVersionMatched(res.count);
       if (roleIds) {

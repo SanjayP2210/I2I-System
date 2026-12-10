@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Injectable, NotFoundException, BadRequestException, Module, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsArray, IsInt, IsOptional, IsString } from 'class-validator';
+import { IsArray, IsBoolean, IsInt, IsOptional, IsString } from 'class-validator';
 import { ACTIONS, ADMIN_LOCKED_PERMISSIONS, ADMIN_ROLE, HIDEABLE_FIELDS, isKnownPermission, MODULES, withImpliedView } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
@@ -16,6 +16,8 @@ class RoleDto {
   @IsOptional() @IsArray() hiddenFields?: string[];
   /** Per-permission approval limits, e.g. {"ord.order.approve": 50000}. Missing = unlimited. */
   @IsOptional() approvalLimits?: Record<string, number>;
+  /** Sales scope (05): users whose every role has this see only parties where they or their reports are the marketing user. */
+  @IsOptional() @IsBoolean() ownPartiesOnly?: boolean;
 }
 class UpdateRoleDto extends RoleDto {
   /** The rowVersion the client loaded; a mismatch means someone else saved first (409). */
@@ -88,7 +90,7 @@ export class RolesService {
     return this.prisma.$transaction(async (tx) => {
       const role = await tx.role.create({
         data: {
-          tenantId: u.tenantId, name: dto.name, description: dto.description, createdBy: u.userId, updatedBy: u.userId,
+          tenantId: u.tenantId, name: dto.name, description: dto.description, ownPartiesOnly: dto.ownPartiesOnly ?? false, createdBy: u.userId, updatedBy: u.userId,
           permissions: { create: this.permissionRows(u, permissions, dto) },
           hiddenFields: { create: this.hiddenRows(u, dto) },
         },
@@ -122,7 +124,7 @@ export class RolesService {
       // Version check first: if someone else saved the role, nothing below runs.
       const res = await tx.role.updateMany({
         where: { id, tenantId: u.tenantId, rowVersion },
-        data: { name: dto.name, description: dto.description, ...versionBump(u) },
+        data: { name: dto.name, description: dto.description, ...(dto.ownPartiesOnly !== undefined ? { ownPartiesOnly: dto.ownPartiesOnly } : {}), ...versionBump(u) },
       });
       assertVersionMatched(res.count);
       await tx.rolePermission.deleteMany({ where: { roleId: id } });

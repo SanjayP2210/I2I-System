@@ -48,6 +48,9 @@ model Branch {
   stateId      String?        @map("state_id") @db.Uuid
   state        State?         @relation(fields: [stateId], references: [id])
 
+  quotations Quotation[]
+  proformas  Proforma[]
+
   @@unique([tenantId, code])
   @@index([stateId])
   @@map("sys_branch")
@@ -73,28 +76,36 @@ model FinancialYear {
 }
 
 model User {
-  id                String       @id @default(uuid()) @db.Uuid
-  tenantId          String       @map("tenant_id") @db.Uuid
+  id                String        @id @default(uuid()) @db.Uuid
+  tenantId          String        @map("tenant_id") @db.Uuid
   username          String
-  fullName          String       @map("full_name")
+  fullName          String        @map("full_name")
   email             String?
-  passwordHash      String       @map("password_hash")
-  isActive          Boolean      @default(true) @map("is_active")
+  passwordHash      String        @map("password_hash")
+  isActive          Boolean       @default(true) @map("is_active")
   // Sign-in rate limit (settings loginMaxFailures, loginLockMinutes): failed sign-ins in a row, and the lock they caused.
-  failedLogins      Int          @default(0) @map("failed_logins")
-  lockedUntil       DateTime?    @map("locked_until")
+  failedLogins      Int           @default(0) @map("failed_logins")
+  lockedUntil       DateTime?     @map("locked_until")
   roles             UserRole[]
   branches          UserBranch[]
   devices           UserDevice[]
   registeredDevices Device[]
   savedFilters      SavedFilter[]
-  createdAt         DateTime     @default(now()) @map("created_at")
-  createdBy         String?      @map("created_by") @db.Uuid
-  updatedAt         DateTime     @default(now()) @updatedAt @map("updated_at")
-  updatedBy         String?      @map("updated_by") @db.Uuid
-  rowVersion        Int          @default(1) @map("row_version")
+  createdAt         DateTime      @default(now()) @map("created_at")
+  createdBy         String?       @map("created_by") @db.Uuid
+  updatedAt         DateTime      @default(now()) @updatedAt @map("updated_at")
+  updatedBy         String?       @map("updated_by") @db.Uuid
+  rowVersion        Int           @default(1) @map("row_version")
+
+  // Reporting tree (08 User Master): Sales' own-party scope covers the user and everyone reporting to them, at any depth.
+  reportsToId      String?     @map("reports_to_id") @db.Uuid
+  reportsTo        User?       @relation("ReportsTo", fields: [reportsToId], references: [id])
+  reports          User[]      @relation("ReportsTo")
+  marketedParties  Party[]     @relation("MarketingUser")
+  quotationsQuoted Quotation[] @relation("QuoteBy")
 
   @@unique([tenantId, username])
+  @@index([reportsToId])
   @@map("sys_user")
 }
 
@@ -116,6 +127,9 @@ model Role {
   updatedAt     DateTime          @default(now()) @updatedAt @map("updated_at")
   updatedBy     String?           @map("updated_by") @db.Uuid
   rowVersion    Int               @default(1) @map("row_version")
+
+  /// Sales scope (05): a user whose every role has this sees only parties where they or their reports are the marketing user.
+  ownPartiesOnly Boolean @default(false) @map("own_parties_only")
 
   @@unique([tenantId, name])
   @@unique([tenantId, key])
@@ -383,11 +397,18 @@ model Party {
   state          State?       @relation(fields: [stateId], references: [id])
   paymentTerm    PaymentTerm? @relation(fields: [paymentTermId], references: [id])
 
+  /// The marketing user who owns the party (05 Sales scope).
+  marketingUserId String?     @map("marketing_user_id") @db.Uuid
+  marketingUser   User?       @relation("MarketingUser", fields: [marketingUserId], references: [id])
+  quotations      Quotation[]
+  proformas       Proforma[]
+
   @@unique([tenantId, code])
   @@index([tenantId, name])
   @@index([cityId])
   @@index([stateId])
   @@index([paymentTermId])
+  @@index([marketingUserId])
   @@index([tenantId, approvalStatus])
   @@map("mst_party")
 }
@@ -417,6 +438,9 @@ model Item {
   hsnId          String?   @map("hsn_id") @db.Uuid
   uom            Uom       @relation(fields: [uomId], references: [id])
   hsn            Hsn?      @relation(fields: [hsnId], references: [id])
+
+  quotationLines QuotationLine[]
+  proformaLines  ProformaLine[]
 
   @@unique([tenantId, code])
   @@index([tenantId, name])
@@ -554,6 +578,9 @@ model PaymentTerm {
   rowVersion Int      @default(1) @map("row_version")
   parties    Party[]
 
+  quotations Quotation[]
+  proformas  Proforma[]
+
   @@unique([tenantId, code])
   @@map("mst_payment_term")
 }
@@ -570,6 +597,9 @@ model Uom {
   updatedBy  String?  @map("updated_by") @db.Uuid
   rowVersion Int      @default(1) @map("row_version")
   items      Item[]
+
+  quotationLines QuotationLine[]
+  proformaLines  ProformaLine[]
 
   @@unique([tenantId, code])
   @@map("mst_uom")
@@ -618,6 +648,9 @@ model Hsn {
   rowVersion  Int       @default(1) @map("row_version")
   items       Item[]
   rates       HsnRate[]
+
+  quotationLines QuotationLine[]
+  proformaLines  ProformaLine[]
 
   @@unique([tenantId, code])
   @@index([taxId])
@@ -685,4 +718,199 @@ model Machine {
 
   @@unique([tenantId, model])
   @@map("mst_machine")
+}
+
+// ---------- Sales documents (Phase 2a): quotation and proforma. 03_DATABASE "Sales"; rules in packages/shared sales.ts ----------
+
+model Quotation {
+  id            String          @id @default(uuid()) @db.Uuid
+  tenantId      String          @map("tenant_id") @db.Uuid
+  branchId      String          @map("branch_id") @db.Uuid
+  branch        Branch          @relation(fields: [branchId], references: [id])
+  fyCode        String          @map("fy_code")
+  docNo         String          @map("doc_no") // from the Number Series, issued in the save's transaction
+  docDate       DateTime        @map("doc_date") @db.Date
+  partyId       String          @map("party_id") @db.Uuid
+  party         Party           @relation(fields: [partyId], references: [id])
+  contactName   String?         @map("contact_name")
+  contactPhone  String?         @map("contact_phone")
+  contactEmail  String?         @map("contact_email")
+  paymentTermId String?         @map("payment_term_id") @db.Uuid
+  paymentTerm   PaymentTerm?    @relation(fields: [paymentTermId], references: [id])
+  deliveryTerms String?         @map("delivery_terms")
+  terms         Json            @default("[]") // business terms: [{ term, text }]
+  notes         String?
+  validUntil    DateTime?       @map("valid_until") @db.Date
+  revision      Int             @default(0) // 0 first; Revise raises it and keeps the number
+  revisions     Json            @default("[]") // earlier revisions: [{ revision, at, by, snapshot }]
+  quoteById     String?         @map("quote_by_id") @db.Uuid // the sales person who owns the quote
+  quoteBy       User?           @relation("QuoteBy", fields: [quoteById], references: [id])
+  acceptedAt    DateTime?       @map("accepted_at") // customer accepted (event quotation.accepted)
+  lines         QuotationLine[]
+  proformas     Proforma[]
+  intraState    Boolean         @default(true) @map("intra_state") // party state = branch state: CGST + SGST, else IGST
+  subTotal      Decimal         @default(0) @map("sub_total") @db.Decimal(18, 2)
+  discountTotal Decimal         @default(0) @map("discount_total") @db.Decimal(18, 2)
+  taxableTotal  Decimal         @default(0) @map("taxable_total") @db.Decimal(18, 2)
+  cgstTotal     Decimal         @default(0) @map("cgst_total") @db.Decimal(18, 2)
+  sgstTotal     Decimal         @default(0) @map("sgst_total") @db.Decimal(18, 2)
+  igstTotal     Decimal         @default(0) @map("igst_total") @db.Decimal(18, 2)
+  taxTotal      Decimal         @default(0) @map("tax_total") @db.Decimal(18, 2)
+  grandTotal    Decimal         @default(0) @map("grand_total") @db.Decimal(18, 2)
+  // Status (06 common set): DR, SB, AU, RJ, CL, CN (check constraint). Maker-checker through ApprovalService.
+  status        String          @default("DR")
+  reason        String? // why it was rejected, cancelled or closed
+  enteredBy     String?         @map("entered_by") @db.Uuid
+  submittedAt   DateTime?       @map("submitted_at")
+  approvalStep  Int?            @map("approval_step") // the Approval Rules step it waits at; null = single step
+  approverIds   String[]        @default([]) @map("approver_ids") @db.Uuid // who approved earlier steps
+  authBy        String?         @map("auth_by") @db.Uuid
+  authAt        DateTime?       @map("auth_at")
+  isActive      Boolean         @default(true) @map("is_active")
+  createdAt     DateTime        @default(now()) @map("created_at")
+  createdBy     String?         @map("created_by") @db.Uuid
+  updatedAt     DateTime        @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?         @map("updated_by") @db.Uuid
+  rowVersion    Int             @default(1) @map("row_version")
+
+  @@unique([tenantId, branchId, docNo])
+  @@index([tenantId, branchId, fyCode, status])
+  @@index([branchId])
+  @@index([partyId])
+  @@index([paymentTermId])
+  @@index([quoteById])
+  @@map("sal_quotation")
+}
+
+model QuotationLine {
+  id           String    @id @default(uuid()) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  docId        String    @map("doc_id") @db.Uuid
+  doc          Quotation @relation(fields: [docId], references: [id], onDelete: Cascade)
+  seq          Int
+  itemId       String    @map("item_id") @db.Uuid
+  item         Item      @relation(fields: [itemId], references: [id])
+  description  String?
+  uomId        String    @map("uom_id") @db.Uuid
+  uom          Uom       @relation(fields: [uomId], references: [id])
+  hsnId        String    @map("hsn_id") @db.Uuid
+  hsn          Hsn       @relation(fields: [hsnId], references: [id])
+  gstRate      Decimal   @map("gst_rate") @db.Decimal(18, 4) // the HSN code's rate in force on the document date
+  qty          Decimal   @db.Decimal(18, 4)
+  listRate     Decimal   @map("list_rate") @db.Decimal(18, 4)
+  discPct      Decimal   @default(0) @map("disc_pct") @db.Decimal(18, 4)
+  rate         Decimal   @db.Decimal(18, 4) // list rate less discount
+  amount       Decimal   @db.Decimal(18, 2) // qty x rate (taxable)
+  cgstAmount   Decimal   @default(0) @map("cgst_amount") @db.Decimal(18, 2)
+  sgstAmount   Decimal   @default(0) @map("sgst_amount") @db.Decimal(18, 2)
+  igstAmount   Decimal   @default(0) @map("igst_amount") @db.Decimal(18, 2)
+  costPrice    Decimal   @default(0) @map("cost_price") @db.Decimal(18, 4) // hideable field cost_price
+  deliveryDays Int?      @map("delivery_days")
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  createdBy    String?   @map("created_by") @db.Uuid
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?   @map("updated_by") @db.Uuid
+  rowVersion   Int       @default(1) @map("row_version")
+
+  @@unique([docId, seq])
+  @@index([itemId])
+  @@index([uomId])
+  @@index([hsnId])
+  @@map("sal_quotation_line")
+}
+
+model Proforma {
+  id            String         @id @default(uuid()) @db.Uuid
+  tenantId      String         @map("tenant_id") @db.Uuid
+  branchId      String         @map("branch_id") @db.Uuid
+  branch        Branch         @relation(fields: [branchId], references: [id])
+  fyCode        String         @map("fy_code")
+  docNo         String         @map("doc_no") // from the Number Series, issued in the save's transaction
+  docDate       DateTime       @map("doc_date") @db.Date
+  partyId       String         @map("party_id") @db.Uuid
+  party         Party          @relation(fields: [partyId], references: [id])
+  contactName   String?        @map("contact_name")
+  contactPhone  String?        @map("contact_phone")
+  contactEmail  String?        @map("contact_email")
+  paymentTermId String?        @map("payment_term_id") @db.Uuid
+  paymentTerm   PaymentTerm?   @relation(fields: [paymentTermId], references: [id])
+  deliveryTerms String?        @map("delivery_terms")
+  terms         Json           @default("[]") // business terms: [{ term, text }]
+  notes         String?
+  quotationId   String         @map("quotation_id") @db.Uuid
+  quotation     Quotation      @relation(fields: [quotationId], references: [id])
+  poNo          String?        @map("po_no")
+  poDate        DateTime?      @map("po_date") @db.Date
+  lines         ProformaLine[]
+  intraState    Boolean        @default(true) @map("intra_state") // party state = branch state: CGST + SGST, else IGST
+  subTotal      Decimal        @default(0) @map("sub_total") @db.Decimal(18, 2)
+  discountTotal Decimal        @default(0) @map("discount_total") @db.Decimal(18, 2)
+  taxableTotal  Decimal        @default(0) @map("taxable_total") @db.Decimal(18, 2)
+  cgstTotal     Decimal        @default(0) @map("cgst_total") @db.Decimal(18, 2)
+  sgstTotal     Decimal        @default(0) @map("sgst_total") @db.Decimal(18, 2)
+  igstTotal     Decimal        @default(0) @map("igst_total") @db.Decimal(18, 2)
+  taxTotal      Decimal        @default(0) @map("tax_total") @db.Decimal(18, 2)
+  grandTotal    Decimal        @default(0) @map("grand_total") @db.Decimal(18, 2)
+  // Status (06 common set): DR, SB, AU, RJ, CL, CN (check constraint). Maker-checker through ApprovalService.
+  status        String         @default("DR")
+  reason        String? // why it was rejected, cancelled or closed
+  enteredBy     String?        @map("entered_by") @db.Uuid
+  submittedAt   DateTime?      @map("submitted_at")
+  approvalStep  Int?           @map("approval_step") // the Approval Rules step it waits at; null = single step
+  approverIds   String[]       @default([]) @map("approver_ids") @db.Uuid // who approved earlier steps
+  authBy        String?        @map("auth_by") @db.Uuid
+  authAt        DateTime?      @map("auth_at")
+  isActive      Boolean        @default(true) @map("is_active")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  createdBy     String?        @map("created_by") @db.Uuid
+  updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?        @map("updated_by") @db.Uuid
+  rowVersion    Int            @default(1) @map("row_version")
+
+  @@unique([tenantId, branchId, docNo])
+  @@index([tenantId, branchId, fyCode, status])
+  @@index([branchId])
+  @@index([partyId])
+  @@index([paymentTermId])
+  @@index([quotationId])
+  @@map("sal_proforma")
+}
+
+model ProformaLine {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  docId        String   @map("doc_id") @db.Uuid
+  doc          Proforma @relation(fields: [docId], references: [id], onDelete: Cascade)
+  seq          Int
+  itemId       String   @map("item_id") @db.Uuid
+  item         Item     @relation(fields: [itemId], references: [id])
+  description  String?
+  uomId        String   @map("uom_id") @db.Uuid
+  uom          Uom      @relation(fields: [uomId], references: [id])
+  hsnId        String   @map("hsn_id") @db.Uuid
+  hsn          Hsn      @relation(fields: [hsnId], references: [id])
+  gstRate      Decimal  @map("gst_rate") @db.Decimal(18, 4) // the HSN code's rate in force on the document date
+  qty          Decimal  @db.Decimal(18, 4)
+  listRate     Decimal  @map("list_rate") @db.Decimal(18, 4)
+  discPct      Decimal  @default(0) @map("disc_pct") @db.Decimal(18, 4)
+  rate         Decimal  @db.Decimal(18, 4) // list rate less discount
+  amount       Decimal  @db.Decimal(18, 2) // qty x rate (taxable)
+  cgstAmount   Decimal  @default(0) @map("cgst_amount") @db.Decimal(18, 2)
+  sgstAmount   Decimal  @default(0) @map("sgst_amount") @db.Decimal(18, 2)
+  igstAmount   Decimal  @default(0) @map("igst_amount") @db.Decimal(18, 2)
+  costPrice    Decimal  @default(0) @map("cost_price") @db.Decimal(18, 4) // hideable field cost_price
+  deliveryDays Int?     @map("delivery_days")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  createdBy    String?  @map("created_by") @db.Uuid
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?  @map("updated_by") @db.Uuid
+  rowVersion   Int      @default(1) @map("row_version")
+
+  @@unique([docId, seq])
+  @@index([itemId])
+  @@index([uomId])
+  @@index([hsnId])
+  @@map("sal_proforma_line")
 }
