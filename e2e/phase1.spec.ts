@@ -138,7 +138,48 @@ test('Phase 2a: quotation submitted, approved from My work, accepted, proforma r
     await page.getByRole('button', { name: 'Customer accepted' }).click();
     await page.getByRole('button', { name: 'Create proforma' }).click();
     await expect(page).toHaveURL(/\/sales\/proformas\/[0-9a-f-]{36}$/);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(new RegExp(`Proforma ${process.env.UI_TENANT}/PRO/\\d{4}/2627`));
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(new RegExp(`Proforma ${process.env.UI_TENANT}/WK/PRO/\\d{4}/2627`));
     await expect(page.getByLabel('Party (approved customers)').first()).toBeDisabled();
+  });
+});
+
+/**
+ * Phase 2b step: the quotation accepted above became a draft order (quotation.accepted hand-off). Admin enters the
+ * customer PO and delivery date and books it; a second user approves it from My work and, as order control, clears
+ * it (gate 1); only then does it move to planning.
+ */
+test('Phase 2b: draft order from the quotation booked, approved, cleared, moved to planning', async ({ page }) => {
+  let number = '';
+  await test.step('admin completes and books the draft order', async () => {
+    await signIn(page, 'admin', process.env.UI_ADMIN_PASSWORD!);
+    await page.goto('/orders?draft=true');
+    await page.getByRole('cell', { name: 'Sample Textiles Pvt Ltd' }).first().click();
+    await expect(page).toHaveURL(/\/orders\/[0-9a-f-]{36}$/);
+    number = (await page.getByRole('heading', { level: 1 }).innerText()).replace(/^Order /, '').trim();
+    expect(number).toMatch(new RegExp(`^${process.env.UI_TENANT}/WK/OP/\\d{5}/2627$`));
+    await page.locator('#poNo').fill('PO-UI-001');
+    await page.locator('#poDate').fill('2026-07-01');
+    await page.locator('#deliveryDate').fill('2027-01-31');
+    await Promise.all([page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().includes('/orders/') && r.ok()), page.getByRole('button', { name: 'Save changes' }).click()]);
+    await page.waitForLoadState('networkidle'); // the page holds the saved version before booking
+    const [booked] = await Promise.all([page.waitForResponse((r) => r.url().endsWith('/book')), page.getByRole('button', { name: 'Book order' }).click()]);
+    expect(booked.status(), await booked.text()).toBe(200);
+    await expect(page.getByText('Booked', { exact: true }).first()).toBeVisible();
+  });
+
+  await test.step('a second user approves it from My work and clears it', async () => {
+    await signIn(page, 'checker', process.env.UI_CHECKER_PASSWORD!);
+    await page.goto('/my-work');
+    await page.getByRole('link', { name: number }).click();
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await expect(page.getByText('Authorised', { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Move to planning' })).toHaveCount(0); // gate 1: not cleared yet
+    await page.goto('/orders/clearance');
+    await page.getByRole('cell', { name: number }).click();
+    await page.getByLabel(/Payment terms confirmed/).check();
+    await page.getByRole('button', { name: 'Clear order' }).click();
+    await expect(page.getByText('Cleared by')).toBeVisible();
+    await page.getByRole('button', { name: 'Move to planning' }).click();
+    await expect(page.getByText(/^Moved /)).toBeVisible();
   });
 });

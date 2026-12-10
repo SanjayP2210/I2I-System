@@ -34,15 +34,15 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Sales Activity | /sales/activity | SalesModule | sales | 5 |
 | Customer Quotation Entry | /sales/quotations | SalesModule | sales | 2 |
 | Proforma Invoice | /sales/proformas | SalesModule | sales | 2 |
-| Order Entry | /orders | OrdersModule | sales | 2 |
+| Order Entry (built 2b: list, form and record view at /orders/:id) | /orders | OrdersModule | sales | 2 |
 | Customer Setup | /sales/customer-setup | SalesModule | sales | 5 |
 
 ### B. Order control
 
 | Page | Route | Module | Role | Phase |
 |---|---|---|---|---|
-| Order Clearance | /orders/clearance and the order record tab | OrdersModule | order_control | 2 |
-| Order Stock Block | /orders/stock-block | OrdersModule | order_control | 2 |
+| Order Clearance (built 2b: worklist; clearing on the order record) | /orders/clearance and the order record | OrdersModule | order_control | 2 |
+| Order Stock Block (built 2b: list; blocking on the order record) | /orders/stock-block | OrdersModule | order_control | 2 |
 | Production Planning | /orders/planning | OrdersModule | order_control | 2 |
 | Invoice Clearance | /orders/invoice-clearance | OrdersModule | order_control, admin (override) | 2 |
 | Order Report | /reports/orders | ReportsModule | order_control, owner | 6 |

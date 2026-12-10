@@ -159,3 +159,41 @@ export interface MyWorkGroup {
   type: string; label: string;
   items: { id: string; number: string; party: string | null; branch: string | null; amount: string; waitingSince: string; ageDays: number; step: number | null; link: string }[];
 }
+
+/** An order line as the API returns it (costPrice and margin are absent for roles that hide them). */
+export interface OrderLine extends Omit<SalesLine, 'deliveryDays'> {
+  remarks: string | null; blocked: number; pendingToBlock: number; available: number;
+}
+
+export interface StockBlockRow {
+  id: string; orderId: string; lineId: string; itemId: string; qty: string; status: 'ACTIVE' | 'RELEASED'; remarks: string | null;
+  createdAt: string; releasedAt: string | null; releaseReason: string | null; rowVersion: number;
+  item: { code: string; name: string }; line: { seq: number; qty?: string };
+  order?: { id: string; docNo: string; party: { name: string } };
+  blockedByName?: string | null; releasedByName?: string | null;
+}
+
+/** Order (Phase 2b). Status codes B, A, H, PE, E, F, X, D, OB (packages/shared statuses.ts). */
+export interface Order {
+  id: string; docNo: string; docDate: string; deliveryDate: string | null; status: 'B' | 'A' | 'H' | 'PE' | 'E' | 'F' | 'X' | 'D' | 'OB'; draft: boolean; reason: string | null; rowVersion: number;
+  partyId: string; party: { id: string; code: string; name: string; gstin: string | null; state: { name: string } | null };
+  invoiceToId: string | null; invoiceTo: { id: string; code: string; name: string } | null; deliveryAddress: string | null; invoiceAddress: string | null;
+  branch: { code: string; name: string }; poNo: string | null; poDate: string | null; orderType: string; dispatchRemarks: string | null;
+  orderById: string | null; orderBy: { id: string; fullName: string } | null; orderBy2Id: string | null; orderBy2: { id: string; fullName: string } | null;
+  paymentTermId: string | null; paymentTerm: { id: string; code: string; name: string; advancePct: string; days: number } | null;
+  advancePct: string; advanceAmount: string; creditDays: number; terms: { term: string; text: string }[]; notes: string | null;
+  intraState: boolean; subTotal: string; discountTotal: string; taxableTotal: string; cgstTotal: string; sgstTotal: string; igstTotal: string; taxTotal: string; grandTotal: string; totalQty: string;
+  taxPanel: { title: string; rate: number; amount: number }[];
+  revision: number; revisions: { revision: number; at: string; status: string; grandTotal: string | number }[];
+  enteredByName: string | null; authByName: string | null; authAt: string | null; approvalStep: number | null; authBy: string | null;
+  quotation: { id: string; docNo: string; revision: number } | null; parent: { id: string; docNo: string } | null;
+  children: { id: string; docNo: string; status: Order['status']; grandTotal: string }[];
+  paymentTermsConfirmed: boolean; advanceReceived: string; confirmedAmount: string; clearanceRemarks: string | null; clearedAt: string | null; clearedByName: string | null;
+  planningReleasedAt: string | null; planningReleasedByName: string | null;
+  lines: OrderLine[]; stockBlocks: StockBlockRow[];
+}
+
+export interface OrderRow {
+  id: string; docNo: string; docDate: string; status: Order['status']; draft: boolean; grandTotal: string; poNo: string | null; orderType: string;
+  deliveryDate: string | null; clearedAt: string | null; party: { id: string; code: string; name: string };
+}

@@ -1,4 +1,4 @@
-import { Barcode, BookOpen, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText } from 'lucide-react';
+import { Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
 /** One sidebar entry. `permission` is what the route needs (a list: any one of them); the sidebar, Ctrl+K and route guard all read it. */
@@ -35,6 +35,15 @@ export const NAV: NavGroup[] = [
     items: [
       { label: 'Quotations', path: '/sales/quotations', permission: 'sal.quotation.view', icon: FileText, keywords: 'quote qt offer price customer' },
       { label: 'Proforma Invoices', path: '/sales/proformas', permission: 'sal.proforma.view', icon: ReceiptText, keywords: 'proforma pro advance' },
+    ],
+  },
+  {
+    // 07 sections A (Order Entry) and B (Order control), Phase 2b.
+    label: 'Orders',
+    items: [
+      { label: 'Orders', path: '/orders', permission: 'ord.order.view', icon: ShoppingCart, keywords: 'order entry booking op customer po' },
+      { label: 'Order Clearance', path: '/orders/clearance', permission: 'ord.clearance.view', icon: BadgeCheck, keywords: 'clearance confirm advance payment terms gate' },
+      { label: 'Order Stock Block', path: '/orders/stock-block', permission: 'ord.stock_block.view', icon: Lock, keywords: 'stock block reserve reservation' },
     ],
   },
   {
@@ -91,7 +100,7 @@ export function landingPath(user: PermissionHolder | null, wanted: string | unde
   const pathname = wanted.split(/[?#]/)[0];
   if (pathname === '/') return '/';
   if (pathname === '/my-work') return wanted; // everyone's page
-  const item = NAV.flatMap((g) => g.items).find((i) => pathname === i.path || pathname.startsWith(i.path + '/'));
+  const item = navItemFor(pathname);
   return item && can(user, item.permission) ? wanted : '/';
 }
 
@@ -102,7 +111,7 @@ export function landingPath(user: PermissionHolder | null, wanted: string | unde
 export function pageName(pathname: string): string | undefined {
   if (pathname === '/' || pathname === '') return 'Home';
   if (pathname === '/my-work') return 'My work';
-  return NAV.flatMap((g) => g.items).find((i) => pathname === i.path || pathname.startsWith(i.path + '/'))?.label;
+  return navItemFor(pathname)?.label;
 }
 
 /** Ctrl+K matching: every word of the query must appear in the label, group or keywords. */
@@ -114,4 +123,11 @@ export function searchNav(user: PermissionHolder | null, query: string): (NavIte
       const hay = `${i.label} ${i.group} ${i.keywords ?? ''}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     });
+}
+
+/** The page a path belongs to: the longest sidebar path it starts with, so /orders/clearance is Order Clearance, not Orders. */
+export function navItemFor(pathname: string): NavItem | undefined {
+  return NAV.flatMap((g) => g.items)
+    .filter((i) => pathname === i.path || pathname.startsWith(i.path + '/'))
+    .sort((a, b) => b.path.length - a.path.length)[0];
 }

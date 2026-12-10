@@ -39,8 +39,8 @@ One module per business area. The cluster letter matches the functional document
 
 | Event | Raised by | Handled by |
 |---|---|---|
-| quotation.accepted | SalesModule (built: `POST /sales/quotations/:id/accept`, raised after the commit with tenantId, quotationId, docNo, partyId, grandTotal, acceptedBy; @nestjs/event-emitter) | OrdersModule (create order; Phase 2 Order Entry) |
-| order.confirmed | OrdersModule | ProductionModule (BOM check), PurchaseModule (shortage), StoresModule (stock block) |
+| quotation.accepted | SalesModule (built: `POST /sales/quotations/:id/accept`, raised after the commit with tenantId, quotationId, docNo, partyId, grandTotal, acceptedBy; @nestjs/event-emitter) | OrdersModule (built 2b: `QuotationHandoff` creates a draft order; a failure is audited HANDOFF_FAILED and never undoes the acceptance) |
+| order.confirmed | OrdersModule (built 2b: raised after Order Clearance commits, with tenantId, orderId, docNo, branchId, confirmedAmount, clearedBy) | ProductionModule (BOM check), PurchaseModule (shortage), StoresModule (stock block) |
 | shortage.calculated | PurchaseModule | PurchaseModule (draft indent) |
 | indent.approved | PurchaseModule | PurchaseModule (draft PO by vendor) |
 | grn.posted | StoresModule | QualityModule (QC hold item) |
@@ -151,3 +151,9 @@ All routes are documented in Swagger and exported to `docs/openapi.json` at the 
 | Open items | Issuing an invoice or vendor bill writes an acc_open_item; receipts and payments settle it through acc_allocation. |
 | Import | One import tool per master (party, item, ledger, BOM) with a validation report, duplicate check on GSTIN and name, and a dry run. Built: parties, items, ledgers, cities, HSN codes (ImportModule); BOM in Phase 2. |
 | Backup and security | Daily database backups, encrypted files, password policy, device approval, rate limits and an access log. Built: password policy (packages/shared password-policy), sign-in lock per username and per client address (AuthModule, login-limits), device approval, audit of sign-ins and locks. |
+
+## OrdersModule (built in Phase 2b)
+
+API under `/orders`: list, export, saved filters, read, create (booked at once), edit (draft, booked, or held before approval; a booked order's change is a new revision), and actions `book`, `approve` (ApprovalService, doc type `ord.order`), `hold` and `cancel` (reason), `release`, `finish`, `split`, `clear` (`ord.clearance.create`), `plan` (`ord.plan.edit`, refused until cleared), `stock-blocks` (`ord.stock_block.create`). Worklists `GET /orders/clearance` and `GET /orders/stock-blocks`, release `POST /orders/stock-blocks/:id/release`. Status rules are `orderActionRefusal` in packages/shared `orders.ts` over ORDER_TRANSITIONS; a refused change is audited STATUS_REFUSED.
+
+**StockService** (`apps/api/src/orders/stock.service.ts`): `onHand` returns zero for every item until the Phase 3 stock ledger exists, so in production nothing can be blocked yet; `available` = on hand less active blocks of the branch. Phase 3 replaces `onHand` only. Blocks of one item are serialised with an advisory lock per item.

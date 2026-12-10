@@ -126,10 +126,9 @@ Key columns only; the common and document-header columns above apply to every ta
 
 | Table | Key columns |
 |---|---|
-| ord_order | party_id, quotation_id, client_po_no, order_type, currency_id, confirmed_amount, payment_term_id, status |
-| ord_order_line | order_id, item_id, qty, rate, delivery_date, machine_id, bom_id |
-| ord_clearance | order_id, confirm_no, confirmed_amount, production_qty, material_rate, make_invoice (bool) |
-| ord_stock_block | order_line_id, item_id, godown_id, blocked_qty |
+| ord_order | Built in 2b (migration `phase2b_orders`): branch_id, fy_code, doc_no (OP series, unique per branch; a split child keeps the parent number with `-n`), doc_date, delivery_date, party_id, invoice_to_id, delivery and invoice address, po_no, po_date, order_type (14 codes, check), quotation_id (one order per accepted quotation, partial unique index), parent_id and split_no (split), dispatch_remarks, order_by_id, order_by2_id, payment_term_id, advance_pct, advance_amount, credit_days, terms (JSON, 30 term types), totals, total_qty, draft, status (B, A, H, PE, E, F, X, D, OB; check), reason, revision and revisions (JSON), entered_by, submitted_at, approval_step, approver_ids, auth_by, auth_at; clearance: payment_terms_confirmed, advance_received, confirmed_amount, clearance_remarks, cleared_by, cleared_at; planning_released_at and _by |
+| ord_order_line | doc_id, seq, item_id, uom_id, hsn_id, gst_rate (in force on the order date), qty, list_rate, disc_pct, rate, amount, CGST/SGST/IGST amounts, cost_price (hideable), description, remarks |
+| ord_stock_block | order_id, line_id (restrict: a fully moved split line is re-pointed, keeping its history), item_id, qty, status ACTIVE or RELEASED (check), remarks, released_at, released_by, release_reason. Clearance is held on ord_order (one clearance per order; a split child is cleared on its own), so no ord_clearance table yet. Godown comes with the Phase 3 stock ledger |
 | ord_plan | order_id, design_date, purchase_date, production_date |
 | ord_invoice_clearance | order_id, requested_by, released_by, override (bool), override_reason |
 | ord_status_log | order_id, from_status, to_status, user_id, at |

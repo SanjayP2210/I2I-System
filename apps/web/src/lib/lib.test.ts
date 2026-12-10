@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatDate, formatINR } from './format';
-import { CLUSTERS, landingPath, NAV, searchNav, visibleNav } from './nav';
+import { CLUSTERS, landingPath, NAV, navItemFor, searchNav, visibleNav } from './nav';
 import { can, isHidden } from './permissions';
 
 const clerk = { isAdmin: false, permissions: ['mst.item.view', 'mst.item.create'], hiddenFields: ['purchase_rate'] };
@@ -43,7 +43,7 @@ describe('navigation', () => {
     const order = NAV.map((g) => CLUSTERS.indexOf(g.label));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(NAV.map((g) => g.label)).toEqual(['Sales', 'Accounts', 'Masters', 'System']);
+    expect(NAV.map((g) => g.label)).toEqual(['Sales', 'Orders', 'Accounts', 'Masters', 'System']);
     expect(NAV.find((g) => g.label === 'Accounts')!.items.map((i) => i.path)).toEqual(['/masters/ledgers', '/masters/currencies', '/masters/payment-terms']);
   });
   it('shows Pending Approvals to an approver of parties, items or ledgers, and to nobody else', () => {
@@ -93,5 +93,21 @@ describe('Indian formatting', () => {
   it('shows dates as DD-MM-YYYY', () => {
     expect(formatDate(new Date(2026, 11, 8))).toBe('08-12-2026');
     expect(formatDate('not a date')).toBe('');
+  });
+});
+
+describe('order pages in the sidebar (Phase 2b)', () => {
+  it('a path belongs to the longest sidebar path it starts with', () => {
+    expect(navItemFor('/orders/clearance')?.label).toBe('Order Clearance');
+    expect(navItemFor('/orders/stock-block')?.label).toBe('Order Stock Block');
+    expect(navItemFor('/orders/abc')?.label).toBe('Orders');
+  });
+  it('order control sees Order Clearance without Orders rights; a Sales user does not', () => {
+    const control = { permissions: ['ord.clearance.view'], hiddenFields: [] };
+    expect(landingPath(control, '/orders/clearance')).toBe('/orders/clearance');
+    expect(landingPath(control, '/orders/abc')).toBe('/');
+    const sales = { permissions: ['ord.order.view'], hiddenFields: [] };
+    expect(landingPath(sales, '/orders/clearance')).toBe('/');
+    expect(visibleNav(sales).find((g) => g.label === 'Orders')?.items.map((i) => i.label)).toEqual(['Orders']);
   });
 });
