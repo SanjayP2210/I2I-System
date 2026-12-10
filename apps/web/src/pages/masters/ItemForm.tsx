@@ -65,7 +65,7 @@ export default function ItemForm() {
       {it && <MasterApprovalPanel record={it} path="/masters/items" queryKey="items" approvePerm="mst.item.approve" backTo="/masters/items" />}
       <FormPage onSubmit={submit} saving={save.isPending} canSave={canSave} backTo="/masters/items" error={save.error}>
         <fieldset disabled={!canSave} className="grid gap-4 sm:grid-cols-2">
-          <Field label="Part code" htmlFor="code" error={errors.code?.message} hint={isNew ? 'Leave blank to make it from the company\'s part code rule (group, type, year, serial)' : undefined}><Input id="code" {...register('code')} /></Field>
+          <Field label="Code" htmlFor="code" error={errors.code?.message} hint={isNew ? 'Leave blank to make it from the company\'s part code rule (group, type, year, serial)' : undefined}><Input id="code" {...register('code')} /></Field>
           <Field label="Name" htmlFor="name" error={errors.name?.message}><Input id="name" {...register('name')} /></Field>
           <Field label="Item group (e.g. 03)" htmlFor="itemGroup"><Input id="itemGroup" maxLength={10} {...register('itemGroup')} /></Field>
           <Field label="Item type (e.g. TP)" htmlFor="itemType"><Input id="itemType" maxLength={10} {...register('itemType')} /></Field>
