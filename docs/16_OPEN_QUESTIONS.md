@@ -147,6 +147,23 @@ Which Master pages (Email Bulk, SMS, Suggestion Box, Screen Marquee) are still u
 #### 7.5 Suggested next step
 
 
+## Assumed by the build, owner to confirm
+
+The code already answers these open questions (audit of 2026-12-11, code on main at PR #9). Each answer is an assumption until the owner confirms it; a different answer means a code change.
+
+| Open question | Assumed answer in the build | Implemented in |
+|---|---|---|
+| Who moves an order from Booked to Authorised, and does Support or Sales do the booking? (6) | Whoever enters the order books it (ord.order.edit); an approver with ord.order.approve, never the maker, authorises it through ApprovalService and the Approval Rules | `apps/api/src/orders/orders.service.ts`, `packages/shared/src/orders.ts`, `apps/api/src/workflow/approval.service.ts` |
+| When is Hold used, and who releases it? (6) | Hold an order to change it or stop it, with a reason; any user with ord.order.edit releases it; an order held before authorisation is authorised by approval instead | `packages/shared/src/orders.ts` (ORDER_REASON_ACTIONS, ORDER_ACTION_TARGET), `apps/api/src/orders/orders.service.ts` |
+| Does Order Clearance create the clearance for production or for invoicing? (6) | For production: planning and production orders are refused until the order is cleared (gate 1). Invoice clearance is a separate step, not built yet | `apps/api/src/orders/orders.service.ts`, `apps/api/src/production/prod-order.service.ts` (GATE_REFUSED) |
+| How is a split order handled when 10 items must become two orders? (6) | Split makes linked child orders numbered `<parent>-n`, each with the lines moved to it | `apps/api/src/orders/orders.service.ts` (split, `childOrderNo`) |
+| What do Finish and Cancel do to the production order? (6) | Cancel only before anything is produced (with a reason); after progress it is refused. Stock already issued: not built (no stock ledger until Phase 3) | `packages/shared/src/production.ts` (production order action rules) |
+| Which of the 14 order types are still used? (6) | All 14 are kept | `packages/shared/src/orders.ts` (ORDER_TYPES) |
+| When is Gen ProInvoice used? (6) | A proforma is raised only from a quotation the customer has accepted, for any order that needs one | `apps/api/src/sales/sales-docs.service.ts` (QUOTATION_NOT_ACCEPTED) |
+| Part code naming rule (group, type, year, serial?) (Still unconfirmed) | Default `{G}{T}{YY}{N:4}`, a company setting; an empty pattern means Design types every code | `packages/shared/src/production.ts` (DEFAULT_PART_CODE_PATTERN), `packages/shared/src/settings.ts` |
+| Are Design and Production separate people? (Still unconfirmed) | Two separate seeded roles, Design and BOM, and Production | `packages/shared/src/roles.ts` |
+| Order By and Order By 2 on the order (5.2 #9) | Both kept: Order By and a second sales or support person | `apps/api/prisma/schema.prisma` (`ord_order.order_by2_id`) |
+
 ## Still unconfirmed (assumptions to verify)
 
 - Locked legacy pages: Management View, Dispatch Challan, Sales Return, Role Master (designs are proposals).
