@@ -18,21 +18,21 @@ export interface TokenPair { accessToken: string; refreshToken: string; expiresI
 export class SessionsService {
   constructor(private prisma: PrismaService, private jwt: JwtService) {}
 
-  signAccess(userId: string, tenantId: string): Promise<string> {
-    const claims: AccessClaims = { sub: userId, tid: tenantId, typ: 'access' };
+  signAccess(userId: string, tenantId: string, deviceId?: string | null): Promise<string> {
+    const claims: AccessClaims = { sub: userId, tid: tenantId, typ: 'access', ...(deviceId ? { did: deviceId } : {}) };
     return this.jwt.signAsync(claims, { expiresIn: ACCESS_TTL });
   }
 
   /** Starts a session for a user who has just proved their password. */
-  async start(userId: string, tenantId: string, deviceName: string): Promise<TokenPair> {
+  async start(userId: string, tenantId: string, deviceName: string, deviceId?: string | null): Promise<TokenPair> {
     const refreshToken = newRefreshToken();
     await this.prisma.userDevice.create({
       data: {
         tenantId, userId, deviceName: deviceName.slice(0, 200) || 'unknown', tokenHash: hashToken(refreshToken),
-        expiresAt: refreshExpiry(), createdBy: userId, updatedBy: userId,
+        expiresAt: refreshExpiry(), createdBy: userId, updatedBy: userId, deviceId: deviceId ?? null,
       },
     });
-    return { accessToken: await this.signAccess(userId, tenantId), refreshToken, expiresIn: ACCESS_TTL };
+    return { accessToken: await this.signAccess(userId, tenantId, deviceId), refreshToken, expiresIn: ACCESS_TTL };
   }
 
   /**
@@ -43,7 +43,8 @@ export class SessionsService {
     const oldHash = hashToken(refreshToken);
     const session = await this.prisma.userDevice.findUnique({ where: { tokenHash: oldHash } });
     if (!session || session.revokedAt || session.expiresAt <= new Date()) throw new UnauthorizedException();
-    if (!(await loadAuthUser(this.prisma, session.userId, session.tenantId))) {
+    const device = session.deviceId ? await this.prisma.device.findUnique({ where: { id: session.deviceId }, select: { status: true } }) : null;
+    if (!(await loadAuthUser(this.prisma, session.userId, session.tenantId)) || (session.deviceId && device?.status !== 'APPROVED')) {
       await this.revokeSession(session.id);
       throw new UnauthorizedException();
     }
@@ -54,7 +55,8 @@ export class SessionsService {
       data: { tokenHash: hashToken(next), lastSeenAt: new Date(), expiresAt: refreshExpiry(), rowVersion: { increment: 1 }, updatedBy: session.userId },
     });
     if (res.count !== 1) throw new UnauthorizedException();
-    return { accessToken: await this.signAccess(session.userId, session.tenantId), refreshToken: next, expiresIn: ACCESS_TTL };
+    if (session.deviceId) await this.prisma.device.update({ where: { id: session.deviceId }, data: { lastSeenAt: new Date() } });
+    return { accessToken: await this.signAccess(session.userId, session.tenantId, session.deviceId), refreshToken: next, expiresIn: ACCESS_TTL };
   }
 
   /** Signs one session out. Unknown tokens are ignored so sign-out never fails. */

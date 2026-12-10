@@ -38,6 +38,8 @@ export const MODULES: readonly CatalogModule[] = [
     res('import', 'Data Import', ['view', 'create']),
     res('numbering', 'Number Series', ['view', 'create', 'edit']),
     res('approval_rule', 'Approval Rules', ['view', 'create', 'edit']),
+    // Edit renames a device; Approve approves or blocks it.
+    res('device', 'Registered Devices', ['view', 'edit', 'approve']),
   ] },
   { key: 'mst', label: 'Masters', resources: [
     res('party', 'Party Master', MASTER),

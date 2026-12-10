@@ -7,6 +7,7 @@ import { formatINR, formatNumber } from '@/lib/format';
 import { Item } from '@/lib/types';
 import { DataTable, SearchBox, useServerList } from '@/components/DataTable';
 import { ActiveBadge, Button, PageHeader } from '@/components/ui';
+import { ApprovalBadge } from '@/components/MasterApproval';
 
 const col = createColumnHelper<Item>();
 
@@ -26,6 +27,7 @@ export default function Items() {
     col.accessor('salesRate', { header: 'Sales rate', cell: (c) => formatINR(c.getValue()), meta: { align: 'right' } }),
     ...(showCost ? [col.accessor('purchaseRate', { header: 'Purchase rate', cell: (c) => formatINR(c.getValue()), meta: { align: 'right' } })] : []),
     col.accessor('isActive', { header: 'Status', cell: (c) => <ActiveBadge active={c.getValue()} /> }),
+    col.accessor('approvalStatus', { header: 'Approval', cell: (c) => <ApprovalBadge status={c.getValue()} /> }),
   ];
 
   return (

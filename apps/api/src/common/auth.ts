@@ -34,6 +34,8 @@ export interface AccessClaims {
   sub: string;      // user id
   tid: string;      // tenant id
   typ: 'access';
+  /** The registered device (sys_device) of the session, when the client named one: checked on every request. */
+  did?: string;
 }
 
 export const IS_PUBLIC = 'isPublic';
@@ -138,6 +140,11 @@ export class AuthGuard implements CanActivate {
     if (claims.typ !== 'access' || !claims.sub || !claims.tid) throw new UnauthorizedException();
     const user = await loadAuthUser(this.prisma, claims.sub, claims.tid);
     if (!user) throw new UnauthorizedException();
+    // A device blocked (Registered Devices) is refused on its very next request, even with a live access token.
+    if (claims.did) {
+      const device = await this.prisma.device.findFirst({ where: { id: claims.did, tenantId: claims.tid }, select: { status: true } });
+      if (device?.status !== 'APPROVED') throw new UnauthorizedException({ code: 'DEVICE_BLOCKED', message: 'This device is blocked. Ask an administrator.' });
+    }
     req.user = user;
     const need = this.reflector.getAllAndOverride<string>(PERM, [ctx.getHandler(), ctx.getClass()]);
     // No bypass for Admin: Admin edits its own role in Role Master, so its rights must come from that role.

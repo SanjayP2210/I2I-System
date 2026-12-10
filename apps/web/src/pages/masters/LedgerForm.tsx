@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -10,6 +11,7 @@ import { can } from '@/lib/permissions';
 import { Ledger } from '@/lib/types';
 import { FormPage, useSave } from '@/components/form';
 import { Alert, Checkbox, Field, Input, Loading, PageHeader, Select } from '@/components/ui';
+import { DraftToggle, MasterApprovalPanel } from '@/components/MasterApproval';
 import { GROUP_LABEL } from './Ledgers';
 
 const schema = z.object({
@@ -31,6 +33,7 @@ export default function LedgerForm() {
   const canSave = can(user, isNew ? 'mst.ledger.create' : 'mst.ledger.edit');
   const record = useQuery({ queryKey: ['ledgers', id], queryFn: () => api<Ledger>(`/masters/ledgers/${id}`), enabled: !isNew });
   const save = useSave<object>({ key: 'ledgers', path: '/masters/ledgers', id: isNew ? undefined : id, backTo: '/masters/ledgers' });
+  const [draft, setDraft] = useState(false);
 
   const l = record.data;
   const { register, handleSubmit, formState: { errors } } = useForm<FormIn, unknown, FormOut>({
@@ -41,11 +44,12 @@ export default function LedgerForm() {
   if (!isNew && record.isLoading) return <Loading />;
   if (record.error) return <Alert>Ledger not found.</Alert>;
 
-  const submit = handleSubmit((v) => save.mutate({ ...v, ...(l ? { rowVersion: l.rowVersion } : {}) }));
+  const submit = handleSubmit((v) => save.mutate({ ...v, draft, ...(l ? { rowVersion: l.rowVersion } : {}) }));
 
   return (
     <>
       <PageHeader title={isNew ? 'New ledger' : `${l?.name}`} description={isNew ? 'Account' : `Ledger ${l?.code}`} />
+      {l && <MasterApprovalPanel record={l} path="/masters/ledgers" queryKey="ledgers" approvePerm="mst.ledger.approve" backTo="/masters/ledgers" />}
       <FormPage onSubmit={submit} saving={save.isPending} canSave={canSave} backTo="/masters/ledgers" error={save.error}>
         <fieldset disabled={!canSave} className="grid gap-4 sm:grid-cols-2">
           <Field label="Code" htmlFor="code" error={errors.code?.message}><Input id="code" {...register('code')} /></Field>
@@ -60,6 +64,7 @@ export default function LedgerForm() {
           </Field>
           <label className="flex items-center gap-2 text-sm sm:col-span-2"><Checkbox {...register('isActive')} /> Active</label>
         </fieldset>
+        {canSave && <DraftToggle checked={draft} onChange={setDraft} />}
       </FormPage>
     </>
   );

@@ -36,6 +36,9 @@ const NumberSeries = lazy(() => import('@/pages/system/NumberSeries'));
 const NumberSeriesForm = lazy(() => import('@/pages/system/NumberSeriesForm'));
 const ApprovalRules = lazy(() => import('@/pages/system/ApprovalRules'));
 const ApprovalRuleForm = lazy(() => import('@/pages/system/ApprovalRuleForm'));
+const Devices = lazy(() => import('@/pages/system/Devices'));
+const PendingApprovals = lazy(() => import('@/pages/masters/PendingApprovals'));
+const DeviceForm = lazy(() => import('@/pages/system/DeviceForm'));
 
 /** Route permissions match docs/07_PAGES_AND_ROUTES.md and lib/nav.ts. The server checks the same keys on every call. */
 const guard = (permission: string, page: ReactNode) => <RequirePerm permission={permission}>{page}</RequirePerm>;
@@ -81,6 +84,9 @@ export default function App() {
         <Route path="admin/numbering/:id" element={guard('sys.numbering.view', <NumberSeriesForm />)} />
         <Route path="admin/approvals" element={guard('sys.approval_rule.view', <ApprovalRules />)} />
         <Route path="admin/approvals/:id" element={guard('sys.approval_rule.view', <ApprovalRuleForm />)} />
+        <Route path="admin/devices" element={guard('sys.device.view', <Devices />)} />
+        <Route path="masters/approvals" element={guard('mst.party.approve', <PendingApprovals />)} />
+        <Route path="admin/devices/:id" element={guard('sys.device.view', <DeviceForm />)} />
         <Route path="system/*" element={<MovedToAdmin />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

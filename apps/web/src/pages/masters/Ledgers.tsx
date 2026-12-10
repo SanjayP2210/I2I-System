@@ -7,6 +7,7 @@ import { formatINR } from '@/lib/format';
 import { Ledger } from '@/lib/types';
 import { DataTable, SearchBox, useServerList } from '@/components/DataTable';
 import { ActiveBadge, Button, PageHeader } from '@/components/ui';
+import { ApprovalBadge } from '@/components/MasterApproval';
 
 export const GROUP_LABEL = { ASSET: 'Asset', LIABILITY: 'Liability', INCOME: 'Income', EXPENSE: 'Expense' } as const;
 
@@ -17,6 +18,7 @@ const columns = [
   col.accessor('group', { header: 'Group', cell: (c) => GROUP_LABEL[c.getValue()] }),
   col.accessor('openingBalance', { header: 'Opening balance', cell: (c) => formatINR(c.getValue()), meta: { align: 'right' } }),
   col.accessor('isActive', { header: 'Status', cell: (c) => <ActiveBadge active={c.getValue()} /> }),
+  col.accessor('approvalStatus', { header: 'Approval', cell: (c) => <ApprovalBadge status={c.getValue()} /> }),
 ];
 
 export default function Ledgers() {

@@ -9,6 +9,14 @@ const REFRESH_KEY = 'erp.refresh';
 const CONTEXT_KEY = 'erp.context';
 
 /** Branch and financial year (codes) chosen after sign-in; sent as X-Branch and X-FY on every call. Per tab. */
+/** A random id this browser keeps for good (Registered Devices): sent at sign-in so the server knows the device. */
+export function browserDeviceId(): string {
+  const KEY = 'erp.deviceId';
+  let id = localStorage.getItem(KEY);
+  if (!id) { id = crypto.randomUUID(); localStorage.setItem(KEY, id); }
+  return id;
+}
+
 export interface WorkContextChoice { branch: string; fy: string }
 export const contextStore = {
   get: (): WorkContextChoice | null => {

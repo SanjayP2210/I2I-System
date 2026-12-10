@@ -7,11 +7,15 @@ import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, loadAuthUser, Public } from '../common/auth';
 import { hashToken, SessionsService } from './sessions.service';
+import { DevicesService } from '../devices/devices.module';
 
 class LoginDto {
   @IsString() @MaxLength(20) tenant: string; // tenant code, e.g. RE
   @IsString() @MaxLength(60) username: string;
   @IsString() @MaxLength(200) password: string;
+  /** A random id the browser keeps for itself (Registered Devices); required when the company approves devices. */
+  @IsOptional() @IsString() @MinLength(8) @MaxLength(100) deviceId?: string;
+  @IsOptional() @IsString() @MaxLength(100) deviceName?: string;
 }
 class RefreshDto {
   @IsString() @MaxLength(200) refreshToken: string;
@@ -27,7 +31,7 @@ const deviceOf = (req: Request) => String(req.headers['user-agent'] ?? 'unknown'
 
 @Injectable()
 export class AuthService {
-  constructor(private prisma: PrismaService, private audit: AuditService, private sessions: SessionsService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private sessions: SessionsService, private devices: DevicesService) {}
 
   async login(dto: LoginDto, device: string) {
     const tenant = await this.prisma.tenant.findUnique({ where: { code: dto.tenant } });
@@ -42,7 +46,9 @@ export class AuthService {
     if (!auth.branches.length) {
       throw new ForbiddenException({ code: 'NO_BRANCH', message: 'You are not set up to work in any branch. Ask an administrator to give you a branch.' });
     }
-    const tokens = await this.sessions.start(user.id, tenant.id, device);
+    // Registered Devices: a new device may be held (403 DEVICE_PENDING) until an Admin approves it.
+    const deviceId = await this.devices.atSignIn({ tenantId: tenant.id, userId: user.id, isAdmin: auth.isAdmin, deviceKey: dto.deviceId, userAgent: device, name: dto.deviceName });
+    const tokens = await this.sessions.start(user.id, tenant.id, device, deviceId);
     await this.audit.log({ tenantId: tenant.id, userId: user.id, action: 'LOGIN', entity: 'user', entityId: user.id });
     return {
       ...tokens,
@@ -106,11 +112,13 @@ export class ProfileService {
   async me(u: AuthUser) {
     const [user, tenant] = await Promise.all([
       this.prisma.user.findFirst({ where: { id: u.userId, tenantId: u.tenantId }, select: { fullName: true } }),
-      this.prisma.tenant.findUnique({ where: { id: u.tenantId }, select: { name: true, code: true } }),
+      this.prisma.tenant.findUnique({ where: { id: u.tenantId }, select: { name: true, code: true, settings: true } }),
     ]);
     if (!user || !tenant) throw new UnauthorizedException();
     return {
       ...u, fullName: user.fullName, tenantName: tenant.name, tenantCode: tenant.code, hiddenFields: u.hiddenFields,
+      // The web app shows master approval (status, Save as draft) only when the company has it on.
+      masterApprovalRequired: !!(tenant.settings as { masterApprovalRequired?: boolean } | null)?.masterApprovalRequired,
       ...(await workChoices(this.prisma, u)),
       context: { branch: u.branch ?? null, fy: u.fy ?? null },
     };
@@ -120,7 +128,7 @@ export class ProfileService {
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private svc: AuthService, private profile: ProfileService, private sessions: SessionsService) {}
+  constructor(private svc: AuthService, private profile: ProfileService, private sessions: SessionsService, private devices: DevicesService) {}
 
   @Public() @Post('login') @HttpCode(200)
   login(@Body() dto: LoginDto, @Req() req: Request) { return this.svc.login(dto, deviceOf(req)); }
@@ -135,6 +143,10 @@ export class AuthController {
 
   @Get('me')
   me(@CurrentUser() u: AuthUser) { return this.profile.me(u); }
+
+  /** Any signed-in user, for their own registered devices (Profile page); no permission key. */
+  @Get('devices')
+  myDevices(@CurrentUser() u: AuthUser) { return this.devices.mine(u); }
 
   /** Any signed-in user, for their own password (Profile page); no permission key. */
   @Post('password') @HttpCode(200)

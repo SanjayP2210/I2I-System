@@ -115,6 +115,7 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 | Page | Route | Module | Role | Phase |
 |---|---|---|---|---|
+| Pending Approvals | /masters/approvals | MastersModule | approvers of masters | 1 |
 | Party Master | /masters/parties | MastersModule | admin, sales, accounts | 1 |
 | Geography (tabs: states, cities, countries; /masters/geography opens states) | /masters/geography/states, /cities, /countries | ReferenceMastersModule | admin | 1 |
 | Currency Master | /masters/currencies | ReferenceMastersModule | admin, accounts | 1 |
@@ -127,7 +128,7 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Item Master | /masters/items | MastersModule | admin, design, stores, purchase | 1 |
 | User Master | /admin/users | UsersModule | admin | 1 |
 | Role Master | /admin/roles | RolesModule | admin | 1 |
-| Registered Devices | /admin/devices | AuthModule | admin | 1 |
+| Registered Devices | /admin/devices | DevicesModule | admin | 1 |
 | Number Series | /admin/numbering | NumberingModule | admin | 1 |
 | Approval Rules | /admin/approvals | WorkflowModule | admin | 1 |
 | Audit and Override Log | /admin/audit | AuditModule | admin, owner | 1 |
@@ -143,4 +144,4 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 The Pages coverage table in `15_CURRENT_STATUS.md` lists every page above with its phase and whether it is built, partly built or not started. Update that table, not this file, when a page is built.
 
-Number Series (`/admin/numbering`, `/admin/numbering/:id`, `/admin/numbering/new?docType=&fyCode=&branchId=` for a series not used yet) and Approval Rules (`/admin/approvals`, `/admin/approvals/:id`) are built. The page still missing from Phase 1 (Registered Devices) is a Phase 1 gap in `14_BUILD_PLAN.md`. The reference masters (Geography to Machines) share one list and form pattern (`apps/web/src/pages/masters/reference.tsx`); roles other than those listed may have view-only lookup access (`LOOKUP_ROLES` in packages/shared).
+Number Series (`/admin/numbering`, `/admin/numbering/:id`, `/admin/numbering/new?docType=&fyCode=&branchId=` for a series not used yet) and Approval Rules (`/admin/approvals`, `/admin/approvals/:id`) are built, and so is Registered Devices (`/admin/devices`, `/admin/devices/:id`; own devices on `/profile`). Pending Approvals (`/masters/approvals`) lists submitted parties, items and ledgers the user may approve; the party, item and ledger forms show the approval status and Approve / Reject. The reference masters (Geography to Machines) share one list and form pattern (`apps/web/src/pages/masters/reference.tsx`); roles other than those listed may have view-only lookup access (`LOOKUP_ROLES` in packages/shared).

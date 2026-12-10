@@ -1,6 +1,6 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-10. Phase 1 gap 3 (Number Series and Approval Rules) is on `feat/phase1-numbering-approvals`, based on `main` at 0b645d5.
+Last updated 2026-12-10. Phase 1 gaps 4 and 5 (Registered Devices, master approval) are on `feat/phase1-devices-master-approval`, based on `main` at ef4e9c0 (gap 3 merged in PR #4).
 
 ## Summary
 
@@ -42,7 +42,17 @@ Last updated 2026-12-10. Phase 1 gap 3 (Number Series and Approval Rules) is on 
 
 **Repository.** `origin` is github.com/SanjayP2210/I2I-System, branch `main`. `.env` is ignored and untracked; the only env file tracked is `.env.example`, which holds no secrets.
 
-## In progress: Phase 1 gap 3, Number Series and Approval Rules (branch `feat/phase1-numbering-approvals`)
+## In progress: Phase 1 gaps 4 and 5 (branch `feat/phase1-devices-master-approval`)
+
+Part 1, Registered Devices (done 2026-12-10): `sys_device`, `sys_user_device.device_id`, migration `registered_devices`; setting `deviceApprovalRequired` (off by default); held sign-in (`DEVICE_PENDING`) with Admins and a company's first sign-in exempt; the guard refuses a blocked device on its next request; page `/admin/devices`, own devices on `/profile`; keys `sys.device.*` granted to Admin. Tests: unit `devices.spec`, e2e `devices` (held and approved, blocked refusal, refresh refused, own-device block refused, 409, isolation, audit).
+
+Part 2, master approval (done 2026-12-10): `approval_status`, `entered_by`, `approved_by`, `approved_at`, `reject_reason` on mst_party, mst_item, mst_ledger (migration `master_approval`; existing rows approved); setting `masterApprovalRequired` (off by default); saves and imports submitted (or kept as draft); approve through ApprovalService (maker-checker, Approval Rules) and reject with a reason, both audited; `?usable=true` and `MasterApprovalService.assertUsable` for documents; status on lists and forms, Pending Approvals page `/masters/approvals`. No new permission keys (the master Approve keys already exist). Tests: unit `master-approval.spec`, e2e `master-approval` (off by default, submitted, maker refused, approve, resubmit on change, reject reason, draft, Approval Rules step role, 409, isolation).
+
+Tests now: API unit 88, web 50, e2e 248, all green on 2026-12-10.
+
+Next: push, CI, PR review. Known limit: the Pending Approvals nav item and route need `mst.party.approve`; an approver of items or ledgers only uses the list's status filter (`?approvalStatus=SUBMITTED`) instead.
+
+## Done: Phase 1 gap 3, Number Series and Approval Rules (merged in PR #4)
 
 Done (2026-12-10):
 - Number Series page `/admin/numbering`: every series of a year per branch, invoices per GSTIN (branches on it listed); pattern with `{N}`, padding, restart rule (every year, or carry on), first number while unused; live preview of the next number. A series that has issued a number refuses a new pattern, padding or next number (`SERIES_IN_USE`, checked again inside the update so a number issued meanwhile is not re-patterned). New columns `start_no`, `restart_rule`.
@@ -79,7 +89,7 @@ Next (fresh session):
 | 6 | Phase 0 build; confirm CI | **Fixed** (commit 3): `.github/workflows/ci.yml` installs, builds, runs unit tests and e2e tests on a Postgres 16 service | Confirm the first run once the branch is pushed | The workflow runs the same commands that pass locally |
 | 7 | Orders under `sal` | **Fixed** (commit 1): orders under `ord`, invoice `dis.invoice`, sales return `ser.sales_return`, singular `sys` resources; stored role rights migrated (`role_keys_and_catalog`) | None | Unit `roles/catalog.spec.ts`; e2e `roles-and-admins` refuses old keys |
 | 8 | New orders `OP`, `OB` only a legacy status | **Fixed** (commit 2): series `OP`; order and document status codes and transitions in `packages/shared/src/statuses.ts` | None | Unit `numbering.spec`, `statuses.spec`; e2e `numbering` (OP numbers, OB refused as a series) |
-| 9 | Phase 1 gaps in 14_BUILD_PLAN | Partly open. Done: refresh tokens, per-request permissions, cross-tenant role check, e2e for isolation and guards; **branch and financial year** (branch `feat/branch-and-fy`). Done also: invoice series per GSTIN; the reference masters and Profile (branch `feat/phase1-masters`). Done also: Number Series and Approval Rules pages (branch `feat/phase1-numbering-approvals`). Not started: device approval, ledger import, maker-checker on masters | Each gap as its own step | Each with its own tests |
+| 9 | Phase 1 gaps in 14_BUILD_PLAN | Partly open. Done: refresh tokens, per-request permissions, cross-tenant role check, e2e for isolation and guards; **branch and financial year** (branch `feat/branch-and-fy`). Done also: invoice series per GSTIN; the reference masters and Profile (branch `feat/phase1-masters`). Done also: Number Series and Approval Rules pages (branch `feat/phase1-numbering-approvals`). Done also: Registered Devices (branch `feat/phase1-devices-master-approval`). Done also: maker-checker on masters (same branch). Not started: ledger import | Each gap as its own step | Each with its own tests |
 
 ## Code compared with the docs (2026-12-08)
 
@@ -149,7 +159,7 @@ Plan column: **Fix** = with the known issues; **Gap** = part of known issue 9; *
 | X4 | Web routes `/admin/users`, `/admin/roles`, `/admin/audit`; `/profile`, `/my-work`, `/search` | `/system/...`; the other three missing | **Done** (commit 1) for the admin pages; `/profile`, `/my-work`, `/search`: Gap and Phase 2 |
 | X5 | Branch and FY chosen at login; device approval | Company, username, password | **Done** for branch and FY (`feat/branch-and-fy`); device approval: Gap |
 | X6 | Modules under `src/modules/<name>/`, NumberingModule, TenantModule | `src/<name>/<name>.module.ts`; numbering is a bare provider | **Done**: 04 keeps `src/<name>/`; NumberingModule with the Number Series page (**Done**) |
-| X7 | Masters go through maker-checker ("created, approved and imported") | Masters save directly | Gap |
+| X7 | Masters go through maker-checker ("created, approved and imported") | Masters save directly | **Done**: company setting masterApprovalRequired (feat/phase1-devices-master-approval) |
 | X8 | Sidebar by cluster (Ledger Master under Accounts), open-items strip, saved filters, column chooser, export, timeline | Masters and System groups; none of the rest | Phase 2 list and record components |
 | X9 | Password policy, rate limits | None; no refresh-token reuse detection | Before the first client |
 | X10 | Redis and BullMQ for jobs | In docker compose, unused | Phase 2 (GSP jobs) |
@@ -225,7 +235,7 @@ Totals: 72 pages in 07. Built 13, partly built 8, not started 51.
 | I Admin and masters | Item Master | /masters/items | 1 | Partly built | Code, name, unit and HSN from their masters (GST rate from the HSN code), sales and purchase rate (purchase rate hidden per role); Excel import by unit and HSN code. Missing: group, category, type, source, serial flag, usage flags, vendor price grid, godown min and max, part-code prefix, maker-checker |
 | I Admin and masters | User Master | /admin/users | 1 | Partly built | Create, edit, deactivate, reset password, roles and branches from the same tenant only. Missing: reporting head, mobile, department |
 | I Admin and masters | Role Master | /admin/roles | 1 | Partly built | Per-screen grid of the permission catalog, approval limit on Approve, hidden fields, user count per role, the 12 seeded roles (Admin editable, locked rights). Missing: Users tab, copy rights from another role, "who can do this screen" search |
-| I Admin and masters | Registered Devices | /admin/devices | 1 | Not started | Sign-in sessions are stored per device, with no approval step |
+| I Admin and masters | Registered Devices | /admin/devices | 1 | Built | Approve, block, rename; own devices on /profile; approval is a company setting |
 | I Admin and masters | Number Series | /admin/numbering | 1 | Built | Per branch, invoices per GSTIN; preview; pattern fixed once used |
 | I Admin and masters | Approval Rules | /admin/approvals | 1 | Built | Steps and amount bands; limits stay in Role Master; "Who approves?" check |
 | I Admin and masters | Audit and Override Log | /admin/audit | 1 | Partly built | Audit list with filters, hidden fields removed per viewer. Missing: override log (with invoice clearance, Phase 2), reason column |
@@ -237,6 +247,6 @@ Totals: 72 pages in 07. Built 13, partly built 8, not started 51.
 | I Admin and masters | Staff Expenses | /expenses | 5 | Not started | |
 
 ## Next
-1. Review and merge `feat/phase1-numbering-approvals`.
-2. Next Phase 1 gaps, one at a time: device approval; ledger import; maker-checker on masters. Then walk the Phase 1 "done when" in the browser and record it here.
+1. Review and merge `feat/phase1-devices-master-approval`.
+2. Last Phase 1 gap: ledger import. Then walk the Phase 1 "done when" in the browser and record it here.
 3. Phase 2, starting with Quotation and Order Entry (fields in `12_SALES_SCREEN_REFERENCE.md`). Document routes take `@Context()` and filter by branch and year.

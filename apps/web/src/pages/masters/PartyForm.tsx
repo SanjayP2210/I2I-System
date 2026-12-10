@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -11,6 +12,7 @@ import { Party } from '@/lib/types';
 import { blankToNull, FormPage, useSave } from '@/components/form';
 import { RefSelect } from '@/components/RefSelect';
 import { Alert, Checkbox, Field, Input, Loading, PageHeader, Select } from '@/components/ui';
+import { DraftToggle, MasterApprovalPanel } from '@/components/MasterApproval';
 
 /** Same rule as the API (apps/api masters GSTIN_RE). */
 export const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
@@ -41,6 +43,7 @@ export default function PartyForm() {
   const canSave = can(user, isNew ? 'mst.party.create' : 'mst.party.edit');
   const record = useQuery({ queryKey: ['parties', id], queryFn: () => api<Party>(`/masters/parties/${id}`), enabled: !isNew });
   const save = useSave<object>({ key: 'parties', path: '/masters/parties', id: isNew ? undefined : id, backTo: '/masters/parties' });
+  const [draft, setDraft] = useState(false);
 
   const p = record.data;
   const { register, control, watch, setValue, handleSubmit, formState: { errors } } = useForm<FormIn, unknown, FormOut>({
@@ -54,11 +57,12 @@ export default function PartyForm() {
   if (!isNew && record.isLoading) return <Loading />;
   if (record.error) return <Alert>Party not found.</Alert>;
 
-  const submit = handleSubmit((v) => save.mutate({ ...blankToNull(v), ...(p ? { rowVersion: p.rowVersion } : {}) }));
+  const submit = handleSubmit((v) => save.mutate({ ...blankToNull(v), draft, ...(p ? { rowVersion: p.rowVersion } : {}) }));
 
   return (
     <>
       <PageHeader title={isNew ? 'New party' : `${p?.name}`} description={isNew ? 'Customer or vendor' : `Party ${p?.code}`} />
+      {p && <MasterApprovalPanel record={p} path="/masters/parties" queryKey="parties" approvePerm="mst.party.approve" backTo="/masters/parties" />}
       <FormPage onSubmit={submit} saving={save.isPending} canSave={canSave} backTo="/masters/parties" error={save.error}>
         <fieldset disabled={!canSave} className="grid gap-4 sm:grid-cols-2">
           <Field label="Code" htmlFor="code" error={errors.code?.message}><Input id="code" {...register('code')} /></Field>
@@ -95,6 +99,7 @@ export default function PartyForm() {
           <Field label="Email" htmlFor="email" error={errors.email?.message}><Input id="email" type="email" {...register('email')} /></Field>
           <label className="flex items-center gap-2 text-sm sm:col-span-2"><Checkbox {...register('isActive')} /> Active (inactive parties cannot be used on new documents)</label>
         </fieldset>
+        {canSave && <DraftToggle checked={draft} onChange={setDraft} />}
       </FormPage>
     </>
   );

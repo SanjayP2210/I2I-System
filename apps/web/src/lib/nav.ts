@@ -1,4 +1,4 @@
-import { Barcode, BookOpen, Building2, CalendarRange, ClipboardCheck, Hash, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { Barcode, BookOpen, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
 /** One sidebar entry. `permission` is what the route needs; the sidebar, Ctrl+K and route guard all read it. */
@@ -31,6 +31,7 @@ export const NAV: NavGroup[] = [
       { label: 'Payment Terms', path: '/masters/payment-terms', permission: 'mst.payment_term.view', icon: HandCoins, keywords: 'advance credit days terms' },
       { label: 'Godowns', path: '/masters/godowns', permission: 'mst.godown.view', icon: Warehouse, keywords: 'godown store warehouse' },
       { label: 'Machines', path: '/masters/machines', permission: 'mst.machine.view', icon: Cog, keywords: 'machine model warranty' },
+      { label: 'Pending Approvals', path: '/masters/approvals', permission: 'mst.party.approve', icon: ListChecks, keywords: 'approve reject maker checker pending masters' },
       { label: 'Ledger Master', path: '/masters/ledgers', permission: 'mst.ledger.view', icon: BookOpen, keywords: 'account opening balance' },
     ],
   },
@@ -43,6 +44,7 @@ export const NAV: NavGroup[] = [
       { label: 'Financial Years', path: '/admin/financial-years', permission: 'sys.fy.view', icon: CalendarRange, keywords: 'fy year april march close' },
       { label: 'Number Series', path: '/admin/numbering', permission: 'sys.numbering.view', icon: Hash, keywords: 'numbering prefix series invoice number padding' },
       { label: 'Approval Rules', path: '/admin/approvals', permission: 'sys.approval_rule.view', icon: ClipboardCheck, keywords: 'approval workflow step limit maker checker' },
+      { label: 'Registered Devices', path: '/admin/devices', permission: 'sys.device.view', icon: MonitorSmartphone, keywords: 'device laptop phone approve block sign in' },
       { label: 'Settings', path: '/admin/settings', permission: 'sys.setting.view', icon: Settings, keywords: 'challan valuation gsp fifo' },
       { label: 'Data Import', path: '/admin/import', permission: 'sys.import.create', icon: FileUp, keywords: 'excel upload' },
       { label: 'Audit Log', path: '/admin/audit', permission: 'sys.audit.view', icon: History, keywords: 'history changes who' },
