@@ -4,14 +4,14 @@ import { AuditService } from '../common/audit.service';
 import { AuthUser, Context, CurrentUser, RequirePerm, WorkContext } from '../common/auth';
 import { ExportColumn, exportList, SavedFilterDto, SavedFiltersService } from '../common/list-tools';
 import { MastersModule } from '../masters/masters.module';
-import { ClearanceDto, OrderActDto, OrderDto, OrderListQuery, ReleaseBlockDto, SplitDto, StockBlockDto, StockBlockListQuery, UpdateOrderDto } from './orders.dto';
+import { ClearanceDto, OrderActDto, OrderDto, OrderListQuery, PlanDatesDto, ReleaseBlockDto, SplitDto, StockBlockDto, StockBlockListQuery, UpdateOrderDto } from './orders.dto';
 import { OrdersService, QuotationHandoff } from './orders.service';
 import { StockService } from './stock.service';
 
 const EXPORT: ExportColumn[] = [
   { header: 'Number', field: 'docNo' }, { header: 'Date', field: 'docDate' }, { header: 'Party', field: 'party' }, { header: 'Customer PO', field: 'poNo' },
   { header: 'Type', field: 'orderType' }, { header: 'Status', field: 'status' }, { header: 'Delivery', field: 'deliveryDate' },
-  { header: 'Taxable', field: 'taxableTotal' }, { header: 'Tax', field: 'taxTotal' }, { header: 'Total', field: 'grandTotal' }, { header: 'Confirmed', field: 'confirmedAmount' },
+  { header: 'Taxable', field: 'taxableTotal' }, { header: 'Tax', field: 'taxTotal' }, { header: 'Total', field: 'grandTotal' }, { header: 'Confirmed', field: 'confirmedAmount' }, { header: 'BOM', field: 'bomStatus' },
 ];
 
 /**
@@ -32,6 +32,9 @@ export class OrdersController {
   /** Order Clearance worklist: authorised orders waiting for clearance (clearance=pending, the default) or cleared. */
   @Get('clearance') @RequirePerm('ord.clearance.view')
   clearanceList(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: OrderListQuery) { return this.svc.list(u, ctx, { ...q, clearance: q.clearance ?? 'pending' }); }
+  /** Production Planning board: orders in planning with their design, purchase and production dates. */
+  @Get('planning') @RequirePerm('ord.plan.view')
+  planning(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: OrderListQuery) { return this.svc.list(u, ctx, { ...q, planning: 'true' }); }
   /** Order Stock Block list: every block of the branch and year's orders. */
   @Get('stock-blocks') @RequirePerm('ord.stock_block.view')
   blocks(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: StockBlockListQuery) { return this.svc.listBlocks(u, ctx, q); }
@@ -55,6 +58,7 @@ export class OrdersController {
   @Post(':id/clear') @HttpCode(200) @RequirePerm('ord.clearance.create') clear(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: ClearanceDto) { return this.svc.clear(u, ctx, id, d); }
   /** Moves a cleared order to Production Planning (refused until cleared). */
   @Post(':id/plan') @HttpCode(200) @RequirePerm('ord.plan.edit') plan(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: OrderActDto) { return this.svc.act(u, ctx, id, 'plan', d); }
+  @Put(':id/plan-dates') @RequirePerm('ord.plan.edit') planDates(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: PlanDatesDto) { return this.svc.planDates(u, ctx, id, d); }
   @Post(':id/stock-blocks') @HttpCode(200) @RequirePerm('ord.stock_block.create') block(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: StockBlockDto) { return this.svc.block(u, ctx, id, d); }
 }
 

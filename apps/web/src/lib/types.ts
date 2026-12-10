@@ -49,6 +49,7 @@ export interface Item extends MasterApprovalFields {
   uom: { id: string; code: string; name: string };
   hsn: { id: string; code: string; description: string; tax: { code: string; rate: string } } | null;
   salesRate: string; purchaseRate?: string; isActive: boolean; rowVersion: number;
+  itemGroup?: string | null; itemType?: string | null; source?: string | null;
 }
 
 export interface Ledger extends MasterApprovalFields {
@@ -190,10 +191,59 @@ export interface Order {
   children: { id: string; docNo: string; status: Order['status']; grandTotal: string }[];
   paymentTermsConfirmed: boolean; advanceReceived: string; confirmedAmount: string; clearanceRemarks: string | null; clearedAt: string | null; clearedByName: string | null;
   planningReleasedAt: string | null; planningReleasedByName: string | null;
+  designStart: string | null; designEnd: string | null; purchaseStart: string | null; purchaseEnd: string | null; productionStart: string | null; productionEnd: string | null;
+  bomStatus: OrderBomStatus; orderBomId: string | null;
+  prodOrders: { id: string; docNo: string; status: ProdStatus; qty: string; completedQty: string; item: { code: string; name: string } }[];
   lines: OrderLine[]; stockBlocks: StockBlockRow[];
 }
 
 export interface OrderRow {
   id: string; docNo: string; docDate: string; status: Order['status']; draft: boolean; grandTotal: string; poNo: string | null; orderType: string;
   deliveryDate: string | null; clearedAt: string | null; party: { id: string; code: string; name: string };
+  bomStatus: OrderBomStatus; prodOrders: number;
+  planningReleasedAt?: string | null; productionStart?: string | null; productionEnd?: string | null; designStart?: string | null; designEnd?: string | null; purchaseStart?: string | null; purchaseEnd?: string | null;
+  rowVersion?: number;
 }
+
+// ---------------------------------------------------------------- production (Phase 2c)
+
+export type OrderBomStatus = 'NONE' | 'PARTIAL' | 'FULL';
+export type BomStatus = 'DR' | 'SB' | 'AU' | 'RJ';
+export type ProdStatus = 'DR' | 'SB' | 'AU' | 'RJ' | 'CL' | 'CN';
+export interface BomLine {
+  id: string; seq: number; itemId: string; qty: string; scrapPct: string; remarks: string | null;
+  item: { id: string; code: string; name: string; source: string | null }; uom: { id: string; code: string }; costPrice?: number;
+}
+export interface BomRow { id: string; itemId: string; name: string; status: BomStatus; revision: number; updatedAt: string; lineCount: number; item: { id: string; code: string; name: string } }
+export interface Bom {
+  id: string; itemId: string; name: string; remarks: string | null; status: BomStatus; reason: string | null; revision: number; rowVersion: number;
+  revisions: { revision: number; at: string; lines: unknown[] }[]; approvalStep: number | null;
+  item: { id: string; code: string; name: string; uom: { code: string } }; lines: BomLine[]; costPrice?: number;
+  enteredByName: string | null; authByName: string | null; authAt: string | null; linkedOrders: { id: string; docNo: string; revision: number | null }[];
+}
+export interface OrderBomLine extends BomLine {
+  productItemId: string; productItem: { id: string; code: string; name: string }; origin: 'MASTER' | 'ADDED'; changed: boolean; masterRevision: number | null; requiredQty: number;
+}
+export interface OrderBomView {
+  order: { id: string; docNo: string; status: Order['status']; docDate: string; deliveryDate: string | null; party: { id: string; name: string } };
+  products: { id: string; code: string; name: string; orderQty: number }[];
+  bomStatus: OrderBomStatus;
+  orderBom: { id: string; remarks: string | null; rowVersion: number; updatedAt: string; costPrice?: number; lines: OrderBomLine[] } | null;
+}
+export interface OrderBomRow {
+  id: string; docNo: string; docDate: string; status: Order['status']; deliveryDate: string | null; orderType: string; party: { name: string };
+  products: { code: string; name: string }[]; orderBomId: string | null; bomLines: number; bomStatus: OrderBomStatus;
+}
+export interface ProdProduct { itemId: string; code: string; name: string; orderQty: number; onProduction: number; pendingQty: number; bomLines: number }
+export interface ProdOrderRow {
+  id: string; docNo: string; docDate: string; status: ProdStatus; qty: string; completedQty: string; plannedStart: string | null; plannedEnd: string | null;
+  order: { id: string; docNo: string; status: Order['status']; party: { name: string } }; item: { code: string; name: string }; uom: { code: string };
+}
+export interface ProdOrder extends ProdOrderRow {
+  orderId: string; itemId: string; remarks: string | null; reason: string | null; rowVersion: number; approvalStep: number | null;
+  startedAt: string | null; completedAt: string | null; authAt: string | null; enteredByName: string | null; authByName: string | null;
+  branch: { code: string; name: string }; product: ProdProduct | null;
+  order: ProdOrderRow['order'] & { productionStart: string | null; productionEnd: string | null };
+  progress: { id: string; entryDate: string; qty: string; remarks: string | null; byName: string | null; createdAt: string }[];
+}
+export interface EligibleOrder { id: string; docNo: string; productionStart: string | null; productionEnd: string | null; party: { name: string }; products: ProdProduct[] }

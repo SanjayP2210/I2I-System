@@ -13,6 +13,8 @@ export interface TenantSettings {
   deviceApprovalRequired: boolean;
   /** New and changed parties, items and ledgers wait for approval (maker-checker) before documents may use them. */
   masterApprovalRequired: boolean;
+  /** Part code naming rule for new items whose code is left blank (Design, before the BOM): tokens in packages/shared production.ts; empty = typed by hand. */
+  partCodePattern: string;
   /** Shortest password allowed (at least 8). A password may also not contain the username or be a common one. */
   passwordMinLength: number;
   /** Failed sign-ins in a row before a username is locked for a while (audited as LOGIN_LOCKED). */
@@ -28,6 +30,7 @@ export const DEFAULT_SETTINGS: TenantSettings = {
   numberPatterns: {},
   deviceApprovalRequired: false,
   masterApprovalRequired: false,
+  partCodePattern: '{G}{T}{YY}{N:4}',
   passwordMinLength: 8,
   loginMaxFailures: 5,
   loginLockMinutes: 15,

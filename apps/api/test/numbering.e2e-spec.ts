@@ -87,9 +87,9 @@ describe('Document numbering (e2e)', () => {
       const b2 = await t.prisma.branch.create({ data: { tenantId: c2.id, code: 'WKS', name: 'Works' } });
       const ho = { tenantId: c2.id, branchId: c2.branchId, fyCode: '2627' };
       const wks = { tenantId: c2.id, branchId: b2.id, fyCode: '2627' };
-      expect(await numbers.next(ho, 'PROD')).toBe(`${c2.code}/PROD/00001/2627`);
-      expect(await numbers.next(wks, 'PROD')).toBe(`${c2.code}/PROD/00001/2627`);
-      expect(await numbers.next(ho, 'PROD')).toBe(`${c2.code}/PROD/00002/2627`);
+      expect(await numbers.next(ho, 'PROD')).toBe(`${c2.code}/HO/PROD/00001/2627`);
+      expect(await numbers.next(wks, 'PROD')).toBe(`${c2.code}/WKS/PROD/00001/2627`);
+      expect(await numbers.next(ho, 'PROD')).toBe(`${c2.code}/HO/PROD/00002/2627`);
       await t.prisma.tenant.update({ where: { id: c2.id }, data: { settings: { numberPatterns: { NGP: '{B}/NGP/{FY}/{N:3}' } } } });
       expect(await numbers.next(ho, 'NGP')).toBe('HO/NGP/2627/001');
       expect(await numbers.next(wks, 'NGP')).toBe('WKS/NGP/2627/001');

@@ -2,7 +2,7 @@
 
 A step-by-step walk through every screen built so far, in the order of the business flow. It uses only the invented data loaded by `npm run seed:demo`. Do not test on a client's data.
 
-**Build state** (from `15_CURRENT_STATUS.md`, 2026-12-10): **Built** = works as described; **Partly** = the page exists but a listed part is missing; **Not built** = skip the step. Slice 2c (BOM, planning, production order) is on branch `feat/phase2c-bom-production` and not merged to `main` yet; its steps work only on that branch or after the merge. Slice 2d (invoice clearance, invoice, challan, e-invoice) is not built.
+**Build state** (from `15_CURRENT_STATUS.md`, 2026-12-10): **Built** = works as described; **Partly** = the page exists but a listed part is missing; **Not built** = skip the step. Slice 2c (BOM, planning, production order) is merged. Slice 2d (invoice clearance, invoice, challan, e-invoice) is not built.
 
 ## 0. Set up
 
@@ -31,7 +31,7 @@ PowerShell: `$env:DEMO_PASSWORD='<...>'; npm run seed:demo`. The password is use
 | Approval limits | Order control approves quotations, proformas and orders up to 5,00,000; Owner has no limit. Owner approves parties, items and ledgers |
 | Approval rules | Quotation, proforma, order: 0 to 5,00,000 Order control, above it Owner. Party, item, ledger: Owner. BOM: Admin. Production order: Order control |
 | Number series | QT, PRO, OP per branch; INV per GSTIN |
-| Master BOMs | PMP-5HP and PMP-10HP, 9 lines each, authorised (only when the slice 2c tables exist) |
+| Master BOMs | PMP-5HP and PMP-10HP, 9 lines each, authorised |
 | Second company | `DMO2`, user `admin`, customer OTHER-C1 (for the isolation check) |
 
 Use a private browser window for each extra user you sign in as at the same time (tokens are per tab).
@@ -137,17 +137,17 @@ Use a private browser window for each extra user you sign in as at the same time
 
 ## (g) BOM, planning and production
 
-On `main` these are **Not built**. They work on branch `feat/phase2c-bom-production` (seed again after migrating it, to load the two master BOMs).
+Merged to `main` (PR #9). Run `npm run db:migrate` before the seed so the two master BOMs load; if you seeded before migrating, run `npm run seed:demo` again.
 
 | # | Sign in as | Page / route | Do | Expected | State |
 |---|---|---|---|---|---|
-| g1 | design1 | Bill of Material `/production/boms` | Open PMP-5HP | 9 lines (casing, impeller, shaft, 2 bearings, seal, motor, bolts, gaskets 5% scrap, paint), Authorised | Branch 2c |
-| g2 | design1 | Same | Revise: add VLV-50 qty 1; Submit | Revision 1 submitted; admin approves from My work | Branch 2c |
-| g3 | ctrl1 | Order BOMs `/production/order-boms` | Open f1's order | Copied from the master when the order was authorised; BOM status green | Branch 2c |
-| g4 | design1 | Order BOM | Add PIPE-50 qty 10 for this order only | Order BOM changed; master BOM unchanged | Branch 2c |
-| g5 | ctrl1 | Planning `/orders/planning` | Enter design, purchase, production start and end dates | Saved on the order | Branch 2c |
-| g6 | prod1 | Production orders `/production/orders`, New | From f1's order, PMP-5HP qty 2 | Number `DMO/HO/PROD/00001/<FY>`; ctrl1 approves | Branch 2c |
-| g7 | prod1 | The production order | Add progress 1, then 1 more | First entry: order goes to Part Execute; last: production order Closed | Branch 2c |
+| g1 | design1 | Bill of Material `/production/boms` | Open PMP-5HP | 9 lines (casing, impeller, shaft, 2 bearings, seal, motor, bolts, gaskets 5% scrap, paint), Authorised | Built |
+| g2 | design1 | Same | Revise: add VLV-50 qty 1; Submit | Revision 1 submitted; admin approves from My work | Built |
+| g3 | design1 | Order BOMs `/production/order-boms` | Open f1's order | Copied from the master when the order was authorised; BOM status green | Built |
+| g4 | design1 | Order BOM | Add PIPE-50 qty 10 for this order only | Order BOM changed; master BOM unchanged | Built |
+| g5 | ctrl1 | Planning `/orders/planning` | Enter design, purchase, production start and end dates | Saved on the order | Built |
+| g6 | prod1 | Production orders `/production/orders`, New | From f1's order, PMP-5HP qty 2 | Number `DMO/HO/PROD/00001/<FY>`; ctrl1 approves | Built |
+| g7 | prod1 | The production order | Add progress 1, then 1 more | First entry: order goes to Part Execute; last: production order Closed | Built |
 
 ## (h) Invoice clearance, invoice, challan, e-invoice
 
@@ -221,7 +221,7 @@ On `main` these are **Not built**. They work on branch `feat/phase2c-bom-product
 | f6, f7, f11 | Order clearance (gate 1), planning gate | Built | | |
 | f8 | Stock block | Partly | | |
 | f9, f10 | Hold and cancel with reason | Built | | |
-| g1 to g7 | BOM, order BOM, planning, production order | Branch 2c, not on main | | |
+| g1 to g7 | BOM, order BOM, planning, production order | Built | | |
 | h1 to h5 | Invoice clearance, invoice, challan, e-invoice | Not built | | |
 | i1 to i5 | My work, Pending Approvals, Audit Log, saved filters, export | Built / Partly | | |
 | t1 to t3 | Tenant isolation | Built | | |
