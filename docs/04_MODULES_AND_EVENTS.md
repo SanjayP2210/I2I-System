@@ -18,15 +18,17 @@ One module per business area. The cluster letter matches the functional document
 | MastersModule | I | mst_ | Party, item, geography, UOM, HSN and tax, currency, payment terms, machine; master approval (`MasterApprovalService`, through WorkflowModule's ApprovalService) |
 | NumberingModule | I | sys_ | Document number series by type, branch (invoices: GSTIN) and financial year; `NumberingService.next` and the Number Series page API |
 | WorkflowModule | all | sys_ | Approval rules (steps, amount bands) and `ApprovalService` (maker-checker, limits, next approver); later status transitions, approval requests, My work inbox |
-| AuditModule | all | sys_ | Change history, override log |
+| AuditModule | all | sys_ | Change history, override log (override log not built yet) |
+| SettingsModule | I | sys_ | Company settings (`GET`, `PUT /settings`; stored as JSON on sys_tenant) |
+| ImportModule | I | none | Excel import of masters (`POST /import/:kind`) |
 | AttachmentsModule | all | sys_ | Files and comments on any record |
 | NotificationsModule | all | sys_ | In-app, email, WhatsApp and SMS alerts |
 | SalesModule | A | sal_ | Inquiry, visit, sales activity, quotation, proforma. Built (2a): quotation and proforma (`SalesDocsService`), My work first version (`MyWorkService`) |
-| OrdersModule | B | ord_ | Order entry, clearance, stock block, planning, invoice clearance |
+| OrdersModule | B | ord_ | Order entry, clearance, stock block, planning, invoice clearance. Built (2b, 2c): order entry, clearance, stock block, planning, split; invoice clearance not yet |
 | PurchaseModule | C | pur_ | Shortage, indent, purchase order |
 | StoresModule | D | sto_ | Gate pass, GRN, stock ledger, serial register |
 | QualityModule | D | qc_ | QC inward, daily inspection, rejection memo |
-| ProductionModule | E | prd_ | BOM, production order, progress |
+| ProductionModule | E | prd_ | BOM, production order, progress. Built (2c): master BOM, order BOM, production order (S.O. Production type) with progress |
 | DispatchModule | F | dis_ | Invoice, e-invoice and e-way bill, challan, dispatch serials |
 | AccountsModule | G | acc_ | Ledgers, vendor bill, payment, receipt, journal, debit and credit notes, open items |
 | ServiceModule | H | ser_ | Service request, free replacement, repair job card, sales return |
@@ -72,7 +74,7 @@ Record: GET /resource/:id returns the header, lines, status, allowed actions and
 
 Create and update: POST /resource, PUT /resource/:id with the full record and the `rowVersion` the client loaded (01_DECISIONS #30); a stale `rowVersion` returns 409 `VERSION_CONFLICT` and changes nothing. Ids in the path are UUIDs; anything else is a 400.
 
-Status actions are explicit endpoints, never a free status field: POST /resource/:id/submit, /check, /authorise, /reject, /cancel, /hold.
+Status actions are explicit endpoints, never a free status field: POST /resource/:id/submit, /approve, /reject, /cancel, and per document /hold, /release, /close, /accept, /revise, /book, /clear, /plan, /finish, /progress (see Key endpoints). Each takes { rowVersion } and a reason where 06 needs one. There is no /check or /authorise route: authorising a document is /approve through ApprovalService.
 
 Errors: every failed request returns (01_DECISIONS #33):
 
@@ -113,20 +115,23 @@ All routes are documented in Swagger and exported to `docs/openapi.json` at the 
 | API description | Swagger at /docs; exported to `docs/openapi.json` with `npm run docs:openapi` (an e2e test fails when the file misses a route) |
 | Quotations | GET /sales/quotations?status=&partyId=&accepted=&q=, GET /:id, POST, PUT /:id (rowVersion; draft or rejected only) (sal.quotation.view/create/edit); POST /:id/submit, /close, /accept, /revise (edit); /approve, /reject { reason } (approve); /cancel { reason } (cancel); every action takes { rowVersion }. Export and saved filters as on master lists. Need X-Branch and X-FY: documents are listed and opened in that branch and year only. Codes: INVALID_STATUS, REASON_REQUIRED, MAKER_CHECKER, ABOVE_LIMIT, NOT_STEP_APPROVER, MASTER_NOT_APPROVED, PARTY_NOT_CUSTOMER, PARTY_STATE_REQUIRED, BRANCH_STATE_REQUIRED, ITEM_HSN_REQUIRED, NO_RATE_ON_DATE, VALIDITY_BEFORE_DATE, CONTEXT_REQUIRED |
 | Proformas | POST /sales/proformas/from-quotation/:quotationId { docDate? } (sal.proforma.create; the quotation must be authorised and accepted: QUOTATION_NOT_ACCEPTED); GET, PUT /:id, submit, approve, reject, cancel, close as for quotations (sal.proforma.*); the party stays the quotation's (PARTY_FIXED) |
-| My work | GET /my-work (any signed-in user): { groups: [{ type, label, items: [{ id, number, party, branch, amount, waitingSince, ageDays, step, link }] }], total }: submitted quotations, proformas and masters this user may approve now, decided by ApprovalService's own rules, oldest first |
+| My work | GET /my-work (any signed-in user): { groups: [{ type, label, items: [{ id, number, party, branch, amount, waitingSince, ageDays, step, link }] }], total }: submitted quotations, proformas, orders, BOMs, production orders and masters this user may approve now, decided by ApprovalService's own rules, oldest first |
 | Sales scope | Parties (list, read, export, edit) and quotation and proforma lists and reads follow the user's scope; a scoped user's new party is theirs; GET /masters/parties/marketing-users (mst.party.view) lists who may be named; users take reportsToId (REPORTING_LOOP), roles ownPartiesOnly |
 | Current user with permissions | GET /auth/me (kept, 01_DECISIONS #33): also the branch and year choices and the context of the request |
-| My work inbox | GET /my-work (approvals, QC, hard stops, ageing) |
-| Global search | GET /search?q= |
-| Convert quotation to order | POST /sales/quotations/:id/convert |
-| Confirm order | POST /orders/:id/clearance, then /orders/:id/authorise |
-| Reserve stock | POST /orders/:id/stock-block |
-| Release invoice (hard stop) | POST /orders/:id/invoice-clearance; override: POST /orders/:id/invoice-clearance/override with reason |
+| My work inbox (later) | GET /my-work adds QC, hard stops and ageing (not built; today approvals only) |
+| Global search | GET /search?q= (not built) |
+| Quotation to order | POST /sales/quotations/:id/accept { rowVersion } (sal.quotation.edit) raises `quotation.accepted`; its OrdersModule listener makes a draft order. There is no /convert route |
+| Orders | GET /orders?status=&type=&q=, GET /:id, POST, PUT /:id (ord.order.view/create/edit); export and saved filters as on master lists. POST /orders/:id/book, /hold, /release, /finish, /split (ord.order.edit); /approve (ord.order.approve: authorises a booked order, maker-checker); /cancel { reason } (ord.order.cancel). Every action takes { rowVersion }; need X-Branch and X-FY |
+| Order clearance and planning | GET /orders/clearance (ord.clearance.view) worklist; POST /orders/:id/clear (ord.clearance.create; another user than the maker; raises `order.confirmed`). GET /orders/planning (ord.plan.view); POST /orders/:id/plan and PUT /orders/:id/plan-dates (ord.plan.edit). There is no /clearance or /authorise route on an order |
+| Reserve stock | POST /orders/:id/stock-blocks (ord.stock_block.create); GET /orders/stock-blocks (ord.stock_block.view); POST /orders/stock-blocks/:blockId/release { reason } (ord.stock_block.edit). Stock reads zero until the Phase 3 ledger |
+| Release invoice (hard stop, not built) | POST /orders/:id/invoice-clearance; override: POST /orders/:id/invoice-clearance/override with reason |
 | Shortage and draft indent | GET /purchase/shortage; POST /purchase/shortage/draft-indent |
 | Draft POs from approved indents | POST /purchase/indents/draft-pos |
 | Post GRN from PO | POST /stores/grn (po_id) |
 | Accept or reject at QC | POST /quality/inward/:id/lines/:lineId/decide |
-| Create production order | POST /production/orders |
+| Bill of material | GET, POST /production/boms; GET, PUT /:id (prd.bom.view/create/edit); POST /:id/submit (edit), /approve, /reject (prd.bom.approve), /revise (prd.bom.create) |
+| Order BOM | GET /production/order-boms, GET, PUT /:id, POST /:id/copy-master (prd.order_bom.view/edit) |
+| Production order | GET /production/orders, GET /production/orders/eligible (prd.order.create: cleared orders in planning), GET /:id, POST, PUT /:id (prd.order.view/create/edit); POST /:id/submit, /progress (edit; completion raises `production.completed`), /approve, /reject (prd.order.approve), /cancel (prd.order.cancel; only before any progress) |
 | Create invoice draft from cleared order | POST /dispatch/invoices/from-order/:orderId |
 | Generate e-invoice and e-way bill | POST /dispatch/invoices/:id/einvoice, /eway |
 | Record dispatch serials | POST /dispatch/invoices/:id/serials |
