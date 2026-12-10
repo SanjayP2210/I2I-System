@@ -1,6 +1,6 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-10. **Phase 1 is closed.** Slices 2a (quotation, proforma) are merged; **slice 2b** (Order Entry, Order Clearance, Order Stock Block) is on `feat/phase2b-order-entry`.
+Last updated 2026-12-10. **Phase 1 is closed.** Manual test guide: `docs/MANUAL_TEST_GUIDE.md` (`npm run seed:demo`). Slices 2a (quotation, proforma) are merged; **slice 2b** (Order Entry, Order Clearance, Order Stock Block) is on `feat/phase2b-order-entry`.
 
 ## Summary
 
@@ -43,6 +43,14 @@ Last updated 2026-12-10. **Phase 1 is closed.** Slices 2a (quotation, proforma) 
 **Local dev database** (invented data, not in the repo or the seed; safe to delete). Each tenant has one branch, HO, and every user works there (migration branch_and_fy). Tenants DEMO, TESTB and UI<hex> (browser checks); in DEMO, role Clerk, users clerk1 / clerk<digits>, parties SMOKE1 / SMK<digits>, items SMOKE-I1 / IMP<digits>A.
 
 **Repository.** `origin` is github.com/SanjayP2210/I2I-System, branch `main`. `.env` is ignored and untracked; the only env file tracked is `.env.example`, which holds no secrets.
+
+## Done: manual test guide and demo seed (branch `feat/manual-test-guide`, 2026-12-10)
+
+1. `npm run seed:demo` (`apps/api/prisma/seed-demo.ts`, data in `apps/api/src/demo/demo-data.ts`): company DMO with invented data (3 branches, two on one GSTIN; the current year; 13 users, one per role plus sales2 reporting to sales1; 6 customers, 3 vendors; 20 items with units, HSN and GST; payment terms, godowns, machines, ledgers; hidden fields; approval limits and rules; number series) and a second company DMO2 for isolation checks. Master BOMs are loaded only when the slice 2c tables exist. Password from `DEMO_PASSWORD`, printed to the console only. Safe to run twice (checked on a scratch database, with and without the 2c migration).
+2. `docs/MANUAL_TEST_GUIDE.md`: the full flow step by step (user, route, input, expected result, build state) with a Pass/Fail checklist.
+3. Tests: unit `demo-data.spec` (9: one user per role, GSTINs and states, catalog keys, hideable fields, bands, financial year).
+
+Next: merge 2c; then Invoice Clearance (slice 2d), and update the guide's (h) steps.
 
 ## Done: Phase 2 slice 2b (branch `feat/phase2b-order-entry`, 2026-12-10)
 
