@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Get, Injectable, Module, Put } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, ValidateNested } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, Max, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { CONFIGURABLE_SERIES, DEFAULT_SETTINGS, invalidSeriesPattern, isConfigurableSeries, TenantSettings } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
@@ -23,6 +23,10 @@ class SettingsDto {
   @IsOptional() @IsBoolean() deviceApprovalRequired?: boolean;
   /** Master approval: new and changed parties, items and ledgers wait for another user to approve them. */
   @IsOptional() @IsBoolean() masterApprovalRequired?: boolean;
+  /** Sign-in security: shortest password (8 to 64), failed sign-ins before a lock (3 to 20), lock length in minutes (1 to 1440). */
+  @IsOptional() @IsInt() @Min(8) @Max(64) passwordMinLength?: number;
+  @IsOptional() @IsInt() @Min(3) @Max(20) loginMaxFailures?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(1440) loginLockMinutes?: number;
   /** The rowVersion the client loaded; a mismatch means someone else saved first (409). */
   @IsInt() rowVersion: number;
 }

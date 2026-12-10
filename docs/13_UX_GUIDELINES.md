@@ -51,13 +51,13 @@ Comments, attachments and change history on every record; in-app help on every s
 
 ## Rules for the build
 
-- Left sidebar grouped by cluster (Sales, Orders, Purchase, Stores, Quality, Production, Dispatch, Accounts, After-sales, System). Collapsible.
+- Left sidebar grouped by cluster (Sales, Orders, Purchase, Stores, Quality, Production, Dispatch, Accounts, After-sales, System). Collapsible. Built: cluster I (Admin and masters) shows as Masters and System, after After-sales; masters owned by Accounts (ledger, currency, payment terms) sit under Accounts (07 section G).
 - Ctrl+K global search: jump to a page or find a document by number or party.
 - At most 5 open items at once; the oldest unpinned closes when a sixth opens.
 - Full-page forms. No pop-up forms for data entry (small confirmations only).
 - Record view: header with number and status, main details, side panel for related documents, and a timeline of who did what and when. Work happens from the record: the next-step button changes with the status.
 - "My work" inbox on home: documents waiting for me (check, approve, clear), grouped by type, with age.
-- Lists: server-side paging, search, saved filters, group by, column chooser, export when permitted. Build one metadata-driven list component and reuse it everywhere.
+- Lists: server-side paging, search, saved filters, group by, column chooser, export when permitted. Build one metadata-driven list component and reuse it everywhere. Built on every master list (`ListTools`): search, filter selects (status, approval, party type, ledger group), saved filters (per user, kept on the server, applied from a menu, saved inline, never a pop-up) and Export to Excel (shown only with the Export right; hidden fields left out). Filters live in the address bar, so links and Back keep them. Not built yet: group by, column chooser, print, bulk approve.
 - Forms: React Hook Form + Zod, inline validation, keyboard friendly, autosave drafts for long documents.
 - Status is a coloured badge with text, never colour alone.
 - Show only the fields the role may see. Hidden fields are not rendered (the server already removed them).

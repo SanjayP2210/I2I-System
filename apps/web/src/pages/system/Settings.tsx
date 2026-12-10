@@ -45,6 +45,17 @@ export default function Settings() {
                 <span className="block text-xs text-muted-foreground">When on, a user signing in from a device they have not used before waits until an administrator approves it in Registered Devices. Administrators, and the first sign-in of the company, are never held.</span>
               </span>
             </label>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="Shortest password" htmlFor="passwordMinLength" hint="8 to 64 characters. Passwords may not contain the username or be a common password.">
+                <Input id="passwordMinLength" type="number" min={8} max={64} {...register('passwordMinLength', { valueAsNumber: true })} />
+              </Field>
+              <Field label="Failed sign-ins before a lock" htmlFor="loginMaxFailures" hint="3 to 20 in a row. The lock is recorded in the Audit Log.">
+                <Input id="loginMaxFailures" type="number" min={3} max={20} {...register('loginMaxFailures', { valueAsNumber: true })} />
+              </Field>
+              <Field label="Lock length (minutes)" htmlFor="loginLockMinutes" hint="1 to 1440. A password reset by an administrator unlocks at once.">
+                <Input id="loginLockMinutes" type="number" min={1} max={1440} {...register('loginLockMinutes', { valueAsNumber: true })} />
+              </Field>
+            </div>
           </Card>
 
           <Card className="space-y-4">

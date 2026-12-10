@@ -1,38 +1,55 @@
 import { Barcode, BookOpen, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
-/** One sidebar entry. `permission` is what the route needs; the sidebar, Ctrl+K and route guard all read it. */
+/** One sidebar entry. `permission` is what the route needs (a list: any one of them); the sidebar, Ctrl+K and route guard all read it. */
 export interface NavItem {
   label: string;
   path: string;
-  permission: string;
+  permission: string | readonly string[];
   /** Shown beside the label, and alone when the sidebar is collapsed. Each page has its own. */
   icon: LucideIcon;
   keywords?: string;
 }
 
 export interface NavGroup {
-  label: string;
+  label: Cluster;
   items: NavItem[];
 }
 
-/** Sidebar grouped by cluster (docs/13_UX_GUIDELINES.md). Later phases add Sales, Orders, Purchase, ... groups. */
+/**
+ * Sidebar clusters, in this order (07_PAGES_AND_ROUTES sections A to I, 13_UX_GUIDELINES). Cluster I, Admin and
+ * masters, shows as two groups: Masters (shared masters) and System (administration). A group shows only when the
+ * user may open one of its pages, so each role sees its own clusters.
+ */
+export const CLUSTERS = ['Sales', 'Orders', 'Purchase', 'Stores', 'Quality', 'Production', 'Dispatch', 'Accounts', 'After-sales', 'Masters', 'System'] as const;
+export type Cluster = (typeof CLUSTERS)[number];
+
+/** Pending Approvals opens for anyone who may approve parties, items or ledgers; it lists only those they may approve. */
+export const MASTER_APPROVER_KEYS = ['mst.party.approve', 'mst.item.approve', 'mst.ledger.approve'] as const;
+
+/** Sidebar grouped by cluster. Later phases add Sales, Orders, Purchase, ... groups in CLUSTERS order. */
 export const NAV: NavGroup[] = [
+  {
+    // 07 section G: Ledger Master, Currency Master and Payment Terms belong to Accounts.
+    label: 'Accounts',
+    items: [
+      { label: 'Ledger Master', path: '/masters/ledgers', permission: 'mst.ledger.view', icon: BookOpen, keywords: 'account opening balance' },
+      { label: 'Currency Master', path: '/masters/currencies', permission: 'mst.currency.view', icon: Coins, keywords: 'currency exchange rate inr usd' },
+      { label: 'Payment Terms', path: '/masters/payment-terms', permission: 'mst.payment_term.view', icon: HandCoins, keywords: 'advance credit days terms' },
+    ],
+  },
   {
     label: 'Masters',
     items: [
+      { label: 'Pending Approvals', path: '/masters/approvals', permission: MASTER_APPROVER_KEYS, icon: ListChecks, keywords: 'approve reject maker checker pending masters' },
       { label: 'Party Master', path: '/masters/parties', permission: 'mst.party.view', icon: Handshake, keywords: 'customer vendor supplier gstin' },
       { label: 'Item Master', path: '/masters/items', permission: 'mst.item.view', icon: Package, keywords: 'product hsn rate' },
       { label: 'Geography', path: '/masters/geography/states', permission: 'mst.geography.view', icon: Globe, keywords: 'country state city gst state code' },
       { label: 'Units of Measure', path: '/masters/uoms', permission: 'mst.uom.view', icon: Ruler, keywords: 'uom uqc unit' },
       { label: 'HSN and SAC Codes', path: '/masters/hsn', permission: 'mst.hsn.view', icon: Barcode, keywords: 'hsn sac gst code' },
       { label: 'GST Rates', path: '/masters/tax-rates', permission: 'mst.tax.view', icon: Percent, keywords: 'gst tax cgst sgst igst slab' },
-      { label: 'Currency Master', path: '/masters/currencies', permission: 'mst.currency.view', icon: Coins, keywords: 'currency exchange rate inr usd' },
-      { label: 'Payment Terms', path: '/masters/payment-terms', permission: 'mst.payment_term.view', icon: HandCoins, keywords: 'advance credit days terms' },
       { label: 'Godowns', path: '/masters/godowns', permission: 'mst.godown.view', icon: Warehouse, keywords: 'godown store warehouse' },
       { label: 'Machines', path: '/masters/machines', permission: 'mst.machine.view', icon: Cog, keywords: 'machine model warranty' },
-      { label: 'Pending Approvals', path: '/masters/approvals', permission: 'mst.party.approve', icon: ListChecks, keywords: 'approve reject maker checker pending masters' },
-      { label: 'Ledger Master', path: '/masters/ledgers', permission: 'mst.ledger.view', icon: BookOpen, keywords: 'account opening balance' },
     ],
   },
   {
@@ -45,7 +62,7 @@ export const NAV: NavGroup[] = [
       { label: 'Number Series', path: '/admin/numbering', permission: 'sys.numbering.view', icon: Hash, keywords: 'numbering prefix series invoice number padding' },
       { label: 'Approval Rules', path: '/admin/approvals', permission: 'sys.approval_rule.view', icon: ClipboardCheck, keywords: 'approval workflow step limit maker checker' },
       { label: 'Registered Devices', path: '/admin/devices', permission: 'sys.device.view', icon: MonitorSmartphone, keywords: 'device laptop phone approve block sign in' },
-      { label: 'Settings', path: '/admin/settings', permission: 'sys.setting.view', icon: Settings, keywords: 'challan valuation gsp fifo' },
+      { label: 'Settings', path: '/admin/settings', permission: 'sys.setting.view', icon: Settings, keywords: 'challan valuation gsp fifo password lock sign in security' },
       { label: 'Data Import', path: '/admin/import', permission: 'sys.import.create', icon: FileUp, keywords: 'excel upload' },
       { label: 'Audit Log', path: '/admin/audit', permission: 'sys.audit.view', icon: History, keywords: 'history changes who' },
     ],

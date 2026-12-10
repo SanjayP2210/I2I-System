@@ -1,3 +1,5 @@
+import { fileNameOf } from './listParams';
+
 /**
  * Thin fetch wrapper for /api/v1. Every call sends the short-lived access token. On a 401 it swaps the refresh token
  * for a new pair once and retries; if that fails the user is signed out.
@@ -109,6 +111,44 @@ export function apiErrorOf(status: number, statusText: string, body: unknown): A
 }
 
 export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  const res = await authFetch(path, init);
+  const text = await res.text();
+  let data: unknown = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = null; } // e.g. an HTML error page from a proxy
+  if (!res.ok) throw failed(path, res, data);
+  return data as T;
+}
+
+/** The error for a failed response; signs out on a lost session and resets a refused branch or year. */
+function failed(path: string, res: Response, data: unknown): ApiError {
+  if (res.status === 401 && !isAuthCall(path)) onUnauthorized();
+  const err = apiErrorOf(res.status, res.statusText, data);
+  if (CONTEXT_CODES.includes(err.code) && contextStore.get()) { contextStore.clear(); onContextLost(); }
+  return err;
+}
+
+/** Downloads a file (an export) with the session's token, saving it under the server's file name. */
+export async function download(path: string, fallbackName: string): Promise<void> {
+  const res = await authFetch(path, {});
+  if (!res.ok) {
+    const text = await res.text();
+    let data: unknown = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+    throw failed(path, res, data);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileNameOf(res.headers.get('Content-Disposition'), fallbackName);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** fetch with the access token, branch and year; one refresh and retry on a 401. */
+async function authFetch(path: string, init: RequestInit & { json?: unknown }): Promise<Response> {
   let body = init.body;
   const send = () => {
     const headers = new Headers(init.headers);
@@ -125,16 +165,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   let res = await send();
   // Access token expired (or the server refused it): try one refresh, then repeat the same request once.
   if (res.status === 401 && !isAuthCall(path) && (await refreshSession())) res = await send();
-  const text = await res.text();
-  let data: unknown = null;
-  try { data = text ? JSON.parse(text) : null; } catch { data = null; } // e.g. an HTML error page from a proxy
-  if (!res.ok) {
-    if (res.status === 401 && !isAuthCall(path)) onUnauthorized();
-    const err = apiErrorOf(res.status, res.statusText, data);
-    if (CONTEXT_CODES.includes(err.code) && contextStore.get()) { contextStore.clear(); onContextLost(); }
-    throw err;
-  }
-  return data as T;
+  return res;
 }
 
 /** Builds ?a=1&b=2 from defined, non-empty values. */

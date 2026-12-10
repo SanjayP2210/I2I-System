@@ -4,12 +4,15 @@ import { Plus } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { can } from '@/lib/permissions';
 import { Party } from '@/lib/types';
-import { DataTable, SearchBox, useServerList } from '@/components/DataTable';
+import { DataTable, useServerList } from '@/components/DataTable';
+import { ACTIVE_FILTER, APPROVAL_FILTER, FilterDef, ListTools } from '@/components/ListTools';
 import { ActiveBadge, Badge, Button, PageHeader } from '@/components/ui';
 import { ApprovalBadge } from '@/components/MasterApproval';
 
 const col = createColumnHelper<Party>();
 const typeLabel = { CUSTOMER: 'Customer', VENDOR: 'Vendor', BOTH: 'Customer & vendor' } as const;
+
+const FILTERS: FilterDef[] = [{ key: 'type', label: 'Type', options: [['CUSTOMER', 'Customer'], ['VENDOR', 'Vendor'], ['BOTH', 'Customer & vendor']] }, ACTIVE_FILTER, APPROVAL_FILTER];
 
 const columns = [
   col.accessor('code', { header: 'Code' }),
@@ -25,7 +28,7 @@ const columns = [
 export default function Parties() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const list = useServerList<Party>('parties', '/masters/parties');
+  const list = useServerList<Party>('parties', '/masters/parties', FILTERS.map((f) => f.key));
   return (
     <>
       <PageHeader
@@ -33,7 +36,7 @@ export default function Parties() {
         description="Customers and vendors"
         actions={can(user, 'mst.party.create') && <Link to="/masters/parties/new"><Button><Plus className="h-4 w-4" /> New party</Button></Link>}
       />
-      <div className="mb-3"><SearchBox value={list.q} onChange={list.setSearch} placeholder="Search name, code or GSTIN" /></div>
+      <ListTools list={list} filters={FILTERS} exportPermission="mst.party.export" searchPlaceholder="Search name, code or GSTIN" />
       <DataTable
         columns={columns}
         rows={list.query.data?.items ?? []}

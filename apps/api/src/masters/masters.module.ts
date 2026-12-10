@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { Prisma } from '@prisma/client';
@@ -9,6 +9,7 @@ import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
 import { listPage, ListQuery, paging } from '../common/list';
 import { assertVersionMatched, versionBump } from '../common/versioning';
 import { MasterApprovalService } from './master-approval';
+import { ExportColumn, exportList, SavedFilterDto, SavedFiltersService } from '../common/list-tools';
 
 export const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
@@ -55,6 +56,10 @@ class LedgerDto {
 class MasterListQuery extends ListQuery {
   @IsOptional() @IsIn(MASTER_APPROVAL_STATUSES) approvalStatus?: MasterApprovalStatus;
   @IsOptional() @IsIn(['true', 'false']) usable?: string;
+  /** Parties: CUSTOMER, VENDOR or BOTH. */
+  @IsOptional() @IsIn(PARTY_TYPES) type?: string;
+  /** Ledgers: ASSET, LIABILITY, INCOME or EXPENSE. */
+  @IsOptional() @IsIn(LEDGER_GROUPS) group?: string;
 }
 class DecideDto { @IsInt() rowVersion: number; }
 class RejectDto { @IsInt() rowVersion: number; @IsString() @MaxLength(500) reason: string; }
@@ -72,6 +77,7 @@ export class MastersService {
   private filters(q: MasterListQuery) {
     return {
       ...(q.approvalStatus ? { approvalStatus: q.approvalStatus } : {}),
+      ...(q.isActive ? { isActive: q.isActive === 'true' } : {}),
       ...(q.usable === 'true' ? { approvalStatus: 'APPROVED', isActive: true } : {}),
     };
   }
@@ -82,9 +88,18 @@ export class MastersService {
 
   // ---------- Party ----------
 
+  partyWhere(u: AuthUser, q: MasterListQuery) {
+    return { tenantId: u.tenantId, ...this.filters(q), ...(q.type ? { type: q.type } : {}), ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' as const } }, { code: { contains: q.q, mode: 'insensitive' as const } }, { gstin: { contains: q.q, mode: 'insensitive' as const } }] } : {}) };
+  }
+
+  /** Rows for an export: the list's filters, no paging. */
+  partyRows(u: AuthUser, q: MasterListQuery, take: number) {
+    return this.prisma.party.findMany({ where: this.partyWhere(u, q), orderBy: { name: 'asc' }, include: this.partyInclude, take });
+  }
+
   async listParties(u: AuthUser, q: MasterListQuery) {
     const p = paging(q);
-    const where = { tenantId: u.tenantId, ...this.filters(q), ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' as const } }, { code: { contains: q.q, mode: 'insensitive' as const } }, { gstin: { contains: q.q, mode: 'insensitive' as const } }] } : {}) };
+    const where = this.partyWhere(u, q);
     const [items, total] = await Promise.all([
       this.prisma.party.findMany({ where, orderBy: { name: 'asc' }, include: this.partyInclude, take: p.take, skip: p.skip }),
       this.prisma.party.count({ where }),
@@ -165,9 +180,17 @@ export class MastersService {
 
   // ---------- Item ----------
 
+  itemWhere(u: AuthUser, q: MasterListQuery) {
+    return { tenantId: u.tenantId, ...this.filters(q), ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' as const } }, { code: { contains: q.q, mode: 'insensitive' as const } }] } : {}) };
+  }
+
+  itemRows(u: AuthUser, q: MasterListQuery, take: number) {
+    return this.prisma.item.findMany({ where: this.itemWhere(u, q), orderBy: { name: 'asc' }, include: this.itemInclude, take });
+  }
+
   async listItems(u: AuthUser, q: MasterListQuery) {
     const p = paging(q);
-    const where = { tenantId: u.tenantId, ...this.filters(q), ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' as const } }, { code: { contains: q.q, mode: 'insensitive' as const } }] } : {}) };
+    const where = this.itemWhere(u, q);
     const [items, total] = await Promise.all([
       this.prisma.item.findMany({ where, orderBy: { name: 'asc' }, include: this.itemInclude, take: p.take, skip: p.skip }),
       this.prisma.item.count({ where }),
@@ -204,9 +227,17 @@ export class MastersService {
 
   // ---------- Ledger ----------
 
+  ledgerWhere(u: AuthUser, q: MasterListQuery) {
+    return { tenantId: u.tenantId, ...this.filters(q), ...(q.group ? { group: q.group } : {}), ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' as const } }, { code: { contains: q.q, mode: 'insensitive' as const } }] } : {}) };
+  }
+
+  ledgerRows(u: AuthUser, q: MasterListQuery, take: number) {
+    return this.prisma.ledger.findMany({ where: this.ledgerWhere(u, q), orderBy: { name: 'asc' }, take });
+  }
+
   async listLedgers(u: AuthUser, q: MasterListQuery) {
     const p = paging(q);
-    const where = { tenantId: u.tenantId, ...this.filters(q), ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' as const } }, { code: { contains: q.q, mode: 'insensitive' as const } }] } : {}) };
+    const where = this.ledgerWhere(u, q);
     const [items, total] = await Promise.all([
       this.prisma.ledger.findMany({ where, orderBy: { name: 'asc' }, take: p.take, skip: p.skip }),
       this.prisma.ledger.count({ where }),
@@ -240,13 +271,38 @@ export class MastersService {
   }
 }
 
+/** Export columns; a column whose field the user may not see is dropped (hidden fields). */
+const COMMON_EXPORT: ExportColumn[] = [
+  { header: 'Active', field: 'isActive', value: (r) => (r.isActive ? 'Yes' : 'No') },
+  { header: 'Approval', field: 'approvalStatus' },
+];
+const PARTY_EXPORT: ExportColumn[] = [
+  { header: 'Code', field: 'code' }, { header: 'Name', field: 'name' }, { header: 'Type', field: 'type' }, { header: 'GSTIN', field: 'gstin' },
+  { header: 'PAN', field: 'pan' }, { header: 'City', field: 'city' }, { header: 'State', field: 'state' }, { header: 'Payment terms', field: 'paymentTerm' },
+  { header: 'Phone', field: 'phone' }, { header: 'Email', field: 'email' }, ...COMMON_EXPORT,
+];
+const ITEM_EXPORT: ExportColumn[] = [
+  { header: 'Code', field: 'code' }, { header: 'Name', field: 'name' }, { header: 'Unit', field: 'uom', value: (r) => r.uom?.code },
+  { header: 'HSN/SAC', field: 'hsn', value: (r) => r.hsn?.code }, { header: 'GST %', field: 'gstRate', value: (r) => r.hsn?.tax?.rate },
+  { header: 'Sales rate', field: 'salesRate' }, { header: 'Purchase rate', field: 'purchaseRate' }, ...COMMON_EXPORT,
+];
+const LEDGER_EXPORT: ExportColumn[] = [
+  { header: 'Code', field: 'code' }, { header: 'Name', field: 'name' }, { header: 'Group', field: 'group' },
+  { header: 'Opening balance', field: 'openingBalance' }, ...COMMON_EXPORT,
+];
+
 @ApiTags('masters')
 @Controller('masters')
 export class MastersController {
-  constructor(private svc: MastersService, private approval: MasterApprovalService) {}
+  constructor(private svc: MastersService, private approval: MasterApprovalService, private filters: SavedFiltersService, private audit: AuditService) {}
   /** Every master response carries the maker's and checker's names, as lists and reads do. */
   private async named<T extends { enteredBy: string | null; approvedBy: string | null }>(u: AuthUser, row: Promise<T>) { return (await this.approval.withNames(u.tenantId, [await row]))[0]; }
 
+  // Export and saved filters come before the :id routes, so 'export' is not read as an id.
+  @Get('parties/export') @RequirePerm('mst.party.export') exportParties(@CurrentUser() u: AuthUser, @Query() q: MasterListQuery) { return exportList(this.audit, u, 'parties', PARTY_EXPORT, (take) => this.svc.partyRows(u, q, take), q); }
+  @Get('parties/saved-filters') @RequirePerm('mst.party.view') partyFilters(@CurrentUser() u: AuthUser) { return this.filters.list(u, 'parties'); }
+  @Post('parties/saved-filters') @RequirePerm('mst.party.view') savePartyFilter(@CurrentUser() u: AuthUser, @Body() d: SavedFilterDto) { return this.filters.save(u, 'parties', d); }
+  @Delete('parties/saved-filters/:id') @RequirePerm('mst.party.view') deletePartyFilter(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.filters.remove(u, 'parties', id); }
   @Get('parties') @RequirePerm('mst.party.view') parties(@CurrentUser() u: AuthUser, @Query() q: MasterListQuery) { return this.svc.listParties(u, q); }
   @Get('parties/:id') @RequirePerm('mst.party.view') party(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.svc.getParty(u, id); }
   @Post('parties') @RequirePerm('mst.party.create') addParty(@CurrentUser() u: AuthUser, @Body() d: PartyDto) { return this.named(u, this.svc.createParty(u, d)); }
@@ -254,6 +310,10 @@ export class MastersController {
   @Post('parties/:id/approve') @HttpCode(200) @RequirePerm('mst.party.approve') approveparty(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: DecideDto) { return this.approval.approve(u, 'party', id, d.rowVersion); }
   @Post('parties/:id/reject') @HttpCode(200) @RequirePerm('mst.party.approve') rejectparty(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: RejectDto) { return this.approval.reject(u, 'party', id, d.rowVersion, d.reason); }
 
+  @Get('items/export') @RequirePerm('mst.item.export') exportItems(@CurrentUser() u: AuthUser, @Query() q: MasterListQuery) { return exportList(this.audit, u, 'items', ITEM_EXPORT, (take) => this.svc.itemRows(u, q, take), q); }
+  @Get('items/saved-filters') @RequirePerm('mst.item.view') itemFilters(@CurrentUser() u: AuthUser) { return this.filters.list(u, 'items'); }
+  @Post('items/saved-filters') @RequirePerm('mst.item.view') saveItemFilter(@CurrentUser() u: AuthUser, @Body() d: SavedFilterDto) { return this.filters.save(u, 'items', d); }
+  @Delete('items/saved-filters/:id') @RequirePerm('mst.item.view') deleteItemFilter(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.filters.remove(u, 'items', id); }
   @Get('items') @RequirePerm('mst.item.view') items(@CurrentUser() u: AuthUser, @Query() q: MasterListQuery) { return this.svc.listItems(u, q); }
   @Get('items/:id') @RequirePerm('mst.item.view') item(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.svc.getItem(u, id); }
   @Post('items') @RequirePerm('mst.item.create') addItem(@CurrentUser() u: AuthUser, @Body() d: ItemDto) { return this.named(u, this.svc.createItem(u, d)); }
@@ -261,6 +321,10 @@ export class MastersController {
   @Post('items/:id/approve') @HttpCode(200) @RequirePerm('mst.item.approve') approveitem(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: DecideDto) { return this.approval.approve(u, 'item', id, d.rowVersion); }
   @Post('items/:id/reject') @HttpCode(200) @RequirePerm('mst.item.approve') rejectitem(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: RejectDto) { return this.approval.reject(u, 'item', id, d.rowVersion, d.reason); }
 
+  @Get('ledgers/export') @RequirePerm('mst.ledger.export') exportLedgers(@CurrentUser() u: AuthUser, @Query() q: MasterListQuery) { return exportList(this.audit, u, 'ledgers', LEDGER_EXPORT, (take) => this.svc.ledgerRows(u, q, take), q); }
+  @Get('ledgers/saved-filters') @RequirePerm('mst.ledger.view') ledgerFilters(@CurrentUser() u: AuthUser) { return this.filters.list(u, 'ledgers'); }
+  @Post('ledgers/saved-filters') @RequirePerm('mst.ledger.view') saveLedgerFilter(@CurrentUser() u: AuthUser, @Body() d: SavedFilterDto) { return this.filters.save(u, 'ledgers', d); }
+  @Delete('ledgers/saved-filters/:id') @RequirePerm('mst.ledger.view') deleteLedgerFilter(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.filters.remove(u, 'ledgers', id); }
   @Get('ledgers') @RequirePerm('mst.ledger.view') ledgers(@CurrentUser() u: AuthUser, @Query() q: MasterListQuery) { return this.svc.listLedgers(u, q); }
   @Get('ledgers/:id') @RequirePerm('mst.ledger.view') ledger(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.svc.getLedger(u, id); }
   @Post('ledgers') @RequirePerm('mst.ledger.create') addLedger(@CurrentUser() u: AuthUser, @Body() d: LedgerDto) { return this.named(u, this.svc.createLedger(u, d)); }
@@ -269,5 +333,5 @@ export class MastersController {
   @Post('ledgers/:id/reject') @HttpCode(200) @RequirePerm('mst.ledger.approve') rejectledger(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: RejectDto) { return this.approval.reject(u, 'ledger', id, d.rowVersion, d.reason); }
 }
 
-@Module({ providers: [MastersService, MasterApprovalService], controllers: [MastersController], exports: [MasterApprovalService] })
+@Module({ providers: [MastersService, MasterApprovalService, SavedFiltersService], controllers: [MastersController], exports: [MasterApprovalService] })
 export class MastersModule {}

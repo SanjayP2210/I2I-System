@@ -1,29 +1,29 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-10. Phase 1 gaps 4 and 5 (Registered Devices, master approval) are on `feat/phase1-devices-master-approval`, based on `main` at ef4e9c0 (gap 3 merged in PR #4).
+Last updated 2026-12-10. **Phase 1 is closed** (close-out on `feat/phase1-closeout`, based on `main` at 56e1c49 with gaps 4 and 5 merged in PR #5). Next: Phase 2.
 
 ## Summary
 
 | Phase (14_BUILD_PLAN) | State |
 |---|---|
-| 0 | Done. Build and tests pass locally; GitHub Actions runs them on every push (`.github/workflows/ci.yml`; not yet run on GitHub, because the branch is not pushed) |
-| 1 | Partly built. Role Master (12 seeded roles per company), users with branch access, branches, financial years, settings, audit log, Excel import and three masters (party, item, ledger) work; branch and year are chosen after sign-in. The rest of the Phase 1 scope in `14_BUILD_PLAN.md` is not started (known issue 9) |
+| 0 | Done. Build and tests run locally and on GitHub Actions on every push (`.github/workflows/ci.yml`: build, unit, e2e, and the Playwright path) |
+| 1 | **Closed 2026-12-10.** Every Phase 1 "done when" in `14_BUILD_PLAN.md` holds: masters are created, approved (maker-checker) and imported; permissions hide screens and the server refuses the rest. Phase-end checks pass: unit and API tests, the Playwright path, the Swagger export `docs/openapi.json`, the demo guide `docs/DEMO_PHASE1.md`. Carried on: Sales' own-party scope (Phase 2), godown storage locations (Phase 3) |
 | 2 to 6 | Not started |
 
 ## What is built
 
 **API (`apps/api`).** Auth (login with company code, username and password, returning the user's branches and the company's years; refresh; logout; me), branch and financial year of every request (X-Branch, X-FY; checked against sys_user_branch and the company's years), Branch and Financial Year masters, Role Master (per-screen grid from the permission catalog, approval limits, hidden fields; the 12 seeded roles per company; Admin editable but keeps Role Master: Edit and Users: Edit; never zero active Admins), users, settings, audit log (write and list), masters (party, item, ledger; deactivate, never delete), Excel import (parties, items; dry run, clean rows only), numbering service (invoices one series per GSTIN, other documents per branch, both per financial year; refusing a closed year; gap-free under concurrent saves; {B} token; `OP` for orders; company patterns for invoices and gate passes; Number Series API: series own their pattern, padding and restart rule, fixed once a number is issued), WorkflowModule: approval rules API and ApprovalService (chain by document type, step and amount band; maker-checker; above the limit moves to the next step; audited; for Phase 2 documents to call). Migrations: `init`, `std_columns_and_perm_keys`, `auth_sessions`, `role_keys_and_catalog`, `standard_columns`, `branch_and_fy`, `invoice_series_per_gstin`, `phase1_masters`, `link_masters`, `gst_standard_slabs_and_hsn_rates`, `numbering_and_approval_rules`.
 
-**Web (`apps/web`).** 13 pages: login, choose branch and year (skipped with one branch and a current year; Change link in the sidebar footer), home, branches, financial years, Role Master, users, settings, audit log, data import, party, item and ledger masters, Number Series and Approval Rules (with a "Who approves?" check). Admin pages are under `/admin/*`; old `/system/*` links redirect. Sidebar grouped Masters and System, an icon per page; collapsed, it becomes a rail of icons with tooltips. Ctrl+K jumps to any page the user may open.
+**Web (`apps/web`).** 13 pages: login, choose branch and year (skipped with one branch and a current year; Change link in the sidebar footer), home, branches, financial years, Role Master, users, settings, audit log, data import, party, item and ledger masters, Number Series and Approval Rules (with a "Who approves?" check). Admin pages are under `/admin/*`; old `/system/*` links redirect. Sidebar grouped by cluster (Accounts, Masters, System; 07 and 13), an icon per page; collapsed, it becomes a rail of icons with tooltips. Ctrl+K jumps to any page the user may open. Master lists have filters, saved filters and Export (with the Export right).
 
 **Branding.** Product name I2I ERP System. Logo files are in `brand/` (source) and `apps/web/public/brand/` (served copies). Favicons, tab titles "<Page name> | I2I ERP System", a `<Logo>` component (full and mark) on the login page and in the sidebar header, a collapse toggle, and Space Grotesk (self-hosted, `@fontsource/space-grotesk`) for the wordmark and headings. Swagger title: I2I ERP System API.
 
 **Access control.** The access token lives 15 minutes and carries identity only. AuthGuard reloads the user's active flag, roles and permissions from the database on every request, scoped by tenant, so deactivation, a removed role or a changed role is refused on the very next request. Refresh tokens are opaque, stored as hashes in `sys_user_device`, rotate on every use, and are revoked on sign-out, deactivation and password reset. The web app refreshes once on a 401 and signs out if that fails.
 
 **Tests** (all green on 2026-12-09, branch `feat/branch-and-fy`).
-- Unit: API 54 (Jest), web 44 (vitest). `npm test`.
-- E2E: 128 (Jest + Supertest), each run on its own database that is created, migrated and dropped (see below). Run three times in a row on 2026-12-09, all green. `npm run test:e2e` (needs `npm run db:up`). Covers tenant isolation for parties, items, ledgers, users, roles, audit log and settings; 401 and 403 on every route, found automatically from the app; hidden fields on read, write and audit; approval limits and maker-checker; per-request refusal after deactivation, role removal or permission change; refresh rotation and sign-out; seeded roles, Admin without bypass, locked Admin rights, any action includes View, never zero active Admins; 409 on a stale save for every editable resource; standard columns on every table, every foreign key indexed, enum checks, numeric types; numbering under 25 simultaneous saves, per FY and per company, company patterns and their rules; hidden fields on Excel import and on Admin; audit rolled back with the change; the list envelope on every list and the error shape for every status; branch and year masters (rules, 409, isolation); branch scope (login choices, no branch, refused branch or year, next-request effect, inactive branch); per-branch numbering and closed years; Admin grant of new permission keys (migration re-run, and every catalog key covered by a migration).
-- Browser: 32 checks in headless Edge, run by hand (driver kept outside the repo).
+- Unit: API 98 (Jest), web 57 (vitest). `npm test`.
+- E2E: 271 (Jest + Supertest; 2026-12-10), each run on its own database that is created, migrated and dropped (see below). Run three times in a row on 2026-12-09, all green. `npm run test:e2e` (needs `npm run db:up`). Covers tenant isolation for parties, items, ledgers, users, roles, audit log and settings; 401 and 403 on every route, found automatically from the app; hidden fields on read, write and audit; approval limits and maker-checker; per-request refusal after deactivation, role removal or permission change; refresh rotation and sign-out; seeded roles, Admin without bypass, locked Admin rights, any action includes View, never zero active Admins; 409 on a stale save for every editable resource; standard columns on every table, every foreign key indexed, enum checks, numeric types; numbering under 25 simultaneous saves, per FY and per company, company patterns and their rules; hidden fields on Excel import and on Admin; audit rolled back with the change; the list envelope on every list and the error shape for every status; branch and year masters (rules, 409, isolation); branch scope (login choices, no branch, refused branch or year, next-request effect, inactive branch); per-branch numbering and closed years; Admin grant of new permission keys (migration re-run, and every catalog key covered by a migration).
+- Browser: the Phase 1 Playwright path (`e2e/phase1.spec.ts`, `npm run test:ui` after `npm run build`; own database `erp_ui`, recreated per run; `PW_CHANNEL=msedge` uses the installed Edge) passes locally and runs in CI. The 32 older hand-run Edge checks are kept outside the repo.
 - Build: `npm run build` passes. On Windows, `prisma generate` (first step of the API build, and of every migration) cannot replace the query-engine DLL while `npm run dev:api` is running: stop the dev API first.
 
 **Known limitations.**
@@ -34,7 +34,8 @@ Last updated 2026-12-10. Phase 1 gaps 4 and 5 (Registered Devices, master approv
 - Role Master and the user form load roles with one page of 100; a company with more roles than that would need paging there.
 - Approval rules and limits are tested on ApprovalService; no document has an approve endpoint until Phase 2.
 - Number Series: a change of pattern in Settings starts new series only; a series already used keeps its own pattern (gap-free). The page lists only active branches.
-- Not built yet from 13_UX_GUIDELINES: the 5-open-items strip, saved filters, column chooser, export, record timeline, document search in Ctrl+K (pages only for now).
+- Not built yet from 13_UX_GUIDELINES: the 5-open-items strip, column chooser, group by, print, bulk approve, record timeline, document search in Ctrl+K (pages only for now). Saved filters and export are built on master lists.
+- The per-address sign-in limit is in memory per API instance and sees the proxy's address unless the API is told to trust the proxy (set when deploying behind one).
 
 **E2E runs are isolated (fixed 2026-12-09).** The intermittent failure of a whole e2e suite (the sessions suite, once) had this cause: every run emptied one shared database, erp_e2e, at its start, so a run started while another was going wiped the first run's test data mid-suite. Reproduced by starting two runs 25 s apart; the first failed. The overlapping run was not found: erp-68 and erp-88, the sessions still open, had not run the suite, so it was probably a session that has since closed. Now each run creates its own database (`<base>_<UTC time>_<random>`), migrates it and drops it at the end; leftovers older than 6 h are dropped at the next start (`test/e2e-db.ts`, `test/run-isolation.e2e-spec.ts`).
 
@@ -42,7 +43,18 @@ Last updated 2026-12-10. Phase 1 gaps 4 and 5 (Registered Devices, master approv
 
 **Repository.** `origin` is github.com/SanjayP2210/I2I-System, branch `main`. `.env` is ignored and untracked; the only env file tracked is `.env.example`, which holds no secrets.
 
-## In progress: Phase 1 gaps 4 and 5 (branch `feat/phase1-devices-master-approval`)
+## Done: Phase 1 close-out (branch `feat/phase1-closeout`, 2026-12-10)
+
+1. Ledger import: `POST /import/ledgers` (code, name, group, openingbalance), dry run, clean rows only, duplicates per company, hidden `opening_balance` (new hideable field) dropped, submitted when master approval is on, audited IMPORT. Data Import offers Ledgers.
+2. Pending Approvals: menu and route open for anyone with Approve on parties, items or ledgers (`can()` takes a list: any one); the page shows only the lists they may approve.
+3. Password policy (packages/shared `password-policy`): company minimum (setting passwordMinLength, 8 to 64), not containing the username, not a common password; on user create, reset and own change (400 WEAK_PASSWORD). Sign-in limits: settings loginMaxFailures (default 5) and loginLockMinutes (default 15) lock a username (columns `failed_logins`, `locked_until`), refused with 429 TOO_MANY_ATTEMPTS and a message saying how long to wait, audited once as LOGIN_LOCKED; a successful sign-in or an admin password reset clears it; failures per client address limited too (env LOGIN_IP_MAX_FAILURES, LOGIN_IP_WINDOW_MINUTES).
+4. Sidebar grouped by cluster: Accounts (ledger, currency, payment terms), Masters, System, in the order of 07 and 13 (`CLUSTERS`).
+5. Saved filters (table `sys_saved_filter`, per user and list) and Export to .xlsx (the list's `.export` key; hidden-field columns dropped; audited EXPORT; at most 10,000 rows) on party, item, ledger and every reference master list; filters isActive, party type, ledger group, approval status.
+6. Phase-end checks: Playwright path `e2e/phase1.spec.ts` (in CI), `docs/openapi.json` (`npm run docs:openapi`; e2e test keeps it current), demo guide `docs/DEMO_PHASE1.md`.
+
+No new permission keys (export uses the existing Export keys, saved filters the View keys; the every-key Admin test still passes). Migration `phase1_closeout`. Tests: API unit 98, web 57, e2e 271 (new `phase1-closeout`, 23 tests), Playwright 1; all green on 2026-12-10.
+
+## Done: Phase 1 gaps 4 and 5 (merged in PR #5)
 
 Part 1, Registered Devices (done 2026-12-10): `sys_device`, `sys_user_device.device_id`, migration `registered_devices`; setting `deviceApprovalRequired` (off by default); held sign-in (`DEVICE_PENDING`) with Admins and a company's first sign-in exempt; the guard refuses a blocked device on its next request; page `/admin/devices`, own devices on `/profile`; keys `sys.device.*` granted to Admin. Tests: unit `devices.spec`, e2e `devices` (held and approved, blocked refusal, refresh refused, own-device block refused, 409, isolation, audit).
 
@@ -50,7 +62,7 @@ Part 2, master approval (done 2026-12-10): `approval_status`, `entered_by`, `app
 
 Tests now: API unit 88, web 50, e2e 248, all green on 2026-12-10.
 
-Next: push, CI, PR review. Known limit: the Pending Approvals nav item and route need `mst.party.approve`; an approver of items or ledgers only uses the list's status filter (`?approvalStatus=SUBMITTED`) instead.
+Known limit fixed at the close-out: Pending Approvals now opens for any approver of parties, items or ledgers.
 
 ## Done: Phase 1 gap 3, Number Series and Approval Rules (merged in PR #4)
 
@@ -89,7 +101,7 @@ Next (fresh session):
 | 6 | Phase 0 build; confirm CI | **Fixed** (commit 3): `.github/workflows/ci.yml` installs, builds, runs unit tests and e2e tests on a Postgres 16 service | Confirm the first run once the branch is pushed | The workflow runs the same commands that pass locally |
 | 7 | Orders under `sal` | **Fixed** (commit 1): orders under `ord`, invoice `dis.invoice`, sales return `ser.sales_return`, singular `sys` resources; stored role rights migrated (`role_keys_and_catalog`) | None | Unit `roles/catalog.spec.ts`; e2e `roles-and-admins` refuses old keys |
 | 8 | New orders `OP`, `OB` only a legacy status | **Fixed** (commit 2): series `OP`; order and document status codes and transitions in `packages/shared/src/statuses.ts` | None | Unit `numbering.spec`, `statuses.spec`; e2e `numbering` (OP numbers, OB refused as a series) |
-| 9 | Phase 1 gaps in 14_BUILD_PLAN | Partly open. Done: refresh tokens, per-request permissions, cross-tenant role check, e2e for isolation and guards; **branch and financial year** (branch `feat/branch-and-fy`). Done also: invoice series per GSTIN; the reference masters and Profile (branch `feat/phase1-masters`). Done also: Number Series and Approval Rules pages (branch `feat/phase1-numbering-approvals`). Done also: Registered Devices (branch `feat/phase1-devices-master-approval`). Done also: maker-checker on masters (same branch). Not started: ledger import | Each gap as its own step | Each with its own tests |
+| 9 | Phase 1 gaps in 14_BUILD_PLAN | **Closed** (2026-12-10): every gap in 14 "Phase 1 gaps" is built and tested; the last ones (ledger import, approvals menu for every master approver, password policy, sign-in limits, sidebar clusters, saved filters and export) at the Phase 1 close-out | None | e2e `phase1-closeout`, Playwright `e2e/phase1.spec.ts` |
 
 ## Code compared with the docs (2026-12-08)
 
@@ -169,11 +181,11 @@ Plan column: **Fix** = with the known issues; **Gap** = part of known issue 9; *
 
 Every page in `07_PAGES_AND_ROUTES.md`, with its phase. **Built**: the page covers its phase scope in 08 and 03. **Partly built**: the page exists but documented parts are missing (listed). **Not started**: no page.
 
-Totals: 72 pages in 07. Built 13, partly built 8, not started 51.
+Totals (rows below): built 18, partly built 6, not started 49.
 
 | Cluster | Page | Route (07) | Phase | Status | What exists, what is missing |
 |---|---|---|---|---|---|
-| Shell | Login | /login | 1 | Partly built | Company code, username, password, refresh tokens; a user without a branch cannot sign in. Missing: device check |
+| Shell | Login | /login | 1 | Built | Company code, username, password, refresh tokens; a user without a branch cannot sign in; device approval (Registered Devices); password policy; sign-in lock after the company's limit of failures (429 with a clear message, audited LOGIN_LOCKED) and a limit per client address |
 | Shell | Choose branch and year | /context | 1 | Built | After sign-in (skipped with one branch and a current year) and from the sidebar; sent as X-Branch and X-FY |
 | Shell | My work | /my-work | 2 | Not started | Home (`/`) lists the pages the user may open |
 | Shell | Global search results | /search | 2 | Not started | Ctrl+K finds pages only |
@@ -218,7 +230,7 @@ Totals: 72 pages in 07. Built 13, partly built 8, not started 51.
 | G Accounts | Ledger View | /accounts/ledger | 4 | Not started | |
 | G Accounts | Party Balance | /accounts/party-balance | 4 | Not started | |
 | G Accounts | Receivables | /accounts/receivables | 4 | Not started | |
-| G Accounts | Ledger Master | /masters/ledgers | 1 | Partly built | Code, name, fixed group (asset, liability, income, expense), opening balance. Missing: account groups master, party link, GST nature, payment term, Excel import, maker-checker |
+| G Accounts | Ledger Master | /masters/ledgers | 1 | Partly built | Code, name, fixed group (asset, liability, income, expense), opening balance. Excel import, maker-checker, filters by group, saved filters, export. Missing: account groups master, party link, GST nature, payment term (Phase 4 needs) |
 | G Accounts | Currency Master | /masters/currencies | 1 | Built | Code (fixed), name, symbol, rate to INR (INR always 1); 8 common currencies seeded without rates |
 | G Accounts | Payment Terms | /masters/payment-terms | 1 | Built | Code, name, advance and balance % (add up to 100), trigger (order, dispatch, delivery, invoice), days |
 | H After-sales | Service Request | /service/requests | 5 | Not started | |
@@ -233,7 +245,7 @@ Totals: 72 pages in 07. Built 13, partly built 8, not started 51.
 | I Admin and masters | Godowns | /masters/godowns | 1 | Built | Branch, code, name, address. Storage locations (rack, bin) come with Stores, Phase 3 |
 | I Admin and masters | Machines | /masters/machines | 1 | Built | Model, name, category, warranty months |
 | I Admin and masters | Item Master | /masters/items | 1 | Partly built | Code, name, unit and HSN from their masters (GST rate from the HSN code), sales and purchase rate (purchase rate hidden per role); Excel import by unit and HSN code. Missing: group, category, type, source, serial flag, usage flags, vendor price grid, godown min and max, part-code prefix, maker-checker |
-| I Admin and masters | User Master | /admin/users | 1 | Partly built | Create, edit, deactivate, reset password, roles and branches from the same tenant only. Missing: reporting head, mobile, department |
+| I Admin and masters | User Master | /admin/users | 1 | Partly built | Create, edit, deactivate, reset password (password policy; a reset lifts a sign-in lock, shown on the form), roles and branches from the same tenant only. Missing: reporting head, mobile, department |
 | I Admin and masters | Role Master | /admin/roles | 1 | Partly built | Per-screen grid of the permission catalog, approval limit on Approve, hidden fields, user count per role, the 12 seeded roles (Admin editable, locked rights). Missing: Users tab, copy rights from another role, "who can do this screen" search |
 | I Admin and masters | Registered Devices | /admin/devices | 1 | Built | Approve, block, rename; own devices on /profile; approval is a company setting |
 | I Admin and masters | Number Series | /admin/numbering | 1 | Built | Per branch, invoices per GSTIN; preview; pattern fixed once used |
@@ -241,12 +253,12 @@ Totals: 72 pages in 07. Built 13, partly built 8, not started 51.
 | I Admin and masters | Audit and Override Log | /admin/audit | 1 | Partly built | Audit list with filters, hidden fields removed per viewer. Missing: override log (with invoice clearance, Phase 2), reason column |
 | I Admin and masters | Branches | /admin/branches | 1 | Built | Code (fixed), name, GSTIN, state from the state master (must match the GSTIN), address, active; the creator works in the new branch; at least one active branch |
 | I Admin and masters | Financial Years | /admin/financial-years | 1 | Built | 1 April to 31 March; one current year, which must be open; closing a year stops new numbers |
-| I Admin and masters | Settings | /admin/settings | 1 | Built | Challan before invoice, stock valuation, GSP provider and username, number patterns for invoices and gate passes. GSP secrets come with the GSP integration (Phase 2) |
-| I Admin and masters | Data Import | /admin/import | 1 | Partly built | Parties, items, cities and HSN codes, dry run, row errors, clean rows only. Missing: ledger import (Phase 1), BOM import (Phase 2) |
+| I Admin and masters | Settings | /admin/settings | 1 | Built | Challan before invoice, stock valuation, GSP provider and username, number patterns for invoices and gate passes, device and master approval, shortest password, failed sign-ins before a lock and its length. GSP secrets come with the GSP integration (Phase 2) |
+| I Admin and masters | Data Import | /admin/import | 1 | Built | Parties, items, ledgers, cities and HSN codes: dry run, row errors, duplicates, clean rows only; hidden fields dropped; imported masters submitted when master approval is on. BOM import comes with BOM (Phase 2) |
 | I Admin and masters | Communication | /admin/communication | 5 | Not started | |
 | I Admin and masters | Staff Expenses | /expenses | 5 | Not started | |
 
 ## Next
-1. Review and merge `feat/phase1-devices-master-approval`.
-2. Last Phase 1 gap: ledger import. Then walk the Phase 1 "done when" in the browser and record it here.
-3. Phase 2, starting with Quotation and Order Entry (fields in `12_SALES_SCREEN_REFERENCE.md`). Document routes take `@Context()` and filter by branch and year.
+1. Review and merge `feat/phase1-closeout` (Phase 1 close-out).
+2. Phase 2, starting with Quotation and Order Entry (fields in `12_SALES_SCREEN_REFERENCE.md`). Document routes take `@Context()` and filter by branch and year.
+3. Sales own-party scope (carried from Phase 1) with Quotation and Order Entry.

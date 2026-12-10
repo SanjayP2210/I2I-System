@@ -7,6 +7,7 @@ export * from './context';
 export * from './standard-data';
 export * from './devices';
 export * from './master-approval';
+export * from './password-policy';
 
 /** Fields a role can hide (sys_role_hidden_field), stored snake_case; API rows use camelCase. */
-export const HIDEABLE_FIELDS = ['purchase_rate', 'cost_price', 'margin', 'bank_details'] as const;
+export const HIDEABLE_FIELDS = ['purchase_rate', 'cost_price', 'margin', 'bank_details', 'opening_balance'] as const;

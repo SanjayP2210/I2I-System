@@ -8,6 +8,7 @@ import { useAuth } from '@/lib/auth';
 import { can } from '@/lib/permissions';
 import { Branch, Page, Role, User } from '@/lib/types';
 import { FormPage, useSave } from '@/components/form';
+import { formatDateTime } from '@/lib/format';
 import { Alert, Checkbox, Field, Input, Loading, PageHeader } from '@/components/ui';
 
 const base = z.object({
@@ -59,13 +60,16 @@ export default function UserForm() {
       <PageHeader title={isNew ? 'New user' : u!.fullName} description={isNew ? 'Sign-in account' : `Username ${u!.username}`} />
       <FormPage onSubmit={submit} saving={save.isPending} canSave={canSave} backTo="/admin/users" error={save.error}>
         <fieldset disabled={!canSave} className="space-y-6">
+          {u?.lockedUntil && new Date(u.lockedUntil) > new Date() && (
+            <Alert tone="info">Sign-in is locked until {formatDateTime(u.lockedUntil)} after too many failed attempts. Set a new password to unlock now.</Alert>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Username" htmlFor="username" error={errors.username?.message} hint={isNew ? undefined : 'Usernames cannot be changed'}>
               <Input id="username" autoComplete="off" disabled={!isNew} {...register('username')} />
             </Field>
             <Field label="Full name" htmlFor="fullName" error={errors.fullName?.message}><Input id="fullName" {...register('fullName')} /></Field>
             <Field label="Email" htmlFor="email" error={errors.email?.message}><Input id="email" type="email" {...register('email')} /></Field>
-            <Field label={isNew ? 'Password' : 'New password'} htmlFor="password" error={errors.password?.message} hint={isNew ? 'At least 8 characters' : 'Leave blank to keep the current password'}>
+            <Field label={isNew ? 'Password' : 'New password'} htmlFor="password" error={errors.password?.message} hint={isNew ? 'Company minimum length; not the username or a common password' : 'Leave blank to keep the current password. Setting one also lifts a sign-in lock.'}>
               <Input id="password" type="password" autoComplete="new-password" {...register('password')} />
             </Field>
           </div>

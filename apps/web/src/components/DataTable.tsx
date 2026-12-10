@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { api, errorText, qs } from '@/lib/api';
 import { Page } from '@/lib/types';
+import { applyFilterParams, filterParamsOf } from '@/lib/listParams';
 import { Alert, Button, cn, Input } from './ui';
 
 const PAGE_SIZE = 25;
@@ -13,13 +14,15 @@ const PAGE_SIZE = 25;
  * Server-paged list backed by ?q=&page= in the URL, so Back returns to the same page and search.
  * The API returns { items, total, page, pageSize } and caps pageSize at 100.
  */
-export function useServerList<T>(key: string, path: string) {
+export function useServerList<T>(key: string, path: string, filterKeys: readonly string[] = []) {
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
   const page = Math.max(1, Number(params.get('page') ?? 1) || 1);
+  /** q and the list's own filters (type, isActive, ...): what a saved filter keeps and an export uses. */
+  const filters = filterParamsOf(params, filterKeys);
   const query = useQuery({
-    queryKey: [key, 'list', q, page],
-    queryFn: () => api<Page<T>>(path + qs({ q, page, pageSize: PAGE_SIZE })),
+    queryKey: [key, 'list', filters, page],
+    queryFn: () => api<Page<T>>(path + qs({ ...filters, page, pageSize: PAGE_SIZE })),
     placeholderData: keepPreviousData,
   });
   const set = (next: { q?: string; page?: number }) => {
@@ -28,8 +31,17 @@ export function useServerList<T>(key: string, path: string) {
     if (next.page !== undefined) { next.page > 1 ? p.set('page', String(next.page)) : p.delete('page'); }
     setParams(p, { replace: true });
   };
-  return { q, page, pageSize: PAGE_SIZE, query, setSearch: (v: string) => set({ q: v }), setPage: (n: number) => set({ page: n }) };
+  const setFilter = (k: string, v: string) => {
+    const p = new URLSearchParams(params);
+    v ? p.set(k, v) : p.delete(k);
+    p.delete('page');
+    setParams(p, { replace: true });
+  };
+  const applyFilters = (next: Record<string, string>) => setParams(applyFilterParams(params, filterKeys, next), { replace: true });
+  return { key, path, q, page, pageSize: PAGE_SIZE, query, filters, filterKeys, setSearch: (v: string) => set({ q: v }), setPage: (n: number) => set({ page: n }), setFilter, applyFilters };
 }
+
+export type ServerList<T> = ReturnType<typeof useServerList<T>>;
 
 /** Search box that applies after the user pauses typing. */
 export function SearchBox({ value, onChange, placeholder = 'Search…' }: { value: string; onChange: (v: string) => void; placeholder?: string }) {

@@ -80,10 +80,14 @@ model User {
   email             String?
   passwordHash      String       @map("password_hash")
   isActive          Boolean      @default(true) @map("is_active")
+  // Sign-in rate limit (settings loginMaxFailures, loginLockMinutes): failed sign-ins in a row, and the lock they caused.
+  failedLogins      Int          @default(0) @map("failed_logins")
+  lockedUntil       DateTime?    @map("locked_until")
   roles             UserRole[]
   branches          UserBranch[]
   devices           UserDevice[]
   registeredDevices Device[]
+  savedFilters      SavedFilter[]
   createdAt         DateTime     @default(now()) @map("created_at")
   createdBy         String?      @map("created_by") @db.Uuid
   updatedAt         DateTime     @default(now()) @updatedAt @map("updated_at")
@@ -301,6 +305,27 @@ model Device {
   @@index([userId])
   @@index([tenantId, status])
   @@map("sys_device")
+}
+
+/// Saved filters (13_UX_GUIDELINES): a user's own named filters per list (list_key: parties, items, ledgers, states, ...).
+model SavedFilter {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listKey    String   @map("list_key")
+  name       String
+  params     Json     @default("{}") // the list's query parameters, e.g. { "q": "steel", "isActive": "true" }
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+
+  @@unique([tenantId, userId, listKey, name])
+  @@index([userId])
+  @@map("sys_saved_filter")
 }
 
 model AuditLog {

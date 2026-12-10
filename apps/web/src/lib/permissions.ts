@@ -9,8 +9,10 @@ export interface PermissionHolder {
  * True if the user holds the permission. Admin is no exception: its rights come from its role, which can be
  * edited in Role Master, so the list from the server is the whole truth.
  */
-export function can(user: PermissionHolder | null | undefined, permission: string): boolean {
-  return !!user && user.permissions.includes(permission);
+export function can(user: PermissionHolder | null | undefined, permission: string | readonly string[]): boolean {
+  if (!user) return false;
+  // A list means any one of them, e.g. Pending Approvals opens for an approver of parties, items or ledgers.
+  return typeof permission === 'string' ? user.permissions.includes(permission) : permission.some((p) => user.permissions.includes(p));
 }
 
 /** True if the user's roles hide this field (snake_case name, e.g. purchase_rate). */

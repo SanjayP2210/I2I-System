@@ -95,7 +95,7 @@ Every request is scoped by the tenant in the token, and by the branch and financ
 - Routes that write branch-owned data (documents, from Phase 2) take `@Context() ctx: WorkContext` and filter every query by `ctx.tenantId`, `ctx.branchId` and the year; without both headers they return 400 `CONTEXT_REQUIRED`. Numbering (`NumberingService.next(ctx, docType, tx)`) is per branch and year.
 - Masters, users, roles and settings are company-wide: they accept the headers (and check them) but do not filter by them.
 
-All routes are documented in Swagger and exported to docs/ on each release.
+All routes are documented in Swagger and exported to `docs/openapi.json` at the end of each phase (`npm run docs:openapi`).
 
 #### Key endpoints
 
@@ -107,6 +107,10 @@ All routes are documented in Swagger and exported to docs/ on each release.
 | Master approval | GET /masters/{parties,items,ledgers}?approvalStatus=&usable=true (usable: approved and active, for document pickers); POST /masters/{parties,items,ledgers}/:id/approve { rowVersion } and /:id/reject { rowVersion, reason } (mst.<master>.approve). Create and update take an optional `draft`. Codes: `NOT_SUBMITTED`, `REASON_REQUIRED` (400), `MAKER_CHECKER` (403), `MASTER_NOT_APPROVED` (from `MasterApprovalService.assertUsable`, which Phase 2 documents call). Every master response has `approvalStatus`, `enteredByName`, `approvedByName` |
 | Number series | GET /numbering/series?fyCode=&docType=&branchId= (every series of the year, stored or not yet used, with `nextNumber`, `lastNumber`, `issued`, `locked`); GET /numbering/series/:id; POST /numbering/series (docType, fyCode, branchId: for invoices any branch on the GSTIN; pattern with a bare `{N}`, padding 1 to 9, restartRule, optional startNo); PUT /numbering/series/:id with rowVersion. A series that has issued numbers refuses a new pattern, padding or next number with 400 `SERIES_IN_USE` (sys.numbering.*) |
 | Approval rules | GET, POST /workflow/approval-rules; GET, PUT /workflow/approval-rules/:id (rowVersion); GET /workflow/approval-rules/chain?docType=&amount= (the steps that amount would follow). Codes: `DOC_TYPE_UNKNOWN`, `BAND_INVALID`, `BAND_OVERLAP`, `ROLE_CANNOT_APPROVE`, `ROLE_INACTIVE` (sys.approval_rule.*) |
+| Sign-in limits and password policy | POST /auth/login answers 429 `TOO_MANY_ATTEMPTS` { message, retryAfterSeconds } while a username is locked (settings loginMaxFailures, loginLockMinutes; audited once as LOGIN_LOCKED) or a client address has too many failures (LOGIN_IP_MAX_FAILURES, default 50 per LOGIN_IP_WINDOW_MINUTES, default 15; in memory per API instance). Every password set (POST /users, PUT /users/:id, POST /auth/password) checks the policy: 400 `WEAK_PASSWORD` with fieldErrors (shorter than passwordMinLength, contains the username, a common password) |
+| Master list export and saved filters | GET /masters/<list>/export?<the list's filters> (.xlsx download, `<module>.<resource>.export`; at most 10,000 rows, else 400 `EXPORT_TOO_LARGE`; hidden-field columns left out; audited EXPORT). GET, POST /masters/<list>/saved-filters { name, params } and DELETE /masters/<list>/saved-filters/:id (the list's View key; the user's own filters only, a name saved again replaces it). <list>: parties, items, ledgers and every reference master. Lists take ?isActive=; parties ?type=, ledgers ?group= |
+| Excel import | POST /import/{parties,items,ledgers,cities,hsn}?dryRun=true|false (sys.import.create): dry run reports clean rows, errors per Excel row and duplicates; import saves only clean rows. Ledgers: code, name, group, openingbalance. Hidden fields are dropped from the rows; with master approval on, imported parties, items and ledgers are submitted |
+| API description | Swagger at /docs; exported to `docs/openapi.json` with `npm run docs:openapi` (an e2e test fails when the file misses a route) |
 | Current user with permissions | GET /auth/me (kept, 01_DECISIONS #33): also the branch and year choices and the context of the request |
 | My work inbox | GET /my-work (approvals, QC, hard stops, ageing) |
 | Global search | GET /search?q= |
@@ -141,5 +145,5 @@ All routes are documented in Swagger and exported to docs/ on each release.
 | E-invoice and e-way bill | IntegrationsModule wraps the GST provider. Calls run as background jobs with retries; the request and response are stored in int_einvoice_log; the IRN and acknowledgement are copied to the invoice. |
 | Stock posting | Accepting QC lines, issuing to production and dispatch append rows to sto_stock_ledger in the same transaction; balances are a view. |
 | Open items | Issuing an invoice or vendor bill writes an acc_open_item; receipts and payments settle it through acc_allocation. |
-| Import | One import tool per master (party, item, ledger, BOM) with a validation report, duplicate check on GSTIN and name, and a dry run. |
-| Backup and security | Daily database backups, encrypted files, password policy, device approval, rate limits and an access log. |
+| Import | One import tool per master (party, item, ledger, BOM) with a validation report, duplicate check on GSTIN and name, and a dry run. Built: parties, items, ledgers, cities, HSN codes (ImportModule); BOM in Phase 2. |
+| Backup and security | Daily database backups, encrypted files, password policy, device approval, rate limits and an access log. Built: password policy (packages/shared password-policy), sign-in lock per username and per client address (AuthModule, login-limits), device approval, audit of sign-ins and locks. |

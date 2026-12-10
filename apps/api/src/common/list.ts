@@ -1,11 +1,13 @@
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 
 /** Query of every list endpoint: ?q=&page=&pageSize= (pageSize at most 100, default 25). */
 export class ListQuery {
   @IsOptional() @IsString() q?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize?: number;
+  /** Active or inactive records only, on lists whose rows have an active flag (masters). */
+  @IsOptional() @IsIn(['true', 'false']) isActive?: string;
 }
 
 /** Every list endpoint returns this envelope (01_DECISIONS #33). */

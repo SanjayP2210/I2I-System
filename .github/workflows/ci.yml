@@ -1,5 +1,5 @@
 # Build and test on every push and pull request (01_DECISIONS #35).
-# Same steps as a developer runs locally: npm run build, npm test, npm run test:e2e.
+# Same steps as a developer runs locally: npm run build, npm test, npm run test:e2e, npm run test:ui.
 name: CI
 
 on:
@@ -54,3 +54,21 @@ jobs:
 
       - name: End-to-end tests (API against Postgres)
         run: npm run test:e2e
+
+      # Phase-end browser path (14_BUILD_PLAN): sign in, branch and year, party, item, number series, approval rule.
+      # Runs on its own throwaway database (erp_ui) with sample data; see playwright.config.ts and e2e/start-api.cjs.
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser path (Playwright)
+        run: npm run test:ui
+        env:
+          UI_DATABASE_URL: postgresql://erp:erp@localhost:5433/erp_ui
+
+      - name: Keep the Playwright trace of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: test-results/
+          retention-days: 7

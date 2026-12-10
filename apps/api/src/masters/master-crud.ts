@@ -1,5 +1,5 @@
 import {
-  Body, Controller, Get, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Type, ValidationPipe,
+  Body, Controller, Delete, Get, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Type, ValidationPipe,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
@@ -9,6 +9,7 @@ import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
 import { validationFailed } from '../common/errors';
 import { listPage, paging } from '../common/list';
 import { assertVersionMatched, versionBump } from '../common/versioning';
+import { ExportColumn, exportList, SavedFilterDto, SavedFiltersService } from '../common/list-tools';
 
 type Tx = Prisma.TransactionClient;
 type Row = Record<string, unknown> & { id: string };
@@ -39,20 +40,41 @@ export interface MasterConfig {
 }
 
 export class MasterService {
-  constructor(private prisma: PrismaService, private audit: AuditService, readonly cfg: MasterConfig) {}
+  constructor(private prisma: PrismaService, readonly audit: AuditService, readonly cfg: MasterConfig) {}
 
   private table(db: Tx | PrismaService) {
     return (db as unknown as Record<string, any>)[this.cfg.model];
   }
 
-  async list(u: AuthUser, q: Record<string, unknown>) {
-    const p = paging(q as { page?: number; pageSize?: number });
+  private where(u: AuthUser, q: Record<string, unknown>) {
     const text = typeof q.q === 'string' && q.q ? q.q : undefined;
-    const where = {
+    return {
       tenantId: u.tenantId,
       ...(this.cfg.filters?.(q) ?? {}),
+      ...(q.isActive === 'true' || q.isActive === 'false' ? { isActive: q.isActive === 'true' } : {}),
       ...(text ? { OR: this.cfg.search.map((f) => ({ [f]: { contains: text, mode: 'insensitive' } })) } : {}),
     };
+  }
+
+  /** Rows for an export: the list's filters, no paging. */
+  rows(u: AuthUser, q: Record<string, unknown>, take: number): Promise<Row[]> {
+    return this.table(this.prisma).findMany({ where: this.where(u, q), orderBy: this.cfg.orderBy, include: this.cfg.include, take });
+  }
+
+  /**
+   * Export columns of a simple master: its own fields in table order, a linked master by its name, without ids and
+   * the standard columns.
+   */
+  exportColumns(rows: Row[]): ExportColumn[] {
+    const skip = new Set(['id', 'tenantId', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'rowVersion']);
+    const keys = Object.keys(rows[0] ?? {}).filter((k) => !skip.has(k) && !k.endsWith('Id') && !Array.isArray(rows[0][k]));
+    const header = (k: string) => k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
+    return keys.map((k) => ({ header: header(k), field: k, ...(k === 'isActive' ? { value: (r: Row) => (r.isActive ? 'Yes' : 'No') } : {}) }));
+  }
+
+  async list(u: AuthUser, q: Record<string, unknown>) {
+    const p = paging(q as { page?: number; pageSize?: number });
+    const where = this.where(u, q);
     const [items, total] = await Promise.all([
       this.table(this.prisma).findMany({ where, orderBy: this.cfg.orderBy, include: this.cfg.include, take: p.take, skip: p.skip }),
       this.table(this.prisma).count({ where }),
@@ -104,7 +126,22 @@ export function masterController(path: string, permission: string, token: string
   @ApiTags('masters')
   @Controller(`masters/${path}`)
   class MasterController {
-    constructor(@Inject(token) readonly svc: MasterService) {}
+    constructor(@Inject(token) readonly svc: MasterService, readonly filters: SavedFiltersService) {}
+
+    // Export and saved filters come before :id, so 'export' is not read as an id.
+    @Get('export') @RequirePerm(`${permission}.export`)
+    export(@CurrentUser() u: AuthUser, @Query(pipeFor(dtos.query)) q: Record<string, unknown>) {
+      return exportList<Row>(this.svc.audit, u, path, (rows) => this.svc.exportColumns(rows), (take) => this.svc.rows(u, q, take), q);
+    }
+
+    @Get('saved-filters') @RequirePerm(`${permission}.view`)
+    savedFilters(@CurrentUser() u: AuthUser) { return this.filters.list(u, path); }
+
+    @Post('saved-filters') @RequirePerm(`${permission}.view`)
+    saveFilter(@CurrentUser() u: AuthUser, @Body(pipeFor(SavedFilterDto)) d: SavedFilterDto) { return this.filters.save(u, path, d); }
+
+    @Delete('saved-filters/:id') @RequirePerm(`${permission}.view`)
+    deleteFilter(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.filters.remove(u, path, id); }
 
     @Get() @RequirePerm(`${permission}.view`)
     list(@CurrentUser() u: AuthUser, @Query(pipeFor(dtos.query)) q: Record<string, unknown>) { return this.svc.list(u, q); }

@@ -2,7 +2,7 @@ import { BadRequestException, Controller, Injectable, Module, Param, Post, Query
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiTags } from '@nestjs/swagger';
 import * as ExcelJS from 'exceljs';
-import { PARTY_TYPES, splitGst, GST_START_DATE, DEFAULT_SETTINGS, masterStatusOnSave } from '@erp/shared';
+import { LEDGER_GROUPS, PARTY_TYPES, splitGst, GST_START_DATE, DEFAULT_SETTINGS, masterStatusOnSave } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
@@ -12,8 +12,10 @@ import { hiddenKeys, stripHiddenDeep } from '../common/hidden-fields';
 export interface RowError { row: number; message: string }
 export interface ImportReport { dryRun: boolean; total: number; valid: number; duplicates: number; errors: RowError[]; created: number }
 
-export const IMPORT_KINDS = ['parties', 'items', 'cities', 'hsn'] as const;
+export const IMPORT_KINDS = ['parties', 'items', 'ledgers', 'cities', 'hsn'] as const;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
+/** Kinds that are masters under maker-checker (05 Approval model): imported rows are submitted like any new master. */
+const APPROVAL_KINDS: readonly ImportKind[] = ['parties', 'items', 'ledgers'];
 
 const cell = (v: ExcelJS.CellValue): string => (v == null ? '' : typeof v === 'object' && 'text' in v ? String((v as any).text) : String(v)).trim();
 
@@ -52,6 +54,16 @@ export function validateItem(r: Record<string, string>) {
   const salesRate = num(r.salesrate), purchaseRate = num(r.purchaserate);
   if ([salesRate, purchaseRate].some((n) => n !== undefined && Number.isNaN(n))) return { error: 'rate columns must be numbers' };
   return { ok: { code: r.code, name: r.name, uom: (r.uom || 'NOS').toUpperCase(), hsn: r.hsn || undefined, salesRate, purchaseRate } };
+}
+
+export function validateLedger(r: Record<string, string>) {
+  if (!r.code || !r.name) return { error: 'code and name are required' };
+  if (!r.group) return { error: `group is required (${LEDGER_GROUPS.join(', ')})` };
+  const group = r.group.toUpperCase();
+  if (!(LEDGER_GROUPS as readonly string[]).includes(group)) return { error: `invalid group ${r.group}: use ${LEDGER_GROUPS.join(', ')}` };
+  const raw = r.openingbalance?.replace(/,/g, '');
+  if (raw && !/^-?[0-9]+(\.[0-9]{1,2})?$/.test(raw)) return { error: 'openingbalance must be a number with at most 2 decimals' };
+  return { ok: { code: r.code, name: r.name, group, openingBalance: raw ? Number(raw) : undefined } };
 }
 
 export function validateCity(r: Record<string, string>) {
@@ -135,6 +147,8 @@ function resolve(kind: ImportKind, ok: Record<string, any>, l: Lookups): Prepare
       if (ok.hsn && !hsnId) return { error: `unknown HSN/SAC code ${ok.hsn}: add it first (HSN and SAC Codes)` };
       return { key: ok.code.toLowerCase(), data: { code: ok.code, name: ok.name, uomId, hsnId, salesRate: ok.salesRate, purchaseRate: ok.purchaseRate } };
     }
+    case 'ledgers':
+      return { key: ok.code.toLowerCase(), data: { code: ok.code, name: ok.name, group: ok.group, openingBalance: ok.openingBalance } };
     case 'cities': {
       const stateId = l.states.get(norm(ok.state));
       if (!stateId) return { error: `unknown state ${ok.state}` };
@@ -149,7 +163,7 @@ function resolve(kind: ImportKind, ok: Record<string, any>, l: Lookups): Prepare
 }
 
 const VALIDATORS: Record<ImportKind, (r: Record<string, string>) => { ok?: Record<string, unknown>; error?: string }> = {
-  parties: validateParty, items: validateItem, cities: validateCity, hsn: validateHsn,
+  parties: validateParty, items: validateItem, ledgers: validateLedger, cities: validateCity, hsn: validateHsn,
 };
 
 @Injectable()
@@ -160,6 +174,7 @@ export class ImportService {
     switch (kind) {
       case 'parties': return new Set((await this.prisma.party.findMany({ where: { tenantId }, select: { code: true } })).map((x) => x.code.toLowerCase()));
       case 'items': return new Set((await this.prisma.item.findMany({ where: { tenantId }, select: { code: true } })).map((x) => x.code.toLowerCase()));
+      case 'ledgers': return new Set((await this.prisma.ledger.findMany({ where: { tenantId }, select: { code: true } })).map((x) => x.code.toLowerCase()));
       case 'cities': return new Set((await this.prisma.city.findMany({ where: { tenantId }, select: { stateId: true, name: true } })).map((x) => `${x.stateId}|${norm(x.name)}`));
       case 'hsn': return new Set((await this.prisma.hsn.findMany({ where: { tenantId }, select: { code: true } })).map((x) => x.code));
     }
@@ -201,12 +216,12 @@ export class ImportService {
           const city = await tx.city.create({ data: { ...stamp, stateId: c.stateId, name: c.name } });
           for (const g of good) if (g.newCity && `${g.newCity.stateId}|${norm(g.newCity.name)}` === key) g.data.cityId = city.id;
         }
-        // Master approval: imported parties and items are submitted for approval like any new master (when it is on).
-        const approval = kind === 'parties' || kind === 'items'
+        // Master approval: imported parties, items and ledgers are submitted for approval like any new master (when it is on).
+        const approval = APPROVAL_KINDS.includes(kind)
           ? { approvalStatus: masterStatusOnSave({ approvalOn: ({ ...DEFAULT_SETTINGS, ...((await tx.tenant.findUniqueOrThrow({ where: { id: u.tenantId }, select: { settings: true } })).settings as object) }).masterApprovalRequired }), enteredBy: u.userId }
           : {};
         const data = good.map((g) => ({ ...stripHiddenDeep(g.data, keys), ...stamp, ...approval }));
-        const table = { parties: tx.party, items: tx.item, cities: tx.city, hsn: tx.hsn }[kind] as unknown as { createMany: (a: object) => Promise<{ count: number }> };
+        const table = { parties: tx.party, items: tx.item, ledgers: tx.ledger, cities: tx.city, hsn: tx.hsn }[kind] as unknown as { createMany: (a: object) => Promise<{ count: number }> };
         const r = await table.createMany({ data, skipDuplicates: true });
         if (kind === 'hsn') {
           // Each new code's rate is dated from the start of GST or of its slab, whichever is later (01_DECISIONS #37).
