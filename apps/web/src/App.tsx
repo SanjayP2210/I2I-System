@@ -43,6 +43,10 @@ const DeviceForm = lazy(() => import('@/pages/system/DeviceForm'));
 const SalesList = lazy(() => import('@/pages/sales/SalesList'));
 const SalesDocPage = lazy(() => import('@/pages/sales/SalesDocPage'));
 const MyWork = lazy(() => import('@/pages/MyWork'));
+const OrdersList = lazy(() => import('@/pages/orders/OrdersList'));
+const OrderPage = lazy(() => import('@/pages/orders/OrderPage'));
+const ClearanceList = lazy(() => import('@/pages/orders/ClearanceList'));
+const StockBlockList = lazy(() => import('@/pages/orders/StockBlockList'));
 
 /** Route permissions match docs/07_PAGES_AND_ROUTES.md and lib/nav.ts. The server checks the same keys on every call. */
 const guard = (permission: string | readonly string[], page: ReactNode) => <RequirePerm permission={permission}>{page}</RequirePerm>;
@@ -80,6 +84,10 @@ export default function App() {
         <Route path="sales/quotations/:id" element={guard('sal.quotation.view', <SalesDocPage kind="quotation" />)} />
         <Route path="sales/proformas" element={guard('sal.proforma.view', <SalesList kind="proforma" />)} />
         <Route path="sales/proformas/:id" element={guard('sal.proforma.view', <SalesDocPage kind="proforma" />)} />
+        <Route path="orders" element={guard('ord.order.view', <OrdersList />)} />
+        <Route path="orders/clearance" element={guard('ord.clearance.view', <ClearanceList />)} />
+        <Route path="orders/stock-block" element={guard('ord.stock_block.view', <StockBlockList />)} />
+        <Route path="orders/:id" element={guard('ord.order.view', <OrderPage />)} />
         <Route path="masters/geography" element={<Navigate to="/masters/geography/states" replace />} />
         {REFERENCE.flatMap(([k, route, perm]) => [
           <Route key={k} path={`masters/${route}`} element={guard(`${perm}.view`, <RefList k={k} />)} />,

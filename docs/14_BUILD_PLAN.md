@@ -30,4 +30,4 @@ Phase-end checks (all pass): unit tests on the rules; API tests on the flows (e2
 
 ## Order of work inside later phases
 
-Phase 2 internal order: Quotation, Proforma (both built in slice 2a, with Sales scope and My work, first version), Order Entry with business terms and tax panel, Order Clearance, Stock Block, BOM, Planning and Production Order, Invoice Clearance, Invoice with GSP jobs, Challan, serials, My work.
+Phase 2 internal order: Quotation, Proforma (both built in slice 2a, with Sales scope and My work, first version), Order Entry with business terms and tax panel, Order Clearance, Stock Block (built in slice 2b; stock reads zero until the Phase 3 ledger), BOM, Planning and Production Order, Invoice Clearance, Invoice with GSP jobs, Challan, serials, My work.

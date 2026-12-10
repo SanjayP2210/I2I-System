@@ -68,12 +68,12 @@ describe('Quotation and proforma (e2e)', () => {
   describe('quotation', () => {
     it('is numbered from the QT series, starts as a draft, and works out lines and totals with the GST rate of its date', async () => {
       const q = await newQuote();
-      expect(q).toMatchObject({ docNo: `${co.code}/QT/00001/2627`, status: 'DR', revision: 0, intraState: true });
+      expect(q).toMatchObject({ docNo: `${co.code}/HO/QT/00001/2627`, status: 'DR', revision: 0, intraState: true });
       expect(q.lines[0]).toMatchObject({ seq: 1, gstRate: '18', listRate: '1000', rate: '900', amount: '2700', cgstAmount: '243', sgstAmount: '243', costPrice: '600', margin: 900 });
       expect(q).toMatchObject({ subTotal: '3000', discountTotal: '300', taxableTotal: '2700', taxTotal: '486', grandTotal: '3186' });
       const before = await newQuote(admin, { docDate: '2026-05-15', validUntil: '2026-05-31' });
       expect(before.lines[0].gstRate).toBe('5');
-      expect(before.docNo).toBe(`${co.code}/QT/00002/2627`);
+      expect(before.docNo).toBe(`${co.code}/HO/QT/00002/2627`);
       expect(await t.prisma.auditLog.count({ where: { tenantId: co.id, entity: 'sal.quotation', entityId: q.id, action: 'CREATE' } })).toBe(1);
     });
 
@@ -196,7 +196,7 @@ describe('Quotation and proforma (e2e)', () => {
       expect((await api(admin).post(`/proformas/from-quotation/${notAccepted.id}`, {})).body.code).toBe('QUOTATION_NOT_ACCEPTED');
       const res = await api(admin).post(`/proformas/from-quotation/${accepted.id}`, { docDate: '2026-07-02' });
       expect(res.status).toBe(201);
-      expect(res.body).toMatchObject({ docNo: `${co.code}/PRO/0001/2627`, status: 'DR', quotationId: accepted.id, partyId: localParty, grandTotal: '3186', terms: [{ term: 'Delivery', text: 'Four weeks from order' }] });
+      expect(res.body).toMatchObject({ docNo: `${co.code}/HO/PRO/0001/2627`, status: 'DR', quotationId: accepted.id, partyId: localParty, grandTotal: '3186', terms: [{ term: 'Delivery', text: 'Four weeks from order' }] });
       expect(res.body.quotation.docNo).toBe(accepted.docNo);
       expect((await api(admin).get(`/quotations/${accepted.id}`)).body.proformas).toEqual([expect.objectContaining({ id: res.body.id })]);
     });
@@ -233,7 +233,7 @@ describe('Quotation and proforma (e2e)', () => {
       expect((await api(admin, 'WK').get('/quotations')).body.items.map((x: { id: string }) => x.id)).not.toContain(q.id);
       const wk = await api(admin, 'WK').post('/quotations', quote());
       expect(wk.body).toMatchObject({ docNo: expect.any(String) });
-      expect(wk.body.docNo).toBe(`${co.code}/QT/00001/2627`); // its own series per branch
+      expect(wk.body.docNo).toBe(`${co.code}/WK/QT/00001/2627`); // its own series per branch, with the branch code
       const hoRole = await makeRole(t.prisma, co.id, ['sal.quotation.view']);
       const hoOnly = (await signIn(t, co.code, await makeUser(t.prisma, co.id, [hoRole], 'hoonly', [co.branchId]))).accessToken;
       const refused = await api(hoOnly, 'WK').get('/quotations');

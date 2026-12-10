@@ -19,9 +19,9 @@ describe('Document numbering (e2e)', () => {
   });
   afterAll(() => t.close());
 
-  it('numbers new orders {T}/OP/nnnnn/{FY}', async () => {
-    expect(await numbers.next({ tenantId: co.id, branchId: co.branchId, fyCode: '2627' }, 'OP')).toBe(`${co.code}/OP/00001/2627`);
-    expect(await numbers.next({ tenantId: co.id, branchId: co.branchId, fyCode: '2627' }, 'OP')).toBe(`${co.code}/OP/00002/2627`);
+  it('numbers new orders {T}/{B}/OP/nnnnn/{FY}', async () => {
+    expect(await numbers.next({ tenantId: co.id, branchId: co.branchId, fyCode: '2627' }, 'OP')).toBe(`${co.code}/HO/OP/00001/2627`);
+    expect(await numbers.next({ tenantId: co.id, branchId: co.branchId, fyCode: '2627' }, 'OP')).toBe(`${co.code}/HO/OP/00002/2627`);
   });
 
   it('refuses a document type that has no series (OB is a status, not a series)', async () => {
@@ -30,7 +30,7 @@ describe('Document numbering (e2e)', () => {
 
   it('gives 25 simultaneous saves 25 different, consecutive numbers', async () => {
     const issued = await Promise.all(Array.from({ length: 25 }, () => numbers.next({ tenantId: co.id, branchId: co.branchId, fyCode: '2627' }, 'QT')));
-    const serials = issued.map((n) => Number(n.split('/')[2])).sort((a, b) => a - b);
+    const serials = issued.map((n) => Number(n.split('/')[3])).sort((a, b) => a - b);
     expect(serials).toEqual(Array.from({ length: 25 }, (_, i) => i + 1));
   });
 
@@ -156,7 +156,7 @@ describe('Document numbering (e2e)', () => {
 
     it('a branch without a GSTIN cannot number invoices, but can number other documents', async () => {
       await expect(numbers.next(at(noGst), 'INV')).rejects.toMatchObject({ response: { code: 'GSTIN_REQUIRED' } });
-      expect(await numbers.next(at(noGst), 'QT')).toBe(`${c.code}/QT/00001/2627`);
+      expect(await numbers.next(at(noGst), 'QT')).toBe(`${c.code}/STORE/QT/00001/2627`);
     });
 
     it('the database refuses a series row tied to both a branch and a GSTIN, or to neither', async () => {

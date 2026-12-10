@@ -1,7 +1,7 @@
 import { Controller, Get, Injectable } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
-import { ageInDays, SALES_DOCS, withRevision } from '@erp/shared';
+import { ageInDays, ORDER_DOC, SALES_DOCS, withRevision } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuthUser, CurrentUser } from '../common/auth';
 import { partyScope, scopeUserIds } from '../common/sales-scope';
@@ -44,6 +44,24 @@ export class MyWorkService {
         }));
       },
     }));
+    // Orders: booked (not drafts) and waiting for approval, or held before they were ever authorised.
+    const orders: Source = {
+      docType: ORDER_DOC.docType, label: 'Orders',
+      load: async (u, scope) => {
+        const rows = await this.prisma.order.findMany({
+          where: {
+            tenantId: u.tenantId, draft: false, authBy: null, status: { in: ['B', 'H'] }, isActive: true, branchId: { in: u.branches.map((b) => b.id) },
+            ...(scope ? { party: partyScope(scope) } : {}),
+          },
+          include: { party: { select: { name: true } }, branch: { select: { code: true } } },
+          orderBy: { submittedAt: 'asc' }, take: 500,
+        });
+        return rows.map((r) => ({
+          id: r.id, number: r.docNo, party: r.party.name, branch: r.branch.code, amount: r.grandTotal, since: r.submittedAt ?? r.updatedAt,
+          enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/orders/${r.id}`,
+        }));
+      },
+    };
     const masters = ([['party', 'Parties', 'parties'], ['item', 'Items', 'items'], ['ledger', 'Ledgers', 'ledgers']] as const).map(([kind, label, path]): Source => ({
       docType: `mst.${kind}`, label,
       load: async (u, scope) => {
@@ -58,7 +76,7 @@ export class MyWorkService {
         }));
       },
     }));
-    return [...docs, ...masters];
+    return [...docs, orders, ...masters];
   }
 
   async list(u: AuthUser): Promise<{ groups: MyWorkGroup[]; total: number }> {

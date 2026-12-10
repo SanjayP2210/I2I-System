@@ -1,6 +1,6 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-10. **Phase 1 is closed** (close-out on `feat/phase1-closeout`, PR open). **Phase 2 slice 2a** (quotation, proforma, Sales scope, My work) is on `feat/phase2a-quotation`, stacked on `feat/phase1-closeout` because that PR is not merged yet.
+Last updated 2026-12-10. **Phase 1 is closed.** Slices 2a (quotation, proforma) are merged; **slice 2b** (Order Entry, Order Clearance, Order Stock Block) is on `feat/phase2b-order-entry`.
 
 ## Summary
 
@@ -8,7 +8,7 @@ Last updated 2026-12-10. **Phase 1 is closed** (close-out on `feat/phase1-closeo
 |---|---|
 | 0 | Done. Build and tests run locally and on GitHub Actions on every push (`.github/workflows/ci.yml`: build, unit, e2e, and the Playwright path) |
 | 1 | **Closed 2026-12-10.** Every Phase 1 "done when" in `14_BUILD_PLAN.md` holds: masters are created, approved (maker-checker) and imported; permissions hide screens and the server refuses the rest. Phase-end checks pass: unit and API tests, the Playwright path, the Swagger export `docs/openapi.json`, the demo guide `docs/DEMO_PHASE1.md`. Carried on: Sales' own-party scope (Phase 2), godown storage locations (Phase 3) |
-| 2 | In progress. Slice 2a built and tested: Quotation and Proforma (numbering, GST rate by date, totals, maker-checker approval, statuses with reasons, revisions, quotation.accepted), Sales own-party scope, My work (first version). Next: Order Entry |
+| 2 | In progress. Slice 2a built and tested: Quotation and Proforma (numbering, GST rate by date, totals, maker-checker approval, statuses with reasons, revisions, quotation.accepted), Sales own-party scope, My work (first version). Slice 2b built and tested: Order Entry, Order Clearance (gate 1), Order Stock Block, split, revisions, {B} in default patterns. Next: BOM, Planning and Production Order |
 | 3 to 6 | Not started |
 
 ## What is built
@@ -43,6 +43,21 @@ Last updated 2026-12-10. **Phase 1 is closed** (close-out on `feat/phase1-closeo
 **Local dev database** (invented data, not in the repo or the seed; safe to delete). Each tenant has one branch, HO, and every user works there (migration branch_and_fy). Tenants DEMO, TESTB and UI<hex> (browser checks); in DEMO, role Clerk, users clerk1 / clerk<digits>, parties SMOKE1 / SMK<digits>, items SMOKE-I1 / IMP<digits>A.
 
 **Repository.** `origin` is github.com/SanjayP2210/I2I-System, branch `main`. `.env` is ignored and untracked; the only env file tracked is `.env.example`, which holds no secrets.
+
+## Done: Phase 2 slice 2b (branch `feat/phase2b-order-entry`, 2026-12-10)
+
+1. Numbering: default patterns of quotation, proforma and order carry the branch code: `{T}/{B}/QT/{N:5}/{FY}`, `{T}/{B}/PRO/{N:4}/{FY}`, `{T}/{B}/OP/{N:5}/{FY}`. Invoices never carry `{B}`. Series already in use keep their own pattern.
+2. Order Entry (`ord_order`, `ord_order_line`, migration `phase2b_orders`): header, 14 order types, invoice-to party and addresses, customer PO and delivery date (required to book), payment term with advance % and credit days (default from the term), 30 business term types, lines with the GST rate in force on the order date, tax panel from the lines, totals; approved masters only; hidden cost price and margin; Sales scope, branch and year scope as in 2a. Direct entry is booked at once (B, waiting for approval); `quotation.accepted` makes a draft order (book it after entering the PO). Approval through ApprovalService (maker-checker, limits, Approval Rules); My work lists orders. Hold and cancel need a reason; every change audited; refused changes audited STATUS_REFUSED. A change to a booked order is a revision (snapshot kept, approval again); an authorised order cannot be changed (A to B is not an allowed transition).
+3. Split: moves line quantities to a linked child numbered `<parent>-n`, same customer, PO, terms and approval; only before clearance; blocks on moved lines released.
+4. Order Clearance (gate 1): order control (another user than the maker) confirms payment terms and the advance (received must cover the order advance) and records the confirmed amount, who and when; raises `order.confirmed`. `plan` (move to planning) is refused until cleared.
+5. Order Stock Block (`ord_stock_block`): per line, within what the line still needs and the stock free in the branch; released on hold, cancel, split or by hand with a reason. **StockService returns zero on-hand stock until the Phase 3 ledger exists** (noted in 04), so blocks cannot be made in production yet.
+6. Web: `/orders` (list, form, record view with actions, clearance, stock block, split, revision history), `/orders/clearance`, `/orders/stock-block`; sidebar group Orders.
+7. No new permission keys (ord.order, ord.clearance, ord.stock_block, ord.plan were in the catalog and granted to Admin); the every-key test passes.
+8. Tests: API unit 131 (new `orders.spec`: transitions, totals, tax panel, clearance, split), web 60, e2e 306 (new `orders`: numbering, rate by date, masters, hidden cost, maker-checker and limits, transitions and refusal log, revisions, stale rowVersion, hand-off, clearance gate and event, stock block and release, split, tenant isolation, branch and Sales scope), Playwright 3 (new Phase 2b step). `docs/openapi.json` regenerated.
+
+Known limits: the status "OP for imported legacy" in the request is the code `OB` in packages/shared (OP is the number prefix); D (deactivated) and PE/E have no action yet (production and invoicing set them later); order by / order by 2 are API fields, the form defaults the owner to the user; one clearance per order (no Confirm No history yet).
+
+Next: push, CI, PR review; then BOM, Planning and Production Order.
 
 ## Done: Phase 2 slice 2a (branch `feat/phase2a-quotation`, 2026-12-10)
 
