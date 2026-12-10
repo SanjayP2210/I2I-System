@@ -112,11 +112,13 @@ export class ProfileService {
   async me(u: AuthUser) {
     const [user, tenant] = await Promise.all([
       this.prisma.user.findFirst({ where: { id: u.userId, tenantId: u.tenantId }, select: { fullName: true } }),
-      this.prisma.tenant.findUnique({ where: { id: u.tenantId }, select: { name: true, code: true } }),
+      this.prisma.tenant.findUnique({ where: { id: u.tenantId }, select: { name: true, code: true, settings: true } }),
     ]);
     if (!user || !tenant) throw new UnauthorizedException();
     return {
       ...u, fullName: user.fullName, tenantName: tenant.name, tenantCode: tenant.code, hiddenFields: u.hiddenFields,
+      // The web app shows master approval (status, Save as draft) only when the company has it on.
+      masterApprovalRequired: !!(tenant.settings as { masterApprovalRequired?: boolean } | null)?.masterApprovalRequired,
       ...(await workChoices(this.prisma, u)),
       context: { branch: u.branch ?? null, fy: u.fy ?? null },
     };

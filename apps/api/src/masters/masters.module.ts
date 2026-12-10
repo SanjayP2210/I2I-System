@@ -1,13 +1,14 @@
-import { BadRequestException, Body, Controller, Get, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { Prisma } from '@prisma/client';
-import { LEDGER_GROUPS, PARTY_TYPES } from '@erp/shared';
+import { LEDGER_GROUPS, MASTER_APPROVAL_STATUSES, MasterApprovalStatus, PARTY_TYPES } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
 import { listPage, ListQuery, paging } from '../common/list';
 import { assertVersionMatched, versionBump } from '../common/versioning';
+import { MasterApprovalService } from './master-approval';
 
 export const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
@@ -25,6 +26,8 @@ class PartyDto {
   @IsOptional() @IsString() email?: string;
   @IsOptional() @IsUUID() paymentTermId?: string | null;
   @IsOptional() @IsBoolean() isActive?: boolean;
+  /** With master approval on: keep as a draft instead of submitting it. */
+  @IsOptional() @IsBoolean() draft?: boolean;
 }
 class ItemDto {
   @IsString() code: string;
@@ -36,6 +39,8 @@ class ItemDto {
   @IsOptional() @IsNumber() salesRate?: number;
   @IsOptional() @IsNumber() purchaseRate?: number;
   @IsOptional() @IsBoolean() isActive?: boolean;
+  /** With master approval on: keep as a draft instead of submitting it. */
+  @IsOptional() @IsBoolean() draft?: boolean;
 }
 class LedgerDto {
   @IsString() code: string;
@@ -43,7 +48,16 @@ class LedgerDto {
   @IsIn(LEDGER_GROUPS) group: string;
   @IsOptional() @IsNumber() openingBalance?: number;
   @IsOptional() @IsBoolean() isActive?: boolean;
+  /** With master approval on: keep as a draft instead of submitting it. */
+  @IsOptional() @IsBoolean() draft?: boolean;
 }
+/** Master lists: ?approvalStatus= (e.g. SUBMITTED for approvers), ?usable=true (approved and active: document pickers). */
+class MasterListQuery extends ListQuery {
+  @IsOptional() @IsIn(MASTER_APPROVAL_STATUSES) approvalStatus?: MasterApprovalStatus;
+  @IsOptional() @IsIn(['true', 'false']) usable?: string;
+}
+class DecideDto { @IsInt() rowVersion: number; }
+class RejectDto { @IsInt() rowVersion: number; @IsString() @MaxLength(500) reason: string; }
 /** Updates carry the rowVersion the client loaded (optimistic locking, 409 on mismatch). */
 class UpdatePartyDto extends PartyDto { @IsInt() rowVersion: number; }
 class UpdateItemDto extends ItemDto { @IsInt() rowVersion: number; }
@@ -52,7 +66,15 @@ class UpdateLedgerDto extends LedgerDto { @IsInt() rowVersion: number; }
 
 @Injectable()
 export class MastersService {
-  constructor(private prisma: PrismaService, private audit: AuditService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private approval: MasterApprovalService) {}
+
+  /** List filters shared by the three masters. */
+  private filters(q: MasterListQuery) {
+    return {
+      ...(q.approvalStatus ? { approvalStatus: q.approvalStatus } : {}),
+      ...(q.usable === 'true' ? { approvalStatus: 'APPROVED', isActive: true } : {}),
+    };
+  }
 
   // Hidden fields (purchase rate and the rest) are removed from every request and response by
   // HiddenFieldsInterceptor, so this service never sees a hidden field a role may not write.
@@ -60,20 +82,20 @@ export class MastersService {
 
   // ---------- Party ----------
 
-  async listParties(u: AuthUser, q: ListQuery) {
+  async listParties(u: AuthUser, q: MasterListQuery) {
     const p = paging(q);
-    const where = { tenantId: u.tenantId, ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' as const } }, { code: { contains: q.q, mode: 'insensitive' as const } }, { gstin: { contains: q.q, mode: 'insensitive' as const } }] } : {}) };
+    const where = { tenantId: u.tenantId, ...this.filters(q), ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' as const } }, { code: { contains: q.q, mode: 'insensitive' as const } }, { gstin: { contains: q.q, mode: 'insensitive' as const } }] } : {}) };
     const [items, total] = await Promise.all([
       this.prisma.party.findMany({ where, orderBy: { name: 'asc' }, include: this.partyInclude, take: p.take, skip: p.skip }),
       this.prisma.party.count({ where }),
     ]);
-    return listPage(items, total, p);
+    return listPage(await this.approval.withNames(u.tenantId, items), total, p);
   }
 
   async getParty(u: AuthUser, id: string) {
     const row = await this.prisma.party.findFirst({ where: { id, tenantId: u.tenantId }, include: this.partyInclude });
     if (!row) throw new NotFoundException();
-    return row;
+    return (await this.approval.withNames(u.tenantId, [row]))[0];
   }
 
   /**
@@ -120,20 +142,20 @@ export class MastersService {
     if (dto.hsnId && !(await tx.hsn.count({ where: { id: dto.hsnId, tenantId } }))) throw new NotFoundException('HSN code not found');
   }
 
-  createParty(u: AuthUser, dto: PartyDto) {
+  createParty(u: AuthUser, { draft, ...dto }: PartyDto) {
     return this.prisma.$transaction(async (tx) => {
-      const data = await this.partyData(tx, u.tenantId, dto);
+      const data = { ...(await this.partyData(tx, u.tenantId, dto)), ...(await this.approval.stamp(tx, u, draft)) };
       const row = await tx.party.create({ data: { ...data, tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId }, include: this.partyInclude });
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: 'party', entityId: row.id, after: data }, tx);
       return row;
     });
   }
 
-  updateParty(u: AuthUser, id: string, { rowVersion, ...dto }: UpdatePartyDto) {
+  updateParty(u: AuthUser, id: string, { rowVersion, draft, ...dto }: UpdatePartyDto) {
     return this.prisma.$transaction(async (tx) => {
       const before = await tx.party.findFirst({ where: { id, tenantId: u.tenantId } });
       if (!before) throw new NotFoundException();
-      const data = await this.partyData(tx, u.tenantId, dto);
+      const data = { ...(await this.partyData(tx, u.tenantId, dto)), ...(await this.approval.stamp(tx, u, draft)) };
       const res = await tx.party.updateMany({ where: { id, tenantId: u.tenantId, rowVersion }, data: { ...data, ...versionBump(u) } });
       assertVersionMatched(res.count);
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: 'party', entityId: id, before, after: data }, tx);
@@ -143,37 +165,37 @@ export class MastersService {
 
   // ---------- Item ----------
 
-  async listItems(u: AuthUser, q: ListQuery) {
+  async listItems(u: AuthUser, q: MasterListQuery) {
     const p = paging(q);
-    const where = { tenantId: u.tenantId, ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' as const } }, { code: { contains: q.q, mode: 'insensitive' as const } }] } : {}) };
+    const where = { tenantId: u.tenantId, ...this.filters(q), ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' as const } }, { code: { contains: q.q, mode: 'insensitive' as const } }] } : {}) };
     const [items, total] = await Promise.all([
       this.prisma.item.findMany({ where, orderBy: { name: 'asc' }, include: this.itemInclude, take: p.take, skip: p.skip }),
       this.prisma.item.count({ where }),
     ]);
-    return listPage(items, total, p);
+    return listPage(await this.approval.withNames(u.tenantId, items), total, p);
   }
 
   async getItem(u: AuthUser, id: string) {
     const row = await this.prisma.item.findFirst({ where: { id, tenantId: u.tenantId }, include: this.itemInclude });
     if (!row) throw new NotFoundException();
-    return row;
+    return (await this.approval.withNames(u.tenantId, [row]))[0];
   }
 
-  createItem(u: AuthUser, dto: ItemDto) {
+  createItem(u: AuthUser, { draft, ...dto }: ItemDto) {
     return this.prisma.$transaction(async (tx) => {
       await this.itemRefs(tx, u.tenantId, dto);
-      const row = await tx.item.create({ data: { ...dto, tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId }, include: this.itemInclude });
+      const row = await tx.item.create({ data: { ...dto, ...(await this.approval.stamp(tx, u, draft)), tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId }, include: this.itemInclude });
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: 'item', entityId: row.id, after: dto }, tx);
       return row;
     });
   }
 
-  updateItem(u: AuthUser, id: string, { rowVersion, ...dto }: UpdateItemDto) {
+  updateItem(u: AuthUser, id: string, { rowVersion, draft, ...dto }: UpdateItemDto) {
     return this.prisma.$transaction(async (tx) => {
       const before = await tx.item.findFirst({ where: { id, tenantId: u.tenantId } });
       if (!before) throw new NotFoundException();
       await this.itemRefs(tx, u.tenantId, dto);
-      const res = await tx.item.updateMany({ where: { id, tenantId: u.tenantId, rowVersion }, data: { ...dto, ...versionBump(u) } });
+      const res = await tx.item.updateMany({ where: { id, tenantId: u.tenantId, rowVersion }, data: { ...dto, ...(await this.approval.stamp(tx, u, draft)), ...versionBump(u) } });
       assertVersionMatched(res.count);
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: 'item', entityId: id, before, after: dto }, tx);
       return tx.item.findFirstOrThrow({ where: { id, tenantId: u.tenantId }, include: this.itemInclude });
@@ -182,35 +204,35 @@ export class MastersService {
 
   // ---------- Ledger ----------
 
-  async listLedgers(u: AuthUser, q: ListQuery) {
+  async listLedgers(u: AuthUser, q: MasterListQuery) {
     const p = paging(q);
-    const where = { tenantId: u.tenantId, ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' as const } }, { code: { contains: q.q, mode: 'insensitive' as const } }] } : {}) };
+    const where = { tenantId: u.tenantId, ...this.filters(q), ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' as const } }, { code: { contains: q.q, mode: 'insensitive' as const } }] } : {}) };
     const [items, total] = await Promise.all([
       this.prisma.ledger.findMany({ where, orderBy: { name: 'asc' }, take: p.take, skip: p.skip }),
       this.prisma.ledger.count({ where }),
     ]);
-    return listPage(items, total, p);
+    return listPage(await this.approval.withNames(u.tenantId, items), total, p);
   }
 
   async getLedger(u: AuthUser, id: string) {
     const row = await this.prisma.ledger.findFirst({ where: { id, tenantId: u.tenantId } });
     if (!row) throw new NotFoundException();
-    return row;
+    return (await this.approval.withNames(u.tenantId, [row]))[0];
   }
 
-  createLedger(u: AuthUser, dto: LedgerDto) {
+  createLedger(u: AuthUser, { draft, ...dto }: LedgerDto) {
     return this.prisma.$transaction(async (tx) => {
-      const row = await tx.ledger.create({ data: { ...dto, tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId } });
+      const row = await tx.ledger.create({ data: { ...dto, ...(await this.approval.stamp(tx, u, draft)), tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId } });
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: 'ledger', entityId: row.id, after: dto }, tx);
       return row;
     });
   }
 
-  updateLedger(u: AuthUser, id: string, { rowVersion, ...dto }: UpdateLedgerDto) {
+  updateLedger(u: AuthUser, id: string, { rowVersion, draft, ...dto }: UpdateLedgerDto) {
     return this.prisma.$transaction(async (tx) => {
       const before = await tx.ledger.findFirst({ where: { id, tenantId: u.tenantId } });
       if (!before) throw new NotFoundException();
-      const res = await tx.ledger.updateMany({ where: { id, tenantId: u.tenantId, rowVersion }, data: { ...dto, ...versionBump(u) } });
+      const res = await tx.ledger.updateMany({ where: { id, tenantId: u.tenantId, rowVersion }, data: { ...dto, ...(await this.approval.stamp(tx, u, draft)), ...versionBump(u) } });
       assertVersionMatched(res.count);
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: 'ledger', entityId: id, before, after: dto }, tx);
       return tx.ledger.findFirstOrThrow({ where: { id, tenantId: u.tenantId } });
@@ -221,23 +243,31 @@ export class MastersService {
 @ApiTags('masters')
 @Controller('masters')
 export class MastersController {
-  constructor(private svc: MastersService) {}
+  constructor(private svc: MastersService, private approval: MasterApprovalService) {}
+  /** Every master response carries the maker's and checker's names, as lists and reads do. */
+  private async named<T extends { enteredBy: string | null; approvedBy: string | null }>(u: AuthUser, row: Promise<T>) { return (await this.approval.withNames(u.tenantId, [await row]))[0]; }
 
-  @Get('parties') @RequirePerm('mst.party.view') parties(@CurrentUser() u: AuthUser, @Query() q: ListQuery) { return this.svc.listParties(u, q); }
+  @Get('parties') @RequirePerm('mst.party.view') parties(@CurrentUser() u: AuthUser, @Query() q: MasterListQuery) { return this.svc.listParties(u, q); }
   @Get('parties/:id') @RequirePerm('mst.party.view') party(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.svc.getParty(u, id); }
-  @Post('parties') @RequirePerm('mst.party.create') addParty(@CurrentUser() u: AuthUser, @Body() d: PartyDto) { return this.svc.createParty(u, d); }
-  @Put('parties/:id') @RequirePerm('mst.party.edit') editParty(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: UpdatePartyDto) { return this.svc.updateParty(u, id, d); }
+  @Post('parties') @RequirePerm('mst.party.create') addParty(@CurrentUser() u: AuthUser, @Body() d: PartyDto) { return this.named(u, this.svc.createParty(u, d)); }
+  @Put('parties/:id') @RequirePerm('mst.party.edit') editParty(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: UpdatePartyDto) { return this.named(u, this.svc.updateParty(u, id, d)); }
+  @Post('parties/:id/approve') @HttpCode(200) @RequirePerm('mst.party.approve') approveparty(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: DecideDto) { return this.approval.approve(u, 'party', id, d.rowVersion); }
+  @Post('parties/:id/reject') @HttpCode(200) @RequirePerm('mst.party.approve') rejectparty(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: RejectDto) { return this.approval.reject(u, 'party', id, d.rowVersion, d.reason); }
 
-  @Get('items') @RequirePerm('mst.item.view') items(@CurrentUser() u: AuthUser, @Query() q: ListQuery) { return this.svc.listItems(u, q); }
+  @Get('items') @RequirePerm('mst.item.view') items(@CurrentUser() u: AuthUser, @Query() q: MasterListQuery) { return this.svc.listItems(u, q); }
   @Get('items/:id') @RequirePerm('mst.item.view') item(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.svc.getItem(u, id); }
-  @Post('items') @RequirePerm('mst.item.create') addItem(@CurrentUser() u: AuthUser, @Body() d: ItemDto) { return this.svc.createItem(u, d); }
-  @Put('items/:id') @RequirePerm('mst.item.edit') editItem(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: UpdateItemDto) { return this.svc.updateItem(u, id, d); }
+  @Post('items') @RequirePerm('mst.item.create') addItem(@CurrentUser() u: AuthUser, @Body() d: ItemDto) { return this.named(u, this.svc.createItem(u, d)); }
+  @Put('items/:id') @RequirePerm('mst.item.edit') editItem(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: UpdateItemDto) { return this.named(u, this.svc.updateItem(u, id, d)); }
+  @Post('items/:id/approve') @HttpCode(200) @RequirePerm('mst.item.approve') approveitem(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: DecideDto) { return this.approval.approve(u, 'item', id, d.rowVersion); }
+  @Post('items/:id/reject') @HttpCode(200) @RequirePerm('mst.item.approve') rejectitem(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: RejectDto) { return this.approval.reject(u, 'item', id, d.rowVersion, d.reason); }
 
-  @Get('ledgers') @RequirePerm('mst.ledger.view') ledgers(@CurrentUser() u: AuthUser, @Query() q: ListQuery) { return this.svc.listLedgers(u, q); }
+  @Get('ledgers') @RequirePerm('mst.ledger.view') ledgers(@CurrentUser() u: AuthUser, @Query() q: MasterListQuery) { return this.svc.listLedgers(u, q); }
   @Get('ledgers/:id') @RequirePerm('mst.ledger.view') ledger(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.svc.getLedger(u, id); }
-  @Post('ledgers') @RequirePerm('mst.ledger.create') addLedger(@CurrentUser() u: AuthUser, @Body() d: LedgerDto) { return this.svc.createLedger(u, d); }
-  @Put('ledgers/:id') @RequirePerm('mst.ledger.edit') editLedger(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: UpdateLedgerDto) { return this.svc.updateLedger(u, id, d); }
+  @Post('ledgers') @RequirePerm('mst.ledger.create') addLedger(@CurrentUser() u: AuthUser, @Body() d: LedgerDto) { return this.named(u, this.svc.createLedger(u, d)); }
+  @Put('ledgers/:id') @RequirePerm('mst.ledger.edit') editLedger(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: UpdateLedgerDto) { return this.named(u, this.svc.updateLedger(u, id, d)); }
+  @Post('ledgers/:id/approve') @HttpCode(200) @RequirePerm('mst.ledger.approve') approveledger(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: DecideDto) { return this.approval.approve(u, 'ledger', id, d.rowVersion); }
+  @Post('ledgers/:id/reject') @HttpCode(200) @RequirePerm('mst.ledger.approve') rejectledger(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: RejectDto) { return this.approval.reject(u, 'ledger', id, d.rowVersion, d.reason); }
 }
 
-@Module({ providers: [MastersService], controllers: [MastersController] })
+@Module({ providers: [MastersService, MasterApprovalService], controllers: [MastersController], exports: [MasterApprovalService] })
 export class MastersModule {}

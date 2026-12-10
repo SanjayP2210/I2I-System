@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -10,6 +11,7 @@ import { Item } from '@/lib/types';
 import { FormPage, useSave } from '@/components/form';
 import { RefSelect } from '@/components/RefSelect';
 import { Alert, Checkbox, Field, Input, Loading, PageHeader } from '@/components/ui';
+import { DraftToggle, MasterApprovalPanel } from '@/components/MasterApproval';
 
 /** Rates are numeric(18,4) (01_DECISIONS #29). */
 const rate = z.coerce.number<string>().min(0, 'Cannot be negative').multipleOf(0.0001, 'At most 4 decimals');
@@ -37,6 +39,7 @@ export default function ItemForm() {
   const hideCost = isHidden(user, 'purchase_rate');
   const record = useQuery({ queryKey: ['items', id], queryFn: () => api<Item>(`/masters/items/${id}`), enabled: !isNew });
   const save = useSave<object>({ key: 'items', path: '/masters/items', id: isNew ? undefined : id, backTo: '/masters/items' });
+  const [draft, setDraft] = useState(false);
 
   const it = record.data;
   const { register, control, handleSubmit, formState: { errors } } = useForm<FormIn, unknown, FormOut>({
@@ -48,11 +51,12 @@ export default function ItemForm() {
   if (!isNew && record.isLoading) return <Loading />;
   if (record.error) return <Alert>Item not found.</Alert>;
 
-  const submit = handleSubmit(({ purchaseRate, ...v }) => save.mutate({ ...v, ...(hideCost ? {} : { purchaseRate }), ...(it ? { rowVersion: it.rowVersion } : {}) }));
+  const submit = handleSubmit(({ purchaseRate, ...v }) => save.mutate({ ...v, draft, ...(hideCost ? {} : { purchaseRate }), ...(it ? { rowVersion: it.rowVersion } : {}) }));
 
   return (
     <>
       <PageHeader title={isNew ? 'New item' : `${it?.name}`} description={isNew ? 'Product, raw material or service' : `Item ${it?.code}`} />
+      {it && <MasterApprovalPanel record={it} path="/masters/items" queryKey="items" approvePerm="mst.item.approve" backTo="/masters/items" />}
       <FormPage onSubmit={submit} saving={save.isPending} canSave={canSave} backTo="/masters/items" error={save.error}>
         <fieldset disabled={!canSave} className="grid gap-4 sm:grid-cols-2">
           <Field label="Code" htmlFor="code" error={errors.code?.message}><Input id="code" {...register('code')} /></Field>
@@ -74,6 +78,7 @@ export default function ItemForm() {
           )}
           <label className="flex items-center gap-2 text-sm sm:col-span-2"><Checkbox {...register('isActive')} /> Active (inactive items cannot be used on new documents)</label>
         </fieldset>
+        {canSave && <DraftToggle checked={draft} onChange={setDraft} />}
       </FormPage>
     </>
   );

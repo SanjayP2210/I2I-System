@@ -2,7 +2,7 @@ import { BadRequestException, Controller, Injectable, Module, Param, Post, Query
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiTags } from '@nestjs/swagger';
 import * as ExcelJS from 'exceljs';
-import { PARTY_TYPES, splitGst, GST_START_DATE } from '@erp/shared';
+import { PARTY_TYPES, splitGst, GST_START_DATE, DEFAULT_SETTINGS, masterStatusOnSave } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
@@ -201,7 +201,11 @@ export class ImportService {
           const city = await tx.city.create({ data: { ...stamp, stateId: c.stateId, name: c.name } });
           for (const g of good) if (g.newCity && `${g.newCity.stateId}|${norm(g.newCity.name)}` === key) g.data.cityId = city.id;
         }
-        const data = good.map((g) => ({ ...stripHiddenDeep(g.data, keys), ...stamp }));
+        // Master approval: imported parties and items are submitted for approval like any new master (when it is on).
+        const approval = kind === 'parties' || kind === 'items'
+          ? { approvalStatus: masterStatusOnSave({ approvalOn: ({ ...DEFAULT_SETTINGS, ...((await tx.tenant.findUniqueOrThrow({ where: { id: u.tenantId }, select: { settings: true } })).settings as object) }).masterApprovalRequired }), enteredBy: u.userId }
+          : {};
+        const data = good.map((g) => ({ ...stripHiddenDeep(g.data, keys), ...stamp, ...approval }));
         const table = { parties: tx.party, items: tx.item, cities: tx.city, hsn: tx.hsn }[kind] as unknown as { createMany: (a: object) => Promise<{ count: number }> };
         const r = await table.createMany({ data, skipDuplicates: true });
         if (kind === 'hsn') {

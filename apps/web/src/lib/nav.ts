@@ -1,4 +1,4 @@
-import { Barcode, BookOpen, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { Barcode, BookOpen, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
 /** One sidebar entry. `permission` is what the route needs; the sidebar, Ctrl+K and route guard all read it. */
@@ -31,6 +31,7 @@ export const NAV: NavGroup[] = [
       { label: 'Payment Terms', path: '/masters/payment-terms', permission: 'mst.payment_term.view', icon: HandCoins, keywords: 'advance credit days terms' },
       { label: 'Godowns', path: '/masters/godowns', permission: 'mst.godown.view', icon: Warehouse, keywords: 'godown store warehouse' },
       { label: 'Machines', path: '/masters/machines', permission: 'mst.machine.view', icon: Cog, keywords: 'machine model warranty' },
+      { label: 'Pending Approvals', path: '/masters/approvals', permission: 'mst.party.approve', icon: ListChecks, keywords: 'approve reject maker checker pending masters' },
       { label: 'Ledger Master', path: '/masters/ledgers', permission: 'mst.ledger.view', icon: BookOpen, keywords: 'account opening balance' },
     ],
   },

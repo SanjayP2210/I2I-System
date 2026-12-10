@@ -328,78 +328,102 @@ model AuditLog {
 // ---------- Masters ----------
 
 model Party {
-  id            String       @id @default(uuid()) @db.Uuid
-  tenantId      String       @map("tenant_id") @db.Uuid
-  code          String
-  name          String
-  type          String // PARTY_TYPES in packages/shared; check constraint mst_party_type_check
-  gstin         String?
-  pan           String?
-  phone         String?
-  email         String?
-  isActive      Boolean      @default(true) @map("is_active")
-  createdAt     DateTime     @default(now()) @map("created_at")
-  createdBy     String?      @map("created_by") @db.Uuid
-  updatedAt     DateTime     @default(now()) @updatedAt @map("updated_at")
-  updatedBy     String?      @map("updated_by") @db.Uuid
-  rowVersion    Int          @default(1) @map("row_version")
+  id             String       @id @default(uuid()) @db.Uuid
+  tenantId       String       @map("tenant_id") @db.Uuid
+  code           String
+  name           String
+  type           String // PARTY_TYPES in packages/shared; check constraint mst_party_type_check
+  gstin          String?
+  pan            String?
+  phone          String?
+  email          String?
+  // Master approval (05 Approval model): DRAFT, SUBMITTED, APPROVED, REJECTED (check constraint). Existing rows and every
+  // save while the company setting masterApprovalRequired is off are APPROVED. Only approved masters go on documents.
+  approvalStatus String       @default("APPROVED") @map("approval_status")
+  enteredBy      String?      @map("entered_by") @db.Uuid // who created or last changed it (the maker)
+  approvedBy     String?      @map("approved_by") @db.Uuid // who approved or rejected it (the checker)
+  approvedAt     DateTime?    @map("approved_at")
+  rejectReason   String?      @map("reject_reason")
+  isActive       Boolean      @default(true) @map("is_active")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  createdBy      String?      @map("created_by") @db.Uuid
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?      @map("updated_by") @db.Uuid
+  rowVersion     Int          @default(1) @map("row_version")
   // Address: the city (which belongs to a state) and the state, which also checks the GSTIN state code
-  cityId        String?      @map("city_id") @db.Uuid
-  stateId       String?      @map("state_id") @db.Uuid
-  paymentTermId String?      @map("payment_term_id") @db.Uuid
-  city          City?        @relation(fields: [cityId], references: [id])
-  state         State?       @relation(fields: [stateId], references: [id])
-  paymentTerm   PaymentTerm? @relation(fields: [paymentTermId], references: [id])
+  cityId         String?      @map("city_id") @db.Uuid
+  stateId        String?      @map("state_id") @db.Uuid
+  paymentTermId  String?      @map("payment_term_id") @db.Uuid
+  city           City?        @relation(fields: [cityId], references: [id])
+  state          State?       @relation(fields: [stateId], references: [id])
+  paymentTerm    PaymentTerm? @relation(fields: [paymentTermId], references: [id])
 
   @@unique([tenantId, code])
   @@index([tenantId, name])
   @@index([cityId])
   @@index([stateId])
   @@index([paymentTermId])
+  @@index([tenantId, approvalStatus])
   @@map("mst_party")
 }
 
 model Item {
-  id           String   @id @default(uuid()) @db.Uuid
-  tenantId     String   @map("tenant_id") @db.Uuid
-  code         String
-  name         String
-  salesRate    Decimal  @default(0) @map("sales_rate") @db.Decimal(18, 4)
-  purchaseRate Decimal  @default(0) @map("purchase_rate") @db.Decimal(18, 4)
-  isActive     Boolean  @default(true) @map("is_active")
-  createdAt    DateTime @default(now()) @map("created_at")
-  createdBy    String?  @map("created_by") @db.Uuid
-  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
-  updatedBy    String?  @map("updated_by") @db.Uuid
-  rowVersion   Int      @default(1) @map("row_version")
+  id             String    @id @default(uuid()) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  code           String
+  name           String
+  salesRate      Decimal   @default(0) @map("sales_rate") @db.Decimal(18, 4)
+  purchaseRate   Decimal   @default(0) @map("purchase_rate") @db.Decimal(18, 4)
+  // Master approval (05 Approval model): DRAFT, SUBMITTED, APPROVED, REJECTED (check constraint). Existing rows and every
+  // save while the company setting masterApprovalRequired is off are APPROVED. Only approved masters go on documents.
+  approvalStatus String    @default("APPROVED") @map("approval_status")
+  enteredBy      String?   @map("entered_by") @db.Uuid // who created or last changed it (the maker)
+  approvedBy     String?   @map("approved_by") @db.Uuid // who approved or rejected it (the checker)
+  approvedAt     DateTime? @map("approved_at")
+  rejectReason   String?   @map("reject_reason")
+  isActive       Boolean   @default(true) @map("is_active")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  createdBy      String?   @map("created_by") @db.Uuid
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?   @map("updated_by") @db.Uuid
+  rowVersion     Int       @default(1) @map("row_version")
   // Unit and HSN/SAC code come from their masters; the GST rate is the HSN code's rate
-  uomId        String   @map("uom_id") @db.Uuid
-  hsnId        String?  @map("hsn_id") @db.Uuid
-  uom          Uom      @relation(fields: [uomId], references: [id])
-  hsn          Hsn?     @relation(fields: [hsnId], references: [id])
+  uomId          String    @map("uom_id") @db.Uuid
+  hsnId          String?   @map("hsn_id") @db.Uuid
+  uom            Uom       @relation(fields: [uomId], references: [id])
+  hsn            Hsn?      @relation(fields: [hsnId], references: [id])
 
   @@unique([tenantId, code])
   @@index([tenantId, name])
   @@index([uomId])
   @@index([hsnId])
+  @@index([tenantId, approvalStatus])
   @@map("mst_item")
 }
 
 model Ledger {
-  id             String   @id @default(uuid()) @db.Uuid
-  tenantId       String   @map("tenant_id") @db.Uuid
+  id             String    @id @default(uuid()) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
   code           String
   name           String
   group          String // LEDGER_GROUPS in packages/shared; check constraint mst_ledger_group_check
-  openingBalance Decimal  @default(0) @map("opening_balance") @db.Decimal(18, 2)
-  isActive       Boolean  @default(true) @map("is_active")
-  createdAt      DateTime @default(now()) @map("created_at")
-  createdBy      String?  @map("created_by") @db.Uuid
-  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
-  updatedBy      String?  @map("updated_by") @db.Uuid
-  rowVersion     Int      @default(1) @map("row_version")
+  openingBalance Decimal   @default(0) @map("opening_balance") @db.Decimal(18, 2)
+  // Master approval (05 Approval model): DRAFT, SUBMITTED, APPROVED, REJECTED (check constraint). Existing rows and every
+  // save while the company setting masterApprovalRequired is off are APPROVED. Only approved masters go on documents.
+  approvalStatus String    @default("APPROVED") @map("approval_status")
+  enteredBy      String?   @map("entered_by") @db.Uuid // who created or last changed it (the maker)
+  approvedBy     String?   @map("approved_by") @db.Uuid // who approved or rejected it (the checker)
+  approvedAt     DateTime? @map("approved_at")
+  rejectReason   String?   @map("reject_reason")
+  isActive       Boolean   @default(true) @map("is_active")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  createdBy      String?   @map("created_by") @db.Uuid
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?   @map("updated_by") @db.Uuid
+  rowVersion     Int       @default(1) @map("row_version")
 
   @@unique([tenantId, code])
+  @@index([tenantId, approvalStatus])
   @@map("mst_ledger")
 }
 

@@ -95,6 +95,7 @@ Key columns only; the common and document-header columns above apply to every ta
 | mst_party_address | party_id, type (bill, ship), line1, line2, city_id, pincode, is_default |
 | mst_party_contact | party_id, name, designation, mobile, email, is_primary |
 | mst_party_category, mst_industry, mst_region, mst_party_group | name, code |
+| mst_party, mst_item, mst_ledger: approval columns | approval_status (`DRAFT`, `SUBMITTED`, `APPROVED`, `REJECTED`; check constraint; default `APPROVED`), entered_by (maker: who created or last changed it), approved_by (checker: who approved or rejected it), approved_at, reject_reason; index (tenant_id, approval_status). Rows that existed before are `APPROVED` with entered_by from updated_by or created_by. See 05 "Master approval" |
 | mst_country | code (ISO 3166 alpha-2, unique per tenant), name. Seeded: IN |
 | mst_state | country_id, code (unique per tenant), name, gst_state_code (two digits, unique per tenant, null outside India). Seeded: the 37 Indian states and union territories with their GST state codes (`INDIAN_STATES` in packages/shared) |
 | mst_city | state_id, name (unique per tenant and state), std_code. Not seeded: added by hand or by import (a party import creates a missing city) |

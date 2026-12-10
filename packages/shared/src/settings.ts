@@ -11,6 +11,8 @@ export interface TenantSettings {
   numberPatterns: Partial<Record<ConfigurableSeries, string>>;
   /** Sign-in from a device the user has not used before waits for an Admin to approve it (Registered Devices). */
   deviceApprovalRequired: boolean;
+  /** New and changed parties, items and ledgers wait for approval (maker-checker) before documents may use them. */
+  masterApprovalRequired: boolean;
 }
 
 export const DEFAULT_SETTINGS: TenantSettings = {
@@ -19,4 +21,5 @@ export const DEFAULT_SETTINGS: TenantSettings = {
   gsp: { provider: '', username: '', enabled: false },
   numberPatterns: {},
   deviceApprovalRequired: false,
+  masterApprovalRequired: false,
 };

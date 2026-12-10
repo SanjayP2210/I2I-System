@@ -48,6 +48,17 @@ export default function Settings() {
           </Card>
 
           <Card className="space-y-4">
+            <h2 className="text-sm font-semibold">Masters</h2>
+            <label className="flex items-start gap-2 text-sm">
+              <Checkbox className="mt-0.5" {...register('masterApprovalRequired')} />
+              <span>
+                Approve new and changed masters
+                <span className="block text-xs text-muted-foreground">When on, a new or changed party, item or ledger waits until another user approves it (Pending Approvals), and only approved masters can be used on documents. When off, masters are approved as they are saved.</span>
+              </span>
+            </label>
+          </Card>
+
+          <Card className="space-y-4">
             <h2 className="text-sm font-semibold">Sales and dispatch</h2>
             <label className="flex items-start gap-2 text-sm">
               <Checkbox className="mt-0.5" {...register('challanRequiredBeforeInvoice')} />

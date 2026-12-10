@@ -6,6 +6,7 @@ import { can } from '@/lib/permissions';
 import { Party } from '@/lib/types';
 import { DataTable, SearchBox, useServerList } from '@/components/DataTable';
 import { ActiveBadge, Badge, Button, PageHeader } from '@/components/ui';
+import { ApprovalBadge } from '@/components/MasterApproval';
 
 const col = createColumnHelper<Party>();
 const typeLabel = { CUSTOMER: 'Customer', VENDOR: 'Vendor', BOTH: 'Customer & vendor' } as const;
@@ -18,6 +19,7 @@ const columns = [
   col.accessor('city', { header: 'City' }),
   col.accessor('state', { header: 'State' }),
   col.accessor('isActive', { header: 'Status', cell: (c) => <ActiveBadge active={c.getValue()} /> }),
+  col.accessor('approvalStatus', { header: 'Approval', cell: (c) => <ApprovalBadge status={c.getValue()} /> }),
 ];
 
 export default function Parties() {

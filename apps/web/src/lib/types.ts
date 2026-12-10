@@ -8,6 +8,8 @@ export interface Profile {
   tenantId: string;
   username: string;
   fullName: string;
+  /** The company has master approval on (Settings): show approval status and Keep as draft. */
+  masterApprovalRequired?: boolean;
   tenantName: string;
   tenantCode: string;
   permissions: string[];
@@ -23,7 +25,14 @@ export interface Profile {
 /** Every list endpoint returns this envelope. */
 export interface Page<T> { items: T[]; total: number; page: number; pageSize: number }
 
-export interface Party {
+/** Master approval fields of parties, items and ledgers (maker-checker when the company setting is on). */
+export interface MasterApprovalFields {
+  approvalStatus: 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED';
+  enteredBy: string | null; enteredByName: string | null; approvedBy: string | null; approvedByName: string | null;
+  approvedAt: string | null; rejectReason: string | null;
+}
+
+export interface Party extends MasterApprovalFields {
   id: string; code: string; name: string; type: 'CUSTOMER' | 'VENDOR' | 'BOTH';
   gstin: string | null; pan: string | null; phone: string | null; email: string | null; isActive: boolean; rowVersion: number;
   cityId: string | null; stateId: string | null; paymentTermId: string | null;
@@ -32,14 +41,14 @@ export interface Party {
   paymentTerm: { id: string; code: string; name: string } | null;
 }
 
-export interface Item {
+export interface Item extends MasterApprovalFields {
   id: string; code: string; name: string; uomId: string; hsnId: string | null;
   uom: { id: string; code: string; name: string };
   hsn: { id: string; code: string; description: string; tax: { code: string; rate: string } } | null;
   salesRate: string; purchaseRate?: string; isActive: boolean; rowVersion: number;
 }
 
-export interface Ledger {
+export interface Ledger extends MasterApprovalFields {
   id: string; code: string; name: string; group: 'ASSET' | 'LIABILITY' | 'INCOME' | 'EXPENSE';
   openingBalance: string; isActive: boolean; rowVersion: number;
 }

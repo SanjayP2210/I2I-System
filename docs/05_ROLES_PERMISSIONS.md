@@ -111,6 +111,16 @@ The owner described the client's roles in simpler words. Mapping:
 | Dispatch (packs, invoices, ships) | billing |
 | Admin (authorises where configured, overrides clearance) | admin |
 
+## Master approval
+
+Parties, items and ledgers go through maker-checker when the company setting `masterApprovalRequired` (Settings, off by default) is on. No new keys: approving uses the existing `mst.party.approve`, `mst.item.approve` and `mst.ledger.approve`.
+
+- Off: every save is `APPROVED`, as before.
+- On: a new or changed master (an Excel import included) is `SUBMITTED`, or `DRAFT` when saved with "Keep as draft"; the user saving it is the entry user. A change to an approved master is submitted again.
+- Approve: only a submitted master; through `ApprovalService` with document type `mst.party` / `mst.item` / `mst.ledger` and amount 0, so the approver must differ from the entry user, and Approval Rules for that type decide which role approves (step 1). Reject: a submitted master, another user, and a reason. Every decision is audited (`APPROVE`, `APPROVE_REFUSED`, `REJECT` with its reason).
+- Only approved, active masters can be used on documents (`?usable=true` on the lists; `MasterApprovalService.assertUsable` for document saves from Phase 2).
+- Status shows on the master lists and forms; approvers work from Pending Approvals (`/masters/approvals`).
+
 ## Devices
 
 Registered Devices (`/admin/devices`, keys `sys.device.view`, `sys.device.edit` to rename, `sys.device.approve` to approve or block; all given to Admin). The browser keeps a random device id and sends it at sign-in. The company setting `deviceApprovalRequired` (Settings, off by default) decides what a new device gets:
