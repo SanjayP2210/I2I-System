@@ -1,6 +1,6 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-10. **Phase 1 is closed.** Slices 2a (quotation, proforma) are merged; **slice 2b** (Order Entry, Order Clearance, Order Stock Block) is on `feat/phase2b-order-entry`.
+Last updated 2026-12-10. **Phase 1 is closed.** Slices 2a (quotation, proforma) and 2b (Order Entry, Order Clearance, Order Stock Block) are merged; **slice 2c** (part codes, BOM, order BOM, planning, production order) is on `feat/phase2c-bom-production`.
 
 ## Summary
 
@@ -8,7 +8,7 @@ Last updated 2026-12-10. **Phase 1 is closed.** Slices 2a (quotation, proforma) 
 |---|---|
 | 0 | Done. Build and tests run locally and on GitHub Actions on every push (`.github/workflows/ci.yml`: build, unit, e2e, and the Playwright path) |
 | 1 | **Closed 2026-12-10.** Every Phase 1 "done when" in `14_BUILD_PLAN.md` holds: masters are created, approved (maker-checker) and imported; permissions hide screens and the server refuses the rest. Phase-end checks pass: unit and API tests, the Playwright path, the Swagger export `docs/openapi.json`, the demo guide `docs/DEMO_PHASE1.md`. Carried on: Sales' own-party scope (Phase 2), godown storage locations (Phase 3) |
-| 2 | In progress. Slice 2a built and tested: Quotation and Proforma (numbering, GST rate by date, totals, maker-checker approval, statuses with reasons, revisions, quotation.accepted), Sales own-party scope, My work (first version). Slice 2b built and tested: Order Entry, Order Clearance (gate 1), Order Stock Block, split, revisions, {B} in default patterns. Next: BOM, Planning and Production Order |
+| 2 | In progress. Slice 2a built and tested: Quotation and Proforma (numbering, GST rate by date, totals, maker-checker approval, statuses with reasons, revisions, quotation.accepted), Sales own-party scope, My work (first version). Slice 2b built and tested: Order Entry, Order Clearance (gate 1), Order Stock Block, split, revisions, {B} in default patterns. Slice 2c built and tested: order edit path (hold, edit, approve again), part codes, master BOM, order BOM, planning dates, production order. Next: Invoice Clearance |
 | 3 to 6 | Not started |
 
 ## What is built
@@ -43,6 +43,22 @@ Last updated 2026-12-10. **Phase 1 is closed.** Slices 2a (quotation, proforma) 
 **Local dev database** (invented data, not in the repo or the seed; safe to delete). Each tenant has one branch, HO, and every user works there (migration branch_and_fy). Tenants DEMO, TESTB and UI<hex> (browser checks); in DEMO, role Clerk, users clerk1 / clerk<digits>, parties SMOKE1 / SMK<digits>, items SMOKE-I1 / IMP<digits>A.
 
 **Repository.** `origin` is github.com/SanjayP2210/I2I-System, branch `main`. `.env` is ignored and untracked; the only env file tracked is `.env.example`, which holds no secrets.
+
+## Done: Phase 2 slice 2c (branch `feat/phase2c-bom-production`, 2026-12-10)
+
+1. Order edit path: an authorised order is held, edited and approved again. The edit is a new revision (snapshot kept), voids its authorisation, clearance and planning, and it waits (still held) for another user's approval, which moves it H to A; the hold and both authorisations are audited with their revision. Refused once the order has a production order (`PRODUCTION_STARTED`).
+2. Part codes: Design creates them in Item Master before the BOM. A new item saved without a code gets one from the company setting `partCodePattern` (Settings; default `{G}{T}{YY}{N:4}`: item group, item type, year, serial; also {YYYY}, {MM}), the next serial after the highest used with that prefix (advisory lock). Item fields item_group, item_type, source (Mfg Inhouse, Mfg Outsource, Bought Out). **The rule is a proposal to be confirmed with Design** (legacy codes look like 03TP + yymmddnn).
+3. Master BOM `/production/boms` (`prd_bom`, `prd_bom_line`, migration `phase2c_bom_production`): one per product model, lines with item, quantity per unit, unit, scrap %; approved, active items only; draft, submit, approve through ApprovalService and Approval Rules (doc type prd.bom, maker-checker), reject with a reason, revise (revision + 1, the authorised version kept). Only Design (prd.bom.create, edit) creates or revises it.
+4. Order BOM `/production/order-boms` (`prd_order_bom`, `_line`): made when an order is authorised, in the same transaction, from the authorised master BOMs of its products (lines per unit, master revision kept); empty for a fully custom machine. Design adds, removes or changes lines for that order only; masters are never written. Copy from master later for a master approved after the order. BOM status on the order list and record and on the Order BOMs list: red (no BOM), amber (some products), green.
+5. Planning: dates (design, purchase, production start and end) on the order, `PUT /orders/:id/plan-dates`; board `/orders/planning`.
+6. Production order `/production/orders` (`prd_order`, `prd_order_progress`): from a cleared order in planning, per product, within the quantity still to produce and only with order BOM lines; number `{T}/{B}/PROD/{N:5}/{FY}` (unused PROD series moved to the new default by the migration); its own approval (doc type prd.order, amount = quantity x order rate); progress entries: the first moves the order A to PE, the last completes it (CL) and raises `production.completed`; cancel with a reason before anything is made; progress waits while the order is held.
+7. My work lists submitted BOMs and production orders. Every change audited; refused status changes logged; rowVersion on every save and action; hidden cost_price strips BOM costs; Order Entry's scope (branch, year, Sales' own parties) applies to order BOMs and production orders.
+8. New permission keys `prd.order_bom.view/edit/export/print`, granted to every Admin role (and the seeded Design role) by the migration; the every-key test passes.
+9. Tests: API unit 154 (new `production.spec`: BOM status and lines, copy, BOM status indicator, order BOM edit rules, gate, progress, planning dates, part codes, keys), web 60, e2e 325 (new `production`: edit path, part codes, master BOM, Approval Rules, revision, order BOM copy and edit with the master unchanged, custom machine, copy from master, clearance and planning gate, PROD number, maker-checker, progress to PE and production.completed, stale rowVersion, tenant isolation, branch and Sales scope, hidden cost), Playwright: new Phase 2c step. `docs/openapi.json` regenerated (161 paths).
+
+Known limits: the Playwright path was not run locally this session (Docker Desktop had stopped); CI runs it. A master BOM under revision is not copied to new orders until it is approved again (the earlier authorised revision is kept only as history). Order BOM lines are per product item, not per order line. Production order types Sub Production and Production Stock, material availability (needs the Phase 3 stock ledger), sub-BOMs and BOM import are not built.
+
+Next: CI and PR review; then Invoice Clearance.
 
 ## Done: Phase 2 slice 2b (branch `feat/phase2b-order-entry`, 2026-12-10)
 
@@ -209,7 +225,7 @@ Plan column: **Fix** = with the known issues; **Gap** = part of known issue 9; *
 
 Every page in `07_PAGES_AND_ROUTES.md`, with its phase. **Built**: the page covers its phase scope in 08 and 03. **Partly built**: the page exists but documented parts are missing (listed). **Not started**: no page.
 
-Totals (rows below): built 20, partly built 7, not started 46.
+Totals (rows below): built 27, partly built 7, not started 39.
 
 | Cluster | Page | Route (07) | Phase | Status | What exists, what is missing |
 |---|---|---|---|---|---|
@@ -224,11 +240,11 @@ Totals (rows below): built 20, partly built 7, not started 46.
 | A Sales | Sales Activity | /sales/activity | 5 | Not started | |
 | A Sales | Customer Quotation Entry | /sales/quotations | 2 | Built | List (status and customer filters, saved filters, export), form and record view: party (approved customers in scope), contact, items (unit, HSN, GST rate in force on the date), qty, list rate, discount, cost and margin (hideable), CGST/SGST or IGST by state, payment and delivery terms, business terms, validity, notes, totals; QT numbering per branch; submit, approve (maker-checker, limits, Approval Rules), reject and cancel with a reason, close, customer accepted (event), revise (R1, R2 ...). Missing: PDF print, inquiry link, currency, principal |
 | A Sales | Proforma Invoice | /sales/proformas | 2 | Built | Created from an accepted quotation (lines, terms, prices copied; GST at the proforma date), PRO numbering, customer PO, its own approval and statuses. Missing: order link (Order Entry), advance received (Phase 4), print |
-| A Sales | Order Entry | /orders | 2 | Not started | Permission `ord.order.*` is in the catalog |
+| A Sales | Order Entry | /orders | 2 | Built | List (status, type, draft filters, saved filters, export, BOM status: red when no BOM), form and record view (2b): customer, invoice-to, PO, 14 order types, business terms, lines with the GST rate of the order date, tax panel, totals; book, approve (maker-checker, Approval Rules), hold, release, cancel, split, revisions. 2c: an authorised order is held, edited (new revision, authorisation and clearance voided) and approved again; planning dates, BOM status and production orders on the record. Missing: timeline of the whole chain, print |
 | A Sales | Customer Setup | /sales/customer-setup | 5 | Not started | |
-| B Order control | Order Clearance | /orders/clearance | 2 | Not started | |
-| B Order control | Order Stock Block | /orders/stock-block | 2 | Not started | |
-| B Order control | Production Planning | /orders/planning | 2 | Not started | |
+| B Order control | Order Clearance | /orders/clearance | 2 | Built | Worklist (2b); clearing on the order record: payment terms confirmed, advance received, confirmed amount; another user than the maker; order.confirmed. Missing: several clearances per order (Confirm No), Make Invoice flag, production quantity |
+| B Order control | Order Stock Block | /orders/stock-block | 2 | Built | List of blocks (2b); blocking on the order record within free stock and the line need; released on hold, cancel, split or by hand. Stock reads zero until the Phase 3 ledger |
+| B Order control | Production Planning | /orders/planning | 2 | Built | Board (2c) of orders in planning: delivery (red when overdue), design, purchase and production dates, BOM status, production orders; dates set on the order record (ord.plan.edit). Missing: clash warning against shortage (Phase 3), drag on a calendar |
 | B Order control | Invoice Clearance | /orders/invoice-clearance | 2 | Not started | |
 | B Order control | Order Report | /reports/orders | 6 | Not started | |
 | C Purchase | Material Shortage List | /purchase/shortage | 3 | Not started | |
@@ -244,8 +260,9 @@ Totals (rows below): built 20, partly built 7, not started 46.
 | D Stores and QC | Stock in WIP | /stores/stock/wip | 3 | Not started | |
 | D Stores and QC | Item Consumption | /stores/stock/consumption | 3 | Not started | |
 | D Stores and QC | Min and Max Report | /stores/stock/min-max | 3 | Not started | |
-| E Production | Bill of Material | /production/boms | 2 | Not started | |
-| E Production | Production Order List | /production/orders | 2 | Not started | |
+| E Production | Bill of Material | /production/boms | 2 | Built | List, form and record view (2c): one master BOM per product model; lines with item, quantity per unit, unit, scrap; cost roll-up (hidden with cost_price); submit, approve through Approval Rules (maker-checker), reject with a reason, revise (revision + 1, history kept); orders that copied it. Design only. Missing: multi-level (sub-BOM), make or buy per line, drawing revision, vendor, copy from another BOM, BOM import |
+| E Production | Production Order List | /production/orders | 2 | Built | List, form and record view (2c): S.O. Production from a cleared order in planning, per product within the pending quantity and with order BOM lines; PROD number with the branch code; own approval; progress entries (order to Part Execute, then Completed and production.completed); cancel before anything is made. Missing: Sub Production and Production Stock types, material availability (red or green) until the Phase 3 stock ledger, job cards |
+| E Production | Order BOMs (added in 2c) | /production/order-boms | 2 | Built | List of authorised orders with BOM status (red: none, amber: some products, green: all; filter No BOM yet) and the order BOM page: lines per product, copied from the master (revision kept) or added, changed for this order only, quantity to issue, copy from master. Design (prd.order_bom) |
 | F Dispatch | Invoice Entry | /dispatch/invoices | 2 | Not started | |
 | F Dispatch | Dispatch Serial Numbers | /dispatch/serials | 2 | Not started | |
 | F Dispatch | Dispatch Challan | /dispatch/challans | 2 | Not started | Setting `challanRequiredBeforeInvoice` exists |
@@ -272,7 +289,7 @@ Totals (rows below): built 20, partly built 7, not started 46.
 | I Admin and masters | HSN and SAC Codes | /masters/hsn | 1 | Built | Code (HSN 4 to 8 digits, SAC 6 digits starting 99), description, GST rate with dated history (a change needs the date it applies from); import |
 | I Admin and masters | Godowns | /masters/godowns | 1 | Built | Branch, code, name, address. Storage locations (rack, bin) come with Stores, Phase 3 |
 | I Admin and masters | Machines | /masters/machines | 1 | Built | Model, name, category, warranty months |
-| I Admin and masters | Item Master | /masters/items | 1 | Partly built | Code, name, unit and HSN from their masters (GST rate from the HSN code), sales and purchase rate (purchase rate hidden per role); Excel import by unit and HSN code. Missing: group, category, type, source, serial flag, usage flags, vendor price grid, godown min and max, part-code prefix, maker-checker |
+| I Admin and masters | Item Master | /masters/items | 1 | Partly built | Part code (from the company rule when left blank: group, type, year, serial; 2c), item group, item type, source (make or buy; 2c), name, unit and HSN from their masters (GST rate from the HSN code), sales and purchase rate (purchase rate hidden per role); Excel import by unit and HSN code. Missing: category, serial flag, usage flags, vendor price grid, godown min and max |
 | I Admin and masters | User Master | /admin/users | 1 | Partly built | Create, edit, deactivate, reset password (password policy; a reset lifts a sign-in lock, shown on the form), roles and branches from the same tenant only. Missing: reporting head, mobile, department |
 | I Admin and masters | Role Master | /admin/roles | 1 | Partly built | Per-screen grid of the permission catalog, approval limit on Approve, hidden fields, user count per role, the 12 seeded roles (Admin editable, locked rights). Missing: Users tab, copy rights from another role, "who can do this screen" search |
 | I Admin and masters | Registered Devices | /admin/devices | 1 | Built | Approve, block, rename; own devices on /profile; approval is a company setting |
