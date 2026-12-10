@@ -9,6 +9,7 @@ import { randomBytes } from 'crypto';
  */
 process.env.UI_TENANT ??= 'UIDEMO';
 process.env.UI_ADMIN_PASSWORD ??= `Ui-${randomBytes(9).toString('base64url')}`;
+process.env.UI_CHECKER_PASSWORD ??= `Ck-${randomBytes(9).toString('base64url')}`;
 process.env.UI_API_PORT ??= '3100';
 process.env.JWT_SECRET ??= randomBytes(32).toString('hex');
 const WEB_PORT = 5180;

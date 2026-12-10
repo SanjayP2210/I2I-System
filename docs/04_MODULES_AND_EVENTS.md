@@ -21,7 +21,7 @@ One module per business area. The cluster letter matches the functional document
 | AuditModule | all | sys_ | Change history, override log |
 | AttachmentsModule | all | sys_ | Files and comments on any record |
 | NotificationsModule | all | sys_ | In-app, email, WhatsApp and SMS alerts |
-| SalesModule | A | sal_ | Inquiry, visit, sales activity, quotation, proforma |
+| SalesModule | A | sal_ | Inquiry, visit, sales activity, quotation, proforma. Built (2a): quotation and proforma (`SalesDocsService`), My work first version (`MyWorkService`) |
 | OrdersModule | B | ord_ | Order entry, clearance, stock block, planning, invoice clearance |
 | PurchaseModule | C | pur_ | Shortage, indent, purchase order |
 | StoresModule | D | sto_ | Gate pass, GRN, stock ledger, serial register |
@@ -39,7 +39,7 @@ One module per business area. The cluster letter matches the functional document
 
 | Event | Raised by | Handled by |
 |---|---|---|
-| quotation.accepted | SalesModule | OrdersModule (create order) |
+| quotation.accepted | SalesModule (built: `POST /sales/quotations/:id/accept`, raised after the commit with tenantId, quotationId, docNo, partyId, grandTotal, acceptedBy; @nestjs/event-emitter) | OrdersModule (create order; Phase 2 Order Entry) |
 | order.confirmed | OrdersModule | ProductionModule (BOM check), PurchaseModule (shortage), StoresModule (stock block) |
 | shortage.calculated | PurchaseModule | PurchaseModule (draft indent) |
 | indent.approved | PurchaseModule | PurchaseModule (draft PO by vendor) |
@@ -111,6 +111,10 @@ All routes are documented in Swagger and exported to `docs/openapi.json` at the 
 | Master list export and saved filters | GET /masters/<list>/export?<the list's filters> (.xlsx download, `<module>.<resource>.export`; at most 10,000 rows, else 400 `EXPORT_TOO_LARGE`; hidden-field columns left out; audited EXPORT). GET, POST /masters/<list>/saved-filters { name, params } and DELETE /masters/<list>/saved-filters/:id (the list's View key; the user's own filters only, a name saved again replaces it). <list>: parties, items, ledgers and every reference master. Lists take ?isActive=; parties ?type=, ledgers ?group= |
 | Excel import | POST /import/{parties,items,ledgers,cities,hsn}?dryRun=true|false (sys.import.create): dry run reports clean rows, errors per Excel row and duplicates; import saves only clean rows. Ledgers: code, name, group, openingbalance. Hidden fields are dropped from the rows; with master approval on, imported parties, items and ledgers are submitted |
 | API description | Swagger at /docs; exported to `docs/openapi.json` with `npm run docs:openapi` (an e2e test fails when the file misses a route) |
+| Quotations | GET /sales/quotations?status=&partyId=&accepted=&q=, GET /:id, POST, PUT /:id (rowVersion; draft or rejected only) (sal.quotation.view/create/edit); POST /:id/submit, /close, /accept, /revise (edit); /approve, /reject { reason } (approve); /cancel { reason } (cancel); every action takes { rowVersion }. Export and saved filters as on master lists. Need X-Branch and X-FY: documents are listed and opened in that branch and year only. Codes: INVALID_STATUS, REASON_REQUIRED, MAKER_CHECKER, ABOVE_LIMIT, NOT_STEP_APPROVER, MASTER_NOT_APPROVED, PARTY_NOT_CUSTOMER, PARTY_STATE_REQUIRED, BRANCH_STATE_REQUIRED, ITEM_HSN_REQUIRED, NO_RATE_ON_DATE, VALIDITY_BEFORE_DATE, CONTEXT_REQUIRED |
+| Proformas | POST /sales/proformas/from-quotation/:quotationId { docDate? } (sal.proforma.create; the quotation must be authorised and accepted: QUOTATION_NOT_ACCEPTED); GET, PUT /:id, submit, approve, reject, cancel, close as for quotations (sal.proforma.*); the party stays the quotation's (PARTY_FIXED) |
+| My work | GET /my-work (any signed-in user): { groups: [{ type, label, items: [{ id, number, party, branch, amount, waitingSince, ageDays, step, link }] }], total }: submitted quotations, proformas and masters this user may approve now, decided by ApprovalService's own rules, oldest first |
+| Sales scope | Parties (list, read, export, edit) and quotation and proforma lists and reads follow the user's scope; a scoped user's new party is theirs; GET /masters/parties/marketing-users (mst.party.view) lists who may be named; users take reportsToId (REPORTING_LOOP), roles ownPartiesOnly |
 | Current user with permissions | GET /auth/me (kept, 01_DECISIONS #33): also the branch and year choices and the context of the request |
 | My work inbox | GET /my-work (approvals, QC, hard stops, ageing) |
 | Global search | GET /search?q= |

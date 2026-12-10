@@ -163,7 +163,8 @@ export class MastersService {
   /** Users who can be a party's marketing user: active users, or the user's own scope when limited. */
   async marketingUsers(u: AuthUser) {
     const scope = await scopeUserIds(this.prisma, u);
-    return this.prisma.user.findMany({ where: { tenantId: u.tenantId, isActive: true, ...(scope ? { id: { in: scope } } : {}) }, select: { id: true, fullName: true, username: true }, orderBy: { fullName: 'asc' } });
+    const rows = await this.prisma.user.findMany({ where: { tenantId: u.tenantId, isActive: true, ...(scope ? { id: { in: scope } } : {}) }, select: { id: true, fullName: true, username: true }, orderBy: { fullName: 'asc' } });
+    return listPage(rows, rows.length, { page: 1, pageSize: rows.length });
   }
 
   private readonly partyInclude = {

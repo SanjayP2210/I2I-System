@@ -35,6 +35,7 @@ export default function RoleForm() {
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [ownParties, setOwnParties] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [limits, setLimits] = useState<Record<string, string>>({});
   const [hidden, setHidden] = useState<Set<string>>(new Set());
@@ -49,6 +50,7 @@ export default function RoleForm() {
     if (!role) return;
     setName(role.name);
     setDescription(role.description ?? '');
+    setOwnParties(!!role.ownPartiesOnly);
     setSelected(new Set(role.permissions.map((p) => p.permission)));
     setLimits(Object.fromEntries(role.permissions.filter((p) => p.approvalLimit != null).map((p) => [p.permission, String(Number(p.approvalLimit))])));
     setHidden(new Set(role.hiddenFields.map((h) => h.field)));
@@ -72,6 +74,7 @@ export default function RoleForm() {
       description: description.trim() || undefined,
       permissions: [...selected],
       hiddenFields: [...hidden],
+      ownPartiesOnly: ownParties,
       approvalLimits: limitsForSave(selected, limits),
       ...(role ? { rowVersion: role.rowVersion } : {}),
     });
@@ -92,6 +95,10 @@ export default function RoleForm() {
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Role name" htmlFor="name" error={nameError}><Input id="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} /></Field>
             <Field label="Description" htmlFor="description"><Input id="description" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={200} /></Field>
+            <label className="flex items-start gap-2 text-sm sm:col-span-2">
+              <Checkbox className="mt-0.5" checked={ownParties} onChange={(e) => setOwnParties(e.target.checked)} />
+              <span>Own parties only<span className="block text-xs text-muted-foreground">Users whose every role has this see only parties (and their quotations and proformas) where they, or someone reporting to them, is the marketing user.</span></span>
+            </label>
           </div>
 
           <section>

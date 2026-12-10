@@ -1,4 +1,27 @@
-import { expect, test } from '@playwright/test';
+import { expect, Page, test } from '@playwright/test';
+
+/** Signs in (and out of any earlier session) and opens the Sample Works branch in 2026-27. */
+async function signIn(page: Page, username: string, password: string) {
+  await page.goto('/login');
+  await page.evaluate(() => sessionStorage.clear());
+  await page.goto('/login');
+  await page.getByLabel('Company code').fill(process.env.UI_TENANT!);
+  await page.getByLabel('Username').fill(username);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/context/);
+  await page.getByLabel('Branch').selectOption('WK');
+  await page.getByLabel('Financial year').selectOption('2627');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+}
+
+/** Picks the option of a select whose text contains `text` (options load from the API). */
+async function pick(page: Page, selector: string, text: string) {
+  const option = page.locator(`${selector} option`).filter({ hasText: text }).first();
+  await expect(option).toBeAttached();
+  await page.locator(selector).selectOption((await option.getAttribute('value'))!);
+}
 
 /**
  * Phase 1 path (14_BUILD_PLAN "Done when", owner's close-out list): sign in, pick branch and year, create a party and
@@ -74,5 +97,48 @@ test('Phase 1: sign in, choose branch and year, masters, number series, approval
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page).toHaveURL(/\/admin\/approvals(\?|$)/);
     await expect(page.getByRole('cell', { name: 'Admin' }).first()).toBeVisible();
+  });
+});
+
+/**
+ * Phase 2a step: a quotation from entry to proforma, with maker-checker. Admin enters and submits it; a second user
+ * approves it from My work; admin records the customer's acceptance and raises the proforma.
+ */
+test('Phase 2a: quotation submitted, approved from My work, accepted, proforma raised', async ({ page }) => {
+  let number = '';
+  await test.step('admin enters and submits a quotation', async () => {
+    await signIn(page, 'admin', process.env.UI_ADMIN_PASSWORD!);
+    await page.goto('/sales/quotations/new');
+    await pick(page, '#partyId', 'Sample Textiles');
+    await pick(page, '#item-0', 'SMP-PUMP');
+    await page.locator('#qty-0').fill('2');
+    await page.locator('#disc-0').fill('5');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page).toHaveURL(/\/sales\/quotations\/[0-9a-f-]{36}$/);
+    const heading = await page.getByRole('heading', { level: 1 }).innerText();
+    number = heading.replace(/^Quotation /, '').trim();
+    expect(number).toMatch(new RegExp(`^${process.env.UI_TENANT}/.*QT.*2627`)); // pattern from the Number Series step
+    await page.getByRole('button', { name: 'Submit for approval' }).click();
+    await expect(page.getByText('Submitted', { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(1); // shown, but the server refuses the maker
+  });
+
+  await test.step('a second user approves it from My work', async () => {
+    await signIn(page, 'checker', process.env.UI_CHECKER_PASSWORD!);
+    await page.goto('/my-work');
+    await page.getByRole('link', { name: number }).click();
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await expect(page.getByText('Authorised', { exact: true }).first()).toBeVisible();
+  });
+
+  await test.step('admin records the acceptance and raises the proforma', async () => {
+    await signIn(page, 'admin', process.env.UI_ADMIN_PASSWORD!);
+    await page.goto('/sales/quotations');
+    await page.getByRole('cell', { name: number }).click();
+    await page.getByRole('button', { name: 'Customer accepted' }).click();
+    await page.getByRole('button', { name: 'Create proforma' }).click();
+    await expect(page).toHaveURL(/\/sales\/proformas\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(new RegExp(`Proforma ${process.env.UI_TENANT}/PRO/\\d{4}/2627`));
+    await expect(page.getByLabel('Party (approved customers)').first()).toBeDisabled();
   });
 });

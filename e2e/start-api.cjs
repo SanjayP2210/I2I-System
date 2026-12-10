@@ -29,6 +29,24 @@ async function main() {
   const user = await db.user.findFirstOrThrow({ where: { tenantId: tenant.id, username: 'admin' } });
   const works = await db.branch.create({ data: { tenantId: tenant.id, code: 'WK', name: 'Sample Works' } });
   await db.userBranch.create({ data: { tenantId: tenant.id, userId: user.id, branchId: works.id } });
+
+  // Phase 2a sample data: both branches in Gujarat, a pump with an HSN code and rate, a customer in Gujarat, and a
+  // second administrator to approve what the first one enters (maker-checker).
+  const gujarat = await db.state.findFirstOrThrow({ where: { tenantId: tenant.id, gstStateCode: '24' } });
+  await db.branch.updateMany({ where: { tenantId: tenant.id }, data: { stateId: gujarat.id } });
+  const tax = await db.tax.findFirstOrThrow({ where: { tenantId: tenant.id, rate: 18 } });
+  const hsn = await db.hsn.create({ data: { tenantId: tenant.id, code: '84137010', description: 'Sample centrifugal pumps', taxId: tax.id } });
+  await db.hsnRate.create({ data: { tenantId: tenant.id, hsnId: hsn.id, taxId: tax.id, effectiveFrom: new Date('2017-07-01') } });
+  const nos = await db.uom.findFirstOrThrow({ where: { tenantId: tenant.id, code: 'NOS' } });
+  await db.item.create({ data: { tenantId: tenant.id, code: 'SMP-PUMP', name: 'Sample Monoblock Pump 2 HP', uomId: nos.id, hsnId: hsn.id, salesRate: 18500, purchaseRate: 12000 } });
+  await db.party.create({ data: { tenantId: tenant.id, code: 'SMP-CUST', name: 'Sample Textiles Pvt Ltd', type: 'CUSTOMER', stateId: gujarat.id } });
+  const adminRole = await db.role.findFirstOrThrow({ where: { tenantId: tenant.id, key: 'admin' } });
+  const bcrypt = require('bcryptjs');
+  const branches = await db.branch.findMany({ where: { tenantId: tenant.id }, select: { id: true } });
+  await db.user.create({ data: {
+    tenantId: tenant.id, username: 'checker', fullName: 'Sample Checker', passwordHash: await bcrypt.hash(process.env.UI_CHECKER_PASSWORD, 10),
+    roles: { create: [{ tenantId: tenant.id, roleId: adminRole.id }] }, branches: { create: branches.map((b) => ({ tenantId: tenant.id, branchId: b.id })) },
+  } });
   await db.$disconnect();
 
   const child = spawn(process.execPath, ['dist/main.js'], { cwd: api, env: { ...env, PORT: process.env.UI_API_PORT }, stdio: 'inherit' });

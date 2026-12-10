@@ -39,6 +39,9 @@ export interface Party extends MasterApprovalFields {
   city: { id: string; name: string } | null;
   state: { id: string; code: string; name: string; gstStateCode: string | null } | null;
   paymentTerm: { id: string; code: string; name: string } | null;
+  /** Sales scope: the marketing user who owns the party. */
+  marketingUserId?: string | null;
+  marketingUser?: { id: string; fullName: string } | null;
 }
 
 export interface Item extends MasterApprovalFields {
@@ -55,6 +58,8 @@ export interface Ledger extends MasterApprovalFields {
 
 export interface Role {
   id: string; key: string | null; name: string; description: string | null; isSystem: boolean; isActive: boolean; rowVersion: number;
+  /** Sales scope: users whose every role has this see only their own (and their reports') parties. */
+  ownPartiesOnly?: boolean;
   permissions: { permission: string; approvalLimit: string | null }[];
   hiddenFields: { field: string }[];
   _count: { users: number };
@@ -64,6 +69,8 @@ export interface User {
   id: string; username: string; fullName: string; email: string | null; isActive: boolean; rowVersion: number;
   /** Set while sign-in is locked after too many failed attempts; a password reset lifts it. */
   lockedUntil?: string | null;
+  reportsToId?: string | null;
+  reportsTo?: { id: string; fullName: string } | null;
   roles: { role: { id: string; name: string } }[];
   branches: { branch: BranchChoice }[];
 }
@@ -114,4 +121,41 @@ export interface ApprovalRule {
 export interface ApprovalChain {
   docType: string; docTypeLabel: string; amount: string;
   steps: { ruleId: string; step: number; roleId: string; roleName: string; minAmount: string; maxAmount: string | null }[];
+}
+
+/** A quotation or proforma line as the API returns it (costPrice and margin are absent for roles that hide them). */
+export interface SalesLine {
+  id: string; seq: number; itemId: string; description: string | null; deliveryDays: number | null;
+  item: { id: string; code: string; name: string }; uom: { id: string; code: string }; hsn: { id: string; code: string };
+  gstRate: string; qty: string; listRate: string; discPct: string; rate: string; amount: string;
+  cgstAmount: string; sgstAmount: string; igstAmount: string; costPrice?: string; margin?: number | null;
+}
+
+/** Quotation or proforma (Phase 2a). Status codes: DR, SB, AU, RJ, CL, CN. */
+export interface SalesDoc {
+  id: string; docNo: string; displayNo: string; docDate: string; status: 'DR' | 'SB' | 'AU' | 'RJ' | 'CL' | 'CN'; reason: string | null; rowVersion: number;
+  partyId: string; party: { id: string; code: string; name: string; gstin: string | null; state: { name: string } | null };
+  branch: { code: string; name: string };
+  contactName: string | null; contactPhone: string | null; contactEmail: string | null;
+  paymentTermId: string | null; paymentTerm: { id: string; code: string; name: string } | null;
+  deliveryTerms: string | null; terms: { term: string; text: string }[]; notes: string | null;
+  intraState: boolean; subTotal: string; discountTotal: string; taxableTotal: string; cgstTotal: string; sgstTotal: string; igstTotal: string; taxTotal: string; grandTotal: string;
+  enteredByName: string | null; authByName: string | null; authAt: string | null; submittedAt: string | null; approvalStep: number | null;
+  lines: SalesLine[];
+  // quotation
+  revision?: number; validUntil?: string | null; acceptedAt?: string | null; quoteById?: string | null; quoteBy?: { id: string; fullName: string } | null;
+  revisions?: { revision: number; at: string; grandTotal: string }[];
+  proformas?: { id: string; docNo: string; status: string }[];
+  // proforma
+  quotationId?: string; quotation?: { id: string; docNo: string; revision: number }; poNo?: string | null; poDate?: string | null;
+}
+
+export interface SalesDocRow {
+  id: string; docNo: string; revision?: number; docDate: string; status: SalesDoc['status']; grandTotal: string; acceptedAt?: string | null;
+  party: { id: string; code: string; name: string };
+}
+
+export interface MyWorkGroup {
+  type: string; label: string;
+  items: { id: string; number: string; party: string | null; branch: string | null; amount: string; waitingSince: string; ageDays: number; step: number | null; link: string }[];
 }
