@@ -3909,6 +3909,20 @@
         ]
       }
     },
+    "/api/v1/orders/planning": {
+      "get": {
+        "operationId": "OrdersController_planning",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      }
+    },
     "/api/v1/orders/stock-blocks": {
       "get": {
         "operationId": "OrdersController_blocks",
@@ -4343,6 +4357,39 @@
         ]
       }
     },
+    "/api/v1/orders/{id}/plan-dates": {
+      "put": {
+        "operationId": "OrdersController_planDates",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanDatesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      }
+    },
     "/api/v1/orders/{id}/stock-blocks": {
       "post": {
         "operationId": "OrdersController_block",
@@ -4373,6 +4420,598 @@
         },
         "tags": [
           "orders"
+        ]
+      }
+    },
+    "/api/v1/production/boms": {
+      "get": {
+        "operationId": "BomController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "production"
+        ]
+      },
+      "post": {
+        "operationId": "BomController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BomDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "production"
+        ]
+      }
+    },
+    "/api/v1/production/boms/{id}": {
+      "get": {
+        "operationId": "BomController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "production"
+        ]
+      },
+      "put": {
+        "operationId": "BomController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBomDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "production"
+        ]
+      }
+    },
+    "/api/v1/production/boms/{id}/submit": {
+      "post": {
+        "operationId": "BomController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "production"
+        ]
+      }
+    },
+    "/api/v1/production/boms/{id}/approve": {
+      "post": {
+        "operationId": "BomController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "production"
+        ]
+      }
+    },
+    "/api/v1/production/boms/{id}/reject": {
+      "post": {
+        "operationId": "BomController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "production"
+        ]
+      }
+    },
+    "/api/v1/production/boms/{id}/revise": {
+      "post": {
+        "operationId": "BomController_revise",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "production"
+        ]
+      }
+    },
+    "/api/v1/production/order-boms": {
+      "get": {
+        "operationId": "OrderBomController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "production"
+        ]
+      }
+    },
+    "/api/v1/production/order-boms/{id}": {
+      "get": {
+        "operationId": "OrderBomController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "production"
+        ]
+      },
+      "put": {
+        "operationId": "OrderBomController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderBomDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "production"
+        ]
+      }
+    },
+    "/api/v1/production/order-boms/{id}/copy-master": {
+      "post": {
+        "operationId": "OrderBomController_copy",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopyMasterDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "production"
+        ]
+      }
+    },
+    "/api/v1/production/orders": {
+      "get": {
+        "operationId": "ProdOrderController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "production"
+        ]
+      },
+      "post": {
+        "operationId": "ProdOrderController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProdOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "production"
+        ]
+      }
+    },
+    "/api/v1/production/orders/eligible": {
+      "get": {
+        "operationId": "ProdOrderController_eligible",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "production"
+        ]
+      }
+    },
+    "/api/v1/production/orders/{id}": {
+      "get": {
+        "operationId": "ProdOrderController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "production"
+        ]
+      },
+      "put": {
+        "operationId": "ProdOrderController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProdOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "production"
+        ]
+      }
+    },
+    "/api/v1/production/orders/{id}/submit": {
+      "post": {
+        "operationId": "ProdOrderController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "production"
+        ]
+      }
+    },
+    "/api/v1/production/orders/{id}/approve": {
+      "post": {
+        "operationId": "ProdOrderController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "production"
+        ]
+      }
+    },
+    "/api/v1/production/orders/{id}/reject": {
+      "post": {
+        "operationId": "ProdOrderController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "production"
+        ]
+      }
+    },
+    "/api/v1/production/orders/{id}/cancel": {
+      "post": {
+        "operationId": "ProdOrderController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "production"
+        ]
+      }
+    },
+    "/api/v1/production/orders/{id}/progress": {
+      "post": {
+        "operationId": "ProdOrderController_progress",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProgressDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "production"
         ]
       }
     }
@@ -4538,7 +5177,43 @@
         "type": "object",
         "properties": {}
       },
+      "PlanDatesDto": {
+        "type": "object",
+        "properties": {}
+      },
       "StockBlockDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "BomDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateBomDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ActDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "OrderBomDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CopyMasterDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ProdOrderDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateProdOrderDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ProgressDto": {
         "type": "object",
         "properties": {}
       }

@@ -51,6 +51,7 @@ model Branch {
   quotations Quotation[]
   proformas  Proforma[]
   orders     Order[]
+  prodOrders ProdOrder[]
 
   @@unique([tenantId, code])
   @@index([stateId])
@@ -444,10 +445,20 @@ model Item {
   uom            Uom       @relation(fields: [uomId], references: [id])
   hsn            Hsn?      @relation(fields: [hsnId], references: [id])
 
-  quotationLines QuotationLine[]
-  proformaLines  ProformaLine[]
-  orderLines     OrderLine[]
-  stockBlocks    StockBlock[]
+  // Part code rule parts and make or buy (Phase 2c)
+  itemGroup String? @map("item_group") // {G} of the part code rule
+  itemType  String? @map("item_type") // {T} of the part code rule
+  source    String? // ITEM_SOURCES: MFG_INHOUSE, MFG_OUTSOURCE, BOUGHT_OUT (check constraint)
+
+  quotationLines   QuotationLine[]
+  proformaLines    ProformaLine[]
+  orderLines       OrderLine[]
+  stockBlocks      StockBlock[]
+  boms             Bom[]
+  bomLines         BomLine[]
+  orderBomLines    OrderBomLine[]  @relation("OrderBomLineItem")
+  orderBomProducts OrderBomLine[]  @relation("OrderBomLineProduct")
+  prodOrders       ProdOrder[]
 
   @@unique([tenantId, code])
   @@index([tenantId, name])
@@ -609,6 +620,9 @@ model Uom {
   quotationLines QuotationLine[]
   proformaLines  ProformaLine[]
   orderLines     OrderLine[]
+  bomLines       BomLine[]
+  orderBomLines  OrderBomLine[]
+  prodOrders     ProdOrder[]
 
   @@unique([tenantId, code])
   @@map("mst_uom")
@@ -994,8 +1008,17 @@ model Order {
   clearedAt             DateTime?    @map("cleared_at")
   planningReleasedAt    DateTime?    @map("planning_released_at")
   planningReleasedBy    String?      @map("planning_released_by") @db.Uuid
+  // Production Planning (Phase 2c): design, purchase and production dates
+  designStart           DateTime?    @map("design_start") @db.Date
+  designEnd             DateTime?    @map("design_end") @db.Date
+  purchaseStart         DateTime?    @map("purchase_start") @db.Date
+  purchaseEnd           DateTime?    @map("purchase_end") @db.Date
+  productionStart       DateTime?    @map("production_start") @db.Date
+  productionEnd         DateTime?    @map("production_end") @db.Date
   lines                 OrderLine[]
   stockBlocks           StockBlock[]
+  orderBom              OrderBom?
+  prodOrders            ProdOrder[]
   isActive              Boolean      @default(true) @map("is_active")
   createdAt             DateTime     @default(now()) @map("created_at")
   createdBy             String?      @map("created_by") @db.Uuid
@@ -1084,4 +1107,188 @@ model StockBlock {
   @@index([lineId])
   @@index([itemId])
   @@map("ord_stock_block")
+}
+
+/// Master BOM (06 Hybrid BOM model): one per standard product model, with revision numbers. Only Design creates or
+/// revises it; approved through the Approval Rules (document type prd.bom). An order never changes it: an order gets
+/// a copy (OrderBom). Revising an authorised BOM keeps the authorised version in revisions and starts a draft.
+model Bom {
+  id           String    @id @default(uuid()) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  itemId       String    @map("item_id") @db.Uuid // the product model
+  item         Item      @relation(fields: [itemId], references: [id])
+  name         String
+  remarks      String?
+  status       String    @default("DR") // BOM_STATUSES (check constraint)
+  reason       String? // why it was last rejected
+  revision     Int       @default(0)
+  revisions    Json      @default("[]") // authorised versions before this one: [{ revision, at, by, authBy, lines }]
+  enteredBy    String?   @map("entered_by") @db.Uuid
+  submittedAt  DateTime? @map("submitted_at")
+  approvalStep Int?      @map("approval_step")
+  approverIds  String[]  @default([]) @map("approver_ids") @db.Uuid
+  authBy       String?   @map("auth_by") @db.Uuid
+  authAt       DateTime? @map("auth_at")
+  lines        BomLine[]
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  createdBy    String?   @map("created_by") @db.Uuid
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?   @map("updated_by") @db.Uuid
+  rowVersion   Int       @default(1) @map("row_version")
+
+  @@unique([tenantId, itemId])
+  @@index([tenantId, status])
+  @@index([itemId])
+  @@map("prd_bom")
+}
+
+model BomLine {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  bomId      String   @map("bom_id") @db.Uuid
+  bom        Bom      @relation(fields: [bomId], references: [id], onDelete: Cascade)
+  seq        Int
+  itemId     String   @map("item_id") @db.Uuid
+  item       Item     @relation(fields: [itemId], references: [id])
+  qty        Decimal  @db.Decimal(18, 4) // per one unit of the product
+  uomId      String   @map("uom_id") @db.Uuid
+  uom        Uom      @relation(fields: [uomId], references: [id])
+  scrapPct   Decimal  @default(0) @map("scrap_pct") @db.Decimal(9, 4)
+  remarks    String?
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+
+  @@unique([bomId, seq])
+  @@index([itemId])
+  @@index([uomId])
+  @@map("prd_bom_line")
+}
+
+/// Order BOM: the master BOMs copied for one customer order when it is authorised. Design changes it for that order
+/// only; a fully custom machine starts from an empty one. Shortage, indents, POs and job cards will read it.
+model OrderBom {
+  id         String         @id @default(uuid()) @db.Uuid
+  tenantId   String         @map("tenant_id") @db.Uuid
+  orderId    String         @unique @map("order_id") @db.Uuid
+  order      Order          @relation(fields: [orderId], references: [id])
+  remarks    String?
+  lines      OrderBomLine[]
+  isActive   Boolean        @default(true) @map("is_active")
+  createdAt  DateTime       @default(now()) @map("created_at")
+  createdBy  String?        @map("created_by") @db.Uuid
+  updatedAt  DateTime       @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?        @map("updated_by") @db.Uuid
+  rowVersion Int            @default(1) @map("row_version")
+
+  @@index([tenantId])
+  @@map("prd_order_bom")
+}
+
+model OrderBomLine {
+  id             String   @id @default(uuid()) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  orderBomId     String   @map("order_bom_id") @db.Uuid
+  orderBom       OrderBom @relation(fields: [orderBomId], references: [id], onDelete: Cascade)
+  seq            Int
+  productItemId  String   @map("product_item_id") @db.Uuid // the order's product this part builds
+  productItem    Item     @relation("OrderBomLineProduct", fields: [productItemId], references: [id])
+  itemId         String   @map("item_id") @db.Uuid
+  item           Item     @relation("OrderBomLineItem", fields: [itemId], references: [id])
+  qty            Decimal  @db.Decimal(18, 4) // per one unit of the product
+  uomId          String   @map("uom_id") @db.Uuid
+  uom            Uom      @relation(fields: [uomId], references: [id])
+  scrapPct       Decimal  @default(0) @map("scrap_pct") @db.Decimal(9, 4)
+  remarks        String?
+  origin         String   @default("ADDED") // MASTER (copied) or ADDED by Design (check constraint)
+  changed        Boolean  @default(false) // a copied line Design changed for this order
+  masterBomId    String?  @map("master_bom_id") @db.Uuid // no relation: the copy outlives master revisions
+  masterRevision Int?     @map("master_revision")
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  createdBy      String?  @map("created_by") @db.Uuid
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?  @map("updated_by") @db.Uuid
+  rowVersion     Int      @default(1) @map("row_version")
+
+  @@unique([orderBomId, seq])
+  @@index([productItemId])
+  @@index([itemId])
+  @@index([uomId])
+  @@map("prd_order_bom_line")
+}
+
+/// Production order ({T}/{B}/PROD/nnnnn/{FY}), raised from a cleared order in planning for one of its products, with
+/// its own approval (prd.order), status and progress entries. The first progress moves the order to Part Execute;
+/// the last completes it and raises production.completed.
+model ProdOrder {
+  id           String         @id @default(uuid()) @db.Uuid
+  tenantId     String         @map("tenant_id") @db.Uuid
+  branchId     String         @map("branch_id") @db.Uuid
+  branch       Branch         @relation(fields: [branchId], references: [id])
+  fyCode       String         @map("fy_code")
+  docNo        String         @map("doc_no")
+  docDate      DateTime       @map("doc_date") @db.Date
+  prodType     String         @default("SO") @map("prod_type") // PROD_TYPES (check constraint)
+  orderId      String         @map("order_id") @db.Uuid
+  order        Order          @relation(fields: [orderId], references: [id])
+  itemId       String         @map("item_id") @db.Uuid // the product
+  item         Item           @relation(fields: [itemId], references: [id])
+  uomId        String         @map("uom_id") @db.Uuid
+  uom          Uom            @relation(fields: [uomId], references: [id])
+  qty          Decimal        @db.Decimal(18, 4)
+  completedQty Decimal        @default(0) @map("completed_qty") @db.Decimal(18, 4)
+  plannedStart DateTime?      @map("planned_start") @db.Date
+  plannedEnd   DateTime?      @map("planned_end") @db.Date
+  remarks      String?
+  status       String         @default("DR") // PROD_STATUSES (check constraint)
+  reason       String? // why it was last rejected or cancelled
+  enteredBy    String?        @map("entered_by") @db.Uuid
+  submittedAt  DateTime?      @map("submitted_at")
+  approvalStep Int?           @map("approval_step")
+  approverIds  String[]       @default([]) @map("approver_ids") @db.Uuid
+  authBy       String?        @map("auth_by") @db.Uuid
+  authAt       DateTime?      @map("auth_at")
+  startedAt    DateTime?      @map("started_at")
+  completedAt  DateTime?      @map("completed_at")
+  progress     ProdProgress[]
+  isActive     Boolean        @default(true) @map("is_active")
+  createdAt    DateTime       @default(now()) @map("created_at")
+  createdBy    String?        @map("created_by") @db.Uuid
+  updatedAt    DateTime       @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?        @map("updated_by") @db.Uuid
+  rowVersion   Int            @default(1) @map("row_version")
+
+  @@unique([tenantId, branchId, docNo])
+  @@index([tenantId, branchId, fyCode, status])
+  @@index([branchId])
+  @@index([orderId])
+  @@index([itemId])
+  @@index([uomId])
+  @@map("prd_order")
+}
+
+/// A progress entry on a production order: quantity produced on a date. Entries are never changed or deleted.
+model ProdProgress {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  prodOrderId String    @map("prod_order_id") @db.Uuid
+  prodOrder   ProdOrder @relation(fields: [prodOrderId], references: [id])
+  entryDate   DateTime  @map("entry_date") @db.Date
+  qty         Decimal   @db.Decimal(18, 4)
+  remarks     String?
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  rowVersion  Int       @default(1) @map("row_version")
+
+  @@index([prodOrderId])
+  @@index([tenantId])
+  @@map("prd_order_progress")
 }

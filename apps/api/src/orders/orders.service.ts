@@ -3,8 +3,9 @@ import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import {
   advanceAmount, BLOCKING_STATUSES, blockablePending, BUSINESS_TERM_TYPES, childOrderNo, clearanceRefusal, docTotals, lineTotals,
-  ORDER_DOC, ORDER_STATUSES, OrderAction, orderActionRefusal, OrderStatus, round, splitRemainder, taxPanel,
+  ORDER_DOC, ORDER_STATUSES, OrderAction, orderActionRefusal, orderBomStatus, OrderStatus, PLAN_DATE_FIELDS, planDatesRefusal, round, splitRemainder, taxPanel,
 } from '@erp/shared';
+import { copyOrderBom } from '../production/order-bom-copy';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, loadAuthUser, WorkContext } from '../common/auth';
@@ -17,7 +18,7 @@ import { MasterApprovalService } from '../masters/master-approval';
 import { hsnRateOn } from '../masters/gst-rates';
 import { QUOTATION_ACCEPTED, QuotationAcceptedEvent } from '../sales/sales-docs.service';
 import { StockService } from './stock.service';
-import type { ClearanceDto, OrderActDto, OrderDto, OrderListQuery, ReleaseBlockDto, SplitDto, StockBlockDto, StockBlockListQuery } from './orders.dto';
+import type { ClearanceDto, OrderActDto, OrderDto, OrderListQuery, PlanDatesDto, ReleaseBlockDto, SplitDto, StockBlockDto, StockBlockListQuery } from './orders.dto';
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | PrismaService;
@@ -85,11 +86,22 @@ export class OrdersService {
       ...(q.draft ? { draft: q.draft === 'true' } : {}),
       ...(q.isActive ? { isActive: q.isActive === 'true' } : {}),
       ...(q.clearance === 'pending' ? { status: 'A', clearedAt: null, draft: false } : q.clearance === 'cleared' ? { clearedAt: { not: null } } : {}),
+      ...(q.planning === 'true' ? { planningReleasedAt: { not: null }, status: { in: ['A', 'PE', 'H'] } } : {}),
       ...(q.q ? { OR: [{ docNo: { contains: q.q, mode: 'insensitive' } }, { poNo: { contains: q.q, mode: 'insensitive' } }, { party: { name: { contains: q.q, mode: 'insensitive' } } }] } : {}),
     });
   }
 
-  private readonly listInclude = { party: { select: { id: true, code: true, name: true } } };
+  private readonly listInclude = {
+    party: { select: { id: true, code: true, name: true } },
+    lines: { select: { itemId: true } },
+    orderBom: { select: { id: true, lines: { select: { productItemId: true } } } },
+    _count: { select: { prodOrders: { where: { status: { not: 'CN' } } } } },
+  } as const;
+
+  /** A list row with its BOM status (red when no BOM exists: 12 Stores reference, Order BOM PO) and production orders. */
+  private listRow<T extends { lines: { itemId: string }[]; orderBom: { lines: { productItemId: string }[] } | null; _count: { prodOrders: number } }>({ lines, orderBom, _count, ...r }: T) {
+    return { ...r, bomStatus: orderBomStatus(lines.map((l) => l.itemId), orderBom?.lines.map((l) => l.productItemId) ?? []), prodOrders: _count.prodOrders };
+  }
 
   async list(u: AuthUser, ctx: WorkContext, q: OrderListQuery) {
     const p = paging(q);
@@ -98,11 +110,12 @@ export class OrdersService {
       this.prisma.order.findMany({ where, orderBy: [{ docDate: 'desc' }, { docNo: 'desc' }], include: this.listInclude, take: p.take, skip: p.skip }),
       this.prisma.order.count({ where }),
     ]);
-    return listPage(items, total, p);
+    return listPage(items.map((r) => this.listRow(r)), total, p);
   }
 
   async rows(u: AuthUser, ctx: WorkContext, q: OrderListQuery, take: number) {
-    return this.prisma.order.findMany({ where: await this.listWhere(u, ctx, q), orderBy: [{ docDate: 'desc' }, { docNo: 'desc' }], include: this.listInclude, take });
+    const rows = await this.prisma.order.findMany({ where: await this.listWhere(u, ctx, q), orderBy: [{ docDate: 'desc' }, { docNo: 'desc' }], include: this.listInclude, take });
+    return rows.map((r) => this.listRow(r));
   }
 
   /** An order of the request's branch and year, inside the user's party scope; otherwise 404 as if it did not exist. */
@@ -128,6 +141,8 @@ export class OrdersService {
         orderBy2: { select: { id: true, fullName: true } },
         lines: { include: { ...LINE_INCLUDE, blocks: { where: { status: 'ACTIVE' }, select: { qty: true } } }, orderBy: { seq: 'asc' } },
         stockBlocks: { include: { item: { select: { code: true, name: true } }, line: { select: { seq: true } } }, orderBy: { createdAt: 'desc' } },
+        orderBom: { select: { id: true, lines: { select: { productItemId: true } } } },
+        prodOrders: { select: { id: true, docNo: true, status: true, qty: true, completedQty: true, item: { select: { code: true, name: true } } }, orderBy: { docNo: 'asc' } },
       },
     });
     const ids = [row.enteredBy, row.authBy, row.clearedBy, row.planningReleasedBy, ...row.stockBlocks.map((b) => b.createdBy)].filter(Boolean) as string[];
@@ -142,8 +157,10 @@ export class OrdersService {
         margin: lineTotals({ qty: num(l.qty), listRate: num(l.listRate), discPct: num(l.discPct), gstRate: num(l.gstRate), costPrice: num(l.costPrice) }, row.intraState).margin,
       };
     }));
+    const { orderBom, ...rest } = row;
     return {
-      ...row, lines,
+      ...rest, lines, orderBomId: orderBom?.id ?? null,
+      bomStatus: orderBomStatus(row.lines.map((l) => l.itemId), orderBom?.lines.map((l) => l.productItemId) ?? []),
       taxPanel: taxPanel(row.lines.map((l) => ({ qty: num(l.qty), listRate: num(l.listRate), discPct: num(l.discPct), gstRate: num(l.gstRate) })), row.intraState),
       stockBlocks: row.stockBlocks.map((b) => ({ ...b, blockedByName: name(b.createdBy), releasedByName: name(b.releasedBy) })),
       enteredByName: name(row.enteredBy), authByName: name(row.authBy), clearedByName: name(row.clearedBy), planningReleasedByName: name(row.planningReleasedBy),
@@ -248,18 +265,25 @@ export class OrdersService {
       const before = await this.load(tx, u, ctx, id);
       await this.refuse(u, before, 'edit');
       if (before.parentId && dto.partyId !== before.partyId) throw fail('PARTY_FIXED', 'A split order keeps the customer of its parent', 'partyId');
+      if (await tx.prodOrder.count({ where: { orderId: id, status: { not: 'CN' } } })) throw fail('PRODUCTION_STARTED', 'The order has production orders: cancel them before changing the order');
       const { data, lines } = await this.prepare(tx, u, ctx, dto);
       const old = await tx.orderLine.findMany({ where: { docId: id }, orderBy: { seq: 'asc' } });
       const first = before.draft ? null : await this.approvals.nextApprover(u.tenantId, ORDER_DOC.docType, String(data.grandTotal));
       const revise = before.draft ? {} : { revision: before.revision + 1, revisions: [...(before.revisions as object[]), this.snapshot(before, old, u)] };
+      // The edit path of an authorised order (hold, edit, approve again): the change voids its authorisation, clearance
+      // and planning, so it waits (still held) for approval, then clearance again. Its order BOM is kept for Design.
+      const reauthorise = before.authBy ? {
+        authBy: null, authAt: null, paymentTermsConfirmed: false, advanceReceived: 0, confirmedAmount: 0, clearanceRemarks: null, clearedBy: null, clearedAt: null,
+        planningReleasedAt: null, planningReleasedBy: null,
+      } : {};
       const res = await tx.order.updateMany({
         where: { id, tenantId: u.tenantId, rowVersion, status: before.status },
-        data: { ...(data as Prisma.OrderUncheckedUpdateManyInput), ...revise, ...(before.draft ? {} : { enteredBy: u.userId, submittedAt: new Date() }), approvalStep: first?.step ?? null, approverIds: [], ...versionBump(u) },
+        data: { ...(data as Prisma.OrderUncheckedUpdateManyInput), ...revise, ...reauthorise, ...(before.draft ? {} : { enteredBy: u.userId, submittedAt: new Date() }), approvalStep: first?.step ?? null, approverIds: [], ...versionBump(u) },
       });
       assertVersionMatched(res.count);
       await tx.orderLine.deleteMany({ where: { docId: id } });
       await tx.orderLine.createMany({ data: lines.map((l) => ({ ...l, docId: id })) as Prisma.OrderLineCreateManyInput[] });
-      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: ORDER_DOC.docType, entityId: id, before, after: { ...data, ...('revision' in revise ? { revision: revise.revision } : {}), lines } }, tx);
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: ORDER_DOC.docType, entityId: id, before, after: { ...data, ...('revision' in revise ? { revision: revise.revision } : {}), ...(before.authBy ? { authorisationVoided: true, clearanceVoided: !!before.clearedAt } : {}), lines } }, tx);
       return this.get(u, ctx, id, tx);
     });
   }
@@ -304,9 +328,11 @@ export class OrdersService {
       const res = await tx.order.updateMany({ where: { id, tenantId: u.tenantId, rowVersion: dto.rowVersion, status: before.status }, data: { ...data, ...versionBump(u) } });
       assertVersionMatched(res.count);
       const status = (data.status ?? before.status) as OrderStatus;
+      // Authorised: the master BOMs are copied into the order BOM (06 Hybrid BOM model), in the same transaction.
+      if (action === 'approve' && status === 'A') await copyOrderBom(tx, this.audit, u.tenantId, u.userId, id);
       await this.audit.log({
         tenantId: u.tenantId, userId: u.userId, action: auditAction, entity: ORDER_DOC.docType, entityId: id,
-        before: { status: before.status }, after: { status, ...(data.approvalStep ? { approvalStep: data.approvalStep } : {}) }, reason: reason ?? undefined,
+        before: { status: before.status }, after: { status, revision: before.revision, ...(data.approvalStep ? { approvalStep: data.approvalStep } : {}) }, reason: reason ?? undefined,
       }, tx);
       // Stock stays blocked only while the order is live (06: released on hold or cancel).
       if (!BLOCKING_STATUSES.includes(status)) await this.releaseBlocks(tx, u, id, `Order ${ORDER_STATUSES[status].toLowerCase()}${reason ? `: ${reason}` : ''}`);
@@ -381,6 +407,7 @@ export class OrdersService {
       }
       await this.retotal(tx, id);
       await this.retotal(tx, child.id);
+      if (before.status === 'A') await copyOrderBom(tx, this.audit, u.tenantId, u.userId, child.id);
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'SPLIT', entity: ORDER_DOC.docType, entityId: id, before: { lines: lines.map((l) => ({ id: l.id, qty: l.qty })) }, after: { childId: child.id, childNo: docNo, moved: dto.lines } }, tx);
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: ORDER_DOC.docType, entityId: child.id, after: { docNo, splitFrom: id, moved: dto.lines } }, tx);
       return this.get(u, ctx, id, tx);
@@ -459,6 +486,25 @@ export class OrdersService {
       assertVersionMatched(res.count);
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'RELEASE', entity: STOCK_BLOCK, entityId: blockId, before: { status: 'ACTIVE', qty: b.qty }, after: { status: 'RELEASED' }, reason }, tx);
       return tx.stockBlock.findUniqueOrThrow({ where: { id: blockId } });
+    });
+  }
+
+  /**
+   * Production Planning: design, purchase and production dates of an order in planning (cleared and moved to
+   * planning, not finished). Each end on or after its start. Audited with the dates before and after.
+   */
+  async planDates(u: AuthUser, ctx: WorkContext, id: string, { rowVersion, ...dto }: PlanDatesDto) {
+    return this.prisma.$transaction(async (tx) => {
+      const before = await this.load(tx, u, ctx, id);
+      if (!before.planningReleasedAt || !['A', 'PE', 'H'].includes(before.status)) throw fail('NOT_IN_PLANNING', 'Only an order in planning (cleared and moved to planning) gets planning dates');
+      const merged = Object.fromEntries(PLAN_DATE_FIELDS.map((k) => [k, k in dto ? dto[k] ?? null : before[k] ? ymd(before[k]) : null]));
+      const why = planDatesRefusal(merged);
+      if (why) throw fail('INVALID_DATES', why.message, why.field);
+      const data = Object.fromEntries(PLAN_DATE_FIELDS.map((k) => [k, merged[k] ? day(merged[k] as string) : null]));
+      const res = await tx.order.updateMany({ where: { id, tenantId: u.tenantId, rowVersion }, data: { ...data, ...versionBump(u) } });
+      assertVersionMatched(res.count);
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'PLAN_DATES', entity: ORDER_DOC.docType, entityId: id, before: Object.fromEntries(PLAN_DATE_FIELDS.map((k) => [k, before[k]])), after: merged }, tx);
+      return this.get(u, ctx, id, tx);
     });
   }
 

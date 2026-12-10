@@ -55,11 +55,12 @@ describe('order status transitions (06 Allowed order transitions)', () => {
     expect(STATUSES.filter((s) => ok(s, 'cancel'))).toEqual(['B', 'A', 'H']);
     expect(STATUSES.filter((s) => ok(s, 'finish'))).toEqual(['E']);
   });
-  it('edit: a draft, a booked order, or one held before approval; never an authorised one', () => {
+  it('edit: a draft, a booked order, or a held one (authorised before the hold or not); never an authorised one', () => {
     expect(ok('B', 'edit', { draft: true })).toBe(true);
     expect(ok('B', 'edit')).toBe(true);
     expect(ok('H', 'edit')).toBe(true);
-    expect(ok('H', 'edit', { authBy: 'u1' })).toBe(false);
+    expect(ok('H', 'edit', { authBy: 'u1' })).toBe(true); // the edit path of an authorised order: hold, edit, approve again
+    expect(ok('A', 'edit', { authBy: 'u1' })).toBe(false);
     for (const s of ['A', 'PE', 'E', 'F', 'X', 'D', 'OB'] as OrderStatus[]) expect(ok(s, 'edit')).toBe(false);
   });
   it('a draft is only edited, booked or cancelled', () => {

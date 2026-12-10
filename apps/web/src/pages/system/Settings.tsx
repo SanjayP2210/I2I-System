@@ -67,6 +67,9 @@ export default function Settings() {
                 <span className="block text-xs text-muted-foreground">When on, a new or changed party, item or ledger waits until another user approves it (Pending Approvals), and only approved masters can be used on documents. When off, masters are approved as they are saved.</span>
               </span>
             </label>
+            <Field label="Part code rule" htmlFor="partCodePattern" hint="For new items saved without a code. {G} item group, {T} item type, {YY} or {YYYY} year, {MM} month, {N:4} serial (at the end). Blank: codes are typed by hand.">
+              <Input id="partCodePattern" maxLength={40} className="font-mono" {...register('partCodePattern')} />
+            </Field>
           </Card>
 
           <Card className="space-y-4">

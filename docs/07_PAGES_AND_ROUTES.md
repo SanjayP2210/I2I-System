@@ -43,7 +43,7 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 |---|---|---|---|---|
 | Order Clearance (built 2b: worklist; clearing on the order record) | /orders/clearance and the order record | OrdersModule | order_control | 2 |
 | Order Stock Block (built 2b: list; blocking on the order record) | /orders/stock-block | OrdersModule | order_control | 2 |
-| Production Planning | /orders/planning | OrdersModule | order_control | 2 |
+| Production Planning (built 2c: board; dates on the order record) | /orders/planning | OrdersModule | order_control | 2 |
 | Invoice Clearance | /orders/invoice-clearance | OrdersModule | order_control, admin (override) | 2 |
 | Order Report | /reports/orders | ReportsModule | order_control, owner | 6 |
 
@@ -74,8 +74,9 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 | Page | Route | Module | Role | Phase |
 |---|---|---|---|---|
-| Bill of Material | /production/boms | ProductionModule | design | 2 |
-| Production Order List | /production/orders | ProductionModule | production | 2 |
+| Bill of Material (built 2c: master BOM list, form and record view) | /production/boms | ProductionModule | design | 2 |
+| Order BOMs (added 2c: orders with BOM status; one order's BOM) | /production/order-boms | ProductionModule | design | 2 |
+| Production Order List (built 2c: list, form, record view with progress) | /production/orders | ProductionModule | production | 2 |
 
 ### F. Dispatch and Invoice
 
@@ -141,6 +142,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 
 ## What is built
+
+Phase 2c (built 2026-12-10): Bill of Material `/production/boms`, `/production/boms/new`, `/production/boms/:id` (the form while draft or rejected, otherwise the record view with Submit, Approve, Reject, Revise); Order BOMs `/production/order-boms` and `/production/order-boms/:orderId` (key prd.order_bom, new); Production Orders `/production/orders`, `/production/orders/new?orderId=`, `/production/orders/:id` (progress entered on the record); Production Planning `/orders/planning`. The order record shows the planning dates, BOM status and its production orders; the order list has a BOM column. Sidebar group Production (after Orders); Production Planning is in Orders.
 
 Phase 2a (built 2026-12-10): Quotations `/sales/quotations`, `/sales/quotations/new`, `/sales/quotations/:id` (the form while draft or rejected, otherwise the record view with Submit, Approve, Reject, Customer accepted, Revise, Close, Cancel and Create proforma); Proforma Invoices `/sales/proformas`, `/sales/proformas/:id` (new ones only from an accepted quotation); My work `/my-work` (link at the top of the sidebar for everyone). The sidebar's Sales group comes first.
 

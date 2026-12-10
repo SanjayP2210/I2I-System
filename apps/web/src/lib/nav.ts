@@ -1,4 +1,4 @@
-import { Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText } from 'lucide-react';
+import { Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
 /** One sidebar entry. `permission` is what the route needs (a list: any one of them); the sidebar, Ctrl+K and route guard all read it. */
@@ -44,6 +44,16 @@ export const NAV: NavGroup[] = [
       { label: 'Orders', path: '/orders', permission: 'ord.order.view', icon: ShoppingCart, keywords: 'order entry booking op customer po' },
       { label: 'Order Clearance', path: '/orders/clearance', permission: 'ord.clearance.view', icon: BadgeCheck, keywords: 'clearance confirm advance payment terms gate' },
       { label: 'Order Stock Block', path: '/orders/stock-block', permission: 'ord.stock_block.view', icon: Lock, keywords: 'stock block reserve reservation' },
+      { label: 'Production Planning', path: '/orders/planning', permission: 'ord.plan.view', icon: GanttChart, keywords: 'planning schedule design purchase production dates' },
+    ],
+  },
+  {
+    // 07 section E (Phase 2c).
+    label: 'Production',
+    items: [
+      { label: 'Bill of Material', path: '/production/boms', permission: 'prd.bom.view', icon: Network, keywords: 'bom master parts revision design' },
+      { label: 'Order BOMs', path: '/production/order-boms', permission: 'prd.order_bom.view', icon: Boxes, keywords: 'order bom custom missing red design' },
+      { label: 'Production Orders', path: '/production/orders', permission: 'prd.order.view', icon: Factory, keywords: 'production order prod progress shop floor' },
     ],
   },
   {

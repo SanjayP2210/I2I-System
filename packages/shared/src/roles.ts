@@ -66,6 +66,7 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'qc.rejection_memo': ['quality'],
   'prd.bom': ['design'],
   'prd.order': ['production'],
+  'prd.order_bom': ['design'],
   'dis.invoice': ['billing'],
   'dis.challan': ['billing', 'stores'],
   'dis.eway_bill': ['billing'],

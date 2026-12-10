@@ -1,8 +1,8 @@
 import { BadRequestException, Body, Controller, Get, Injectable, Module, Put } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, Max, Min, ValidateNested } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
-import { CONFIGURABLE_SERIES, DEFAULT_SETTINGS, invalidSeriesPattern, isConfigurableSeries, TenantSettings } from '@erp/shared';
+import { CONFIGURABLE_SERIES, DEFAULT_SETTINGS, invalidSeriesPattern, isConfigurableSeries, partCodePatternRefusal, TenantSettings } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
@@ -23,6 +23,8 @@ class SettingsDto {
   @IsOptional() @IsBoolean() deviceApprovalRequired?: boolean;
   /** Master approval: new and changed parties, items and ledgers wait for another user to approve them. */
   @IsOptional() @IsBoolean() masterApprovalRequired?: boolean;
+  /** Part code naming rule ({G}{T}{YY}{N:4}); empty means codes are typed by hand. */
+  @IsOptional() @IsString() @MaxLength(40) partCodePattern?: string;
   /** Sign-in security: shortest password (8 to 64), failed sign-ins before a lock (3 to 20), lock length in minutes (1 to 1440). */
   @IsOptional() @IsInt() @Min(8) @Max(64) passwordMinLength?: number;
   @IsOptional() @IsInt() @Min(3) @Max(20) loginMaxFailures?: number;
@@ -65,6 +67,11 @@ export class SettingsService {
   async update(u: AuthUser, { rowVersion, ...dto }: SettingsDto): Promise<SettingsView> {
     const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: u.tenantId }, select: { code: true } });
     const { rowVersion: _loaded, ...before } = await this.get(u.tenantId);
+    if (dto.partCodePattern !== undefined) {
+      dto.partCodePattern = dto.partCodePattern.trim();
+      const bad = partCodePatternRefusal(dto.partCodePattern);
+      if (bad) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: `Part code rule: ${bad}`, fieldErrors: [{ field: 'partCodePattern', message: bad }] });
+    }
     const after: TenantSettings = {
       ...before, ...dto,
       numberPatterns: dto.numberPatterns ? cleanNumberPatterns(dto.numberPatterns, tenant.code) : before.numberPatterns,

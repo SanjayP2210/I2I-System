@@ -87,6 +87,8 @@ export const MODULES: readonly CatalogModule[] = [
   { key: 'prd', label: 'Production', resources: [
     res('bom', 'Bill of Material', DOCUMENT),
     res('order', 'Production Order', DOCUMENT),
+    // The copy of the master BOM for one customer order: Design changes it for that order only (06 Hybrid BOM model).
+    res('order_bom', 'Order BOM', ['view', 'edit', 'export', 'print']),
   ] },
   { key: 'dis', label: 'Dispatch', resources: [
     res('invoice', 'Invoice', DOCUMENT),

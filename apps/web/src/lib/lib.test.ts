@@ -43,8 +43,9 @@ describe('navigation', () => {
     const order = NAV.map((g) => CLUSTERS.indexOf(g.label));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(NAV.map((g) => g.label)).toEqual(['Sales', 'Orders', 'Accounts', 'Masters', 'System']);
+    expect(NAV.map((g) => g.label)).toEqual(['Sales', 'Orders', 'Production', 'Accounts', 'Masters', 'System']);
     expect(NAV.find((g) => g.label === 'Accounts')!.items.map((i) => i.path)).toEqual(['/masters/ledgers', '/masters/currencies', '/masters/payment-terms']);
+    expect(NAV.find((g) => g.label === 'Production')!.items.map((i) => i.path)).toEqual(['/production/boms', '/production/order-boms', '/production/orders']);
   });
   it('shows Pending Approvals to an approver of parties, items or ledgers, and to nobody else', () => {
     const paths = (permissions: string[]) => visibleNav({ permissions, hiddenFields: [] }).flatMap((g) => g.items.map((i) => i.path));
