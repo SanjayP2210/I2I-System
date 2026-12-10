@@ -5,10 +5,12 @@
  */
 export const DEFAULT_SERIES: Readonly<Record<string, string>> = {
   VR: '{T}/VR/{N:4}/{FY}',
-  QT: '{T}/QT/{N:5}/{FY}',
-  PRO: '{T}/PRO/{N:4}/{FY}',
+  // Quotation, proforma and order carry the branch code {B} by default: their series run per branch, so the code
+  // tells two branches' numbers apart. Invoices never carry it (one series per GSTIN).
+  QT: '{T}/{B}/QT/{N:5}/{FY}',
+  PRO: '{T}/{B}/PRO/{N:4}/{FY}',
   // New orders use OP; OB is only the status of imported legacy orders (01_DECISIONS #15).
-  OP: '{T}/OP/{N:5}/{FY}',
+  OP: '{T}/{B}/OP/{N:5}/{FY}',
   PROD: '{T}/PROD/{N:5}/{FY}',
   IND: '{T}/IND/{N:5}/{FY}',
   POI: '{T}/G/POI/{FY}/{N:4}',

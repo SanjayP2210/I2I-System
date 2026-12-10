@@ -38,7 +38,7 @@ describe('Number Series page (e2e)', () => {
     expect(res.body).toMatchObject({ page: 1, pageSize: 100 });
     const qt = res.body.items.filter((s: { docType: string }) => s.docType === 'QT');
     expect(qt.map((s: { branchCodes: string[] }) => s.branchCodes)).toEqual([['HO'], ['WKS']]);
-    expect(qt[0]).toMatchObject({ id: null, scope: 'BRANCH', prefix: '{T}/QT/{N}/{FY}', padding: 5, restartRule: 'FY', issued: 0, nextNumber: `${co.code}/QT/00001/2627`, locked: false });
+    expect(qt[0]).toMatchObject({ id: null, scope: 'BRANCH', prefix: '{T}/{B}/QT/{N}/{FY}', padding: 5, restartRule: 'FY', issued: 0, nextNumber: `${co.code}/HO/QT/00001/2627`, locked: false });
     const inv = res.body.items.filter((s: { docType: string }) => s.docType === 'INV');
     expect(inv).toHaveLength(1);
     expect(inv[0]).toMatchObject({ scope: 'GSTIN', gstin: GSTIN, branchCodes: ['HO', 'WKS'], nextNumber: 'INV/2627/0001' });

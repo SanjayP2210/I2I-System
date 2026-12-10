@@ -4,8 +4,8 @@ import {
 import { seriesStart } from './numbering.service';
 
 describe('formatDocNo', () => {
-  it('builds a quotation number like RE/QT/00012/2627', () => {
-    expect(formatDocNo(DEFAULT_SERIES.QT, { tenant: 'RE', fy: '2627', no: 12 })).toBe('RE/QT/00012/2627');
+  it('builds a quotation number like RE/HO/QT/00012/2627 (branch code {B})', () => {
+    expect(formatDocNo(DEFAULT_SERIES.QT, { tenant: 'RE', fy: '2627', no: 12, branch: 'HO' })).toBe('RE/HO/QT/00012/2627');
   });
   it('builds a GRN number with the FY before the serial', () => {
     expect(formatDocNo(DEFAULT_SERIES.GR, { tenant: 'RE', fy: '2627', no: 7 })).toBe('RE/GR/2627/00007');
@@ -17,7 +17,7 @@ describe('formatDocNo', () => {
 
 describe('order, PO and repair job card series (06_FLOWS)', () => {
   it('numbers new orders OP; OB is a legacy status, never a series', () => {
-    expect(formatDocNo(DEFAULT_SERIES.OP, { tenant: 'RE', fy: '2627', no: 12 })).toBe('RE/OP/00012/2627');
+    expect(formatDocNo(DEFAULT_SERIES.OP, { tenant: 'RE', fy: '2627', no: 12, branch: 'HO' })).toBe('RE/HO/OP/00012/2627');
     expect(DEFAULT_SERIES.OB).toBeUndefined();
     expect(Object.values(DEFAULT_SERIES).some((p) => p.includes('/OB/'))).toBe(false);
   });
@@ -85,9 +85,20 @@ describe('Number Series page rules', () => {
   it('starts a new year at 1 with the company pattern, or carries on when last year\'s series never restarts', () => {
     const settings = { numberPatterns: { INV: 'GI-{FY}-{N:4}' } };
     expect(seriesStart('INV', settings, [])).toEqual({ pattern: 'GI-{FY}-{N:4}', restartRule: 'FY', nextNo: 1 });
-    expect(seriesStart('QT', null, [{ pattern: 'X/{N:3}', restartRule: 'FY', nextNo: 40 }])).toEqual({ pattern: '{T}/QT/{N:5}/{FY}', restartRule: 'FY', nextNo: 1 });
+    expect(seriesStart('QT', null, [{ pattern: 'X/{N:3}', restartRule: 'FY', nextNo: 40 }])).toEqual({ pattern: '{T}/{B}/QT/{N:5}/{FY}', restartRule: 'FY', nextNo: 1 });
     expect(seriesStart('QT', null, [{ pattern: 'X/{N:3}', restartRule: 'CONTINUE', nextNo: 40 }, { pattern: 'old', restartRule: 'CONTINUE', nextNo: 9 }]))
       .toEqual({ pattern: 'X/{N:3}', restartRule: 'CONTINUE', nextNo: 40 });
     expect(seriesStart('OB', null, [])).toBeNull();
+  });
+});
+
+describe('branch code in per-branch default patterns', () => {
+  it('quotation, proforma and order carry {B}; invoices never do', () => {
+    for (const t of ['QT', 'PRO', 'OP']) {
+      expect(DEFAULT_SERIES[t]).toContain('{B}');
+      expect(invalidSeriesPattern(t, DEFAULT_SERIES[t], 'AC', 'HO')).toBeNull();
+    }
+    expect(formatDocNo(DEFAULT_SERIES.PRO, { tenant: 'AC', fy: '2627', no: 3, branch: 'WK' })).toBe('AC/WK/PRO/0003/2627');
+    for (const t of INVOICE_SERIES) expect(DEFAULT_SERIES[t]).not.toContain('{B}');
   });
 });
