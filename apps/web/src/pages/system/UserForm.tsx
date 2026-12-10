@@ -8,6 +8,7 @@ import { useAuth } from '@/lib/auth';
 import { can } from '@/lib/permissions';
 import { Branch, Page, Role, User } from '@/lib/types';
 import { FormPage, useSave } from '@/components/form';
+import { RefSelect } from '@/components/RefSelect';
 import { formatDateTime } from '@/lib/format';
 import { Alert, Checkbox, Field, Input, Loading, PageHeader } from '@/components/ui';
 
@@ -19,13 +20,14 @@ const base = z.object({
   roleIds: z.array(z.string()).min(1, 'Pick at least one role'),
   branchIds: z.array(z.string()).min(1, 'Pick at least one branch: a user without one cannot sign in'),
   isActive: z.boolean(),
+  reportsToId: z.string().nullable(),
 });
 // New users need a password; on edit a blank password means "keep the current one".
 const createSchema = base.extend({ password: z.string().min(8, 'At least 8 characters') });
 const editSchema = base.extend({ password: z.string().refine((v) => v === '' || v.length >= 8, 'At least 8 characters, or leave blank') });
 type FormValues = z.infer<typeof base>;
 
-const empty: FormValues = { username: '', fullName: '', email: '', password: '', roleIds: [], branchIds: [], isActive: true };
+const empty: FormValues = { username: '', fullName: '', email: '', password: '', roleIds: [], branchIds: [], isActive: true, reportsToId: null };
 
 export default function UserForm() {
   const { id = 'new' } = useParams();
@@ -41,7 +43,7 @@ export default function UserForm() {
 
   const { register, control, handleSubmit, formState: { errors } } = useForm<FormValues>({
     resolver: zodResolver(isNew ? createSchema : editSchema),
-    values: u ? { username: u.username, fullName: u.fullName, email: u.email ?? '', password: '', roleIds: u.roles.map((r) => r.role.id), branchIds: u.branches.map((b) => b.branch.id), isActive: u.isActive } : empty,
+    values: u ? { username: u.username, fullName: u.fullName, email: u.email ?? '', password: '', roleIds: u.roles.map((r) => r.role.id), branchIds: u.branches.map((b) => b.branch.id), isActive: u.isActive, reportsToId: u.reportsToId ?? null } : empty,
   });
 
   if (roles.isLoading || branches.isLoading || (!isNew && users.isLoading)) return <Loading />;
@@ -49,7 +51,7 @@ export default function UserForm() {
   if (!isNew && !u) return <Alert>User not found.</Alert>;
 
   const submit = handleSubmit((v) => {
-    const common = { fullName: v.fullName, email: v.email || null, roleIds: v.roleIds, branchIds: v.branchIds };
+    const common = { fullName: v.fullName, email: v.email || null, roleIds: v.roleIds, branchIds: v.branchIds, reportsToId: v.reportsToId ?? null };
     save.mutate(isNew
       ? { ...common, username: v.username, password: v.password }
       : { ...common, isActive: v.isActive, rowVersion: u!.rowVersion, ...(v.password ? { password: v.password } : {}) });
@@ -69,6 +71,12 @@ export default function UserForm() {
             </Field>
             <Field label="Full name" htmlFor="fullName" error={errors.fullName?.message}><Input id="fullName" {...register('fullName')} /></Field>
             <Field label="Email" htmlFor="email" error={errors.email?.message}><Input id="email" type="email" {...register('email')} /></Field>
+            <Field label="Reports to" htmlFor="reportsToId" hint="Reporting head: a Sales head sees the parties of everyone reporting to them">
+              <Controller control={control} name="reportsToId" render={({ field }) => (
+                <RefSelect id="reportsToId" endpoint="/users" value={field.value} onChange={field.onChange} allowEmpty emptyLabel="Nobody"
+                  label={(x: { fullName: string; username: string }) => `${x.fullName} (${x.username})`} current={u?.reportsTo ? { ...u.reportsTo, username: '' } : null} />
+              )} />
+            </Field>
             <Field label={isNew ? 'Password' : 'New password'} htmlFor="password" error={errors.password?.message} hint={isNew ? 'Company minimum length; not the username or a common password' : 'Leave blank to keep the current password. Setting one also lifts a sign-in lock.'}>
               <Input id="password" type="password" autoComplete="new-password" {...register('password')} />
             </Field>

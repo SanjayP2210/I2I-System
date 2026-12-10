@@ -18,6 +18,11 @@ export interface AuthUser {
   isAdmin: boolean;
   /** Fields (snake_case) hidden by any of the user's active roles; removed from every request and response. */
   hiddenFields: string[];
+  /**
+   * Sales scope (05): every one of the user's roles is "own parties only", so the user sees only parties (and their
+   * documents) where the marketing user is the user or someone reporting to them. False when any role sees all.
+   */
+  ownPartiesOnly: boolean;
   /** Active branches this user works in (sys_user_branch). */
   branches: BranchRef[];
   /** The branch of this request (X-Branch), checked against `branches`; undefined when the header is not sent. */
@@ -65,7 +70,7 @@ export async function loadAuthUser(prisma: PrismaService, userId: string, tenant
         },
         roles: {
           where: { role: { tenantId, isActive: true } },
-          select: { role: { select: { key: true, permissions: { select: { permission: true } }, hiddenFields: { select: { field: true } } } } },
+          select: { role: { select: { key: true, ownPartiesOnly: true, permissions: { select: { permission: true } }, hiddenFields: { select: { field: true } } } } },
         },
       },
     }),
@@ -78,6 +83,7 @@ export async function loadAuthUser(prisma: PrismaService, userId: string, tenant
     permissions: [...new Set(user.roles.flatMap((r) => r.role.permissions.map((p) => p.permission)))],
     isAdmin: user.roles.some((r) => r.role.key === ADMIN_ROLE),
     hiddenFields: [...new Set(user.roles.flatMap((r) => r.role.hiddenFields.map((h) => h.field)))],
+    ownPartiesOnly: user.roles.length > 0 && user.roles.every((r) => r.role.ownPartiesOnly),
     branches: user.branches.map((b) => b.branch),
   };
 }

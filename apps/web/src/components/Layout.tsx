@@ -1,6 +1,6 @@
 import { Suspense, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react';
+import { ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen, Search, Inbox } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useDocumentTitle } from '@/lib/brand';
 import { pageName, visibleNav } from '@/lib/nav';
@@ -49,6 +49,11 @@ export function Layout() {
           </NavLink>
         )}
         <nav className="flex-1 overflow-y-auto px-2 py-3" aria-label="Main">
+          {/* My work is everyone's (05 base access): above the clusters. */}
+          <NavLink to="/my-work" title="My work" aria-label="My work"
+            className={({ isActive }) => cn('mb-2 flex items-center gap-2 rounded text-sm hover:bg-white/10', sidebarCollapsed ? 'h-10 justify-center' : 'px-2 py-1.5', isActive && 'bg-white/15 text-white')}>
+            <Inbox className={sidebarCollapsed ? 'h-5 w-5' : 'h-4 w-4'} aria-hidden />{!sidebarCollapsed && 'My work'}
+          </NavLink>
           {sidebarCollapsed ? groups.map((g, gi) => (
             // Rail: icons only. Every item shows, because group headers (and so a way to reopen a closed group) are hidden here.
             <ul key={g.label} aria-label={g.label} className={cn('space-y-1', gi > 0 && 'mt-2 border-t border-white/10 pt-2')}>

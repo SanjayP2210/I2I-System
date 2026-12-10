@@ -1,4 +1,4 @@
-import { Barcode, BookOpen, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { Barcode, BookOpen, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
 /** One sidebar entry. `permission` is what the route needs (a list: any one of them); the sidebar, Ctrl+K and route guard all read it. */
@@ -29,6 +29,14 @@ export const MASTER_APPROVER_KEYS = ['mst.party.approve', 'mst.item.approve', 'm
 
 /** Sidebar grouped by cluster. Later phases add Sales, Orders, Purchase, ... groups in CLUSTERS order. */
 export const NAV: NavGroup[] = [
+  {
+    // 07 section A (Phase 2a).
+    label: 'Sales',
+    items: [
+      { label: 'Quotations', path: '/sales/quotations', permission: 'sal.quotation.view', icon: FileText, keywords: 'quote qt offer price customer' },
+      { label: 'Proforma Invoices', path: '/sales/proformas', permission: 'sal.proforma.view', icon: ReceiptText, keywords: 'proforma pro advance' },
+    ],
+  },
   {
     // 07 section G: Ledger Master, Currency Master and Payment Terms belong to Accounts.
     label: 'Accounts',
@@ -82,6 +90,7 @@ export function landingPath(user: PermissionHolder | null, wanted: string | unde
   if (!wanted || !wanted.startsWith('/') || wanted.startsWith('//')) return '/';
   const pathname = wanted.split(/[?#]/)[0];
   if (pathname === '/') return '/';
+  if (pathname === '/my-work') return wanted; // everyone's page
   const item = NAV.flatMap((g) => g.items).find((i) => pathname === i.path || pathname.startsWith(i.path + '/'));
   return item && can(user, item.permission) ? wanted : '/';
 }
@@ -92,6 +101,7 @@ export function landingPath(user: PermissionHolder | null, wanted: string | unde
  */
 export function pageName(pathname: string): string | undefined {
   if (pathname === '/' || pathname === '') return 'Home';
+  if (pathname === '/my-work') return 'My work';
   return NAV.flatMap((g) => g.items).find((i) => pathname === i.path || pathname.startsWith(i.path + '/'))?.label;
 }
 

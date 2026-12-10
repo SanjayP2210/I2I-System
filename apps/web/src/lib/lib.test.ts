@@ -43,7 +43,7 @@ describe('navigation', () => {
     const order = NAV.map((g) => CLUSTERS.indexOf(g.label));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(NAV.map((g) => g.label)).toEqual(['Accounts', 'Masters', 'System']);
+    expect(NAV.map((g) => g.label)).toEqual(['Sales', 'Accounts', 'Masters', 'System']);
     expect(NAV.find((g) => g.label === 'Accounts')!.items.map((i) => i.path)).toEqual(['/masters/ledgers', '/masters/currencies', '/masters/payment-terms']);
   });
   it('shows Pending Approvals to an approver of parties, items or ledgers, and to nobody else', () => {
@@ -70,6 +70,11 @@ describe('landing page after sign-in', () => {
     expect(landingPath(clerk, '/masters/items/abc')).toBe('/masters/items/abc');
     expect(landingPath(clerk, '/admin/audit')).toBe('/');
     expect(landingPath(admin, '/admin/audit')).toBe('/admin/audit');
+  });
+  it('My work and the Sales pages follow their rules: My work is for everyone, Quotations need its View key', () => {
+    expect(landingPath(clerk, '/my-work')).toBe('/my-work');
+    expect(landingPath(clerk, '/sales/quotations/abc')).toBe('/');
+    expect(landingPath({ permissions: ['sal.quotation.view'], hiddenFields: [] }, '/sales/quotations/abc')).toBe('/sales/quotations/abc');
   });
   it('ignores unknown, missing and off-site targets', () => {
     expect(landingPath(admin, undefined)).toBe('/');

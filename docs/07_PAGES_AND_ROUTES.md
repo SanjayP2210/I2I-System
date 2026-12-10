@@ -142,6 +142,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 ## What is built
 
+Phase 2a (built 2026-12-10): Quotations `/sales/quotations`, `/sales/quotations/new`, `/sales/quotations/:id` (the form while draft or rejected, otherwise the record view with Submit, Approve, Reject, Customer accepted, Revise, Close, Cancel and Create proforma); Proforma Invoices `/sales/proformas`, `/sales/proformas/:id` (new ones only from an accepted quotation); My work `/my-work` (link at the top of the sidebar for everyone). The sidebar's Sales group comes first.
+
 Sidebar (built 2026-12-10): grouped by the clusters above in this order: Sales, Orders, Purchase, Stores, Quality, Production, Dispatch, Accounts, After-sales, then cluster I as two groups, Masters and System. Phase 1 shows Accounts (Ledger Master, Currency Master, Payment Terms: section G), Masters and System; a group shows only when the user may open one of its pages. The order is `CLUSTERS` in `apps/web/src/lib/nav.ts`, checked by a test.
 
 The Pages coverage table in `15_CURRENT_STATUS.md` lists every page above with its phase and whether it is built, partly built or not started. Update that table, not this file, when a page is built.

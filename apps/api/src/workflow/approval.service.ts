@@ -94,6 +94,9 @@ export class ApprovalService {
     return steps.find((s) => afterStep == null || s.step > afterStep) ?? null;
   }
 
+  /** The user's roles granting an approve permission, with their limits (My work asks this once per document type). */
+  grantsFor(u: AuthUser, permission: string): Promise<Grant[]> { return this.grants(u, permission, this.prisma); }
+
   private grants(u: AuthUser, permission: string, db: Prisma.TransactionClient): Promise<Grant[]> {
     return db.rolePermission.findMany({
       where: { tenantId: u.tenantId, permission, role: { tenantId: u.tenantId, isActive: true, users: { some: { userId: u.userId } } } },

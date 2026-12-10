@@ -1,6 +1,6 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-10. **Phase 1 is closed** (close-out on `feat/phase1-closeout`, based on `main` at 56e1c49 with gaps 4 and 5 merged in PR #5). Next: Phase 2.
+Last updated 2026-12-10. **Phase 1 is closed** (close-out on `feat/phase1-closeout`, PR open). **Phase 2 slice 2a** (quotation, proforma, Sales scope, My work) is on `feat/phase2a-quotation`, stacked on `feat/phase1-closeout` because that PR is not merged yet.
 
 ## Summary
 
@@ -8,7 +8,8 @@ Last updated 2026-12-10. **Phase 1 is closed** (close-out on `feat/phase1-closeo
 |---|---|
 | 0 | Done. Build and tests run locally and on GitHub Actions on every push (`.github/workflows/ci.yml`: build, unit, e2e, and the Playwright path) |
 | 1 | **Closed 2026-12-10.** Every Phase 1 "done when" in `14_BUILD_PLAN.md` holds: masters are created, approved (maker-checker) and imported; permissions hide screens and the server refuses the rest. Phase-end checks pass: unit and API tests, the Playwright path, the Swagger export `docs/openapi.json`, the demo guide `docs/DEMO_PHASE1.md`. Carried on: Sales' own-party scope (Phase 2), godown storage locations (Phase 3) |
-| 2 to 6 | Not started |
+| 2 | In progress. Slice 2a built and tested: Quotation and Proforma (numbering, GST rate by date, totals, maker-checker approval, statuses with reasons, revisions, quotation.accepted), Sales own-party scope, My work (first version). Next: Order Entry |
+| 3 to 6 | Not started |
 
 ## What is built
 
@@ -21,9 +22,9 @@ Last updated 2026-12-10. **Phase 1 is closed** (close-out on `feat/phase1-closeo
 **Access control.** The access token lives 15 minutes and carries identity only. AuthGuard reloads the user's active flag, roles and permissions from the database on every request, scoped by tenant, so deactivation, a removed role or a changed role is refused on the very next request. Refresh tokens are opaque, stored as hashes in `sys_user_device`, rotate on every use, and are revoked on sign-out, deactivation and password reset. The web app refreshes once on a 401 and signs out if that fails.
 
 **Tests** (all green on 2026-12-09, branch `feat/branch-and-fy`).
-- Unit: API 98 (Jest), web 57 (vitest). `npm test`.
-- E2E: 271 (Jest + Supertest; 2026-12-10), each run on its own database that is created, migrated and dropped (see below). Run three times in a row on 2026-12-09, all green. `npm run test:e2e` (needs `npm run db:up`). Covers tenant isolation for parties, items, ledgers, users, roles, audit log and settings; 401 and 403 on every route, found automatically from the app; hidden fields on read, write and audit; approval limits and maker-checker; per-request refusal after deactivation, role removal or permission change; refresh rotation and sign-out; seeded roles, Admin without bypass, locked Admin rights, any action includes View, never zero active Admins; 409 on a stale save for every editable resource; standard columns on every table, every foreign key indexed, enum checks, numeric types; numbering under 25 simultaneous saves, per FY and per company, company patterns and their rules; hidden fields on Excel import and on Admin; audit rolled back with the change; the list envelope on every list and the error shape for every status; branch and year masters (rules, 409, isolation); branch scope (login choices, no branch, refused branch or year, next-request effect, inactive branch); per-branch numbering and closed years; Admin grant of new permission keys (migration re-run, and every catalog key covered by a migration).
-- Browser: the Phase 1 Playwright path (`e2e/phase1.spec.ts`, `npm run test:ui` after `npm run build`; own database `erp_ui`, recreated per run; `PW_CHANNEL=msedge` uses the installed Edge) passes locally and runs in CI. The 32 older hand-run Edge checks are kept outside the repo.
+- Unit: API 111 (Jest), web 58 (vitest). `npm test`.
+- E2E: 290 (Jest + Supertest; 2026-12-10), each run on its own database that is created, migrated and dropped (see below). Run three times in a row on 2026-12-09, all green. `npm run test:e2e` (needs `npm run db:up`). Covers tenant isolation for parties, items, ledgers, users, roles, audit log and settings; 401 and 403 on every route, found automatically from the app; hidden fields on read, write and audit; approval limits and maker-checker; per-request refusal after deactivation, role removal or permission change; refresh rotation and sign-out; seeded roles, Admin without bypass, locked Admin rights, any action includes View, never zero active Admins; 409 on a stale save for every editable resource; standard columns on every table, every foreign key indexed, enum checks, numeric types; numbering under 25 simultaneous saves, per FY and per company, company patterns and their rules; hidden fields on Excel import and on Admin; audit rolled back with the change; the list envelope on every list and the error shape for every status; branch and year masters (rules, 409, isolation); branch scope (login choices, no branch, refused branch or year, next-request effect, inactive branch); per-branch numbering and closed years; Admin grant of new permission keys (migration re-run, and every catalog key covered by a migration).
+- Browser: two Playwright paths (`e2e/phase1.spec.ts`: the Phase 1 path, and Phase 2a: quotation entered and submitted, approved by a second user from My work, accepted, proforma raised;, `npm run test:ui` after `npm run build`; own database `erp_ui`, recreated per run; `PW_CHANNEL=msedge` uses the installed Edge) passes locally and runs in CI. The 32 older hand-run Edge checks are kept outside the repo.
 - Build: `npm run build` passes. On Windows, `prisma generate` (first step of the API build, and of every migration) cannot replace the query-engine DLL while `npm run dev:api` is running: stop the dev API first.
 
 **Known limitations.**
@@ -42,6 +43,18 @@ Last updated 2026-12-10. **Phase 1 is closed** (close-out on `feat/phase1-closeo
 **Local dev database** (invented data, not in the repo or the seed; safe to delete). Each tenant has one branch, HO, and every user works there (migration branch_and_fy). Tenants DEMO, TESTB and UI<hex> (browser checks); in DEMO, role Clerk, users clerk1 / clerk<digits>, parties SMOKE1 / SMK<digits>, items SMOKE-I1 / IMP<digits>A.
 
 **Repository.** `origin` is github.com/SanjayP2210/I2I-System, branch `main`. `.env` is ignored and untracked; the only env file tracked is `.env.example`, which holds no secrets.
+
+## Done: Phase 2 slice 2a (branch `feat/phase2a-quotation`, 2026-12-10)
+
+1. Quotation (`sal_quotation`, `sal_quotation_line`) and proforma (`sal_proforma`, `sal_proforma_line`), migration `phase2a_quotation`. `SalesDocsService` for both: branch and year from X-Branch and X-FY; numbers from the QT and PRO series in the save's transaction (unique per branch, since series run per branch); only approved, active party and items (`MasterApprovalService.assertUsable`); a customer with a state and a branch with a state (CGST and SGST in the same state, else IGST); unit, HSN and the GST rate in force on the document date per line; totals from `docTotals` in packages/shared (SGST takes the odd paisa); cost price (hideable `cost_price`, default the item's purchase rate) and margin (hideable `margin`) stripped for roles that hide them.
+2. Statuses DR, SB, AU, RJ, CL, CN (`salesActionRefusal` in packages/shared): submit, approve through ApprovalService (maker cannot approve, limits, Approval Rules steps), reject (another user, reason), cancel (reason), close, accept (quotation.accepted event after the commit), revise (revision + 1, same number, back to draft, snapshot kept). Every action takes rowVersion (409 when stale) and is audited.
+3. Proforma from an accepted quotation (`POST /sales/proformas/from-quotation/:id`), own approval.
+4. Sales scope: `sys_user.reports_to_id` (User form "Reports to"; loops refused), `sys_role.own_parties_only` (Role Master checkbox; on for the seeded Sales role), `mst_party.marketing_user_id` (Party form). Applied to parties (list, read, edit, export, new party defaults to the Sales user) and to quotation and proforma lists and reads.
+5. My work `/my-work`: what waits for this user to approve, grouped by type, with age.
+6. No new permission keys (sal.quotation.*, sal.proforma.* were already in the catalog and granted to Admin); the every-key test passes. My work is signed-in only (route-guard allowlist).
+7. Tests: unit `sales.spec` (totals, rounding, status rules), e2e `sales-docs` (19: numbering, rate by date, IGST, approved masters only, hidden cost, maker-checker, limit, reasons, 409, revise and accept event, proforma, tenant isolation, branch scope, Sales scope, reporting loop, My work), Playwright Phase 2a step. `docs/openapi.json` regenerated (124 paths).
+
+Known limits: the item picker preview uses today's GST rate (the saved figures use the date's rate); a party approver is not limited by Sales scope (Sales roles hold no approve right by default); PDF print comes later.
 
 ## Done: Phase 1 close-out (branch `feat/phase1-closeout`, 2026-12-10)
 
@@ -181,21 +194,21 @@ Plan column: **Fix** = with the known issues; **Gap** = part of known issue 9; *
 
 Every page in `07_PAGES_AND_ROUTES.md`, with its phase. **Built**: the page covers its phase scope in 08 and 03. **Partly built**: the page exists but documented parts are missing (listed). **Not started**: no page.
 
-Totals (rows below): built 18, partly built 6, not started 49.
+Totals (rows below): built 20, partly built 7, not started 46.
 
 | Cluster | Page | Route (07) | Phase | Status | What exists, what is missing |
 |---|---|---|---|---|---|
 | Shell | Login | /login | 1 | Built | Company code, username, password, refresh tokens; a user without a branch cannot sign in; device approval (Registered Devices); password policy; sign-in lock after the company's limit of failures (429 with a clear message, audited LOGIN_LOCKED) and a limit per client address |
 | Shell | Choose branch and year | /context | 1 | Built | After sign-in (skipped with one branch and a current year) and from the sidebar; sent as X-Branch and X-FY |
-| Shell | My work | /my-work | 2 | Not started | Home (`/`) lists the pages the user may open |
+| Shell | My work | /my-work | 2 | Partly built | Submitted quotations, proformas and masters this user may approve now (ApprovalService rules), grouped by type, oldest first, with age; link at the top of the sidebar. Missing: QC, hard stops, ageing escalation, the home-page summary |
 | Shell | Global search results | /search | 2 | Not started | Ctrl+K finds pages only |
 | Shell | Profile and password | /profile | 1 | Built | Own name, username, email, branches and roles; change own password (current password checked, other sessions signed out, audited). An admin can still reset any password (Users) |
 | Shell | Management View | /dashboard/management | 6 | Not started | |
 | A Sales | Inquiry Entry | /sales/inquiries | 5 | Not started | |
 | A Sales | Visit Entry | /sales/visits | 5 | Not started | |
 | A Sales | Sales Activity | /sales/activity | 5 | Not started | |
-| A Sales | Customer Quotation Entry | /sales/quotations | 2 | Not started | Permission `sal.quotation.*` is in the catalog |
-| A Sales | Proforma Invoice | /sales/proformas | 2 | Not started | |
+| A Sales | Customer Quotation Entry | /sales/quotations | 2 | Built | List (status and customer filters, saved filters, export), form and record view: party (approved customers in scope), contact, items (unit, HSN, GST rate in force on the date), qty, list rate, discount, cost and margin (hideable), CGST/SGST or IGST by state, payment and delivery terms, business terms, validity, notes, totals; QT numbering per branch; submit, approve (maker-checker, limits, Approval Rules), reject and cancel with a reason, close, customer accepted (event), revise (R1, R2 ...). Missing: PDF print, inquiry link, currency, principal |
+| A Sales | Proforma Invoice | /sales/proformas | 2 | Built | Created from an accepted quotation (lines, terms, prices copied; GST at the proforma date), PRO numbering, customer PO, its own approval and statuses. Missing: order link (Order Entry), advance received (Phase 4), print |
 | A Sales | Order Entry | /orders | 2 | Not started | Permission `ord.order.*` is in the catalog |
 | A Sales | Customer Setup | /sales/customer-setup | 5 | Not started | |
 | B Order control | Order Clearance | /orders/clearance | 2 | Not started | |
@@ -259,6 +272,5 @@ Totals (rows below): built 18, partly built 6, not started 49.
 | I Admin and masters | Staff Expenses | /expenses | 5 | Not started | |
 
 ## Next
-1. Review and merge `feat/phase1-closeout` (Phase 1 close-out).
-2. Phase 2, starting with Quotation and Order Entry (fields in `12_SALES_SCREEN_REFERENCE.md`). Document routes take `@Context()` and filter by branch and year.
-3. Sales own-party scope (carried from Phase 1) with Quotation and Order Entry.
+1. Review and merge `feat/phase1-closeout`, then `feat/phase2a-quotation` (its PR targets the close-out branch; retarget it to `main` after that merge).
+2. Phase 2 slice 2b: Order Entry from an accepted quotation (handler of quotation.accepted), business terms and tax panel (fields in `12_SALES_SCREEN_REFERENCE.md` Part 1).

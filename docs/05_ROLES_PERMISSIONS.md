@@ -92,7 +92,7 @@ The only override is Invoice Clearance (`ord.invoice_clearance.override`, given 
 
 ## Scope and hidden data
 
-Branch scope from sys_user_branch: a user works only in the branches given in User Master, and every request naming another branch is refused (built; see 04, "Every request is scoped"). Sales sees only parties where marketing_user_id is the user or a report of the user (not built yet: Phase 1 gap).
+Branch scope from sys_user_branch: a user works only in the branches given in User Master, and every request naming another branch is refused (built; see 04, "Every request is scoped"). Sales sees only parties where marketing_user_id is the user or a report of the user, at any depth of the reporting tree (built in Phase 2a: a role flag `own_parties_only`, seeded on the Sales role and editable in Role Master; it applies when every role of the user has it, to parties and to quotations and proformas).
 
 Hidden fields are set per role in Role Master (stored in `sys_role_hidden_field`, one row per role and field), for example purchase rate for stores. A field hidden by any of a user's active roles is hidden from that user, Admin included. The server removes hidden fields, so they never reach the browser, and a role cannot write a field it cannot see.
 
@@ -134,5 +134,5 @@ Registered Devices (`/admin/devices`, keys `sys.device.view`, `sys.device.edit` 
 
 - Role Master grid: one row per screen, one column per action; a dash where the screen has no such action. Also hidden fields per role and an approval limit on each Approve cell (null = unlimited).
 - Permissions are read from the database on every request, never from the token, so a role change applies on the user's next request.
-- Branch scope and Sales' own-party scope are Phase 1 gaps (see `14_BUILD_PLAN.md`).
+- Branch scope (Phase 1) and Sales' own-party scope (Phase 2a) are built.
 - Cross-tenant guard: when roles are assigned to a user, every role id must belong to the same tenant. Done, and tested in `test/tenant-isolation.e2e-spec.ts`.

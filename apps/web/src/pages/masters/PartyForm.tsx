@@ -27,6 +27,7 @@ const schema = z.object({
   cityId: z.string().nullable(),
   stateId: z.string().nullable(),
   paymentTermId: z.string().nullable(),
+  marketingUserId: z.string().nullable(),
   phone: z.string().trim(),
   email: z.string().trim().refine((v) => !v || z.email().safeParse(v).success, 'Enter a valid email'),
   isActive: z.boolean(),
@@ -34,7 +35,7 @@ const schema = z.object({
 type FormIn = z.input<typeof schema>;
 type FormOut = z.output<typeof schema>;
 
-const empty: FormIn = { code: '', name: '', type: 'CUSTOMER', gstin: '', pan: '', cityId: null, stateId: null, paymentTermId: null, phone: '', email: '', isActive: true };
+const empty: FormIn = { code: '', name: '', type: 'CUSTOMER', gstin: '', pan: '', cityId: null, stateId: null, paymentTermId: null, marketingUserId: null, phone: '', email: '', isActive: true };
 
 export default function PartyForm() {
   const { id = 'new' } = useParams();
@@ -50,7 +51,7 @@ export default function PartyForm() {
     resolver: zodResolver(schema),
     values: p ? {
       code: p.code, name: p.name, type: p.type, gstin: p.gstin ?? '', pan: p.pan ?? '', cityId: p.cityId, stateId: p.stateId,
-      paymentTermId: p.paymentTermId, phone: p.phone ?? '', email: p.email ?? '', isActive: p.isActive,
+      paymentTermId: p.paymentTermId, marketingUserId: p.marketingUserId ?? null, phone: p.phone ?? '', email: p.email ?? '', isActive: p.isActive,
     } : empty,
   });
 
@@ -73,6 +74,12 @@ export default function PartyForm() {
               <option value="VENDOR">Vendor</option>
               <option value="BOTH">Customer &amp; vendor</option>
             </Select>
+          </Field>
+          <Field label="Marketing user" htmlFor="marketingUserId" hint="Owns the party: Sales users see their own parties and their reports'">
+            <Controller control={control} name="marketingUserId" render={({ field }) => (
+              <RefSelect id="marketingUserId" endpoint="/masters/parties/marketing-users" value={field.value} onChange={field.onChange} allowEmpty emptyLabel="None (or yourself, for Sales)"
+                label={(x: { fullName: string; username: string }) => `${x.fullName} (${x.username})`} current={p?.marketingUser ? { ...p.marketingUser, username: '' } : null} />
+            )} />
           </Field>
           <Field label="Payment terms" htmlFor="paymentTermId">
             <Controller control={control} name="paymentTermId" render={({ field }) => (

@@ -1,0 +1,99 @@
+import { Controller, Get, Injectable } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { Prisma } from '@prisma/client';
+import { ageInDays, SALES_DOCS, withRevision } from '@erp/shared';
+import { PrismaService } from '../prisma.service';
+import { AuthUser, CurrentUser } from '../common/auth';
+import { partyScope, scopeUserIds } from '../common/sales-scope';
+import { ApprovalService, ChainStep, decideApproval } from '../workflow/approval.service';
+
+export interface MyWorkItem { id: string; number: string; party: string | null; branch: string | null; amount: string; waitingSince: Date; ageDays: number; step: number | null; link: string }
+export interface MyWorkGroup { type: string; label: string; items: MyWorkItem[] }
+
+interface Pending { id: string; number: string; party: string | null; branch: string | null; amount: Prisma.Decimal; since: Date; enteredBy: string | null; step: number | null; approverIds: string[]; link: string }
+
+/** What a document type contributes to My work: the approve permission and its submitted rows the user may see. */
+interface Source { docType: string; label: string; load: (u: AuthUser, scope: string[] | null) => Promise<Pending[]> }
+
+/**
+ * My work, first version (08 Menu, search and profile; 13 "My work" inbox): documents and masters waiting for the
+ * signed-in user to approve, grouped by type, oldest first, with their age. A row is listed only when ApprovalService's
+ * own rules would let this user act on it now: not the maker, not an earlier step's approver, holding the role of the
+ * step it waits at (Approval Rules) or, without rules, a limit that covers the amount. Branches: every branch the user
+ * works in. Sales scope applies to parties and party documents.
+ */
+@Injectable()
+export class MyWorkService {
+  constructor(private prisma: PrismaService, private approvals: ApprovalService) {}
+
+  private sources(): Source[] {
+    const docs = (['quotation', 'proforma'] as const).map((kind): Source => ({
+      docType: SALES_DOCS[kind].docType,
+      label: kind === 'quotation' ? 'Quotations' : 'Proforma invoices',
+      load: async (u, scope) => {
+        const table = (kind === 'quotation' ? this.prisma.quotation : this.prisma.proforma) as unknown as { findMany: (a: object) => Promise<any[]> };
+        const rows = await table.findMany({
+          where: { tenantId: u.tenantId, status: 'SB', isActive: true, branchId: { in: u.branches.map((b) => b.id) }, ...(scope ? { party: partyScope(scope) } : {}) },
+          include: { party: { select: { name: true } }, branch: { select: { code: true } } },
+          orderBy: { submittedAt: 'asc' }, take: 500,
+        });
+        return rows.map((r) => ({
+          id: r.id, number: kind === 'quotation' ? withRevision(r.docNo, r.revision) : r.docNo, party: r.party.name, branch: r.branch.code,
+          amount: r.grandTotal, since: r.submittedAt ?? r.updatedAt, enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds,
+          link: `/sales/${kind === 'quotation' ? 'quotations' : 'proformas'}/${r.id}`,
+        }));
+      },
+    }));
+    const masters = ([['party', 'Parties', 'parties'], ['item', 'Items', 'items'], ['ledger', 'Ledgers', 'ledgers']] as const).map(([kind, label, path]): Source => ({
+      docType: `mst.${kind}`, label,
+      load: async (u, scope) => {
+        const table = (this.prisma as unknown as Record<string, { findMany: (a: object) => Promise<any[]> }>)[kind];
+        const rows = await table.findMany({
+          where: { tenantId: u.tenantId, approvalStatus: 'SUBMITTED', ...(kind === 'party' && scope ? partyScope(scope) : {}) },
+          orderBy: { updatedAt: 'asc' }, take: 500,
+        });
+        return rows.map((r) => ({
+          id: r.id, number: r.code, party: kind === 'party' ? r.name : null, branch: null, amount: new Prisma.Decimal(0), since: r.updatedAt,
+          enteredBy: r.enteredBy, step: null, approverIds: [], link: `/masters/${path}/${r.id}`,
+        }));
+      },
+    }));
+    return [...docs, ...masters];
+  }
+
+  async list(u: AuthUser): Promise<{ groups: MyWorkGroup[]; total: number }> {
+    const scope = await scopeUserIds(this.prisma, u);
+    const now = new Date();
+    const groups: MyWorkGroup[] = [];
+    for (const src of this.sources()) {
+      const permission = `${src.docType}.approve`;
+      if (!u.permissions.includes(permission)) continue;
+      const [rows, grants] = await Promise.all([src.load(u, scope), this.approvals.grantsFor(u, permission)]);
+      const chains = new Map<string, ChainStep[]>();
+      const items: MyWorkItem[] = [];
+      for (const r of rows) {
+        const key = r.amount.toFixed(2);
+        if (!chains.has(key)) chains.set(key, await this.approvals.chain(u.tenantId, src.docType, r.amount));
+        try {
+          // The same decision the approve action makes; a refusal means it is not this user's to approve.
+          decideApproval({ chain: chains.get(key)!, atStep: r.step, grants, amount: r.amount, permission, userId: u.userId, entryUserId: r.enteredBy, approvedBy: r.approverIds });
+        } catch {
+          continue;
+        }
+        items.push({ id: r.id, number: r.number, party: r.party, branch: r.branch, amount: r.amount.toFixed(2), waitingSince: r.since, ageDays: ageInDays(r.since, now), step: r.step, link: r.link });
+      }
+      if (items.length) groups.push({ type: src.docType, label: src.label, items });
+    }
+    return { groups, total: groups.reduce((n, g) => n + g.items.length, 0) };
+  }
+}
+
+@ApiTags('workflow')
+@Controller('my-work')
+export class MyWorkController {
+  constructor(private svc: MyWorkService) {}
+
+  /** Any signed-in user (05 base access): what waits for them to approve. No permission key; rows follow their rights. */
+  @Get()
+  list(@CurrentUser() u: AuthUser) { return this.svc.list(u); }
+}

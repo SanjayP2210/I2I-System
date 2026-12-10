@@ -10,6 +10,7 @@ import { listPage, ListQuery, paging } from '../common/list';
 import { assertVersionMatched, versionBump } from '../common/versioning';
 import { MasterApprovalService } from './master-approval';
 import { ExportColumn, exportList, SavedFilterDto, SavedFiltersService } from '../common/list-tools';
+import { partyScope, scopeUserIds } from '../common/sales-scope';
 
 export const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
@@ -26,6 +27,8 @@ class PartyDto {
   @IsOptional() @IsString() phone?: string;
   @IsOptional() @IsString() email?: string;
   @IsOptional() @IsUUID() paymentTermId?: string | null;
+  /** The marketing user who owns the party (Sales scope). A Sales user's own parties default to themselves. */
+  @IsOptional() @IsUUID() marketingUserId?: string | null;
   @IsOptional() @IsBoolean() isActive?: boolean;
   /** With master approval on: keep as a draft instead of submitting it. */
   @IsOptional() @IsBoolean() draft?: boolean;
@@ -88,18 +91,19 @@ export class MastersService {
 
   // ---------- Party ----------
 
-  partyWhere(u: AuthUser, q: MasterListQuery) {
-    return { tenantId: u.tenantId, ...this.filters(q), ...(q.type ? { type: q.type } : {}), ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' as const } }, { code: { contains: q.q, mode: 'insensitive' as const } }, { gstin: { contains: q.q, mode: 'insensitive' as const } }] } : {}) };
+  /** Party filters, inside the user's Sales scope (05): only parties they or their reports market, when limited. */
+  async partyWhere(u: AuthUser, q: MasterListQuery) {
+    return { tenantId: u.tenantId, ...partyScope(await scopeUserIds(this.prisma, u)), ...this.filters(q), ...(q.type ? { type: q.type } : {}), ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' as const } }, { code: { contains: q.q, mode: 'insensitive' as const } }, { gstin: { contains: q.q, mode: 'insensitive' as const } }] } : {}) };
   }
 
   /** Rows for an export: the list's filters, no paging. */
-  partyRows(u: AuthUser, q: MasterListQuery, take: number) {
-    return this.prisma.party.findMany({ where: this.partyWhere(u, q), orderBy: { name: 'asc' }, include: this.partyInclude, take });
+  async partyRows(u: AuthUser, q: MasterListQuery, take: number) {
+    return this.prisma.party.findMany({ where: await this.partyWhere(u, q), orderBy: { name: 'asc' }, include: this.partyInclude, take });
   }
 
   async listParties(u: AuthUser, q: MasterListQuery) {
     const p = paging(q);
-    const where = this.partyWhere(u, q);
+    const where = await this.partyWhere(u, q);
     const [items, total] = await Promise.all([
       this.prisma.party.findMany({ where, orderBy: { name: 'asc' }, include: this.partyInclude, take: p.take, skip: p.skip }),
       this.prisma.party.count({ where }),
@@ -108,7 +112,7 @@ export class MastersService {
   }
 
   async getParty(u: AuthUser, id: string) {
-    const row = await this.prisma.party.findFirst({ where: { id, tenantId: u.tenantId }, include: this.partyInclude });
+    const row = await this.prisma.party.findFirst({ where: { id, tenantId: u.tenantId, ...partyScope(await scopeUserIds(this.prisma, u)) }, include: this.partyInclude });
     if (!row) throw new NotFoundException();
     return (await this.approval.withNames(u.tenantId, [row]))[0];
   }
@@ -140,7 +144,31 @@ export class MastersService {
     return { ...dto, gstin, ...(stateId !== undefined ? { stateId } : {}) };
   }
 
+  /**
+   * The party's marketing user: a user of the company. A user limited to own parties may only name themselves or a
+   * report (so they cannot hand a party out of their own sight) and, on a new party, defaults to themselves.
+   */
+  private async marketing(tx: Prisma.TransactionClient, u: AuthUser, id: string | null | undefined, isNew: boolean) {
+    const scope = await scopeUserIds(tx, u);
+    if (id === undefined) return isNew && scope ? { marketingUserId: u.userId } : {};
+    if (id === null) {
+      if (scope) throw new BadRequestException({ code: 'MARKETING_USER_REQUIRED', message: 'Name the marketing user: yourself or someone reporting to you' });
+      return { marketingUserId: null };
+    }
+    if (!(await tx.user.count({ where: { id, tenantId: u.tenantId } }))) throw new NotFoundException('Marketing user not found');
+    if (scope && !scope.includes(id)) throw new BadRequestException({ code: 'OUT_OF_SCOPE', message: 'You can name only yourself or someone reporting to you as the marketing user' });
+    return { marketingUserId: id };
+  }
+
+  /** Users who can be a party's marketing user: active users, or the user's own scope when limited. */
+  async marketingUsers(u: AuthUser) {
+    const scope = await scopeUserIds(this.prisma, u);
+    const rows = await this.prisma.user.findMany({ where: { tenantId: u.tenantId, isActive: true, ...(scope ? { id: { in: scope } } : {}) }, select: { id: true, fullName: true, username: true }, orderBy: { fullName: 'asc' } });
+    return listPage(rows, rows.length, { page: 1, pageSize: rows.length });
+  }
+
   private readonly partyInclude = {
+    marketingUser: { select: { id: true, fullName: true } },
     city: { select: { id: true, name: true } },
     state: { select: { id: true, code: true, name: true, gstStateCode: true } },
     paymentTerm: { select: { id: true, code: true, name: true } },
@@ -159,7 +187,7 @@ export class MastersService {
 
   createParty(u: AuthUser, { draft, ...dto }: PartyDto) {
     return this.prisma.$transaction(async (tx) => {
-      const data = { ...(await this.partyData(tx, u.tenantId, dto)), ...(await this.approval.stamp(tx, u, draft)) };
+      const data = { ...(await this.partyData(tx, u.tenantId, dto)), ...(await this.marketing(tx, u, dto.marketingUserId, true)), ...(await this.approval.stamp(tx, u, draft)) };
       const row = await tx.party.create({ data: { ...data, tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId }, include: this.partyInclude });
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: 'party', entityId: row.id, after: data }, tx);
       return row;
@@ -168,9 +196,9 @@ export class MastersService {
 
   updateParty(u: AuthUser, id: string, { rowVersion, draft, ...dto }: UpdatePartyDto) {
     return this.prisma.$transaction(async (tx) => {
-      const before = await tx.party.findFirst({ where: { id, tenantId: u.tenantId } });
+      const before = await tx.party.findFirst({ where: { id, tenantId: u.tenantId, ...partyScope(await scopeUserIds(tx, u)) } });
       if (!before) throw new NotFoundException();
-      const data = { ...(await this.partyData(tx, u.tenantId, dto)), ...(await this.approval.stamp(tx, u, draft)) };
+      const data = { ...(await this.partyData(tx, u.tenantId, dto)), ...(await this.marketing(tx, u, dto.marketingUserId, false)), ...(await this.approval.stamp(tx, u, draft)) };
       const res = await tx.party.updateMany({ where: { id, tenantId: u.tenantId, rowVersion }, data: { ...data, ...versionBump(u) } });
       assertVersionMatched(res.count);
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: 'party', entityId: id, before, after: data }, tx);
@@ -300,6 +328,8 @@ export class MastersController {
 
   // Export and saved filters come before the :id routes, so 'export' is not read as an id.
   @Get('parties/export') @RequirePerm('mst.party.export') exportParties(@CurrentUser() u: AuthUser, @Query() q: MasterListQuery) { return exportList(this.audit, u, 'parties', PARTY_EXPORT, (take) => this.svc.partyRows(u, q, take), q); }
+  /** Users who may be named as a party's marketing user (the Party form's picker). */
+  @Get('parties/marketing-users') @RequirePerm('mst.party.view') marketingUsers(@CurrentUser() u: AuthUser) { return this.svc.marketingUsers(u); }
   @Get('parties/saved-filters') @RequirePerm('mst.party.view') partyFilters(@CurrentUser() u: AuthUser) { return this.filters.list(u, 'parties'); }
   @Post('parties/saved-filters') @RequirePerm('mst.party.view') savePartyFilter(@CurrentUser() u: AuthUser, @Body() d: SavedFilterDto) { return this.filters.save(u, 'parties', d); }
   @Delete('parties/saved-filters/:id') @RequirePerm('mst.party.view') deletePartyFilter(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.filters.remove(u, 'parties', id); }
