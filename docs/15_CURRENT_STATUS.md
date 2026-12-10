@@ -1,6 +1,6 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-10. **Phase 1 is closed.** Slices 2a (quotation, proforma) and 2b (Order Entry, Order Clearance, Order Stock Block) are merged; **slice 2c** (part codes, BOM, order BOM, planning, production order) is on `feat/phase2c-bom-production`.
+Last updated 2026-12-10. **Phase 1 is closed.** Slices 2a (quotation, proforma) and 2b (Order Entry, Order Clearance, Order Stock Block) are merged; **slice 2c** (part codes, BOM, order BOM, planning, production order) is merged (PR #9). Manual test guide: `docs/MANUAL_TEST_GUIDE.md` (`npm run seed:demo`).
 
 ## Summary
 
@@ -44,7 +44,15 @@ Last updated 2026-12-10. **Phase 1 is closed.** Slices 2a (quotation, proforma) 
 
 **Repository.** `origin` is github.com/SanjayP2210/I2I-System, branch `main`. `.env` is ignored and untracked; the only env file tracked is `.env.example`, which holds no secrets.
 
-## Done: Phase 2 slice 2c (branch `feat/phase2c-bom-production`, 2026-12-10)
+## Done: manual test guide and demo seed (branch `feat/manual-test-guide`, 2026-12-10)
+
+1. `npm run seed:demo` (`apps/api/prisma/seed-demo.ts`, data in `apps/api/src/demo/demo-data.ts`): company DMO with invented data (3 branches, two on one GSTIN; the current year; 13 users, one per role plus sales2 reporting to sales1; 6 customers, 3 vendors; 20 items with units, HSN and GST; payment terms, godowns, machines, ledgers; hidden fields; approval limits and rules; number series) and a second company DMO2 for isolation checks. Master BOMs are loaded only when the slice 2c tables exist. Password from `DEMO_PASSWORD`, printed to the console only. Safe to run twice (checked on a scratch database, with and without the 2c migration).
+2. `docs/MANUAL_TEST_GUIDE.md`: the full flow step by step (user, route, input, expected result, build state) with a Pass/Fail checklist.
+3. Tests: unit `demo-data.spec` (9: one user per role, GSTINs and states, catalog keys, hideable fields, bands, financial year).
+
+Next: Invoice Clearance (slice 2d); then update the guide's (h) steps.
+
+## Done: Phase 2 slice 2c (merged in PR #9, 2026-12-10)
 
 1. Order edit path: an authorised order is held, edited and approved again. The edit is a new revision (snapshot kept), voids its authorisation, clearance and planning, and it waits (still held) for another user's approval, which moves it H to A; the hold and both authorisations are audited with their revision. Refused once the order has a production order (`PRODUCTION_STARTED`).
 2. Part codes: Design creates them in Item Master before the BOM. A new item saved without a code gets one from the company setting `partCodePattern` (Settings; default `{G}{T}{YY}{N:4}`: item group, item type, year, serial; also {YYYY}, {MM}), the next serial after the highest used with that prefix (advisory lock). Item fields item_group, item_type, source (Mfg Inhouse, Mfg Outsource, Bought Out). **The rule is a proposal to be confirmed with Design** (legacy codes look like 03TP + yymmddnn).
@@ -58,7 +66,7 @@ Last updated 2026-12-10. **Phase 1 is closed.** Slices 2a (quotation, proforma) 
 
 Known limits: the Playwright path passes in CI (run 48587542748); it was not run locally (Docker Desktop had stopped). The first CI run failed because the Item form label "Code" had been renamed; it is kept. A master BOM under revision is not copied to new orders until it is approved again (the earlier authorised revision is kept only as history). Order BOM lines are per product item, not per order line. Production order types Sub Production and Production Stock, material availability (needs the Phase 3 stock ledger), sub-BOMs and BOM import are not built.
 
-Next: CI and PR review; then Invoice Clearance.
+Next: Invoice Clearance (slice 2d).
 
 ## Done: Phase 2 slice 2b (branch `feat/phase2b-order-entry`, 2026-12-10)
 

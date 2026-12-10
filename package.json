@@ -14,6 +14,7 @@
     "db:up": "docker compose -f infra/docker-compose.yml up -d",
     "db:migrate": "npm run prisma:migrate -w apps/api",
     "db:seed": "npm run prisma:seed -w apps/api",
+    "seed:demo": "npm run seed:demo -w apps/api",
     "test:e2e": "npm run test:e2e -w apps/api",
     "docs:openapi": "npm run docs:openapi -w apps/api",
     "test:ui": "playwright test"
