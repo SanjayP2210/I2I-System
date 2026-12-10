@@ -16,7 +16,7 @@ export default defineConfig({
   server: {
     port: 5173,
     // Same-origin API calls in dev; production serves the web build behind the same host as /api.
-    proxy: { '/api': 'http://localhost:3000' },
+    proxy: { '/api': process.env.API_URL || 'http://localhost:3000' },
   },
   test: { environment: 'node', include: ['src/**/*.test.ts'] },
 });

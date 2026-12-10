@@ -1,4 +1,7 @@
 import * as ExcelJS from 'exceljs';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { openApiDocument } from '../src/openapi';
 import { bearer, createTestApp, makeRole, makeTenant, makeUser, signIn, TestApp, TestTenant } from './helpers';
 
 /** An .xlsx file with a header row and the given rows. */
@@ -292,5 +295,13 @@ describe('Phase 1 close-out (e2e)', () => {
       expect(x.header).toEqual(expect.arrayContaining(['Code', 'Name', 'Is Active']));
       expect(x.header.join()).not.toMatch(/Tenant|Row Version/);
     });
+  });
+
+  // ---------------------------------------------------------------- Swagger export (14_BUILD_PLAN: each phase ends with one)
+
+  it('docs/openapi.json is current: every route and method of the API is in it (npm run docs:openapi)', () => {
+    const ops = (paths: Record<string, object>) => Object.entries(paths).flatMap(([p, m]) => Object.keys(m).map((x) => `${x.toUpperCase()} ${p}`)).sort();
+    const saved = JSON.parse(readFileSync(join(__dirname, '..', '..', '..', 'docs', 'openapi.json'), 'utf8'));
+    expect(ops(saved.paths)).toEqual(ops(openApiDocument(t.app).paths));
   });
 });
