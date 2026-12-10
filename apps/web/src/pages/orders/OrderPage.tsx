@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import {
-  advanceAmount, BUSINESS_TERM_TYPES, DEFAULT_ORDER_TERMS, docTotals, ORDER_REASON_ACTIONS, ORDER_TYPES, OrderAction, orderActionRefusal, OrderType,
+  advanceAmount, BUSINESS_TERM_TYPES, PLAN_DATE_FIELDS, PlanDateField, DEFAULT_ORDER_TERMS, docTotals, ORDER_REASON_ACTIONS, ORDER_TYPES, OrderAction, orderActionRefusal, OrderType,
 } from '@erp/shared';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -14,6 +14,7 @@ import { RefSelect } from '@/components/RefSelect';
 import { SaveError } from '@/components/form';
 import { Alert, Button, Card, Field, Input, Loading, PageHeader, Select, Textarea } from '@/components/ui';
 import { OrderStatusBadge, orderTypeName } from './ordersUi';
+import { OrderBomBadge, ProdStatusBadge } from '../production/productionUi';
 
 interface LineForm { itemId: string | null; item?: Pick<Item, 'id' | 'code' | 'name'> & { gst?: number; unit?: string }; qty: string; listRate: string; discPct: string; description: string; remarks: string; costPrice: string }
 interface OrderForm {
@@ -122,6 +123,7 @@ function Actions({ order, onDone }: { order: Order; onDone: (r: Order) => void }
         {available.map((a) => <Button key={a} size="sm" variant={a === 'cancel' || a === 'hold' ? 'secondary' : 'primary'} disabled={act.isPending} onClick={() => run(a)}>{LABEL[a]}</Button>)}
         {order.draft && <span className="text-xs text-muted-foreground">Made from quotation {order.quotation?.docNo}. Check it, enter the customer PO and delivery date, then book it.</span>}
         {!order.draft && (order.status === 'B' || (order.status === 'H' && !order.authBy)) && <span className="text-xs text-muted-foreground">Waiting for approval{order.approvalStep ? ` (step ${order.approvalStep})` : ''}; the person who entered it cannot approve it.</span>}
+        {order.status === 'H' && order.authBy && <span className="text-xs text-muted-foreground">Held after approval. A change now is saved as a new revision and needs approval (and clearance) again.</span>}
         {order.status === 'A' && !order.clearedAt && <span className="text-xs text-muted-foreground">Order control must clear it before it moves to planning.</span>}
       </div>
       {asking && (
@@ -205,6 +207,8 @@ function RecordView({ order: o, onDone }: { order: Order; onDone: (r: Order) => 
       </div>
 
       <Clearance order={o} onDone={onDone} />
+      <Planning order={o} onDone={onDone} />
+      <BomAndProduction order={o} />
       <StockBlock order={o} onDone={onDone} />
       <Split order={o} onDone={onDone} />
       {!!o.revisions.length && (
@@ -472,5 +476,63 @@ function EditForm({ form, setForm, order, showCost, saving, error, onSave }: {
         <Link to="/orders"><Button variant="secondary">Back to list</Button></Link>
       </div>
     </form>
+  );
+}
+
+// ---------------------------------------------------------------- planning and production (Phase 2c)
+
+const PLAN_LABEL: Record<PlanDateField, string> = {
+  designStart: 'Design start', designEnd: 'Design end', purchaseStart: 'Purchase start', purchaseEnd: 'Purchase end', productionStart: 'Production start', productionEnd: 'Production end',
+};
+
+/** Production Planning on the order: design, purchase and production dates, once the order is in planning. */
+function Planning({ order: o, onDone }: { order: Order; onDone: (r: Order) => void }) {
+  const { user } = useAuth();
+  const [dates, setDates] = useState<Record<PlanDateField, string>>(() => Object.fromEntries(PLAN_DATE_FIELDS.map((k) => [k, d10(o[k])])) as Record<PlanDateField, string>);
+  useEffect(() => { setDates(Object.fromEntries(PLAN_DATE_FIELDS.map((k) => [k, d10(o[k])])) as Record<PlanDateField, string>); }, [o]);
+  const save = useMutation({
+    mutationFn: () => api<Order>(`/orders/${o.id}/plan-dates`, { method: 'PUT', json: { rowVersion: o.rowVersion, ...Object.fromEntries(PLAN_DATE_FIELDS.map((k) => [k, dates[k] || null])) } }),
+    onSuccess: onDone,
+  });
+  if (!o.planningReleasedAt) return null;
+  const editable = can(user, 'ord.plan.edit') && ['A', 'PE', 'H'].includes(o.status);
+  return (
+    <Card>
+      <form className="grid items-end gap-3 sm:grid-cols-6" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+        <h2 className="text-sm font-semibold sm:col-span-6">Production planning</h2>
+        {PLAN_DATE_FIELDS.map((k) => (
+          <Field key={k} label={PLAN_LABEL[k]} htmlFor={k}>
+            {editable ? <Input id={k} type="date" value={dates[k]} onChange={(e) => setDates((d) => ({ ...d, [k]: e.target.value }))} /> : <div className="text-sm">{o[k] ? formatDate(o[k]!) : '—'}</div>}
+          </Field>
+        ))}
+        {editable && <div className="sm:col-span-6"><Button type="submit" size="sm" disabled={save.isPending}>Save planning dates</Button></div>}
+        <div className="sm:col-span-6"><SaveError error={save.error} /></div>
+      </form>
+    </Card>
+  );
+}
+
+/** The order's BOM status (red when none) and its production orders, with links for Design and Production. */
+function BomAndProduction({ order: o }: { order: Order }) {
+  const { user } = useAuth();
+  if (!['A', 'H', 'PE', 'E', 'F'].includes(o.status)) return null;
+  const canRaise = can(user, 'prd.order.create') && !!o.clearedAt && !!o.planningReleasedAt && (o.status === 'A' || o.status === 'PE');
+  return (
+    <Card className="space-y-2 text-sm">
+      <h2 className="text-sm font-semibold">BOM and production</h2>
+      <div className="flex flex-wrap items-center gap-3">
+        <OrderBomBadge status={o.bomStatus} />
+        {can(user, 'prd.order_bom.view') && <Link className="underline" to={`/production/order-boms/${o.id}`}>Open the order BOM</Link>}
+        {canRaise && <Link className="underline" to={`/production/orders/new?orderId=${o.id}`}>New production order</Link>}
+        {!o.clearedAt && <span className="text-xs text-muted-foreground">A production order needs the order cleared and in planning.</span>}
+      </div>
+      {o.prodOrders.map((p) => (
+        <div key={p.id} className="flex flex-wrap items-center gap-2">
+          <Link className="font-mono text-xs underline" to={`/production/orders/${p.id}`}>{p.docNo}</Link>
+          <span>{p.item.code}: {formatNumber(p.completedQty)} / {formatNumber(p.qty)}</span>
+          <ProdStatusBadge status={p.status} started={Number(p.completedQty) > 0} />
+        </div>
+      ))}
+    </Card>
   );
 }

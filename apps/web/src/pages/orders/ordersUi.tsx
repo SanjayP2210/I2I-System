@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui';
 import { FilterDef } from '@/components/ListTools';
 import { formatDate, formatINR } from '@/lib/format';
 import { Order, OrderRow } from '@/lib/types';
+import { OrderBomBadge } from '../production/productionUi';
 
 const TONE = { B: 'warning', A: 'success', H: 'danger', PE: 'info', E: 'info', F: 'neutral', X: 'neutral', D: 'neutral', OB: 'neutral' } as const;
 
@@ -25,5 +26,6 @@ export const orderColumns = [
   col.accessor('orderType', { header: 'Type', cell: (c) => orderTypeName(c.getValue()) }),
   col.accessor('deliveryDate', { header: 'Delivery', cell: (c) => (c.getValue() ? formatDate(c.getValue()!) : '—') }),
   col.accessor('status', { header: 'Status', cell: (c) => <span className="inline-flex gap-1"><OrderStatusBadge status={c.getValue()} draft={c.row.original.draft} />{c.row.original.clearedAt && <Badge tone="success">Cleared</Badge>}</span> }),
+  col.accessor('bomStatus', { header: 'BOM', cell: (c) => (['A', 'H', 'PE'].includes(c.row.original.status) ? <OrderBomBadge status={c.getValue()} /> : '—') }),
   col.accessor('grandTotal', { header: 'Total', cell: (c) => formatINR(c.getValue()), meta: { align: 'right' } }),
 ];

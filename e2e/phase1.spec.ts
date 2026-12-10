@@ -183,3 +183,75 @@ test('Phase 2b: draft order from the quotation booked, approved, cleared, moved 
     await expect(page.getByText(/^Moved /)).toBeVisible();
   });
 });
+
+/**
+ * Phase 2c step: Design (here the admin) creates a part code from the company rule and the pump's master BOM; a second
+ * user approves it from My work. The order from Phase 2b was authorised before the BOM existed, so it shows red; the
+ * order BOM is copied from the master, a production order is raised (PROD with the branch code), approved by the
+ * second user, and its progress completes it while the order moves to Part Execute.
+ */
+test('Phase 2c: part code, master BOM approved, order BOM copied, production order approved and completed', async ({ page }) => {
+  let order = '';
+  let prod = '';
+  await test.step('admin creates a part code and the master BOM', async () => {
+    await signIn(page, 'admin', process.env.UI_ADMIN_PASSWORD!);
+    await page.goto('/masters/items/new');
+    await page.locator('#itemGroup').fill('03');
+    await page.locator('#itemType').fill('TP');
+    await page.locator('#name').fill('Sample Impeller');
+    await page.locator('#source').selectOption('MFG_INHOUSE');
+    await pick(page, '#uomId', 'NOS');
+    await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/masters/items') && r.status() === 201), page.getByRole('button', { name: 'Save' }).click()]);
+    await page.goto('/production/boms/new');
+    await pick(page, '#itemId', 'SMP-PUMP');
+    await pick(page, '#line-item-0', 'Sample Impeller');
+    await page.getByLabel('Quantity, line 1').fill('1');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page).toHaveURL(/\/production\/boms\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('BOM SMP-PUMP R0');
+    await page.getByRole('button', { name: 'Submit for approval' }).click();
+    await expect(page.getByText('Submitted', { exact: true }).first()).toBeVisible();
+  });
+
+  await test.step('a second user approves the BOM from My work', async () => {
+    await signIn(page, 'checker', process.env.UI_CHECKER_PASSWORD!);
+    await page.goto('/my-work');
+    await page.getByRole('link', { name: 'SMP-PUMP R0' }).click();
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await expect(page.getByText('Authorised', { exact: true }).first()).toBeVisible();
+  });
+
+  await test.step('admin copies the order BOM and raises the production order', async () => {
+    await signIn(page, 'admin', process.env.UI_ADMIN_PASSWORD!);
+    await page.goto('/production/order-boms?missing=true');
+    const row = page.getByRole('row').filter({ hasText: 'Sample Textiles' }).first();
+    await expect(row.getByText('No BOM')).toBeVisible(); // red: authorised before the BOM existed
+    order = (await row.getByRole('cell').first().innerText()).trim();
+    await row.click();
+    await page.getByRole('button', { name: 'Copy from master BOMs' }).click();
+    await expect(page.getByText('BOM ready').first()).toBeVisible();
+    await page.goto('/production/orders/new');
+    await pick(page, '#orderId', order);
+    await pick(page, '#itemId', 'SMP-PUMP');
+    await page.locator('#qty').fill('2');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page).toHaveURL(/\/production\/orders\/[0-9a-f-]{36}$/);
+    prod = (await page.getByRole('heading', { level: 1 }).innerText()).replace(/^Production order /, '').trim();
+    expect(prod).toMatch(new RegExp(`^${process.env.UI_TENANT}/WK/PROD/\\d{5}/2627$`));
+    await page.getByRole('button', { name: 'Submit for approval' }).click();
+    await expect(page.getByText('Submitted', { exact: true }).first()).toBeVisible();
+  });
+
+  await test.step('a second user approves it; progress moves the order to Part Execute and completes it', async () => {
+    await signIn(page, 'checker', process.env.UI_CHECKER_PASSWORD!);
+    await page.goto('/my-work');
+    await page.getByRole('link', { name: prod }).click();
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await expect(page.getByText('Authorised', { exact: true }).first()).toBeVisible();
+    await page.locator('#pqty').fill('2');
+    await page.getByRole('button', { name: 'Record progress' }).click();
+    await expect(page.getByText('Completed', { exact: true }).first()).toBeVisible();
+    await page.getByRole('link', { name: order }).click();
+    await expect(page.getByText('Part Execute', { exact: true }).first()).toBeVisible();
+  });
+});
