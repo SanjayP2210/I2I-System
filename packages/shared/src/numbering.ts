@@ -11,7 +11,8 @@ export const DEFAULT_SERIES: Readonly<Record<string, string>> = {
   PRO: '{T}/{B}/PRO/{N:4}/{FY}',
   // New orders use OP; OB is only the status of imported legacy orders (01_DECISIONS #15).
   OP: '{T}/{B}/OP/{N:5}/{FY}',
-  PROD: '{T}/PROD/{N:5}/{FY}',
+  // Production orders run per branch too, so they carry {B} like orders.
+  PROD: '{T}/{B}/PROD/{N:5}/{FY}',
   IND: '{T}/IND/{N:5}/{FY}',
   POI: '{T}/G/POI/{FY}/{N:4}',
   GR: '{T}/GR/{FY}/{N:5}',

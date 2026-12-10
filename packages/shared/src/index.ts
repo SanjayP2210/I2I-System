@@ -13,3 +13,4 @@ export * from './sales';
 /** Fields a role can hide (sys_role_hidden_field), stored snake_case; API rows use camelCase. */
 export const HIDEABLE_FIELDS = ['purchase_rate', 'cost_price', 'margin', 'bank_details', 'opening_balance'] as const;
 export * from './orders';
+export * from './production';

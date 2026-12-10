@@ -2,7 +2,8 @@ import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Injectabl
 import { ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { Prisma } from '@prisma/client';
-import { LEDGER_GROUPS, MASTER_APPROVAL_STATUSES, MasterApprovalStatus, PARTY_TYPES } from '@erp/shared';
+import { ITEM_SOURCES, LEDGER_GROUPS, MASTER_APPROVAL_STATUSES, MasterApprovalStatus, nextPartCode, PARTY_TYPES, partCodePrefix } from '@erp/shared';
+import { tenantSettings } from '../common/password';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
@@ -34,8 +35,14 @@ class PartyDto {
   @IsOptional() @IsBoolean() draft?: boolean;
 }
 class ItemDto {
-  @IsString() code: string;
+  /** Part code. Left blank on a new item, it comes from the company's part code rule (Settings: partCodePattern). */
+  @IsOptional() @IsString() @MaxLength(40) code?: string;
   @IsString() name: string;
+  /** Item group code (e.g. 03) and type code (e.g. TP): parts of the part code rule ({G}, {T}). */
+  @IsOptional() @IsString() @MaxLength(10) itemGroup?: string | null;
+  @IsOptional() @IsString() @MaxLength(10) itemType?: string | null;
+  /** MFG_INHOUSE, MFG_OUTSOURCE or BOUGHT_OUT (12 Stores reference, Item Master): make or buy. */
+  @IsOptional() @IsIn([...Object.keys(ITEM_SOURCES), null]) source?: string | null;
   /** Unit (UOM master). */
   @IsUUID() uomId: string;
   /** HSN or SAC code (HSN master); the item's GST rate is this code's rate. */
@@ -232,10 +239,29 @@ export class MastersService {
     return (await this.approval.withNames(u.tenantId, [row]))[0];
   }
 
+  /**
+   * Part code of a new item whose code is left blank (Design creates part codes before the BOM): the company's rule
+   * (partCodePattern) with the item's group and type, today's date and the next serial after the highest one used
+   * with the same prefix. Codes of one prefix are taken one at a time (an advisory lock), so two saves never clash.
+   */
+  private async partCode(tx: Prisma.TransactionClient, tenantId: string, dto: ItemDto): Promise<string> {
+    const code = dto.code?.trim();
+    if (code) return code;
+    const { partCodePattern } = await tenantSettings(tx, tenantId);
+    if (!partCodePattern) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'Enter the part code: the company has no part code rule', fieldErrors: [{ field: 'code', message: 'Required' }] });
+    const p = partCodePrefix(partCodePattern, { group: dto.itemGroup, type: dto.itemType, date: new Date() });
+    if ('error' in p) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: p.error, fieldErrors: [{ field: p.error.includes('type') ? 'itemType' : 'itemGroup', message: p.error }] });
+    const key = `part:${tenantId}:${p.prefix}`;
+    await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${key}))`;
+    const used = await tx.item.findMany({ where: { tenantId, code: { startsWith: p.prefix } }, select: { code: true } });
+    return nextPartCode(p.prefix, p.width, used.map((i) => i.code));
+  }
+
   createItem(u: AuthUser, { draft, ...dto }: ItemDto) {
     return this.prisma.$transaction(async (tx) => {
       await this.itemRefs(tx, u.tenantId, dto);
-      const row = await tx.item.create({ data: { ...dto, ...(await this.approval.stamp(tx, u, draft)), tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId }, include: this.itemInclude });
+      dto.code = await this.partCode(tx, u.tenantId, dto);
+      const row = await tx.item.create({ data: { ...dto, code: dto.code!, ...(await this.approval.stamp(tx, u, draft)), tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId }, include: this.itemInclude });
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: 'item', entityId: row.id, after: dto }, tx);
       return row;
     });
@@ -246,6 +272,7 @@ export class MastersService {
       const before = await tx.item.findFirst({ where: { id, tenantId: u.tenantId } });
       if (!before) throw new NotFoundException();
       await this.itemRefs(tx, u.tenantId, dto);
+      dto.code = dto.code?.trim() || before.code;
       const res = await tx.item.updateMany({ where: { id, tenantId: u.tenantId, rowVersion }, data: { ...dto, ...(await this.approval.stamp(tx, u, draft)), ...versionBump(u) } });
       assertVersionMatched(res.count);
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: 'item', entityId: id, before, after: dto }, tx);

@@ -92,6 +92,19 @@ export class OrderListQuery extends ListQuery {
   @IsOptional() @IsIn(['true', 'false']) draft?: string;
   /** Order Clearance worklist: authorised and not cleared (pending), or cleared. */
   @IsOptional() @IsIn(['pending', 'cleared']) clearance?: string;
+  /** Production Planning board: orders moved to planning and still live. */
+  @IsOptional() @IsIn(['true']) planning?: string;
+}
+
+/** Production Planning dates (each optional; null clears one). Each end must be on or after its start. */
+export class PlanDatesDto {
+  @IsInt() rowVersion: number;
+  @IsOptional() @IsDateString() designStart?: string | null;
+  @IsOptional() @IsDateString() designEnd?: string | null;
+  @IsOptional() @IsDateString() purchaseStart?: string | null;
+  @IsOptional() @IsDateString() purchaseEnd?: string | null;
+  @IsOptional() @IsDateString() productionStart?: string | null;
+  @IsOptional() @IsDateString() productionEnd?: string | null;
 }
 
 export class StockBlockListQuery extends ListQuery {

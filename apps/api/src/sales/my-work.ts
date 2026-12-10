@@ -1,7 +1,7 @@
 import { Controller, Get, Injectable } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
-import { ageInDays, ORDER_DOC, SALES_DOCS, withRevision } from '@erp/shared';
+import { ageInDays, BOM_DOC, ORDER_DOC, PROD_ORDER_DOC, SALES_DOCS, withRevision } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuthUser, CurrentUser } from '../common/auth';
 import { partyScope, scopeUserIds } from '../common/sales-scope';
@@ -76,7 +76,34 @@ export class MyWorkService {
         }));
       },
     }));
-    return [...docs, orders, ...masters];
+    // Master BOMs: company masters (no branch), submitted for approval. Amount 0, as the approve action uses.
+    const boms: Source = {
+      docType: BOM_DOC.docType, label: 'Bills of Material',
+      load: async (u) => {
+        const rows = await this.prisma.bom.findMany({ where: { tenantId: u.tenantId, status: 'SB', isActive: true }, include: { item: { select: { code: true } } }, orderBy: { submittedAt: 'asc' }, take: 500 });
+        return rows.map((r) => ({
+          id: r.id, number: `${r.item.code} R${r.revision}`, party: null, branch: null, amount: new Prisma.Decimal(0), since: r.submittedAt ?? r.updatedAt,
+          enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/production/boms/${r.id}`,
+        }));
+      },
+    };
+    // Production orders: submitted, in the user's branches and party scope; the amount is the value made.
+    const prodOrders: Source = {
+      docType: PROD_ORDER_DOC.docType, label: 'Production orders',
+      load: async (u, scope) => {
+        const rows = await this.prisma.prodOrder.findMany({
+          where: { tenantId: u.tenantId, status: 'SB', isActive: true, branchId: { in: u.branches.map((b) => b.id) }, ...(scope ? { order: { party: partyScope(scope) } } : {}) },
+          include: { order: { select: { party: { select: { name: true } }, lines: { select: { itemId: true, rate: true } } } }, branch: { select: { code: true } } },
+          orderBy: { submittedAt: 'asc' }, take: 500,
+        });
+        return rows.map((r) => ({
+          id: r.id, number: r.docNo, party: r.order.party.name, branch: r.branch.code,
+          amount: new Prisma.Decimal(r.qty).mul(r.order.lines.find((l) => l.itemId === r.itemId)?.rate ?? 0).toDecimalPlaces(2), since: r.submittedAt ?? r.updatedAt,
+          enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/production/orders/${r.id}`,
+        }));
+      },
+    };
+    return [...docs, orders, boms, prodOrders, ...masters];
   }
 
   async list(u: AuthUser): Promise<{ groups: MyWorkGroup[]; total: number }> {

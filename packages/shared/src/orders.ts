@@ -61,8 +61,9 @@ export interface OrderState {
 
 /**
  * Why an action is not allowed in this state, or null when it is. Status changes follow ORDER_TRANSITIONS only:
- * - edit: a draft, a booked order, or one held before it was ever authorised. Each save of a booked order keeps the
- *   earlier version as a revision; an authorised order cannot be changed (B is not reachable from A).
+ * - edit: a draft, a booked order, or a held one. An authorised order is changed by holding it first: the save keeps
+ *   the earlier version as a revision, clears its authorisation and clearance, and it waits (still held) for approval
+ *   again, which moves it H to A. An authorised order itself cannot be changed (B is not reachable from A).
  * - book: a draft becomes a booked order waiting for approval.
  * - approve: B to A, or H to A for an order held before it was authorised (the release is its authorisation).
  * - hold, cancel: with a reason, along the allowed transitions; release: H to A for an order already authorised.
@@ -78,7 +79,7 @@ export function orderActionRefusal(o: OrderState, action: OrderAction): string |
   if (to && !canMoveOrder(s, to)) return `${is}: it cannot move to ${ORDER_STATUSES[to]}`;
   switch (action) {
     case 'edit':
-      return s === 'B' || (s === 'H' && !o.authBy) ? null : `${is}: only a booked order (or one held before approval) can be changed`;
+      return s === 'B' || s === 'H' ? null : `${is}: only a booked or held order can be changed (hold an authorised order to change it)`;
     case 'book': return o.draft && s === 'B' ? null : 'Only a draft order is booked';
     case 'approve':
       if (s === 'H' && o.authBy) return 'Order was authorised before it was held: release it instead';
