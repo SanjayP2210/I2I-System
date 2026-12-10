@@ -36,6 +36,8 @@ export const MODULES: readonly CatalogModule[] = [
     res('fy', 'Financial Years', ['view', 'create', 'edit', 'export', 'print']),
     res('audit', 'Audit Log', REPORT),
     res('import', 'Data Import', ['view', 'create']),
+    res('numbering', 'Number Series', ['view', 'create', 'edit']),
+    res('approval_rule', 'Approval Rules', ['view', 'create', 'edit']),
   ] },
   { key: 'mst', label: 'Masters', resources: [
     res('party', 'Party Master', MASTER),
@@ -141,3 +143,11 @@ export function withImpliedView(keys: Iterable<string>): string[] {
   }
   return [...out];
 }
+
+/**
+ * Documents an approval rule can be written for: every catalog resource with an Approve action. The rule's document
+ * type is the resource key without the action ('sal.quotation'); its approver needs `<docType>.approve`.
+ */
+export const APPROVAL_DOC_TYPES: readonly { key: string; label: string; module: string }[] = MODULES.flatMap((m) =>
+  m.resources.filter((r) => r.actions.includes('approve')).map((r) => ({ key: `${m.key}.${r.key}`, label: r.label, module: m.label })));
+export const isApprovalDocType = (docType: string): boolean => APPROVAL_DOC_TYPES.some((d) => d.key === docType);

@@ -42,7 +42,7 @@ describe('Document numbering (e2e)', () => {
     expect(await numbers.next({ tenantId: other.id, branchId: other.branchId, fyCode: '2627' }, 'IND')).toBe(`${other.code}/IND/00001/2627`);
   });
 
-  it('uses neutral defaults for invoices and gate passes until the company sets its own in Settings', async () => {
+  it('uses neutral defaults for invoices and gate passes until the company sets its own in Settings; a series in use keeps its pattern', async () => {
     const admin = (await signIn(t, co.code, co.admin)).accessToken;
     expect(await numbers.next({ tenantId: co.id, branchId: co.branchId, fyCode: '2627' }, 'INV')).toBe('INV/2627/0001');
     expect(await numbers.next({ tenantId: co.id, branchId: co.branchId, fyCode: '2627' }, 'RGP')).toBe('RGP/2627/00001');
@@ -53,10 +53,13 @@ describe('Document numbering (e2e)', () => {
     expect(res.status).toBe(200);
     expect(res.body.numberPatterns).toEqual({ INV: 'GI-{FY}-{N:4}', RGP: '{T}/RET/{FY}/{N:3}' });
 
-    // The running number continues; only the look changes.
-    expect(await numbers.next({ tenantId: co.id, branchId: co.branchId, fyCode: '2627' }, 'INV')).toBe('GI-2627-0002');
-    expect(await numbers.next({ tenantId: co.id, branchId: co.branchId, fyCode: '2627' }, 'RGP')).toBe(`${co.code}/RET/2627/002`);
+    // A series that has issued numbers keeps its own pattern (gap-free: one unbroken run per year) ...
+    expect(await numbers.next({ tenantId: co.id, branchId: co.branchId, fyCode: '2627' }, 'INV')).toBe('INV/2627/0002');
+    expect(await numbers.next({ tenantId: co.id, branchId: co.branchId, fyCode: '2627' }, 'RGP')).toBe('RGP/2627/00002');
     expect(await numbers.next({ tenantId: co.id, branchId: co.branchId, fyCode: '2627' }, 'NGP')).toBe('NGP/2627/00001');
+    // ... and the Settings pattern starts each new series: here next year's.
+    expect(await numbers.next({ tenantId: co.id, branchId: co.branchId, fyCode: '2728' }, 'INV')).toBe('GI-2728-0001');
+    expect(await numbers.next({ tenantId: co.id, branchId: co.branchId, fyCode: '2728' }, 'RGP')).toBe(`${co.code}/RET/2728/001`);
   });
 
   it('refuses patterns that break the numbering or GST rules, naming the series', async () => {

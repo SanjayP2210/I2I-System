@@ -1,6 +1,6 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-09. `main` on GitHub is still at cccf25f: the review fixes and branch-and-FY work are on `feat/branch-and-fy` (PR not yet merged). Phase 1 gap 2 is on `feat/phase1-masters`, based on it.
+Last updated 2026-12-10. Phase 1 gap 3 (Number Series and Approval Rules) is on `feat/phase1-numbering-approvals`, based on `main` at 0b645d5.
 
 ## Summary
 
@@ -12,9 +12,9 @@ Last updated 2026-12-09. `main` on GitHub is still at cccf25f: the review fixes 
 
 ## What is built
 
-**API (`apps/api`).** Auth (login with company code, username and password, returning the user's branches and the company's years; refresh; logout; me), branch and financial year of every request (X-Branch, X-FY; checked against sys_user_branch and the company's years), Branch and Financial Year masters, Role Master (per-screen grid from the permission catalog, approval limits, hidden fields; the 12 seeded roles per company; Admin editable but keeps Role Master: Edit and Users: Edit; never zero active Admins), users, settings, audit log (write and list), masters (party, item, ledger; deactivate, never delete), Excel import (parties, items; dry run, clean rows only), numbering service (invoices one series per GSTIN, other documents per branch, both per financial year; refusing a closed year; gap-free under concurrent saves; {B} token; `OP` for orders; company patterns for invoices and gate passes; no API or page yet), ApprovalService (maker-checker and role limits, for Phase 2 documents to call). Migrations: `init`, `std_columns_and_perm_keys`, `auth_sessions`, `role_keys_and_catalog`, `standard_columns`, `branch_and_fy`, `invoice_series_per_gstin`.
+**API (`apps/api`).** Auth (login with company code, username and password, returning the user's branches and the company's years; refresh; logout; me), branch and financial year of every request (X-Branch, X-FY; checked against sys_user_branch and the company's years), Branch and Financial Year masters, Role Master (per-screen grid from the permission catalog, approval limits, hidden fields; the 12 seeded roles per company; Admin editable but keeps Role Master: Edit and Users: Edit; never zero active Admins), users, settings, audit log (write and list), masters (party, item, ledger; deactivate, never delete), Excel import (parties, items; dry run, clean rows only), numbering service (invoices one series per GSTIN, other documents per branch, both per financial year; refusing a closed year; gap-free under concurrent saves; {B} token; `OP` for orders; company patterns for invoices and gate passes; Number Series API: series own their pattern, padding and restart rule, fixed once a number is issued), WorkflowModule: approval rules API and ApprovalService (chain by document type, step and amount band; maker-checker; above the limit moves to the next step; audited; for Phase 2 documents to call). Migrations: `init`, `std_columns_and_perm_keys`, `auth_sessions`, `role_keys_and_catalog`, `standard_columns`, `branch_and_fy`, `invoice_series_per_gstin`, `phase1_masters`, `link_masters`, `gst_standard_slabs_and_hsn_rates`, `numbering_and_approval_rules`.
 
-**Web (`apps/web`).** 13 pages: login, choose branch and year (skipped with one branch and a current year; Change link in the sidebar footer), home, branches, financial years, Role Master, users, settings, audit log, data import, party, item and ledger masters. Admin pages are under `/admin/*`; old `/system/*` links redirect. Sidebar grouped Masters and System, an icon per page; collapsed, it becomes a rail of icons with tooltips. Ctrl+K jumps to any page the user may open.
+**Web (`apps/web`).** 13 pages: login, choose branch and year (skipped with one branch and a current year; Change link in the sidebar footer), home, branches, financial years, Role Master, users, settings, audit log, data import, party, item and ledger masters, Number Series and Approval Rules (with a "Who approves?" check). Admin pages are under `/admin/*`; old `/system/*` links redirect. Sidebar grouped Masters and System, an icon per page; collapsed, it becomes a rail of icons with tooltips. Ctrl+K jumps to any page the user may open.
 
 **Branding.** Product name I2I ERP System. Logo files are in `brand/` (source) and `apps/web/public/brand/` (served copies). Favicons, tab titles "<Page name> | I2I ERP System", a `<Logo>` component (full and mark) on the login page and in the sidebar header, a collapse toggle, and Space Grotesk (self-hosted, `@fontsource/space-grotesk`) for the wordmark and headings. Swagger title: I2I ERP System API.
 
@@ -32,7 +32,8 @@ Last updated 2026-12-09. `main` on GitHub is still at cccf25f: the review fixes 
 - Tokens are kept in sessionStorage, per browser tab: a new tab needs a new sign-in.
 - On a 409 the form offers a reload, which drops the user's unsaved edits.
 - Role Master and the user form load roles with one page of 100; a company with more roles than that would need paging there.
-- Approval limits are tested on ApprovalService; no document has an approve endpoint until Phase 2.
+- Approval rules and limits are tested on ApprovalService; no document has an approve endpoint until Phase 2.
+- Number Series: a change of pattern in Settings starts new series only; a series already used keeps its own pattern (gap-free). The page lists only active branches.
 - Not built yet from 13_UX_GUIDELINES: the 5-open-items strip, saved filters, column chooser, export, record timeline, document search in Ctrl+K (pages only for now).
 
 **E2E runs are isolated (fixed 2026-12-09).** The intermittent failure of a whole e2e suite (the sessions suite, once) had this cause: every run emptied one shared database, erp_e2e, at its start, so a run started while another was going wiped the first run's test data mid-suite. Reproduced by starting two runs 25 s apart; the first failed. The overlapping run was not found: erp-68 and erp-88, the sessions still open, had not run the suite, so it was probably a session that has since closed. Now each run creates its own database (`<base>_<UTC time>_<random>`), migrates it and drops it at the end; leftovers older than 6 h are dropped at the next start (`test/e2e-db.ts`, `test/run-isolation.e2e-spec.ts`).
@@ -41,7 +42,17 @@ Last updated 2026-12-09. `main` on GitHub is still at cccf25f: the review fixes 
 
 **Repository.** `origin` is github.com/SanjayP2210/I2I-System, branch `main`. `.env` is ignored and untracked; the only env file tracked is `.env.example`, which holds no secrets.
 
-## In progress: Phase 1 gap 2, the remaining masters (branch `feat/phase1-masters`)
+## In progress: Phase 1 gap 3, Number Series and Approval Rules (branch `feat/phase1-numbering-approvals`)
+
+Done (2026-12-10):
+- Number Series page `/admin/numbering`: every series of a year per branch, invoices per GSTIN (branches on it listed); pattern with `{N}`, padding, restart rule (every year, or carry on), first number while unused; live preview of the next number. A series that has issued a number refuses a new pattern, padding or next number (`SERIES_IN_USE`, checked again inside the update so a number issued meanwhile is not re-patterned). New columns `start_no`, `restart_rule`.
+- Approval Rules page `/admin/approvals`: rules by document type, step and amount band, approver role (must hold the approve right; bands of a step must not overlap); "Who approves?" check. `ApprovalService.approve` decides APPROVED or NEXT_STEP and audits it; refusals audited as APPROVE_REFUSED.
+- Keys `sys.numbering.*` and `sys.approval_rule.*` (view, create, edit) granted to every Admin role by migration `numbering_and_approval_rules`.
+- Tests: API unit 75 (12 approval rules, numbering helpers), web 48, e2e 232 (new: number-series, approval-rules: isolation, 409, gap-free lock, per-GSTIN, carry-on, audit).
+
+Next: push, CI, PR review. Then device approval; ledger import; maker-checker on masters.
+
+## Done: Phase 1 gap 2, the remaining masters (merged in PR #2 and #3)
 
 Done and committed:
 - Masters with API, pages, audit, rowVersion and tenant isolation: Geography (country, state with GST state code, city), Currency, Payment Terms, UOM, GST Rates (CGST, SGST, IGST from the total), HSN and SAC codes, Godowns (per branch; the location tree comes later as sto_location), Machines. Routes under `/masters/...`; Geography at `/masters/geography/{states,cities,countries}`. Permissions mst.geography, currency, payment_term, uom, tax, hsn, godown, machine; the migration grants them to every Admin role and gives seeded roles view-only rights on the masters their forms pick from.
@@ -68,7 +79,7 @@ Next (fresh session):
 | 6 | Phase 0 build; confirm CI | **Fixed** (commit 3): `.github/workflows/ci.yml` installs, builds, runs unit tests and e2e tests on a Postgres 16 service | Confirm the first run once the branch is pushed | The workflow runs the same commands that pass locally |
 | 7 | Orders under `sal` | **Fixed** (commit 1): orders under `ord`, invoice `dis.invoice`, sales return `ser.sales_return`, singular `sys` resources; stored role rights migrated (`role_keys_and_catalog`) | None | Unit `roles/catalog.spec.ts`; e2e `roles-and-admins` refuses old keys |
 | 8 | New orders `OP`, `OB` only a legacy status | **Fixed** (commit 2): series `OP`; order and document status codes and transitions in `packages/shared/src/statuses.ts` | None | Unit `numbering.spec`, `statuses.spec`; e2e `numbering` (OP numbers, OB refused as a series) |
-| 9 | Phase 1 gaps in 14_BUILD_PLAN | Partly open. Done: refresh tokens, per-request permissions, cross-tenant role check, e2e for isolation and guards; **branch and financial year** (branch `feat/branch-and-fy`). Done also: invoice series per GSTIN; the reference masters and Profile (branch `feat/phase1-masters`). Not started: device approval, Number Series page, Approval Rules page, ledger import, maker-checker on masters | Each gap as its own step | Each with its own tests |
+| 9 | Phase 1 gaps in 14_BUILD_PLAN | Partly open. Done: refresh tokens, per-request permissions, cross-tenant role check, e2e for isolation and guards; **branch and financial year** (branch `feat/branch-and-fy`). Done also: invoice series per GSTIN; the reference masters and Profile (branch `feat/phase1-masters`). Done also: Number Series and Approval Rules pages (branch `feat/phase1-numbering-approvals`). Not started: device approval, ledger import, maker-checker on masters | Each gap as its own step | Each with its own tests |
 
 ## Code compared with the docs (2026-12-08)
 
@@ -137,7 +148,7 @@ Plan column: **Fix** = with the known issues; **Gap** = part of known issue 9; *
 | X3 | API: list returns items, total, page, summary; `page_size`, `sort`, `date_from`, `date_to`; `GET /me`; PATCH; errors with code, message, field errors, correlation id; X-Branch and X-FY headers; `/admin/roles/:id/permissions` | rows and total; `pageSize`; `/auth/me`; PUT; Nest's default error body; no headers; `PUT /roles/:id` | **Done** (commit 3): envelope `{ items, total, page, pageSize }` and error shape; kept `pageSize`, `/auth/me`, PUT (01_DECISIONS #33); 04 updated. X-Branch and X-FY: Gap |
 | X4 | Web routes `/admin/users`, `/admin/roles`, `/admin/audit`; `/profile`, `/my-work`, `/search` | `/system/...`; the other three missing | **Done** (commit 1) for the admin pages; `/profile`, `/my-work`, `/search`: Gap and Phase 2 |
 | X5 | Branch and FY chosen at login; device approval | Company, username, password | **Done** for branch and FY (`feat/branch-and-fy`); device approval: Gap |
-| X6 | Modules under `src/modules/<name>/`, NumberingModule, TenantModule | `src/<name>/<name>.module.ts`; numbering is a bare provider | **Done**: 04 keeps `src/<name>/`; NumberingModule with the Number Series page (Gap) |
+| X6 | Modules under `src/modules/<name>/`, NumberingModule, TenantModule | `src/<name>/<name>.module.ts`; numbering is a bare provider | **Done**: 04 keeps `src/<name>/`; NumberingModule with the Number Series page (**Done**) |
 | X7 | Masters go through maker-checker ("created, approved and imported") | Masters save directly | Gap |
 | X8 | Sidebar by cluster (Ledger Master under Accounts), open-items strip, saved filters, column chooser, export, timeline | Masters and System groups; none of the rest | Phase 2 list and record components |
 | X9 | Password policy, rate limits | None; no refresh-token reuse detection | Before the first client |
@@ -215,8 +226,8 @@ Totals: 72 pages in 07. Built 13, partly built 8, not started 51.
 | I Admin and masters | User Master | /admin/users | 1 | Partly built | Create, edit, deactivate, reset password, roles and branches from the same tenant only. Missing: reporting head, mobile, department |
 | I Admin and masters | Role Master | /admin/roles | 1 | Partly built | Per-screen grid of the permission catalog, approval limit on Approve, hidden fields, user count per role, the 12 seeded roles (Admin editable, locked rights). Missing: Users tab, copy rights from another role, "who can do this screen" search |
 | I Admin and masters | Registered Devices | /admin/devices | 1 | Not started | Sign-in sessions are stored per device, with no approval step |
-| I Admin and masters | Number Series | /admin/numbering | 1 | Not started | Numbering service exists, no API |
-| I Admin and masters | Approval Rules | /admin/approvals | 1 | Not started | Role approval limits work through Role Master |
+| I Admin and masters | Number Series | /admin/numbering | 1 | Built | Per branch, invoices per GSTIN; preview; pattern fixed once used |
+| I Admin and masters | Approval Rules | /admin/approvals | 1 | Built | Steps and amount bands; limits stay in Role Master; "Who approves?" check |
 | I Admin and masters | Audit and Override Log | /admin/audit | 1 | Partly built | Audit list with filters, hidden fields removed per viewer. Missing: override log (with invoice clearance, Phase 2), reason column |
 | I Admin and masters | Branches | /admin/branches | 1 | Built | Code (fixed), name, GSTIN, state from the state master (must match the GSTIN), address, active; the creator works in the new branch; at least one active branch |
 | I Admin and masters | Financial Years | /admin/financial-years | 1 | Built | 1 April to 31 March; one current year, which must be open; closing a year stops new numbers |
@@ -226,6 +237,6 @@ Totals: 72 pages in 07. Built 13, partly built 8, not started 51.
 | I Admin and masters | Staff Expenses | /expenses | 5 | Not started | |
 
 ## Next
-1. Review and merge `feat/branch-and-fy` into `main`; push; check the first CI run.
-2. Next Phase 1 gaps, one at a time: Number Series and Approval Rules pages; device approval; ledger import; maker-checker on masters. Then walk the Phase 1 "done when" in the browser and record it here.
+1. Review and merge `feat/phase1-numbering-approvals`.
+2. Next Phase 1 gaps, one at a time: device approval; ledger import; maker-checker on masters. Then walk the Phase 1 "done when" in the browser and record it here.
 3. Phase 2, starting with Quotation and Order Entry (fields in `12_SALES_SCREEN_REFERENCE.md`). Document routes take `@Context()` and filter by branch and year.

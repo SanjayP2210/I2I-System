@@ -94,22 +94,23 @@ model User {
 }
 
 model Role {
-  id           String            @id @default(uuid()) @db.Uuid
-  tenantId     String            @map("tenant_id") @db.Uuid
+  id            String            @id @default(uuid()) @db.Uuid
+  tenantId      String            @map("tenant_id") @db.Uuid
   // One of the 12 seeded role keys (packages/shared ROLE_KEYS); null for a company's own roles. Admin = key "admin".
-  key          String?
-  name         String
-  description  String?
-  isSystem     Boolean           @default(false) @map("is_system")
-  isActive     Boolean           @default(true) @map("is_active")
-  permissions  RolePermission[]
-  hiddenFields RoleHiddenField[]
-  users        UserRole[]
-  createdAt    DateTime          @default(now()) @map("created_at")
-  createdBy    String?           @map("created_by") @db.Uuid
-  updatedAt    DateTime          @default(now()) @updatedAt @map("updated_at")
-  updatedBy    String?           @map("updated_by") @db.Uuid
-  rowVersion   Int               @default(1) @map("row_version")
+  key           String?
+  name          String
+  description   String?
+  isSystem      Boolean           @default(false) @map("is_system")
+  isActive      Boolean           @default(true) @map("is_active")
+  permissions   RolePermission[]
+  hiddenFields  RoleHiddenField[]
+  users         UserRole[]
+  approvalRules ApprovalRule[]
+  createdAt     DateTime          @default(now()) @map("created_at")
+  createdBy     String?           @map("created_by") @db.Uuid
+  updatedAt     DateTime          @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?           @map("updated_by") @db.Uuid
+  rowVersion    Int               @default(1) @map("row_version")
 
   @@unique([tenantId, name])
   @@unique([tenantId, key])
@@ -215,17 +216,48 @@ model UserDevice {
 }
 
 model NumberSeries {
-  id         String   @id @default(uuid()) @db.Uuid
-  tenantId   String   @map("tenant_id") @db.Uuid
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
   // A series belongs to one branch, or (invoices) to one GSTIN registration: exactly one of branch_id and gstin is set
   // (check constraint sys_number_series_scope_check, 01_DECISIONS #36).
-  branchId   String?  @map("branch_id") @db.Uuid
-  gstin      String? // invoice series (INV, SINV, FOC): shared by every branch with this GSTIN
-  docType    String   @map("doc_type") // e.g. QT, PRO, OP, INV
-  fyCode     String   @map("fy_code")
-  pattern    String // e.g. {T}/QT/{N:5}/{FY}: the pattern last used
-  nextNo     Int      @default(1) @map("next_no")
-  branch     Branch?  @relation(fields: [branchId], references: [id])
+  branchId    String?  @map("branch_id") @db.Uuid
+  gstin       String? // invoice series (INV, SINV, FOC): shared by every branch with this GSTIN
+  docType     String   @map("doc_type") // e.g. QT, PRO, OP, INV
+  fyCode      String   @map("fy_code")
+  // e.g. {T}/QT/{N:5}/{FY}. The series' own pattern: set on the Number Series page, else taken from Settings or the
+  // default when the series is first used. Locked once a number is issued (gap-free numbering).
+  pattern     String
+  nextNo      Int      @default(1) @map("next_no")
+  // The first number of this series (1, a number set on the page, or where last year's CONTINUE series ended):
+  // the series has issued next_no - start_no numbers.
+  startNo     Int      @default(1) @map("start_no")
+  // FY: restart at 1 every financial year; CONTINUE: next year's series carries on from this one (check constraint).
+  restartRule String   @default("FY") @map("restart_rule")
+  branch      Branch?  @relation(fields: [branchId], references: [id])
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?  @map("updated_by") @db.Uuid
+  rowVersion  Int      @default(1) @map("row_version")
+
+  @@unique([tenantId, branchId, docType, fyCode])
+  @@unique([tenantId, gstin, docType, fyCode])
+  @@index([branchId])
+  @@map("sys_number_series")
+}
+
+/// Approval rules (Approval Rules page): who approves a document type, step by step, for an amount band.
+/// A document's chain is its type's active rules whose band holds its amount, in step order (ApprovalService).
+model ApprovalRule {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  docType    String   @map("doc_type") // catalog resource with an Approve action, e.g. sal.quotation
+  step       Int // 1, 2, 3 ...
+  minAmount  Decimal  @default(0) @map("min_amount") @db.Decimal(18, 2)
+  maxAmount  Decimal? @map("max_amount") @db.Decimal(18, 2) // null: no upper bound
+  roleId     String   @map("role_id") @db.Uuid // the role that approves this step
+  role       Role     @relation(fields: [roleId], references: [id])
   isActive   Boolean  @default(true) @map("is_active")
   createdAt  DateTime @default(now()) @map("created_at")
   createdBy  String?  @map("created_by") @db.Uuid
@@ -233,10 +265,9 @@ model NumberSeries {
   updatedBy  String?  @map("updated_by") @db.Uuid
   rowVersion Int      @default(1) @map("row_version")
 
-  @@unique([tenantId, branchId, docType, fyCode])
-  @@unique([tenantId, gstin, docType, fyCode])
-  @@index([branchId])
-  @@map("sys_number_series")
+  @@index([tenantId, docType, step])
+  @@index([roleId])
+  @@map("sys_approval_rule")
 }
 
 model AuditLog {

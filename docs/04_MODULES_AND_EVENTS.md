@@ -15,8 +15,8 @@ One module per business area. The cluster letter matches the functional document
 | UsersModule | I | sys_ | Users, reporting tree, branch access |
 | RolesModule | I | sys_ | Roles, permissions, approval limits, hidden fields |
 | MastersModule | I | mst_ | Party, item, geography, UOM, HSN and tax, currency, payment terms, machine |
-| NumberingModule | I | sys_ | Document number series by type, branch and financial year |
-| WorkflowModule | all | sys_ | Status transitions, maker-checker, approval requests, My work inbox |
+| NumberingModule | I | sys_ | Document number series by type, branch (invoices: GSTIN) and financial year; `NumberingService.next` and the Number Series page API |
+| WorkflowModule | all | sys_ | Approval rules (steps, amount bands) and `ApprovalService` (maker-checker, limits, next approver); later status transitions, approval requests, My work inbox |
 | AuditModule | all | sys_ | Change history, override log |
 | AttachmentsModule | all | sys_ | Files and comments on any record |
 | NotificationsModule | all | sys_ | In-app, email, WhatsApp and SMS alerts |
@@ -102,6 +102,8 @@ All routes are documented in Swagger and exported to docs/ on each release.
 |---|---|
 | Login, refresh, logout | POST /auth/login (returns tokens, the user's branches and the company's years, current first; 403 NO_BRANCH without a branch), /auth/refresh, /auth/logout |
 | Branches and financial years | GET, POST /branches; GET, PUT /branches/:id; the same for /financial-years (sys.branch.*, sys.fy.*) |
+| Number series | GET /numbering/series?fyCode=&docType=&branchId= (every series of the year, stored or not yet used, with `nextNumber`, `lastNumber`, `issued`, `locked`); GET /numbering/series/:id; POST /numbering/series (docType, fyCode, branchId: for invoices any branch on the GSTIN; pattern with a bare `{N}`, padding 1 to 9, restartRule, optional startNo); PUT /numbering/series/:id with rowVersion. A series that has issued numbers refuses a new pattern, padding or next number with 400 `SERIES_IN_USE` (sys.numbering.*) |
+| Approval rules | GET, POST /workflow/approval-rules; GET, PUT /workflow/approval-rules/:id (rowVersion); GET /workflow/approval-rules/chain?docType=&amount= (the steps that amount would follow). Codes: `DOC_TYPE_UNKNOWN`, `BAND_INVALID`, `BAND_OVERLAP`, `ROLE_CANNOT_APPROVE`, `ROLE_INACTIVE` (sys.approval_rule.*) |
 | Current user with permissions | GET /auth/me (kept, 01_DECISIONS #33): also the branch and year choices and the context of the request |
 | My work inbox | GET /my-work (approvals, QC, hard stops, ageing) |
 | Global search | GET /search?q= |
@@ -126,13 +128,13 @@ All routes are documented in Swagger and exported to docs/ on each release.
 | Service | How it works |
 |---|---|
 | Status engine | One table-driven definition per document type of allowed transitions, who can do them and what each triggers. Rejected transitions return an error and are logged. |
-| Approvals | WorkflowModule reads sys_approval_rule, creates sys_approval_request rows, fills My work, and blocks self-approval. |
+| Approvals | Built: `ApprovalService.approve(user, { docType, docId, amount, entryUserId, atStep, approvedBy }, tx)` reads the chain from sys_approval_rule and the approver's limit from Role Master. Refused (403): the entry user (maker-checker), a user who approved an earlier step, a user without the step's role or the approve permission, an amount above the limit at the last step. Within the limit: `APPROVED`; above it: `NEXT_STEP` with the next step's role. No rule for the amount: the limit alone decides (one step). Each result is audited: `APPROVE`, `APPROVE_STEP` (in the document's transaction) or `APPROVE_REFUSED` with the reason (kept even if the caller rolls back). `nextApprover(tenant, docType, amount, afterStep)` names the next role. Later: sys_approval_request rows and the My work inbox. |
 | Audit | Every create, update, delete, approve and override writes sys_audit_log with old and new values, in the same transaction as the change (`AuditService.log(entry, tx)`), so a change is never saved without its audit row (01_DECISIONS #32). Overrides also write sys_override_log. |
 | Hidden fields | `HiddenFieldsInterceptor` (global) removes the user's hidden fields from every JSON request body, before validation, and from every response, at any depth. File imports apply the same rule to their rows. |
 | Attachments and comments | Any record can hold files and comments through sys_attachment and sys_comment; one component serves every page. |
 | Notifications | Events create sys_notification rows; BullMQ jobs send email, WhatsApp or SMS; each user can set which alerts they receive. |
 | Ageing and escalation | A nightly job finds documents pending beyond a set age (QC, indents, POs, clearances, invoices) and notifies the owner, then the reporting head. |
-| Numbering | NumberingModule locks the series row inside the document transaction, so numbers are gap-free and unique. |
+| Numbering | NumberingModule locks the series row inside the document transaction, so numbers are gap-free and unique. The series row keeps its own pattern; once it has issued a number its pattern is fixed for the year. |
 | E-invoice and e-way bill | IntegrationsModule wraps the GST provider. Calls run as background jobs with retries; the request and response are stored in int_einvoice_log; the IRN and acknowledgement are copied to the invoice. |
 | Stock posting | Accepting QC lines, issuing to production and dispatch append rows to sto_stock_ledger in the same transaction; balances are a view. |
 | Open items | Issuing an invoice or vendor bill writes an acc_open_item; receipts and payments settle it through acc_allocation. |
