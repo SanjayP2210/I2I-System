@@ -37,6 +37,7 @@ export default function Login() {
       if (profile.context.branch && profile.context.fy) navigate(landingPath(profile, from), { replace: true });
       else navigate('/context', { replace: true, state: { from } });
     } catch (e) {
+      // 429: too many failed sign-ins; the server's message says how long to wait.
       setError(e instanceof ApiError && e.status === 401 ? 'Company code, username or password is incorrect.' : errorText(e));
     }
   };

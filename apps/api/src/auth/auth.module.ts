@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Injectable, Module, Post, Req, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, HttpException, HttpStatus, Injectable, Module, Post, Req, UnauthorizedException } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import type { Request } from 'express';
@@ -8,6 +8,8 @@ import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, loadAuthUser, Public } from '../common/auth';
 import { hashToken, SessionsService } from './sessions.service';
 import { DevicesService } from '../devices/devices.module';
+import { assertPasswordAllowed, tenantSettings } from '../common/password';
+import { FailureWindow, lockMessage } from './login-limits';
 
 class LoginDto {
   @IsString() @MaxLength(20) tenant: string; // tenant code, e.g. RE
@@ -28,17 +30,46 @@ class ChangePasswordDto {
 }
 
 const deviceOf = (req: Request) => String(req.headers['user-agent'] ?? 'unknown');
+const ipOf = (req: Request) => String(req.ip ?? req.socket?.remoteAddress ?? 'unknown');
+
+/** 429 with a message the sign-in page shows as it is. */
+const tooMany = (message: string, retryAfterSeconds: number) =>
+  new HttpException({ code: 'TOO_MANY_ATTEMPTS', message, retryAfterSeconds }, HttpStatus.TOO_MANY_REQUESTS);
+
+/**
+ * Failed sign-ins per client address, for names that match no user (a username lock cannot cover them). Kept in
+ * memory per API instance; LOGIN_IP_MAX_FAILURES (default 50) in LOGIN_IP_WINDOW_MINUTES (default 15).
+ */
+export const ipFailures = new FailureWindow(
+  Number(process.env.LOGIN_IP_MAX_FAILURES) || 50,
+  (Number(process.env.LOGIN_IP_WINDOW_MINUTES) || 15) * 60_000,
+);
 
 @Injectable()
 export class AuthService {
   constructor(private prisma: PrismaService, private audit: AuditService, private sessions: SessionsService, private devices: DevicesService) {}
 
-  async login(dto: LoginDto, device: string) {
+  /**
+   * Sign-in rate limits (05 Sign-in security). A username with loginMaxFailures failed sign-ins in a row is locked for
+   * loginLockMinutes: refused with 429 even with the right password, audited once as LOGIN_LOCKED. A client address
+   * with too many failures is refused for a while too. A successful sign-in, or a password reset, clears the count.
+   */
+  async login(dto: LoginDto, device: string, ip = 'unknown') {
+    const now = Date.now();
+    const ipWait = ipFailures.blockedFor(ip, now);
+    if (ipWait) throw tooMany(lockMessage(ipWait, 'from this computer'), Math.ceil(ipWait / 1000));
     const tenant = await this.prisma.tenant.findUnique({ where: { code: dto.tenant } });
     const user = tenant && (await this.prisma.user.findUnique({ where: { tenantId_username: { tenantId: tenant.id, username: dto.username } } }));
+    if (user?.lockedUntil && user.lockedUntil.getTime() > now) {
+      const wait = user.lockedUntil.getTime() - now;
+      throw tooMany(lockMessage(wait), Math.ceil(wait / 1000));
+    }
     if (!tenant || !tenant.isActive || !user || !user.isActive || !(await bcrypt.compare(dto.password, user.passwordHash))) {
+      ipFailures.add(ip, now);
+      if (tenant && user) await this.failed(tenant.id, user.id, ip);
       throw new UnauthorizedException('Invalid credentials');
     }
+    if (user.failedLogins || user.lockedUntil) await this.prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
     // Same loader the guard uses, so the login response and every later request agree on permissions.
     const auth = await loadAuthUser(this.prisma, user.id, tenant.id);
     if (!auth) throw new UnauthorizedException('Invalid credentials');
@@ -58,6 +89,19 @@ export class AuthService {
     };
   }
 
+  /** Counts a failed sign-in; at the company's limit the username is locked and the lock audited. */
+  private async failed(tenantId: string, userId: string, ip: string) {
+    const { loginMaxFailures, loginLockMinutes } = await tenantSettings(this.prisma, tenantId);
+    await this.prisma.$transaction(async (tx) => {
+      // Atomic increment, so simultaneous wrong guesses each count.
+      const { failedLogins } = await tx.user.update({ where: { id: userId }, data: { failedLogins: { increment: 1 } }, select: { failedLogins: true } });
+      if (failedLogins < loginMaxFailures) return;
+      const lockedUntil = new Date(Date.now() + loginLockMinutes * 60_000);
+      await tx.user.update({ where: { id: userId }, data: { failedLogins: 0, lockedUntil } });
+      await this.audit.log({ tenantId, userId, action: 'LOGIN_LOCKED', entity: 'user', entityId: userId, after: { failedAttempts: failedLogins, lockedUntil, ip } }, tx);
+    });
+  }
+
   /**
    * Profile page: a user changes their own password. The current password must be right and the new one different.
    * Every other session of the user ends (their refresh tokens stop working); the session sending its refresh token
@@ -71,6 +115,7 @@ export class AuthService {
     if (dto.currentPassword === dto.newPassword) {
       throw new BadRequestException({ code: 'SAME_PASSWORD', message: 'Choose a password different from the current one', fieldErrors: [{ field: 'newPassword', message: 'Same as the current one' }] });
     }
+    await assertPasswordAllowed(this.prisma, u.tenantId, user.username, dto.newPassword, 'newPassword');
     const keep = dto.refreshToken ? hashToken(dto.refreshToken) : undefined;
     const passwordHash = await bcrypt.hash(dto.newPassword, 10);
     await this.prisma.$transaction(async (tx) => {
@@ -131,7 +176,7 @@ export class AuthController {
   constructor(private svc: AuthService, private profile: ProfileService, private sessions: SessionsService, private devices: DevicesService) {}
 
   @Public() @Post('login') @HttpCode(200)
-  login(@Body() dto: LoginDto, @Req() req: Request) { return this.svc.login(dto, deviceOf(req)); }
+  login(@Body() dto: LoginDto, @Req() req: Request) { return this.svc.login(dto, deviceOf(req), ipOf(req)); }
 
   /** New access + refresh token pair; the refresh token sent is used up. */
   @Public() @Post('refresh') @HttpCode(200)

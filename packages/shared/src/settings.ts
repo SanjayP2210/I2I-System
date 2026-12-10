@@ -13,6 +13,12 @@ export interface TenantSettings {
   deviceApprovalRequired: boolean;
   /** New and changed parties, items and ledgers wait for approval (maker-checker) before documents may use them. */
   masterApprovalRequired: boolean;
+  /** Shortest password allowed (at least 8). A password may also not contain the username or be a common one. */
+  passwordMinLength: number;
+  /** Failed sign-ins in a row before a username is locked for a while (audited as LOGIN_LOCKED). */
+  loginMaxFailures: number;
+  /** How long a locked username must wait, in minutes. */
+  loginLockMinutes: number;
 }
 
 export const DEFAULT_SETTINGS: TenantSettings = {
@@ -22,4 +28,7 @@ export const DEFAULT_SETTINGS: TenantSettings = {
   numberPatterns: {},
   deviceApprovalRequired: false,
   masterApprovalRequired: false,
+  passwordMinLength: 8,
+  loginMaxFailures: 5,
+  loginLockMinutes: 15,
 };

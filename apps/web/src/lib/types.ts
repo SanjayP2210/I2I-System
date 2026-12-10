@@ -62,6 +62,8 @@ export interface Role {
 
 export interface User {
   id: string; username: string; fullName: string; email: string | null; isActive: boolean; rowVersion: number;
+  /** Set while sign-in is locked after too many failed attempts; a password reset lifts it. */
+  lockedUntil?: string | null;
   roles: { role: { id: string; name: string } }[];
   branches: { branch: BranchChoice }[];
 }

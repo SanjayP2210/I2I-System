@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatDate, formatINR } from './format';
-import { landingPath, NAV, searchNav, visibleNav } from './nav';
+import { CLUSTERS, landingPath, NAV, searchNav, visibleNav } from './nav';
 import { can, isHidden } from './permissions';
 
 const clerk = { isAdmin: false, permissions: ['mst.item.view', 'mst.item.create'], hiddenFields: ['purchase_rate'] };
@@ -38,6 +38,24 @@ describe('navigation', () => {
     const groups = visibleNav(clerk);
     expect(groups.map((g) => g.label)).toEqual(['Masters']);
     expect(groups[0].items.map((i) => i.path)).toEqual(['/masters/items']);
+  });
+  it('groups the sidebar by cluster, in the order of docs 07 and 13', () => {
+    const order = NAV.map((g) => CLUSTERS.indexOf(g.label));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(NAV.map((g) => g.label)).toEqual(['Accounts', 'Masters', 'System']);
+    expect(NAV.find((g) => g.label === 'Accounts')!.items.map((i) => i.path)).toEqual(['/masters/ledgers', '/masters/currencies', '/masters/payment-terms']);
+  });
+  it('shows Pending Approvals to an approver of parties, items or ledgers, and to nobody else', () => {
+    const paths = (permissions: string[]) => visibleNav({ permissions, hiddenFields: [] }).flatMap((g) => g.items.map((i) => i.path));
+    for (const key of ['mst.party.approve', 'mst.item.approve', 'mst.ledger.approve']) expect(paths([key])).toContain('/masters/approvals');
+    expect(paths(['mst.party.view', 'mst.item.edit', 'mst.ledger.create'])).not.toContain('/masters/approvals');
+    expect(landingPath({ permissions: ['mst.ledger.approve'], hiddenFields: [] }, '/masters/approvals')).toBe('/masters/approvals');
+  });
+  it('can() with a list means any one of them', () => {
+    expect(can(clerk, ['sys.role.view', 'mst.item.view'])).toBe(true);
+    expect(can(clerk, ['sys.role.view'])).toBe(false);
+    expect(can(clerk, [])).toBe(false);
   });
   it('Ctrl+K finds pages by keyword but never a page the user cannot open', () => {
     expect(searchNav(admin, 'gstin').map((i) => i.path)).toEqual(['/masters/parties']);

@@ -24,7 +24,7 @@ export function RequireContext({ children }: { children: ReactNode }) {
 }
 
 /** Page-level permission check (the server enforces the same permission on every call). */
-export function RequirePerm({ permission, children }: { permission: string; children: ReactNode }) {
+export function RequirePerm({ permission, children }: { permission: string | readonly string[]; children: ReactNode }) {
   const { user } = useAuth();
   if (!can(user, permission)) return <Alert>You do not have access to this page.</Alert>;
   return <>{children}</>;

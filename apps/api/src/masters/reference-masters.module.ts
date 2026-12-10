@@ -9,6 +9,7 @@ import { ListQuery } from '../common/list';
 import { MasterConfig, masterController, masterProvider } from './master-crud';
 import { checkStandardSlab, saveHsnRate } from './gst-rates';
 import { HsnRatesController } from './hsn-rates.controller';
+import { SavedFiltersService } from '../common/list-tools';
 
 type Tx = Prisma.TransactionClient;
 const upper = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toUpperCase() : value);
@@ -237,7 +238,7 @@ const token = (k: string) => `MASTER_${k}`;
  * HSN/SAC, godowns and machines. Party, Item and Ledger stay in MastersModule.
  */
 @Module({
-  providers: entries.map(([k, e]) => masterProvider(token(k), e.cfg)),
+  providers: [...entries.map(([k, e]) => masterProvider(token(k), e.cfg)), SavedFiltersService],
   controllers: entries.map(([k, e]) => masterController(e.path, e.permission, token(k), {
     create: e.dto, update: withVersion(e.dto as new (...args: any[]) => object), query: e.query ?? ListQuery,
   }) as (new (...args: any[]) => unknown)).concat(HsnRatesController),

@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Get, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { ArrayMinSize, IsArray, IsBoolean, IsInt, IsOptional, IsString, IsUUID, MinLength } from 'class-validator';
+import { ArrayMinSize, IsArray, IsBoolean, IsInt, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import * as bcrypt from 'bcryptjs';
 import { Prisma } from '@prisma/client';
 import { ADMIN_ROLE } from '@erp/shared';
@@ -9,12 +9,14 @@ import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
 import { assertVersionMatched, versionBump } from '../common/versioning';
 import { listPage, ListQuery, paging } from '../common/list';
+import { assertPasswordAllowed } from '../common/password';
 
 class CreateUserDto {
   @IsString() username: string;
   @IsString() fullName: string;
   @IsOptional() @IsString() email?: string;
-  @IsString() @MinLength(8) password: string;
+  /** Password policy: the company's minimum length, not the username, not a common password (400 WEAK_PASSWORD). */
+  @IsString() @MinLength(8, { message: 'Use at least 8 characters' }) @MaxLength(200) password: string;
   @IsArray() roleIds: string[];
   /** Branches the user works in (sys_user_branch); at least one, or the user cannot sign in. */
   @IsArray() @ArrayMinSize(1, { message: 'Give the user at least one branch' }) @IsUUID('all', { each: true }) branchIds: string[];
@@ -23,14 +25,14 @@ class UpdateUserDto {
   @IsOptional() @IsString() fullName?: string;
   @IsOptional() @IsString() email?: string;
   @IsOptional() @IsBoolean() isActive?: boolean;
-  @IsOptional() @IsString() @MinLength(8) password?: string;
+  @IsOptional() @IsString() @MinLength(8, { message: 'Use at least 8 characters' }) @MaxLength(200) password?: string;
   @IsOptional() @IsArray() roleIds?: string[];
   @IsOptional() @IsArray() @ArrayMinSize(1, { message: 'Give the user at least one branch' }) @IsUUID('all', { each: true }) branchIds?: string[];
   /** The rowVersion the client loaded; a mismatch means someone else saved first (409). */
   @IsInt() rowVersion: number;
 }
 
-const SAFE = { id: true, username: true, fullName: true, email: true, isActive: true, rowVersion: true, roles: { select: { role: { select: { id: true, name: true } } } }, branches: { select: { branch: { select: { id: true, code: true, name: true } } } } } as const;
+const SAFE = { id: true, username: true, fullName: true, email: true, isActive: true, lockedUntil: true, rowVersion: true, roles: { select: { role: { select: { id: true, name: true } } } }, branches: { select: { branch: { select: { id: true, code: true, name: true } } } } } as const;
 
 /**
  * Never zero active Admins (01_DECISIONS #27). Call inside the transaction that changes a user, after the change.
@@ -86,6 +88,7 @@ export class UsersService {
   async create(u: AuthUser, dto: CreateUserDto) {
     const roleIds = await this.rolesInTenant(u.tenantId, dto.roleIds);
     const branchIds = await this.branchesInTenant(u.tenantId, dto.branchIds);
+    await assertPasswordAllowed(this.prisma, u.tenantId, dto.username, dto.password);
     const passwordHash = await bcrypt.hash(dto.password, 10);
     return this.prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
@@ -109,13 +112,15 @@ export class UsersService {
     if (id === u.userId && dto.isActive === false) throw new BadRequestException({ code: 'SELF_DEACTIVATION', message: 'You cannot deactivate your own account' });
     const roleIds = dto.roleIds && (await this.rolesInTenant(u.tenantId, dto.roleIds));
     const branchIds = dto.branchIds && (await this.branchesInTenant(u.tenantId, dto.branchIds));
+    if (dto.password) await assertPasswordAllowed(this.prisma, u.tenantId, existing.username, dto.password);
     const passwordHash = dto.password ? await bcrypt.hash(dto.password, 10) : undefined;
     return this.prisma.$transaction(async (tx) => {
       await lockAdminRole(tx, u.tenantId);
       // Version check first: if someone else saved the user, nothing below runs.
       const res = await tx.user.updateMany({
         where: { id, tenantId: u.tenantId, rowVersion },
-        data: { fullName: dto.fullName, email: dto.email, isActive: dto.isActive, passwordHash, ...versionBump(u) },
+        // A password reset also lifts a sign-in lock (too many failed attempts).
+        data: { fullName: dto.fullName, email: dto.email, isActive: dto.isActive, passwordHash, ...(passwordHash ? { failedLogins: 0, lockedUntil: null } : {}), ...versionBump(u) },
       });
       assertVersionMatched(res.count);
       if (roleIds) {

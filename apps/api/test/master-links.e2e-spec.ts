@@ -113,7 +113,7 @@ describe('Master links (e2e)', () => {
     });
 
     it('refuses an unknown import kind', async () => {
-      expect((await upload('ledgers', ['code'], [['X']])).body.code).toBe('UNKNOWN_IMPORT');
+      expect((await upload('vouchers', ['code'], [['X']])).body.code).toBe('UNKNOWN_IMPORT');
     });
   });
 });

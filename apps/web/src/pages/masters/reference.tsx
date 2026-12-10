@@ -7,7 +7,8 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { can } from '@/lib/permissions';
 import { formatDate } from '@/lib/format';
-import { DataTable, SearchBox, useServerList } from '@/components/DataTable';
+import { DataTable, useServerList } from '@/components/DataTable';
+import { ACTIVE_FILTER, ListTools } from '@/components/ListTools';
 import { FormPage, useSave } from '@/components/form';
 import { RefSelect } from '@/components/RefSelect';
 import { ActiveBadge, Alert, Checkbox, Field, Input, Loading, PageHeader, Select } from '@/components/ui';
@@ -154,7 +155,7 @@ function GeoTabs() {
 export function ReferenceList({ def }: { def: MasterDef }) {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const list = useServerList<Row>(def.api, `/masters/${def.api}`);
+  const list = useServerList<Row>(def.api, `/masters/${def.api}`, [ACTIVE_FILTER.key]);
   const col = createColumnHelper<Row>();
   const columns: ColumnDef<Row, any>[] = [
     ...def.columns.map((c) => col.accessor((r) => r[c.key], { id: c.key, header: c.header, cell: (x) => (c.cell ? c.cell(x.row.original) : x.getValue()) })),
@@ -165,7 +166,7 @@ export function ReferenceList({ def }: { def: MasterDef }) {
       <PageHeader title={def.title} description={def.description}
         actions={can(user, `${def.permission}.create`) && <Link to={`/masters/${def.route}/new`} className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground"><Plus className="h-4 w-4" /> New</Link>} />
       {def.tabs && <GeoTabs />}
-      <div className="mb-3"><SearchBox value={list.q} onChange={list.setSearch} /></div>
+      <ListTools list={list} filters={[ACTIVE_FILTER]} exportPermission={`${def.permission}.export`} />
       <DataTable columns={columns} rows={list.query.data?.items ?? []} total={list.query.data?.total ?? 0} page={list.page} pageSize={list.pageSize}
         loading={list.query.isLoading} error={list.query.error} onPageChange={list.setPage} onRowClick={(r) => navigate(`/masters/${def.route}/${r.id}`)} />
     </>

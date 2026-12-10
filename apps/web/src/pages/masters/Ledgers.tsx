@@ -5,11 +5,14 @@ import { useAuth } from '@/lib/auth';
 import { can } from '@/lib/permissions';
 import { formatINR } from '@/lib/format';
 import { Ledger } from '@/lib/types';
-import { DataTable, SearchBox, useServerList } from '@/components/DataTable';
+import { DataTable, useServerList } from '@/components/DataTable';
+import { ACTIVE_FILTER, APPROVAL_FILTER, FilterDef, ListTools } from '@/components/ListTools';
 import { ActiveBadge, Button, PageHeader } from '@/components/ui';
 import { ApprovalBadge } from '@/components/MasterApproval';
 
 export const GROUP_LABEL = { ASSET: 'Asset', LIABILITY: 'Liability', INCOME: 'Income', EXPENSE: 'Expense' } as const;
+
+const FILTERS: FilterDef[] = [{ key: 'group', label: 'Group', options: Object.entries(GROUP_LABEL) }, ACTIVE_FILTER, APPROVAL_FILTER];
 
 const col = createColumnHelper<Ledger>();
 const columns = [
@@ -24,7 +27,7 @@ const columns = [
 export default function Ledgers() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const list = useServerList<Ledger>('ledgers', '/masters/ledgers');
+  const list = useServerList<Ledger>('ledgers', '/masters/ledgers', FILTERS.map((f) => f.key));
   return (
     <>
       <PageHeader
@@ -32,7 +35,7 @@ export default function Ledgers() {
         description="Accounts and opening balances"
         actions={can(user, 'mst.ledger.create') && <Link to="/masters/ledgers/new"><Button><Plus className="h-4 w-4" /> New ledger</Button></Link>}
       />
-      <div className="mb-3"><SearchBox value={list.q} onChange={list.setSearch} placeholder="Search name" /></div>
+      <ListTools list={list} filters={FILTERS} exportPermission="mst.ledger.export" searchPlaceholder="Search name or code" />
       <DataTable
         columns={columns}
         rows={list.query.data?.items ?? []}

@@ -2,6 +2,7 @@ import { lazy, ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
 import { RequireAuth, RequireContext, RequirePerm } from '@/components/guards';
+import { MASTER_APPROVER_KEYS } from '@/lib/nav';
 import Login from '@/pages/Login';
 import Home from '@/pages/Home';
 import ChooseContext from '@/pages/ChooseContext';
@@ -41,7 +42,7 @@ const PendingApprovals = lazy(() => import('@/pages/masters/PendingApprovals'));
 const DeviceForm = lazy(() => import('@/pages/system/DeviceForm'));
 
 /** Route permissions match docs/07_PAGES_AND_ROUTES.md and lib/nav.ts. The server checks the same keys on every call. */
-const guard = (permission: string, page: ReactNode) => <RequirePerm permission={permission}>{page}</RequirePerm>;
+const guard = (permission: string | readonly string[], page: ReactNode) => <RequirePerm permission={permission}>{page}</RequirePerm>;
 
 /** Admin pages moved from /system/* to /admin/*: old bookmarks land on the same page. */
 function MovedToAdmin() {
@@ -85,7 +86,7 @@ export default function App() {
         <Route path="admin/approvals" element={guard('sys.approval_rule.view', <ApprovalRules />)} />
         <Route path="admin/approvals/:id" element={guard('sys.approval_rule.view', <ApprovalRuleForm />)} />
         <Route path="admin/devices" element={guard('sys.device.view', <Devices />)} />
-        <Route path="masters/approvals" element={guard('mst.party.approve', <PendingApprovals />)} />
+        <Route path="masters/approvals" element={guard(MASTER_APPROVER_KEYS, <PendingApprovals />)} />
         <Route path="admin/devices/:id" element={guard('sys.device.view', <DeviceForm />)} />
         <Route path="system/*" element={<MovedToAdmin />} />
         <Route path="*" element={<Navigate to="/" replace />} />

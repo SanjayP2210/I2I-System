@@ -5,16 +5,18 @@ import { useAuth } from '@/lib/auth';
 import { can, isHidden } from '@/lib/permissions';
 import { formatINR, formatNumber } from '@/lib/format';
 import { Item } from '@/lib/types';
-import { DataTable, SearchBox, useServerList } from '@/components/DataTable';
+import { DataTable, useServerList } from '@/components/DataTable';
+import { ACTIVE_FILTER, APPROVAL_FILTER, ListTools } from '@/components/ListTools';
 import { ActiveBadge, Button, PageHeader } from '@/components/ui';
 import { ApprovalBadge } from '@/components/MasterApproval';
 
 const col = createColumnHelper<Item>();
+const FILTERS = [ACTIVE_FILTER, APPROVAL_FILTER];
 
 export default function Items() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const list = useServerList<Item>('items', '/masters/items');
+  const list = useServerList<Item>('items', '/masters/items', FILTERS.map((f) => f.key));
   // The API already removes purchaseRate for these roles; the column is dropped so it does not show empty.
   const showCost = !isHidden(user, 'purchase_rate');
 
@@ -37,7 +39,7 @@ export default function Items() {
         description="Products, raw materials and services"
         actions={can(user, 'mst.item.create') && <Link to="/masters/items/new"><Button><Plus className="h-4 w-4" /> New item</Button></Link>}
       />
-      <div className="mb-3"><SearchBox value={list.q} onChange={list.setSearch} placeholder="Search name or code" /></div>
+      <ListTools list={list} filters={FILTERS} exportPermission="mst.item.export" searchPlaceholder="Search name or code" />
       <DataTable
         columns={columns}
         rows={list.query.data?.items ?? []}
