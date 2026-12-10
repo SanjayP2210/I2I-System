@@ -1,6 +1,6 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-11 (corrected against `docs/AUDIT_2026-12-11.md`, code on main at PR #9). **Phase 1 is closed.** Slices 2a (quotation, proforma), 2b (Order Entry, Order Clearance, Order Stock Block) and 2c (part codes, BOM, order BOM, planning, production order) are merged to main. Phase 2 is not done: an order stops at production completed; nothing invoices it yet.
+Last updated 2026-12-11 (corrected against `docs/AUDIT_2026-12-11.md`). **Phase 1 is closed.** Slices 2a (quotation, proforma), 2b (Order Entry, Order Clearance, Order Stock Block) and 2c (part codes, BOM, order BOM, planning, production order) are merged to main. Phase 2 is not done: an order stops at production completed; nothing invoices it yet. Manual test guide: `docs/MANUAL_TEST_GUIDE.md` (`npm run seed:demo`), merged in PR #11.
 
 ## Summary
 
@@ -21,8 +21,8 @@ Last updated 2026-12-11 (corrected against `docs/AUDIT_2026-12-11.md`, code on m
 
 **Access control.** The access token lives 15 minutes and carries identity only. AuthGuard reloads the user's active flag, roles and permissions from the database on every request, scoped by tenant, so deactivation, a removed role or a changed role is refused on the very next request. Refresh tokens are opaque, stored as hashes in `sys_user_device`, rotate on every use, and are revoked on sign-out, deactivation and password reset. The web app refreshes once on a 401 and signs out if that fails.
 
-**Tests** (counts at slice 2c, merged in PR #9; CI runs them on every push).
-- Unit: API 154 (Jest), web 60 (vitest). `npm test`.
+**Tests** (counts at slice 2c plus the demo seed, merged in PR #9 and #11; CI runs them on every push).
+- Unit: API 163 (Jest; 154 at slice 2c plus 9 in `demo-data.spec`), web 60 (vitest). `npm test`.
 - E2E: 325 (Jest + Supertest), each run on its own database that is created, migrated and dropped (see below). Run three times in a row on 2026-12-09, all green. `npm run test:e2e` (needs `npm run db:up`). Covers tenant isolation for parties, items, ledgers, users, roles, audit log and settings; 401 and 403 on every route, found automatically from the app; hidden fields on read, write and audit; approval limits and maker-checker; per-request refusal after deactivation, role removal or permission change; refresh rotation and sign-out; seeded roles, Admin without bypass, locked Admin rights, any action includes View, never zero active Admins; 409 on a stale save for every editable resource; standard columns on every table, every foreign key indexed, enum checks, numeric types; numbering under 25 simultaneous saves, per FY and per company, company patterns and their rules; hidden fields on Excel import and on Admin; audit rolled back with the change; the list envelope on every list and the error shape for every status; branch and year masters (rules, 409, isolation); branch scope (login choices, no branch, refused branch or year, next-request effect, inactive branch); per-branch numbering and closed years; Admin grant of new permission keys (migration re-run, and every catalog key covered by a migration).
 - Browser: 4 Playwright tests in `e2e/phase1.spec.ts` (Phase 1 path; 2a: quotation submitted, approved from My work, accepted, proforma raised; 2b: draft order booked, approved, cleared, moved to planning; 2c: part code, master BOM, order BOM, production order approved and completed). `npm run test:ui` after `npm run build`; own database `erp_ui`, recreated per run; `PW_CHANNEL=msedge` uses the installed Edge) passes locally and runs in CI. The 32 older hand-run Edge checks are kept outside the repo.
 - Build: `npm run build` passes. On Windows, `prisma generate` (first step of the API build, and of every migration) cannot replace the query-engine DLL while `npm run dev:api` is running: stop the dev API first.
@@ -45,7 +45,15 @@ Last updated 2026-12-11 (corrected against `docs/AUDIT_2026-12-11.md`, code on m
 
 **Repository.** `origin` is github.com/SanjayP2210/I2I-System, branch `main`. `.env` is ignored and untracked; the only env file tracked is `.env.example`, which holds no secrets.
 
-## Done: Phase 2 slice 2c (branch `feat/phase2c-bom-production`, 2026-12-10)
+## Done: manual test guide and demo seed (branch `feat/manual-test-guide`, 2026-12-10)
+
+1. `npm run seed:demo` (`apps/api/prisma/seed-demo.ts`, data in `apps/api/src/demo/demo-data.ts`): company DMO with invented data (3 branches, two on one GSTIN; the current year; 13 users, one per role plus sales2 reporting to sales1; 6 customers, 3 vendors; 20 items with units, HSN and GST; payment terms, godowns, machines, ledgers; hidden fields; approval limits and rules; number series) and a second company DMO2 for isolation checks. Master BOMs are loaded only when the slice 2c tables exist. Password from `DEMO_PASSWORD`, printed to the console only. Safe to run twice (checked on a scratch database, with and without the 2c migration).
+2. `docs/MANUAL_TEST_GUIDE.md`: the full flow step by step (user, route, input, expected result, build state) with a Pass/Fail checklist.
+3. Tests: unit `demo-data.spec` (9: one user per role, GSTINs and states, catalog keys, hideable fields, bands, financial year).
+
+Next: Invoice Clearance (slice 2d); then update the guide's (h) steps.
+
+## Done: Phase 2 slice 2c (merged in PR #9, 2026-12-10)
 
 1. Order edit path: an authorised order is held, edited and approved again. The edit is a new revision (snapshot kept), voids its authorisation, clearance and planning, and it waits (still held) for another user's approval, which moves it H to A; the hold and both authorisations are audited with their revision. Refused once the order has a production order (`PRODUCTION_STARTED`).
 2. Part codes: Design creates them in Item Master before the BOM. A new item saved without a code gets one from the company setting `partCodePattern` (Settings; default `{G}{T}{YY}{N:4}`: item group, item type, year, serial; also {YYYY}, {MM}), the next serial after the highest used with that prefix (advisory lock). Item fields item_group, item_type, source (Mfg Inhouse, Mfg Outsource, Bought Out). **The rule is a proposal to be confirmed with Design** (legacy codes look like 03TP + yymmddnn).
@@ -59,7 +67,7 @@ Last updated 2026-12-11 (corrected against `docs/AUDIT_2026-12-11.md`, code on m
 
 Known limits: the Playwright path passes in CI (run 48587542748); it was not run locally (Docker Desktop had stopped). The first CI run failed because the Item form label "Code" had been renamed; it is kept. A master BOM under revision is not copied to new orders until it is approved again (the earlier authorised revision is kept only as history). Order BOM lines are per product item, not per order line. Production order types Sub Production and Production Stock, material availability (needs the Phase 3 stock ledger), sub-BOMs and BOM import are not built.
 
-Next: CI and PR review; then Invoice Clearance.
+Next: Invoice Clearance (slice 2d).
 
 ## Done: Phase 2 slice 2b (branch `feat/phase2b-order-entry`, 2026-12-10)
 
@@ -307,7 +315,7 @@ Totals (74 distinct pages; Home `/` not counted): built 27, partly built 8, not 
 
 ## Next
 One session each (from `docs/AUDIT_2026-12-11.md` section 7).
-1. Merge `feat/manual-test-guide` (demo seed, manual test guide) and this docs fix; delete the merged remote branches.
+1. Merge this docs fix (the manual test guide and the audit are merged: PR #11, #10); delete the merged remote branches.
 2. Slice 2d, Invoice Clearance: `ord_invoice_clearance`, `sys_override_log`, the hard stop and Admin override with a reason, a `production.completed` listener filling the worklist, `invoice.cleared` event, override log on the Audit page; tests.
 3. Slice 2e, Invoice Entry: `dis_invoice(+line)` from a cleared order, per-GSTIN INV series, GST by place of supply, approval, `invoice.issued`; no GSP yet; tests.
 4. Slice 2f, Dispatch Challan and Dispatch Serials: `dis_challan(+line)`, `dis_dispatch_serial`, the `challanRequiredBeforeInvoice` gate; tests.
