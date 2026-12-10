@@ -34,6 +34,8 @@ export interface MasterConfig {
    * throw 400 with a code. `before` is set on update.
    */
   prepare?: (tx: Tx, tenantId: string, dto: Record<string, unknown>, before?: Row) => Promise<Record<string, unknown>>;
+  /** Runs after the row is written, in the same transaction (child rows such as an HSN code's dated rates). */
+  afterSave?: (tx: Tx, u: AuthUser, row: Row, dto: Record<string, unknown>, before?: Row) => Promise<void>;
 }
 
 export class MasterService {
@@ -67,7 +69,11 @@ export class MasterService {
   create(u: AuthUser, dto: Record<string, unknown>) {
     return this.prisma.$transaction(async (tx) => {
       const data = this.cfg.prepare ? await this.cfg.prepare(tx, u.tenantId, dto) : dto;
-      const row = await this.table(tx).create({ data: { ...data, tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId }, include: this.cfg.include });
+      let row: Row = await this.table(tx).create({ data: { ...data, tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId }, include: this.cfg.include });
+      if (this.cfg.afterSave) {
+        await this.cfg.afterSave(tx, u, row, dto);
+        row = await this.table(tx).findFirstOrThrow({ where: { id: row.id }, include: this.cfg.include });
+      }
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: this.cfg.entity, entityId: row.id, after: data }, tx);
       return row;
     });
@@ -80,6 +86,7 @@ export class MasterService {
       const data = this.cfg.prepare ? await this.cfg.prepare(tx, u.tenantId, dto, before) : dto;
       const res = await this.table(tx).updateMany({ where: { id, tenantId: u.tenantId, rowVersion }, data: { ...data, ...versionBump(u) } });
       assertVersionMatched(res.count);
+      if (this.cfg.afterSave) await this.cfg.afterSave(tx, u, { ...before, ...data, id }, dto, before);
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: this.cfg.entity, entityId: id, before, after: data }, tx);
       return this.table(tx).findFirstOrThrow({ where: { id, tenantId: u.tenantId }, include: this.cfg.include });
     });

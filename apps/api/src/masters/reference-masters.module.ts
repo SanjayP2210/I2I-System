@@ -7,6 +7,8 @@ import {
 import { HOME_CURRENCY, PAYMENT_TRIGGERS, splitGst } from '@erp/shared';
 import { ListQuery } from '../common/list';
 import { MasterConfig, masterController, masterProvider } from './master-crud';
+import { checkStandardSlab, saveHsnRate } from './gst-rates';
+import { HsnRatesController } from './hsn-rates.controller';
 
 type Tx = Prisma.TransactionClient;
 const upper = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toUpperCase() : value);
@@ -84,6 +86,8 @@ class HsnDto {
   @Transform(trim) @IsString() @MaxLength(300) description: string;
   @IsOptional() @IsBoolean() isService?: boolean;
   @IsUUID() taxId: string;
+  /** The date taxId applies from: required when the rate changes; on a new code, by default the start of GST. */
+  @IsOptional() @Transform(blankToNull) @IsDateString() rateFrom?: string | null;
   @IsOptional() @IsBoolean() isActive?: boolean;
 }
 class HsnQuery extends ListQuery { @IsOptional() @IsUUID() taxId?: string; }
@@ -189,19 +193,26 @@ const CONFIGS: Record<string, { path: string; permission: string; cfg: MasterCon
   },
   tax: {
     path: 'tax-rates', permission: 'mst.tax', dto: TaxDto,
-    cfg: { model: 'tax', entity: 'tax', search: ['code', 'name'], orderBy: { rate: 'asc' }, prepare: async (_tx, _t, dto) => taxData(dto) },
+    cfg: {
+      model: 'tax', entity: 'tax', search: ['code', 'name'], orderBy: { rate: 'asc' },
+      prepare: async (_tx, _t, dto, before) => { checkStandardSlab(before, dto); return taxData(dto); },
+    },
   },
   hsn: {
     path: 'hsn', permission: 'mst.hsn', dto: HsnDto, query: HsnQuery,
     cfg: {
       model: 'hsn', entity: 'hsn', search: ['code', 'description'], orderBy: { code: 'asc' },
-      include: { tax: { select: { id: true, code: true, name: true, rate: true, isActive: true } } },
+      include: {
+        tax: { select: { id: true, code: true, name: true, rate: true, isActive: true } },
+        rates: { orderBy: { effectiveFrom: 'desc' }, select: { id: true, effectiveFrom: true, tax: { select: { id: true, code: true, name: true, rate: true } } } },
+      },
       filters: (q) => (q.taxId ? { taxId: q.taxId } : {}),
-      prepare: async (tx, tenantId, dto) => {
+      prepare: async (tx, tenantId, { rateFrom: _rateFrom, ...dto }) => {
         checkHsnKind(dto.code as string, !!dto.isService);
         await mustOwn(tx, 'tax', tenantId, dto.taxId, 'GST rate');
         return dto;
       },
+      afterSave: (tx, u, row, dto, before) => saveHsnRate(tx, u, row as { id: string; taxId: unknown }, dto, before),
     },
   },
   godown: {
@@ -229,6 +240,6 @@ const token = (k: string) => `MASTER_${k}`;
   providers: entries.map(([k, e]) => masterProvider(token(k), e.cfg)),
   controllers: entries.map(([k, e]) => masterController(e.path, e.permission, token(k), {
     create: e.dto, update: withVersion(e.dto as new (...args: any[]) => object), query: e.query ?? ListQuery,
-  })),
+  }) as (new (...args: any[]) => unknown)).concat(HsnRatesController),
 })
 export class ReferenceMastersModule {}

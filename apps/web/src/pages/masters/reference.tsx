@@ -28,6 +28,10 @@ export interface MasterDef {
   empty: Record<string, unknown>;
   /** Geography: the tab bar shown above its three lists. */
   tabs?: boolean;
+  /** Why a record's fields cannot change (only Active can), e.g. a standard GST slab; null when they can. */
+  locked?: (r: Row) => string | null;
+  /** Read-only detail under the form, e.g. an HSN code's dated rates. */
+  extra?: (r: Row) => ReactNode;
 }
 
 const GEO_TABS = [['states', 'States'], ['cities', 'Cities'], ['countries', 'Countries']] as const;
@@ -97,6 +101,7 @@ export const MASTERS: Record<string, MasterDef> = {
       { name: 'effectiveFrom', label: 'In force from', kind: 'date', optional: true }, { name: 'effectiveTo', label: 'In force until', kind: 'date', optional: true },
     ],
     empty: { code: '', name: '', rate: '', effectiveFrom: '', effectiveTo: '' },
+    locked: (r) => (r.isStandard ? 'A standard GST slab is maintained by the vendor: you can only make it active or inactive. For another special rate, add your own slab.' : null),
   },
   hsn: {
     key: 'hsn', title: 'HSN and SAC Codes', description: 'Goods (HSN) and services (SAC) codes with their GST rate', api: 'hsn', route: 'hsn', permission: 'mst.hsn',
@@ -104,8 +109,17 @@ export const MASTERS: Record<string, MasterDef> = {
     fields: [
       { name: 'code', label: 'Code', kind: 'text', hint: '4, 6 or 8 digits; SAC codes start with 99' }, { name: 'description', label: 'Description', kind: 'text' },
       { name: 'taxId', label: 'GST rate', kind: 'ref', endpoint: '/masters/tax-rates', show: (x) => `${x.name}` },
+      { name: 'rateFrom', label: 'Rate applies from', kind: 'date', optional: true, hint: 'Needed when the GST rate changes: documents before this date keep the old rate' },
     ],
-    empty: { code: '', description: '', taxId: null, isService: false },
+    empty: { code: '', description: '', taxId: null, isService: false, rateFrom: '' },
+    extra: (r) => (r.rates?.length ? (
+      <div className="sm:col-span-2 text-sm">
+        <div className="mb-1 font-medium">GST rate history</div>
+        <ul className="space-y-0.5 text-muted-foreground">
+          {r.rates.map((x: Row) => <li key={x.id}>From {formatDate(x.effectiveFrom)}: {x.tax?.name}</li>)}
+        </ul>
+      </div>
+    ) : null),
   },
   godowns: {
     key: 'godowns', title: 'Godowns', description: 'Stores of each branch (racks and bins inside them come later)', api: 'godowns', route: 'godowns', permission: 'mst.godown',
@@ -194,12 +208,15 @@ export function ReferenceForm({ def }: { def: MasterDef }) {
   if (!isNew && record.isLoading) return <Loading />;
   if (record.error) return <Alert>Not found.</Alert>;
   const set = (k: string, x: unknown) => setV((p) => ({ ...p, [k]: x }));
+  const lockNote = !isNew && record.data ? def.locked?.(record.data) ?? null : null;
 
   return (
     <>
       <PageHeader title={isNew ? `New: ${def.title}` : String(record.data?.name ?? record.data?.code ?? record.data?.model)} description={def.description} />
       <FormPage onSubmit={() => save.mutate(toBody(def, v, record.data))} saving={save.isPending} canSave={canSave} backTo={`/masters/${def.route}`} error={save.error}>
         <fieldset disabled={!canSave} className="grid gap-4 sm:grid-cols-2">
+          {lockNote && <p className="text-sm text-muted-foreground sm:col-span-2">{lockNote}</p>}
+          <fieldset disabled={!!lockNote} className="contents">
           {def.fields.map((f) => (
             <Field key={f.name} label={f.label} htmlFor={f.name} hint={f.hint}>
               {f.kind === 'ref' ? (
@@ -216,10 +233,12 @@ export function ReferenceForm({ def }: { def: MasterDef }) {
               )}
             </Field>
           ))}
+          </fieldset>
           {'isService' in def.empty && (
             <label className="flex items-center gap-2 text-sm sm:col-span-2"><Checkbox checked={!!v.isService} onChange={(e) => set('isService', e.target.checked)} /> Service (SAC code)</label>
           )}
           <label className="flex items-center gap-2 text-sm sm:col-span-2"><Checkbox checked={v.isActive !== false} onChange={(e) => set('isActive', e.target.checked)} /> Active (masters are deactivated, never deleted)</label>
+          {!isNew && record.data && def.extra?.(record.data)}
         </fieldset>
       </FormPage>
     </>
