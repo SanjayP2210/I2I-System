@@ -79,3 +79,22 @@ export interface ImportReport {
   dryRun: boolean; total: number; valid: number; duplicates: number; created: number;
   errors: { row: number; message: string }[];
 }
+
+/** A line of the Number Series page: a stored series, or one not yet used (id null) as it would start. */
+export interface NumberSeries {
+  id: string | null; docType: string; label: string; fyCode: string;
+  scope: 'BRANCH' | 'GSTIN'; branchId: string; gstin: string | null; branchCodes: string[];
+  pattern: string; prefix: string; padding: number; restartRule: 'FY' | 'CONTINUE';
+  nextNo: number; issued: number; lastNumber: string | null; nextNumber: string; locked: boolean;
+  tenantCode: string; rowVersion: number | null;
+}
+
+export interface ApprovalRule {
+  id: string; docType: string; docTypeLabel: string; step: number; minAmount: string; maxAmount: string | null;
+  roleId: string; role: { id: string; name: string }; isActive: boolean; rowVersion: number;
+}
+
+export interface ApprovalChain {
+  docType: string; docTypeLabel: string; amount: string;
+  steps: { ruleId: string; step: number; roleId: string; roleName: string; minAmount: string; maxAmount: string | null }[];
+}

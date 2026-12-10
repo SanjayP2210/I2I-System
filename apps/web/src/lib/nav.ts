@@ -1,4 +1,4 @@
-import { Barcode, BookOpen, Building2, CalendarRange, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { Barcode, BookOpen, Building2, CalendarRange, ClipboardCheck, Hash, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
 /** One sidebar entry. `permission` is what the route needs; the sidebar, Ctrl+K and route guard all read it. */
@@ -41,6 +41,8 @@ export const NAV: NavGroup[] = [
       { label: 'Users', path: '/admin/users', permission: 'sys.user.view', icon: Users, keywords: 'login password' },
       { label: 'Branches', path: '/admin/branches', permission: 'sys.branch.view', icon: Building2, keywords: 'location gstin state branch' },
       { label: 'Financial Years', path: '/admin/financial-years', permission: 'sys.fy.view', icon: CalendarRange, keywords: 'fy year april march close' },
+      { label: 'Number Series', path: '/admin/numbering', permission: 'sys.numbering.view', icon: Hash, keywords: 'numbering prefix series invoice number padding' },
+      { label: 'Approval Rules', path: '/admin/approvals', permission: 'sys.approval_rule.view', icon: ClipboardCheck, keywords: 'approval workflow step limit maker checker' },
       { label: 'Settings', path: '/admin/settings', permission: 'sys.setting.view', icon: Settings, keywords: 'challan valuation gsp fifo' },
       { label: 'Data Import', path: '/admin/import', permission: 'sys.import.create', icon: FileUp, keywords: 'excel upload' },
       { label: 'Audit Log', path: '/admin/audit', permission: 'sys.audit.view', icon: History, keywords: 'history changes who' },

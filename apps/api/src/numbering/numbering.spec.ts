@@ -1,6 +1,7 @@
 import {
-  DEFAULT_SERIES, formatDocNo, GST_INVOICE_NO_MAX, INVOICE_SERIES, invalidSeriesPattern, isInvoiceSeries, longestDocNo, seriesPattern,
+  DEFAULT_SERIES, formatDocNo, GST_INVOICE_NO_MAX, INVOICE_SERIES, invalidSeriesPattern, isInvoiceSeries, longestDocNo, patternPadding, patternPrefix, seriesPattern, withPadding,
 } from '@erp/shared';
+import { seriesStart } from './numbering.service';
 
 describe('formatDocNo', () => {
   it('builds a quotation number like RE/QT/00012/2627', () => {
@@ -63,5 +64,30 @@ describe('company patterns for invoices and gate passes (01_DECISIONS #31)', () 
     expect(invalidSeriesPattern('NGP', '{B}/NGP/{FY}/{N:4}', 'AC', 'PUNE')).toBeNull();
     expect(isInvoiceSeries('INV') && isInvoiceSeries('SINV') && isInvoiceSeries('FOC')).toBe(true);
     expect(isInvoiceSeries('DC') || isInvoiceSeries('RGP')).toBe(false);
+  });
+});
+
+describe('Number Series page rules', () => {
+  const bad = invalidSeriesPattern;
+
+  it('edits a pattern as {N} plus a padding, and puts them back together', () => {
+    expect(patternPrefix('{T}/QT/{N:5}/{FY}')).toBe('{T}/QT/{N}/{FY}');
+    expect(patternPadding('{T}/QT/{N:5}/{FY}')).toBe(5);
+    expect(withPadding(' {T}/QT/{N}/{FY} ', 3)).toBe('{T}/QT/{N:3}/{FY}');
+  });
+
+  it('needs {FY} only when the series restarts every year', () => {
+    expect(bad('QT', '{T}/QT/{N:6}', 'AC', '', 'FY')).toMatch(/\{FY\}/);
+    expect(bad('QT', '{T}/QT/{N:6}', 'AC', '', 'CONTINUE')).toBeNull();
+    expect(bad('QT', '{FY}/{FY}/{N:6}', 'AC', '', 'CONTINUE')).toMatch(/at most once/);
+  });
+
+  it('starts a new year at 1 with the company pattern, or carries on when last year\'s series never restarts', () => {
+    const settings = { numberPatterns: { INV: 'GI-{FY}-{N:4}' } };
+    expect(seriesStart('INV', settings, [])).toEqual({ pattern: 'GI-{FY}-{N:4}', restartRule: 'FY', nextNo: 1 });
+    expect(seriesStart('QT', null, [{ pattern: 'X/{N:3}', restartRule: 'FY', nextNo: 40 }])).toEqual({ pattern: '{T}/QT/{N:5}/{FY}', restartRule: 'FY', nextNo: 1 });
+    expect(seriesStart('QT', null, [{ pattern: 'X/{N:3}', restartRule: 'CONTINUE', nextNo: 40 }, { pattern: 'old', restartRule: 'CONTINUE', nextNo: 9 }]))
+      .toEqual({ pattern: 'X/{N:3}', restartRule: 'CONTINUE', nextNo: 40 });
+    expect(seriesStart('OB', null, [])).toBeNull();
   });
 });

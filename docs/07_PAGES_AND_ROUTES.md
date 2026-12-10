@@ -143,4 +143,4 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 The Pages coverage table in `15_CURRENT_STATUS.md` lists every page above with its phase and whether it is built, partly built or not started. Update that table, not this file, when a page is built.
 
-Pages still missing from Phase 1 (Registered Devices, Number Series, Approval Rules) are Phase 1 gaps in `14_BUILD_PLAN.md`. The reference masters (Geography to Machines) share one list and form pattern (`apps/web/src/pages/masters/reference.tsx`); roles other than those listed may have view-only lookup access (`LOOKUP_ROLES` in packages/shared).
+Number Series (`/admin/numbering`, `/admin/numbering/:id`, `/admin/numbering/new?docType=&fyCode=&branchId=` for a series not used yet) and Approval Rules (`/admin/approvals`, `/admin/approvals/:id`) are built. The page still missing from Phase 1 (Registered Devices) is a Phase 1 gap in `14_BUILD_PLAN.md`. The reference masters (Geography to Machines) share one list and form pattern (`apps/web/src/pages/masters/reference.tsx`); roles other than those listed may have view-only lookup access (`LOOKUP_ROLES` in packages/shared).

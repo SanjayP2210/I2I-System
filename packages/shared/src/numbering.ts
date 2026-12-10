@@ -27,6 +27,29 @@ export const DEFAULT_SERIES: Readonly<Record<string, string>> = {
   NGP: 'NGP/{FY}/{N:5}',
 };
 
+/** What each series numbers, for the Number Series page. */
+export const SERIES_LABELS: Readonly<Record<string, string>> = {
+  VR: 'Visit report', QT: 'Quotation', PRO: 'Proforma invoice', OP: 'Order', PROD: 'Production order', IND: 'Indent',
+  POI: 'Purchase order', GR: 'Goods receipt note', QC: 'Quality check', RJC: 'Repair job card', SR: 'Service request',
+  DC: 'Dispatch challan', SRT: 'Sales return', INV: 'Goods invoice', SINV: 'Service invoice', FOC: 'Free replacement invoice',
+  RGP: 'Returnable gate pass', NGP: 'Non-returnable gate pass',
+};
+
+/**
+ * When a series starts again at 1. FY: every financial year (each year has its own series). CONTINUE: never; a new
+ * year's series carries on from the last number of the year before.
+ */
+export const RESTART_RULES = { FY: 'Every financial year', CONTINUE: 'Never: carry on from last year' } as const;
+export type RestartRule = keyof typeof RESTART_RULES;
+export const isRestartRule = (v: unknown): v is RestartRule => v === 'FY' || v === 'CONTINUE';
+
+/** The padding of a pattern's running number ({N:5} gives 5). */
+export const patternPadding = (pattern: string): number => Number(/\{N:(\d)\}/.exec(pattern)?.[1] ?? 1);
+/** The pattern with its running number as a bare {N}, as the Number Series page edits it. */
+export const patternPrefix = (pattern: string): string => pattern.replace(/\{N:\d\}/, '{N}');
+/** Puts the padding back: '{T}/QT/{N}/{FY}' and 5 give '{T}/QT/{N:5}/{FY}'. */
+export const withPadding = (prefix: string, padding: number): string => prefix.trim().replace('{N}', `{N:${padding}}`);
+
 /** Series a company may re-pattern in Settings, with the label shown there. */
 export const CONFIGURABLE_SERIES = {
   INV: 'Goods invoice (GST tax and OGS)',
@@ -74,13 +97,14 @@ export function longestDocNo(pattern: string, tenantCode: string, branchCode = '
  * Why a pattern cannot be used for this series, or null if it can. branchCode: the company's longest branch code,
  * so the GST length check holds for every branch.
  */
-export function invalidSeriesPattern(docType: string, pattern: string, tenantCode: string, branchCode = ''): string | null {
+export function invalidSeriesPattern(docType: string, pattern: string, tenantCode: string, branchCode = '', restart: RestartRule = 'FY'): string | null {
   const p = pattern.trim();
   if (!p) return 'Enter a pattern';
   if (p.length > 40) return 'At most 40 characters';
   const count = (re: RegExp) => (p.match(re) ?? []).length;
   if (count(/\{N:[1-9]\}/g) !== 1 || count(/\{N/g) !== 1) return 'Must contain the running number once, for example {N:4}';
-  if (count(/\{FY\}/g) !== 1) return 'Must contain {FY} once: numbers restart every financial year';
+  if (restart === 'FY' && count(/\{FY\}/g) !== 1) return 'Must contain {FY} once: numbers restart every financial year';
+  if (count(/\{FY\}/g) > 1) return '{FY} may appear at most once';
   if (count(/\{T\}/g) > 1) return '{T} may appear at most once';
   if (count(/\{B\}/g) > 1) return '{B} may appear at most once';
   if (isInvoiceSeries(docType) && count(/\{B\}/g)) {
