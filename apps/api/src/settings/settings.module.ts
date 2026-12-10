@@ -19,6 +19,8 @@ class SettingsDto {
   @IsOptional() @ValidateNested() @Type(() => GspDto) gsp?: GspDto;
   /** The company's number patterns for invoices and gate passes; a blank one goes back to the default. */
   @IsOptional() @IsObject() numberPatterns?: Record<string, string>;
+  /** Registered Devices: a sign-in from a new device waits for an Admin (Admins and a new company's first sign-in excepted). */
+  @IsOptional() @IsBoolean() deviceApprovalRequired?: boolean;
   /** The rowVersion the client loaded; a mismatch means someone else saved first (409). */
   @IsInt() rowVersion: number;
 }

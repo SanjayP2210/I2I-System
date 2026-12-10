@@ -111,6 +111,15 @@ The owner described the client's roles in simpler words. Mapping:
 | Dispatch (packs, invoices, ships) | billing |
 | Admin (authorises where configured, overrides clearance) | admin |
 
+## Devices
+
+Registered Devices (`/admin/devices`, keys `sys.device.view`, `sys.device.edit` to rename, `sys.device.approve` to approve or block; all given to Admin). The browser keeps a random device id and sends it at sign-in. The company setting `deviceApprovalRequired` (Settings, off by default) decides what a new device gets:
+
+- Off: the device is registered and approved at once.
+- On: a sign-in from a new device is held (403 `DEVICE_PENDING`, device `REQUESTED`) until an Admin approves it. Exempt, so nobody is locked out: Admins, and the first sign-in of a company with no approved device yet. A sign-in that names no device is refused (`DEVICE_ID_REQUIRED`), Admins excepted.
+- A blocked device is refused on its very next request (the access token names the device and the guard checks it), cannot refresh, and cannot sign in. Its sessions are revoked. Nobody blocks their own device.
+- Users see their own devices on `/profile`. Every request, approval, block and rename is audited (`DEVICE_REQUEST`, `DEVICE_APPROVE`, `DEVICE_BLOCK`, `DEVICE_RENAME`; an exemption is recorded as the reason).
+
 ## Phase 1 implementation notes
 
 - Role Master grid: one row per screen, one column per action; a dash where the screen has no such action. Also hidden fields per role and an approval limit on each Approve cell (null = unlimited).

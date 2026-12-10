@@ -1,6 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { api, contextStore, endSession, setContextLostHandler, setUnauthorizedHandler, tokenStore } from './api';
+import { api, contextStore, endSession, setContextLostHandler, setUnauthorizedHandler, tokenStore, browserDeviceId } from './api';
 import { Profile } from './types';
 import { canSkipChoice, defaultChoice } from './workContext';
 
@@ -41,7 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [logout, reload]);
 
   const login = useCallback(async (tenant: string, username: string, password: string) => {
-    const res = await api<{ accessToken: string; refreshToken: string }>('/auth/login', { method: 'POST', json: { tenant, username, password } });
+    const res = await api<{ accessToken: string; refreshToken: string }>('/auth/login', { method: 'POST', json: { tenant, username, password, deviceId: browserDeviceId() } });
     contextStore.clear(); // never inherit the branch of whoever used this tab before
     tokenStore.set(res);
     let profile = await api<Profile>('/auth/me');

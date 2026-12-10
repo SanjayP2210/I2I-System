@@ -37,6 +37,17 @@ export default function Settings() {
         {save.isSuccess && !isDirty && <Alert tone="success">Settings saved.</Alert>}
         <fieldset disabled={!canEdit} className="space-y-4">
           <Card className="space-y-4">
+            <h2 className="text-sm font-semibold">Security</h2>
+            <label className="flex items-start gap-2 text-sm">
+              <Checkbox className="mt-0.5" {...register('deviceApprovalRequired')} />
+              <span>
+                Approve new devices
+                <span className="block text-xs text-muted-foreground">When on, a user signing in from a device they have not used before waits until an administrator approves it in Registered Devices. Administrators, and the first sign-in of the company, are never held.</span>
+              </span>
+            </label>
+          </Card>
+
+          <Card className="space-y-4">
             <h2 className="text-sm font-semibold">Sales and dispatch</h2>
             <label className="flex items-start gap-2 text-sm">
               <Checkbox className="mt-0.5" {...register('challanRequiredBeforeInvoice')} />

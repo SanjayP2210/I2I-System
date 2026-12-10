@@ -89,6 +89,12 @@ export interface NumberSeries {
   tenantCode: string; rowVersion: number | null;
 }
 
+export interface Device {
+  id: string; userId: string; name: string; userAgent: string | null; status: 'REQUESTED' | 'APPROVED' | 'BLOCKED';
+  lastSeenAt: string; decidedAt: string | null; createdAt: string; rowVersion: number;
+  user: { id: string; username: string; fullName: string };
+}
+
 export interface ApprovalRule {
   id: string; docType: string; docTypeLabel: string; step: number; minAmount: string; maxAmount: string | null;
   roleId: string; role: { id: string; name: string }; isActive: boolean; rowVersion: number;

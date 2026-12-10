@@ -11,6 +11,7 @@ One module per business area. The cluster letter matches the functional document
 | Module | Cluster | Prefix | Responsibility |
 |---|---|---|---|
 | AuthModule | I | sys_ | Login, refresh token, device check, password change |
+| DevicesModule | I | sys_ | Registered Devices: device status at sign-in, the device check on every request, the admin page API |
 | TenantModule | I | sys_ | Branches and financial years (`apps/api/src/tenant`); company settings are in SettingsModule |
 | UsersModule | I | sys_ | Users, reporting tree, branch access |
 | RolesModule | I | sys_ | Roles, permissions, approval limits, hidden fields |
@@ -102,6 +103,7 @@ All routes are documented in Swagger and exported to docs/ on each release.
 |---|---|
 | Login, refresh, logout | POST /auth/login (returns tokens, the user's branches and the company's years, current first; 403 NO_BRANCH without a branch), /auth/refresh, /auth/logout |
 | Branches and financial years | GET, POST /branches; GET, PUT /branches/:id; the same for /financial-years (sys.branch.*, sys.fy.*) |
+| Devices | GET /devices?status=&q=; GET /devices/:id (sys.device.view); PUT /devices/:id { name, rowVersion } (sys.device.edit); POST /devices/:id/approve and /devices/:id/block { rowVersion, reason? } (sys.device.approve; blocking your own device: 400 `OWN_DEVICE`). GET /auth/devices: the signed-in user's own devices (no key). Login takes `deviceId` (and optional `deviceName`); it may answer 403 `DEVICE_PENDING`, 403 `DEVICE_BLOCKED` or 400 `DEVICE_ID_REQUIRED`. The access token carries the device (`did`); a request from a device no longer approved gets 401 `DEVICE_BLOCKED` |
 | Number series | GET /numbering/series?fyCode=&docType=&branchId= (every series of the year, stored or not yet used, with `nextNumber`, `lastNumber`, `issued`, `locked`); GET /numbering/series/:id; POST /numbering/series (docType, fyCode, branchId: for invoices any branch on the GSTIN; pattern with a bare `{N}`, padding 1 to 9, restartRule, optional startNo); PUT /numbering/series/:id with rowVersion. A series that has issued numbers refuses a new pattern, padding or next number with 400 `SERIES_IN_USE` (sys.numbering.*) |
 | Approval rules | GET, POST /workflow/approval-rules; GET, PUT /workflow/approval-rules/:id (rowVersion); GET /workflow/approval-rules/chain?docType=&amount= (the steps that amount would follow). Codes: `DOC_TYPE_UNKNOWN`, `BAND_INVALID`, `BAND_OVERLAP`, `ROLE_CANNOT_APPROVE`, `ROLE_INACTIVE` (sys.approval_rule.*) |
 | Current user with permissions | GET /auth/me (kept, 01_DECISIONS #33): also the branch and year choices and the context of the request |
