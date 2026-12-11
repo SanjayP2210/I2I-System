@@ -14,8 +14,10 @@ import { Info } from '../production/productionUi';
 import { ChallanStatusBadge, challanTypeName, InvoiceStatusBadge } from './dispatchUi';
 import { CHALLAN_ACT_LABEL, ChallanAct, challanActions, challanBody, ChallanForm, emptyChallanForm, formFromChallan, canInvoiceChallan } from './challanForm';
 import { SerialEditor } from './SerialEditor';
+import { GodownPick, usePlaces } from './GodownPick';
+import { NO_PLACE } from './places';
 
-interface FromOrder { lines: { id: string; seq: number; item: { code: string; name: string }; uom: { code: string }; qty: string; rate: string; pending: number }[] }
+interface FromOrder { lines: { id: string; seq: number; itemId: string; item: { code: string; name: string }; uom: { code: string }; qty: string; rate: string; pending: number }[] }
 
 /**
  * /dispatch/challans/new (a challan without an order) and /dispatch/challans/:id: the form while a draft or rejected
@@ -39,6 +41,8 @@ export default function ChallanPage() {
     enabled: editable && againstOrder && !!form.orderId && can(user, 'dis.challan.create'),
   });
   useEffect(() => { if (ch) setForm(formFromChallan(ch)); }, [ch]);
+  // Godowns of the branch with the usable stock of the items on the form (3a-2).
+  const places = usePlaces('/dispatch/challans', againstOrder ? (source.data?.lines ?? []).map((l) => l.itemId) : form.items.map((l) => l.itemId), editable);
 
   // The saved record first (its new rowVersion), so the next action never sends a stale one.
   const done = async (r: Challan) => {
@@ -99,7 +103,7 @@ export default function ChallanPage() {
             <Card className="overflow-x-auto p-0">
               <table className="w-full text-sm">
                 <thead className="bg-muted/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
-                  <tr><th className="px-3 py-2">#</th><th className="px-3 py-2">Item</th><th className="px-3 py-2 text-right">Ordered</th><th className="px-3 py-2 text-right">Left</th><th className="px-3 py-2">Dispatch now</th></tr>
+                  <tr><th className="px-3 py-2">#</th><th className="px-3 py-2">Item</th><th className="px-3 py-2 text-right">Ordered</th><th className="px-3 py-2 text-right">Left</th><th className="px-3 py-2">Dispatch now</th><th className="px-3 py-2">From godown</th></tr>
                 </thead>
                 <tbody>
                   {source.data.lines.map((l) => {
@@ -112,6 +116,8 @@ export default function ChallanPage() {
                         <td className="px-3 py-2 text-right">{formatNumber(left)}</td>
                         <td className="px-3 py-2"><Input aria-label={`Quantity for line ${l.seq}`} className="w-28" type="number" min={0} max={left} step="0.0001" disabled={left <= 0}
                           value={form.qty[l.id] ?? ''} onChange={(e) => set('qty', { ...form.qty, [l.id]: e.target.value })} /></td>
+                        <td className="px-3 py-2"><GodownPick id={`godown-${l.seq}`} places={places.data} itemId={l.itemId} disabled={left <= 0} value={form.place[l.id] ?? NO_PLACE}
+                          onChange={(v) => set('place', { ...form.place, [l.id]: v })} /></td>
                       </tr>
                     );
                   })}
@@ -122,17 +128,20 @@ export default function ChallanPage() {
           {!againstOrder && (
             <Card className="space-y-2">
               {form.items.map((l, i) => (
-                <div key={i} className="grid items-end gap-2 sm:grid-cols-[1fr_8rem_8rem_auto]">
+                <div key={i} className="grid items-end gap-2 sm:grid-cols-[1fr_8rem_8rem_auto_auto]">
                   <Field label={`Item ${i + 1}`} htmlFor={`item-${i}`}>
                     <RefSelect id={`item-${i}`} endpoint="/masters/items" value={l.itemId} searchable label={(r: { id: string; code: string; name: string }) => `${r.code} · ${r.name}`}
                       current={ch?.lines.find((x) => x.item.id === l.itemId)?.item} onChange={(v) => set('items', form.items.map((x, j) => (j === i ? { ...x, itemId: v ?? '' } : x)))} />
                   </Field>
                   <Field label="Qty" htmlFor={`qty-${i}`}><Input id={`qty-${i}`} type="number" min={0} step="0.0001" value={l.qty} onChange={(e) => set('items', form.items.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} /></Field>
                   <Field label="Rate" htmlFor={`rate-${i}`} hint="Blank: sales rate"><Input id={`rate-${i}`} type="number" min={0} step="0.01" value={l.rate} onChange={(e) => set('items', form.items.map((x, j) => (j === i ? { ...x, rate: e.target.value } : x)))} /></Field>
+                  <Field label="From godown" htmlFor={`godown-${i}`}>
+                    <GodownPick id={`godown-${i}`} places={places.data} itemId={l.itemId} value={l} onChange={(v) => set('items', form.items.map((x, j) => (j === i ? { ...x, ...v } : x)))} />
+                  </Field>
                   <Button type="button" variant="ghost" size="sm" disabled={form.items.length < 2} onClick={() => set('items', form.items.filter((_, j) => j !== i))}>Remove</Button>
                 </div>
               ))}
-              <Button type="button" variant="secondary" size="sm" onClick={() => set('items', [...form.items, { itemId: '', qty: '', rate: '' }])}>Add line</Button>
+              <Button type="button" variant="secondary" size="sm" onClick={() => set('items', [...form.items, { itemId: '', qty: '', rate: '', ...NO_PLACE }])}>Add line</Button>
             </Card>
           )}
           {ch?.reason && <Alert tone="info">Rejected: {ch.reason}</Alert>}
@@ -194,13 +203,14 @@ function Record({ ch }: { ch: Challan }) {
       <Card className="overflow-x-auto p-0">
         <table className="w-full text-sm">
           <thead className="bg-muted/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
-            <tr><th className="px-3 py-2">#</th><th className="px-3 py-2">Item</th><th className="px-3 py-2 text-right">Qty</th><th className="px-3 py-2 text-right">Rate</th><th className="px-3 py-2 text-right">Value</th><th className="px-3 py-2">Serials</th></tr>
+            <tr><th className="px-3 py-2">#</th><th className="px-3 py-2">Item</th><th className="px-3 py-2">Godown</th><th className="px-3 py-2 text-right">Qty</th><th className="px-3 py-2 text-right">Rate</th><th className="px-3 py-2 text-right">Value</th><th className="px-3 py-2">Serials</th></tr>
           </thead>
           <tbody>
             {ch.lines.map((l) => (
               <tr key={l.id} className="border-t border-border">
                 <td className="px-3 py-2">{l.seq}</td>
                 <td className="px-3 py-2">{l.item.code}: {l.item.name}</td>
+                <td className="px-3 py-2">{l.godown ? `${l.godown.code}${l.location ? ` / ${l.location.code}` : ''}` : 'By godown code'}</td>
                 <td className="px-3 py-2 text-right">{formatNumber(l.qty)} {l.uom.code}</td>
                 <td className="px-3 py-2 text-right">{formatINR(l.rate)}</td>
                 <td className="px-3 py-2 text-right">{formatINR(l.amount)}</td>

@@ -12,9 +12,12 @@ import { ExportColumn, exportList, SavedFilterDto, SavedFiltersService } from '.
 import { MastersModule } from '../masters/masters.module';
 import { StockLedgerService } from './stock-ledger.service';
 import { hidesCost, OpeningStockService } from './opening-stock.service';
-import { OpeningStockActDto, OpeningStockDto, OpeningStockListQuery, StockStatementQuery, UpdateOpeningStockDto } from './stores.dto';
+import { ItemLedgerQuery, OpeningStockActDto, OpeningStockDto, OpeningStockListQuery, StockJournalDto, StockJournalListQuery, StockStatementQuery, UpdateOpeningStockDto, UpdateStockJournalDto } from './stores.dto';
+import { StockJournalService } from './stock-journal.service';
+import { ItemLedgerRow, ItemLedgerService } from './item-ledger.service';
 
 const STATEMENT = 'stock-statement';
+const ITEM_LEDGER = 'item-ledger';
 
 export interface StatementRow {
   itemId: string; itemCode: string; itemName: string; uom: string | null;
@@ -136,15 +139,45 @@ export class StockStatementController {
   @Delete('saved-filters/:id') @RequirePerm('sto.stock.view') deleteFilter(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.filters.remove(u, STATEMENT, id); }
 }
 
+@ApiTags('stores')
+@Controller('stores/stock-journal')
+export class StockJournalController {
+  constructor(private svc: StockJournalService) {}
+
+  @Get() @RequirePerm('sto.stock_journal.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: StockJournalListQuery) { return this.svc.list(u, ctx, q); }
+  @Get(':id') @RequirePerm('sto.stock_journal.view') get(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string) { return this.svc.get(u, ctx, id); }
+  @Post() @RequirePerm('sto.stock_journal.create') create(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Body() d: StockJournalDto) { return this.svc.create(u, ctx, d); }
+  @Put(':id') @RequirePerm('sto.stock_journal.edit') update(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: UpdateStockJournalDto) { return this.svc.update(u, ctx, id, d); }
+  @Post(':id/submit') @HttpCode(200) @RequirePerm('sto.stock_journal.edit') submit(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: OpeningStockActDto) { return this.svc.act(u, ctx, id, 'submit', d); }
+  /** Approves; the last approval numbers it and posts it to the stock ledger through the AD voucher type. */
+  @Post(':id/approve') @HttpCode(200) @RequirePerm('sto.stock_journal.approve') approve(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: OpeningStockActDto) { return this.svc.act(u, ctx, id, 'approve', d); }
+  @Post(':id/reject') @HttpCode(200) @RequirePerm('sto.stock_journal.approve') reject(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: OpeningStockActDto) { return this.svc.act(u, ctx, id, 'reject', d); }
+  /** Cancels; a posted journal gets reversing rows in the stock ledger. */
+  @Post(':id/cancel') @HttpCode(200) @RequirePerm('sto.stock_journal.cancel') cancel(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: OpeningStockActDto) { return this.svc.act(u, ctx, id, 'cancel', d); }
+}
+
+@ApiTags('stores')
+@Controller('stores/item-ledger')
+export class ItemLedgerController {
+  constructor(private svc: ItemLedgerService) {}
+
+  /** One item's ledger rows with running balance (?itemId required; godownId, locationId, stockType, voucherTypeId, from, to). */
+  @Get() @RequirePerm('sto.stock.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: ItemLedgerQuery) { return this.svc.list(u, ctx, q); }
+  @Get('export') @RequirePerm('sto.stock.export')
+  export(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: ItemLedgerQuery) {
+    return exportList<ItemLedgerRow>(this.svc.audit, u, ITEM_LEDGER, this.svc.columns(u), async () => (await this.svc.report(u, ctx, q)).rows, q);
+  }
+}
+
 /**
  * StoresModule (04, D): the stock ledger and its services (StockLedgerService, used by Orders and Dispatch and by the
- * later stores slices), Opening Stock and the Stock Statement. Voucher types and locations are masters
+ * later stores slices), Opening Stock, the Stock Journal (3a-2), the Stock Statement and its Item Ledger drill-down (3a-2). Voucher types and locations are masters
  * (ReferenceMastersModule).
  */
 @Module({
   imports: [MastersModule],
-  providers: [StockLedgerService, OpeningStockService, StockStatementService, SavedFiltersService],
-  controllers: [OpeningStockController, StockStatementController],
+  providers: [StockLedgerService, OpeningStockService, StockJournalService, StockStatementService, ItemLedgerService, SavedFiltersService],
+  controllers: [OpeningStockController, StockJournalController, StockStatementController, ItemLedgerController],
   exports: [StockLedgerService],
 })
 export class StoresModule {}

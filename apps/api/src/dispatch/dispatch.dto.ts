@@ -6,6 +6,9 @@ import { ListQuery } from '../common/list';
 /** One invoice line: an order line and the quantity invoiced now (rate, discount and HSN come from the order line). */
 export class InvoiceLineDto {
   @IsUUID() orderLineId: string;
+  /** Where the goods leave from (3a-2): a godown of the branch, default the branch's main godown, and optionally a location in it. */
+  @IsOptional() @IsUUID() godownId?: string | null;
+  @IsOptional() @IsUUID() locationId?: string | null;
   @IsNumber({ maxDecimalPlaces: 4 }) @IsPositive() qty: number;
   @IsOptional() @IsString() @MaxLength(500) description?: string;
   /** Serial numbers as text until the serial register (Phase 3). */
@@ -55,6 +58,9 @@ export class InvoiceListQuery extends ListQuery {
 export class ChallanLineDto {
   @IsOptional() @IsUUID() orderLineId?: string;
   @IsOptional() @IsUUID() itemId?: string;
+  /** Where the goods leave from (3a-2): a godown of the branch, default the branch's main godown, and optionally a location in it. */
+  @IsOptional() @IsUUID() godownId?: string | null;
+  @IsOptional() @IsUUID() locationId?: string | null;
   @IsNumber({ maxDecimalPlaces: 4 }) @IsPositive() qty: number;
   /** Value per unit for a challan without an order (for the e-way bill); default the item's sales rate. */
   @IsOptional() @IsNumber({ maxDecimalPlaces: 4 }) @Min(0) rate?: number;

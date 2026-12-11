@@ -19,6 +19,8 @@ import type { ChallanDto, ChallanListQuery, InvoiceActDto, SerialsDto } from './
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | PrismaService;
+/** The godown and location a line's goods leave from (3a-2). */
+const PLACE = { godown: { select: { id: true, code: true, name: true } }, location: { select: { id: true, code: true, name: true } } } as const;
 export type ChallanStatusAction = Exclude<ChallanAction, 'edit'>;
 
 const num = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
@@ -79,7 +81,7 @@ export class ChallanService {
       include: {
         party: { select: { id: true, code: true, name: true, gstin: true } }, branch: { select: { id: true, code: true, name: true } },
         order: { select: { id: true, docNo: true, status: true } }, invoices: { select: { id: true, docNo: true, status: true }, orderBy: { createdAt: 'desc' } },
-        lines: { include: { item: { select: { id: true, code: true, name: true } }, uom: { select: { code: true } }, orderLine: { select: { seq: true, qty: true } } }, orderBy: { seq: 'asc' } },
+        lines: { include: { item: { select: { id: true, code: true, name: true } }, uom: { select: { code: true } }, orderLine: { select: { seq: true, qty: true } }, ...PLACE }, orderBy: { seq: 'asc' } },
       },
     });
     const serials = await this.serials.ofLines(db, 'challan', row.lines.map((l) => l.id));
@@ -126,7 +128,7 @@ export class ChallanService {
     return {
       id: order.id, docNo: order.docNo, status: order.status, party: order.party, deliveryAddress: order.deliveryAddress,
       released: ['RELEASED', 'OVERRIDDEN'].includes(order.invoiceClearance?.status ?? ''),
-      lines: order.lines.map((l) => ({ id: l.id, seq: l.seq, item: l.item, uom: l.uom, qty: l.qty, rate: l.rate, onChallan: held.get(l.id) ?? 0, pending: invoiceablePending(num(l.qty), held.get(l.id) ?? 0) })),
+      lines: order.lines.map((l) => ({ id: l.id, seq: l.seq, itemId: l.itemId, item: l.item, uom: l.uom, qty: l.qty, rate: l.rate, onChallan: held.get(l.id) ?? 0, pending: invoiceablePending(num(l.qty), held.get(l.id) ?? 0) })),
     };
   }
 
@@ -172,7 +174,7 @@ export class ChallanService {
         const why = invoiceQtyRefusal(l.qty, invoiceablePending(num(ol.qty), held.get(ol.id) ?? 0));
         if (why) throw fail('QTY_ABOVE_PENDING', `Order line ${ol.seq}: ${why.replace('invoice', 'dispatch')}`);
         await this.masters.assertUsable(tx, 'item', tenantId, ol.itemId);
-        out.push({ tenantId, seq: i + 1, orderLineId: ol.id, itemId: ol.itemId, uomId: ol.uomId, qty: l.qty, rate: num(ol.rate), amount: round(l.qty * num(ol.rate), 2), description: l.description ?? ol.description ?? null, remarks: l.remarks ?? null, createdBy: u.userId, updatedBy: u.userId });
+        out.push({ tenantId, seq: i + 1, orderLineId: ol.id, itemId: ol.itemId, uomId: ol.uomId, qty: l.qty, ...(await this.stock.dispatchPlace(tx, tenantId, ctx.branchId, l, `Line ${i + 1}`)), rate: num(ol.rate), amount: round(l.qty * num(ol.rate), 2), description: l.description ?? ol.description ?? null, remarks: l.remarks ?? null, createdBy: u.userId, updatedBy: u.userId });
       }
     } else {
       if (dto.orderId) throw fail('ORDER_NOT_ALLOWED', 'Only a challan against an order names an order', 'orderId');
@@ -184,7 +186,7 @@ export class ChallanService {
         await this.masters.assertUsable(tx, 'item', tenantId, l.itemId);
         const item = await tx.item.findFirstOrThrow({ where: { id: l.itemId, tenantId }, select: { uomId: true, salesRate: true } });
         const rate = l.rate ?? num(item.salesRate);
-        out.push({ tenantId, seq: i + 1, orderLineId: null, itemId: l.itemId, uomId: item.uomId, qty: l.qty, rate, amount: round(l.qty * rate, 2), description: l.description ?? null, remarks: l.remarks ?? null, createdBy: u.userId, updatedBy: u.userId });
+        out.push({ tenantId, seq: i + 1, orderLineId: null, itemId: l.itemId, uomId: item.uomId, qty: l.qty, ...(await this.stock.dispatchPlace(tx, tenantId, ctx.branchId, l, `Line ${i + 1}`)), rate, amount: round(l.qty * rate, 2), description: l.description ?? null, remarks: l.remarks ?? null, createdBy: u.userId, updatedBy: u.userId });
       }
     }
     const data = {
@@ -271,7 +273,7 @@ export class ChallanService {
           const lines = await tx.challanLine.findMany({ where: { docId: id }, orderBy: { seq: 'asc' } });
           await this.stock.dispatch(tx, u, {
             branchId: before.branchId, fyCode: before.fyCode, txnDate: before.docDate, voucherCode: VOUCHER.CHALLAN, docType: CHALLAN_DOC.docType, docId: id, docNo, orderId: before.orderId,
-            lines: lines.map((l) => ({ lineId: l.id, itemId: l.itemId, qty: num(l.qty), orderLineId: l.orderLineId })),
+            lines: lines.map((l) => ({ lineId: l.id, itemId: l.itemId, qty: num(l.qty), orderLineId: l.orderLineId, godownId: l.godownId, locationId: l.locationId })),
           });
           data = { status: 'AU', docNo, authBy: u.userId, authAt: now, approverIds, reason: null };
           auditAction = 'ISSUE';
@@ -280,7 +282,11 @@ export class ChallanService {
         case 'reject': data = { status: 'RJ', reason }; break;
         case 'cancel':
           // An issued challan's goods come back into stock (reversing rows).
-          if (before.status === 'AU') await this.stock.reverse(tx, u, CHALLAN_DOC.docType, id, `Challan ${before.docNo} cancelled: ${reason}`);
+          // and the order's blocks it used up are blocked again (3a-2).
+          if (before.status === 'AU') {
+            await this.stock.reverse(tx, u, CHALLAN_DOC.docType, id, `Challan ${before.docNo} cancelled: ${reason}`);
+            await this.stock.restoreBlocks(tx, u, CHALLAN_DOC.docType, id, `Challan ${before.docNo} cancelled: ${reason}`);
+          }
           data = { status: 'CN', reason };
           break;
       }

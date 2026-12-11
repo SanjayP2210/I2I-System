@@ -65,6 +65,7 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'sto.stock': ['stores', 'purchase', 'production'],
   'sto.location': ['stores'],
   'sto.opening_stock': ['stores'],
+  'sto.stock_journal': ['stores'],
   'qc.inward': ['quality'],
   'qc.inspection': ['quality', 'production'],
   'qc.rejection_memo': ['quality'],

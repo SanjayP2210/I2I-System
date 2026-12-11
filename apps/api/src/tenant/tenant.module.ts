@@ -21,6 +21,8 @@ class BranchDto {
   /** The branch's state (state master); its GST code is kept on the branch for printing. Taken from the GSTIN when not given. */
   @IsOptional() @IsUUID() stateId?: string | null;
   @IsOptional() @Transform(blankToNull) @IsString() @MaxLength(300) address?: string | null;
+  /** The main godown (3a-2): an active godown of this branch; dispatch lines start with it. */
+  @IsOptional() @Transform(blankToNull) @IsUUID() godownDefaultId?: string | null;
   @IsOptional() @IsBoolean() isActive?: boolean;
 }
 class UpdateBranchDto extends BranchDto { @IsInt() rowVersion: number; }
@@ -63,7 +65,16 @@ export async function branchState(tx: Prisma.TransactionClient, tenantId: string
   return { stateId: stateId ?? null, stateCode: null };
 }
 
-const BRANCH_INCLUDE = { state: { select: { id: true, code: true, name: true, gstStateCode: true } } } as const;
+const BRANCH_INCLUDE = { state: { select: { id: true, code: true, name: true, gstStateCode: true } }, godownDefault: { select: { id: true, code: true, name: true } } } as const;
+
+/** The main godown must be an active godown of the branch itself (a new branch has none yet). */
+async function mainGodown(tx: Prisma.TransactionClient, tenantId: string, branchId: string | null, godownId?: string | null) {
+  if (!godownId) return;
+  const g = await tx.godown.findFirst({ where: { id: godownId, tenantId } });
+  if (!g) throw new NotFoundException('Godown not found');
+  if (g.branchId !== branchId) throw fail('GODOWN_NOT_IN_BRANCH', `Godown ${g.code} belongs to another branch`);
+  if (!g.isActive) throw fail('GODOWN_INACTIVE', `Godown ${g.code} is inactive`);
+}
 
 /** Branches of the company (sys_branch). The person who creates a branch can work in it straight away. */
 @Injectable()
@@ -88,6 +99,7 @@ export class BranchesService {
 
   create(u: AuthUser, dto: BranchDto) {
     return this.prisma.$transaction(async (tx) => {
+      await mainGodown(tx, u.tenantId, null, dto.godownDefaultId);
       const data = { ...dto, ...(await branchState(tx, u.tenantId, dto.gstin, dto.stateId)) };
       const row = await tx.branch.create({ data: { ...data, tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId }, include: BRANCH_INCLUDE });
       await tx.userBranch.create({ data: { tenantId: u.tenantId, userId: u.userId, branchId: row.id, createdBy: u.userId, updatedBy: u.userId } });
@@ -102,6 +114,7 @@ export class BranchesService {
       if (!before) throw new NotFoundException();
       // The code is in the X-Branch header, in sessions and possibly in document numbers ({B}): it never changes.
       if (dto.code !== before.code) throw fail('CODE_FIXED', 'A branch code cannot be changed');
+      await mainGodown(tx, u.tenantId, id, dto.godownDefaultId);
       const data = { ...dto, ...(await branchState(tx, u.tenantId, dto.gstin, dto.stateId)) };
       if (data.isActive === false && before.isActive) {
         const others = await tx.branch.count({ where: { tenantId: u.tenantId, isActive: true, id: { not: id } } });

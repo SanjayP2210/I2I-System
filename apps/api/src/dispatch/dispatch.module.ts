@@ -9,12 +9,18 @@ import { SerialService } from './serial.service';
 import { IntegrationsModule } from '../integrations/integrations.module';
 import { StoresModule } from '../stores/stores.module';
 import { EinvoiceService } from '../integrations/einvoice.service';
+import { StockLedgerService } from '../stores/stock-ledger.service';
+
+const ids = (v?: string) => (v ?? '').split(',').map((x) => x.trim()).filter((x) => /^[0-9a-f-]{36}$/i.test(x));
 
 /** DispatchModule (04): Invoice Entry at /dispatch/invoices. Fixed paths come before :id. */
 @ApiTags('dispatch')
 @Controller('dispatch/invoices')
 export class InvoicesController {
-  constructor(private svc: InvoiceService, private einvoice: EinvoiceService) {}
+  constructor(private svc: InvoiceService, private einvoice: EinvoiceService, private stock: StockLedgerService) {}
+
+  /** Godowns of the branch, its main godown and usable stock of ?itemIds= (comma-separated), for the line godown picker (3a-2). */
+  @Get('godowns') @RequirePerm('dis.invoice.view') godowns(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query('itemIds') itemIds?: string) { return this.stock.places(u.tenantId, ctx.branchId, ids(itemIds)); }
 
   @Get() @RequirePerm('dis.invoice.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: InvoiceListQuery) { return this.svc.list(u, ctx, q); }
   /** Orders released by Invoice Clearance with something left to invoice: the order picker of a new invoice. */
@@ -56,7 +62,10 @@ export class EinvoiceController {
 @ApiTags('dispatch')
 @Controller('dispatch/challans')
 export class ChallansController {
-  constructor(private svc: ChallanService, private invoices: InvoiceService) {}
+  constructor(private svc: ChallanService, private invoices: InvoiceService, private stock: StockLedgerService) {}
+
+  /** Godowns of the branch, its main godown and usable stock of ?itemIds= (comma-separated), for the line godown picker (3a-2). */
+  @Get('godowns') @RequirePerm('dis.challan.view') godowns(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query('itemIds') itemIds?: string) { return this.stock.places(u.tenantId, ctx.branchId, ids(itemIds)); }
 
   @Get() @RequirePerm('dis.challan.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: ChallanListQuery) { return this.svc.list(u, ctx, q); }
   @Get('eligible') @RequirePerm('dis.challan.create') eligible(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext) { return this.svc.eligible(u, ctx); }

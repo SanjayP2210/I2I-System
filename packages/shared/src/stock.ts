@@ -39,12 +39,12 @@ export const STANDARD_VOUCHER_TYPES: readonly StandardVoucherType[] = [
   // An invoice made without a challan sends the goods itself; one made from a challan posts nothing (the challan did).
   { code: 'SI', name: 'Sales invoice (goods)', seriesCode: 'INV', docType: 'dis.invoice', stockEffect: '-1' },
   { code: 'SSI', name: 'Service invoice', seriesCode: 'SINV', docType: 'dis.invoice', stockEffect: '0' },
-  { code: 'AD', name: 'Stock journal (adjustment)', seriesCode: 'AD', docType: null, stockEffect: 'ADJ' },
+  { code: 'AD', name: 'Stock journal (adjustment)', seriesCode: 'AD', docType: 'sto.stock_journal', stockEffect: 'ADJ' },
   { code: 'RJC', name: 'Repair job card', seriesCode: 'RJC', docType: 'ser.repair_jobcard', stockEffect: '0' },
 ];
 
 /** Voucher type codes the built documents post through. */
-export const VOUCHER = { OPENING_STOCK: 'OS', CHALLAN: 'DC', INVOICE: 'SI', SERVICE_INVOICE: 'SSI' } as const;
+export const VOUCHER = { OPENING_STOCK: 'OS', CHALLAN: 'DC', INVOICE: 'SI', SERVICE_INVOICE: 'SSI', STOCK_JOURNAL: 'AD' } as const;
 
 // ---------------------------------------------------------------- locations
 
@@ -96,6 +96,66 @@ export function openingStockActionRefusal(status: OpeningStockStatus, action: Op
     case 'approve': case 'reject': return status === 'SB' ? null : `${is}: only a submitted entry is approved or rejected`;
     case 'cancel': return status === 'CN' ? `${is} already` : null;
   }
+}
+
+/// ---------------------------------------------------------------- stock journal (3a-2)
+
+/** Stock journal: increases and decreases with a reason, posted through the "adjusts" voucher type (AD). */
+export const STOCK_JOURNAL_DOC = { docType: 'sto.stock_journal', label: 'Stock journal', voucher: VOUCHER.STOCK_JOURNAL } as const;
+/** The same life as opening stock: draft, submitted, posted (AU), rejected, cancelled. */
+export const STOCK_JOURNAL_STATUSES = OPENING_STOCK_STATUSES;
+export type StockJournalStatus = OpeningStockStatus;
+export const STOCK_JOURNAL_STATUS_LABEL = OPENING_STOCK_STATUS_LABEL;
+export type StockJournalAction = OpeningStockAction;
+/** A journal line increases (+1) or decreases (-1) stock. */
+export const JOURNAL_DIRECTIONS = { '1': 'Increase', '-1': 'Decrease' } as const;
+export type JournalDirection = 1 | -1;
+
+/** Why an action is not allowed on a stock journal, or null (the opening stock rules, with the journal's name). */
+export function stockJournalActionRefusal(status: StockJournalStatus, action: StockJournalAction): string | null {
+  return openingStockActionRefusal(status, action)?.replace(/^Opening stock is/, 'Stock journal is') ?? null;
+}
+
+/** Totals of a journal: quantity in, quantity out and the value moved either way (the amount the Approval Rules see). */
+export function journalTotals(lines: readonly { direction: number; qty: number; value: number }[]) {
+  const sum = (d: number, f: 'qty' | 'value') => lines.filter((l) => l.direction === d).reduce((s, l) => s + l[f], 0);
+  return { totalIn: r4(sum(1, 'qty')), totalOut: r4(sum(-1, 'qty')), totalValue: r2(sum(1, 'value') + sum(-1, 'value')) };
+}
+
+// ---------------------------------------------------------------- dispatch from a godown (3a-2)
+
+/**
+ * The godown a new dispatch line starts with: the branch's main godown when it is still an active godown of the
+ * branch, else the branch's first active godown by code, else none.
+ */
+export function defaultDispatchGodown(mainGodownId: string | null | undefined, godowns: readonly { id: string; code: string; isActive?: boolean }[]): string | null {
+  const live = godowns.filter((g) => g.isActive !== false);
+  if (mainGodownId && live.some((g) => g.id === mainGodownId)) return mainGodownId;
+  return [...live].sort((a, b) => a.code.localeCompare(b.code))[0]?.id ?? null;
+}
+
+/**
+ * How much of each active block (oldest first) a dispatch of `qty` uses up. A block is used whole until the quantity
+ * runs out; the last one used may be used in part (the rest is blocked again).
+ */
+export function blockUse(blocks: readonly { id: string; qty: number }[], qty: number): { id: string; used: number }[] {
+  let left = qty;
+  return blocks.map((b) => {
+    const used = r4(Math.max(0, Math.min(b.qty, left)));
+    left = r4(left - used);
+    return { id: b.id, used };
+  });
+}
+
+/** A cancelled dispatch blocks its stock again only for an order that may hold blocks (not held or cancelled: 06). */
+export const blocksRestorable = (orderStatus: string): boolean => !['H', 'X'].includes(orderStatus);
+
+// ---------------------------------------------------------------- item ledger (3a-2)
+
+/** Ledger rows of an item in posting order, each with the balance after it, starting from `opening`. */
+export function withRunningBalance<T extends { qtyIn: number; qtyOut: number }>(rows: readonly T[], opening = 0): (T & { balance: number })[] {
+  let bal = opening;
+  return rows.map((r) => { bal = r4(bal + r.qtyIn - r.qtyOut); return { ...r, balance: bal }; });
 }
 
 // ---------------------------------------------------------------- valuation

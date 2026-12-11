@@ -85,6 +85,8 @@ export const MODULES: readonly CatalogModule[] = [
     // Locations inside godowns (bin, rack, pallet, open space) and the location types.
     res('location', 'Godown Locations', ['view', 'create', 'edit', 'export', 'print']),
     res('opening_stock', 'Opening Stock', DOCUMENT),
+    // Stock journal (3a-2): increases and decreases with a reason, through the "adjusts" voucher type.
+    res('stock_journal', 'Stock Journal', DOCUMENT),
   ] },
   { key: 'qc', label: 'Quality', resources: [
     res('inward', 'QC Inward', DOCUMENT),
