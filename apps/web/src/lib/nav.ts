@@ -1,4 +1,4 @@
-import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText } from 'lucide-react';
+import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
 /** One sidebar entry. `permission` is what the route needs (a list: any one of them); the sidebar, Ctrl+K and route guard all read it. */
@@ -49,6 +49,14 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    // 07 section D (Phase 3a).
+    label: 'Stores',
+    items: [
+      { label: 'Stock Statement', path: '/stores/stock-statement', permission: 'sto.stock.view', icon: ClipboardList, keywords: 'stock balance quantity value godown location qc hold rejected fifo average' },
+      { label: 'Opening Stock', path: '/stores/opening-stock', permission: 'sto.opening_stock.view', icon: PackagePlus, keywords: 'opening stock year start go live os import excel' },
+    ],
+  },
+  {
     // 07 section E (Phase 2c).
     label: 'Production',
     items: [
@@ -87,6 +95,9 @@ export const NAV: NavGroup[] = [
       { label: 'HSN and SAC Codes', path: '/masters/hsn', permission: 'mst.hsn.view', icon: Barcode, keywords: 'hsn sac gst code' },
       { label: 'GST Rates', path: '/masters/tax-rates', permission: 'mst.tax.view', icon: Percent, keywords: 'gst tax cgst sgst igst slab' },
       { label: 'Godowns', path: '/masters/godowns', permission: 'mst.godown.view', icon: Warehouse, keywords: 'godown store warehouse' },
+      { label: 'Godown Locations', path: '/masters/locations', permission: 'sto.location.view', icon: MapPin, keywords: 'location rack bin pallet open space rejected' },
+      { label: 'Location Types', path: '/masters/location-types', permission: 'sto.location.view', icon: Layers, keywords: 'location type bin rack pallet' },
+      { label: 'Voucher Types', path: '/masters/voucher-types', permission: 'sys.voucher_type.view', icon: Tags, keywords: 'voucher type stock effect prefix series grn challan issue' },
       { label: 'Machines', path: '/masters/machines', permission: 'mst.machine.view', icon: Cog, keywords: 'machine model warranty' },
     ],
   },

@@ -257,6 +257,51 @@ test('Phase 2c: part code, master BOM approved, order BOM copied, production ord
 });
 
 /**
+ * Phase 3a step: dispatch now takes goods from the stock ledger, so the pumps need stock first. The admin enters the
+ * opening stock of the Sample Main Store (5 pumps, rate left blank: the purchase rate), saves and submits it; the
+ * second user approves it, which numbers it from the OS series and posts it. The Stock Statement shows the 5 pumps
+ * as usable fresh stock with their value, and filters to usable stock.
+ */
+test('Phase 3a: opening stock posted, shown in the stock statement', async ({ page }) => {
+  let entryUrl = '';
+  await test.step('the admin enters and submits the opening stock', async () => {
+    await signIn(page, 'admin', process.env.UI_ADMIN_PASSWORD!);
+    await page.goto('/stores/opening-stock');
+    await page.getByRole('button', { name: 'New' }).click();
+    await expect(page).toHaveURL(/\/stores\/opening-stock\/new$/);
+    await page.getByLabel('Date', { exact: true }).fill('2026-04-01');
+    await pick(page, '#item-0', 'SMP-PUMP');
+    await pick(page, '#godown-0', 'MAIN');
+    await page.locator('#qty-0').fill('5');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page).toHaveURL(/\/stores\/opening-stock\/[0-9a-f-]{36}$/);
+    entryUrl = new URL(page.url()).pathname;
+    await page.getByRole('button', { name: 'Submit for approval' }).click();
+    await expect(page.getByText('Submitted', { exact: true })).toBeVisible();
+  });
+
+  await test.step('the second user approves it: numbered and posted', async () => {
+    await signIn(page, 'checker', process.env.UI_CHECKER_PASSWORD!);
+    await page.goto(entryUrl);
+    await page.getByRole('button', { name: 'Approve and post' }).click();
+    await expect(page.getByText('Posted', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Opening stock .+\/WK\/OS\/00001\/2627$/);
+  });
+
+  await test.step('the Stock Statement shows the pumps as usable stock with their value', async () => {
+    await page.goto('/stores/stock-statement');
+    const row = page.getByRole('row').filter({ hasText: 'SMP-PUMP' });
+    await expect(row).toHaveCount(1);
+    await expect(row.getByText('Fresh')).toBeVisible();
+    await expect(row.getByRole('cell', { name: /^5/ })).toBeVisible();
+    await expect(page.getByLabel('Totals')).toContainText('Usable 5');
+    await page.getByLabel('Usable').selectOption('true');
+    await expect(page).toHaveURL(/usableOnly=true/);
+    await expect(page.getByRole('row').filter({ hasText: 'SMP-PUMP' })).toHaveCount(1);
+  });
+});
+
+/**
  * Phase 2d-1 step: the order from Phase 2c waits at Invoice Clearance (gate 2) because the advance is not marked as
  * received. A second administrator overrides the stop with a reason, which shows in the Audit page's override list;
  * accounts (here the admin) marks the payment received. The admin raises the invoice from the released order and

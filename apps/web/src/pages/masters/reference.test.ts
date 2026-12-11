@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MASTERS, toBody } from './reference';
+import { locationTree, MASTERS, toBody } from './reference';
 
 describe('reference master forms', () => {
   it('send numbers as numbers, blank optional fields as null, and the rowVersion on update', () => {
@@ -17,7 +17,8 @@ describe('reference master forms', () => {
   it('cover every reference master with a route and a permission', () => {
     for (const d of Object.values(MASTERS)) {
       expect(d.route).toMatch(/^[a-z/-]+$/);
-      expect(d.permission).toMatch(/^mst\.[a-z_]+$/);
+      // Masters are mst.*; voucher types (sys_voucher_type) and godown locations (sto_location) take their table's module.
+      expect(d.permission).toMatch(/^(mst\.[a-z_]+|sys\.voucher_type|sto\.location)$/);
       expect(d.fields.length).toBeGreaterThan(0);
     }
   });
@@ -32,5 +33,13 @@ describe('reference master forms', () => {
     const body = toBody(MASTERS.hsn, { code: '84581100', description: 'Lathe', taxId: 't5', rateFrom: '2025-09-22', isService: false, isActive: true }, { id: 'x', rowVersion: 2, isActive: true });
     expect(body).toMatchObject({ taxId: 't5', rateFrom: '2025-09-22', rowVersion: 2 });
     expect(toBody(MASTERS.hsn, { code: '84581100', description: 'Lathe', taxId: 't5', rateFrom: '', isActive: true })).toMatchObject({ rateFrom: null });
+  });
+});
+
+describe('godown location tree', () => {
+  it('lists parents before their children, indented by depth', () => {
+    const loc = (id: string, code: string, parentId: string | null) => ({ id, code, name: code, parentId, isRejected: false, isActive: true, locationType: { name: 'Bin' } });
+    const tree = locationTree([loc('b', 'R1-B1', 'r'), loc('x', 'REJ', null), loc('r', 'R1', null), loc('c', 'R1-B1-S1', 'b')]);
+    expect(tree.map((l) => `${l.depth}:${l.code}`)).toEqual(['0:REJ', '0:R1', '1:R1-B1', '2:R1-B1-S1']);
   });
 });
