@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import {
-  docTotals, lineTotals, proformaFromOrderRefusal, SALES_DOCS, SalesAction, salesActionRefusal, SalesDocKind, SalesDocStatus, withRevision,
+  lineTax, lineTaxTotals, proformaFromOrderRefusal, SALES_DOCS, SalesAction, salesActionRefusal, SalesDocKind, SalesDocStatus, withRevision,
 } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
@@ -13,7 +13,7 @@ import { partyScope, scopeUserIds } from '../common/sales-scope';
 import { NumberingService } from '../numbering/numbering.service';
 import { ApprovalService } from '../workflow/approval.service';
 import { MasterApprovalService } from '../masters/master-approval';
-import { hsnRateOn } from '../masters/gst-rates';
+import { hsnRateOn, lineTaxCategory } from '../masters/gst-rates';
 import type { SalesActDto, SalesDocDto, SalesListQuery } from './sales.dto';
 
 type Tx = Prisma.TransactionClient;
@@ -112,7 +112,7 @@ export class SalesDocsService {
       displayNo: kind === 'quotation' ? withRevision(row.docNo, row.revision) : row.docNo,
       enteredByName: name(row.enteredBy), authByName: name(row.authBy),
       // margin is a hideable field like cost_price: HiddenFieldsInterceptor removes both for roles that hide them.
-      lines: row.lines.map((l: Row) => ({ ...l, margin: lineTotals({ qty: num(l.qty), listRate: num(l.listRate), discPct: num(l.discPct), gstRate: num(l.gstRate), costPrice: num(l.costPrice) }, row.intraState).margin })),
+      lines: row.lines.map((l: Row) => ({ ...l, margin: lineTax({ qty: num(l.qty), listRate: num(l.listRate), discPct: num(l.discPct), gstRate: num(l.gstRate), costPrice: num(l.costPrice), taxCategory: l.taxCategory }, row.intraState).margin })),
     };
   }
 
@@ -143,19 +143,21 @@ export class SalesDocsService {
     const out: Record<string, unknown>[] = [];
     for (const [i, l] of dto.lines.entries()) {
       await this.masters.assertUsable(tx, 'item', tenantId, l.itemId);
-      const item = await tx.item.findFirstOrThrow({ where: { id: l.itemId }, select: { code: true, uomId: true, hsnId: true, salesRate: true, purchaseRate: true } });
+      const item = await tx.item.findFirstOrThrow({ where: { id: l.itemId }, select: { code: true, uomId: true, hsnId: true, salesRate: true, purchaseRate: true, taxCategory: true } });
       if (!item.hsnId) throw fail('ITEM_HSN_REQUIRED', `Item ${item.code} has no HSN/SAC code, so its GST rate is unknown: add it in Item Master`);
       const { tax } = await hsnRateOn(tx, tenantId, item.hsnId, docDate);
-      const input = { qty: l.qty, listRate: l.listRate ?? num(item.salesRate), discPct: l.discPct ?? 0, gstRate: num(tax.rate), costPrice: l.costPrice ?? num(item.purchaseRate) };
-      const t = lineTotals(input, intraState);
+      // 01 #41: the shared line tax: a line that is not Taxable carries 0% GST, as on the order and the invoice.
+      const taxCategory = await lineTaxCategory(tx, tenantId, item.hsnId, item.taxCategory);
+      const input = { qty: l.qty, listRate: l.listRate ?? num(item.salesRate), discPct: l.discPct ?? 0, gstRate: num(tax.rate), costPrice: l.costPrice ?? num(item.purchaseRate), taxCategory };
+      const t = lineTax(input, intraState);
       out.push({
         tenantId, seq: i + 1, itemId: l.itemId, description: l.description ?? null, uomId: item.uomId, hsnId: item.hsnId,
-        gstRate: input.gstRate, qty: input.qty, listRate: input.listRate, discPct: input.discPct, costPrice: input.costPrice,
+        gstRate: t.gstRate, taxCategory, qty: input.qty, listRate: input.listRate, discPct: input.discPct, costPrice: input.costPrice,
         rate: t.rate, amount: t.amount, cgstAmount: t.cgstAmount, sgstAmount: t.sgstAmount, igstAmount: t.igstAmount,
         deliveryDays: l.deliveryDays ?? null, createdBy: u.userId, updatedBy: u.userId,
       });
     }
-    const totals = docTotals(out.map((l) => ({ qty: l.qty as number, listRate: l.listRate as number, discPct: l.discPct as number, gstRate: l.gstRate as number })), intraState);
+    const totals = lineTaxTotals(out.map((l) => ({ qty: l.qty as number, listRate: l.listRate as number, discPct: l.discPct as number, gstRate: l.gstRate as number, taxCategory: l.taxCategory as string })), intraState);
     const data: Record<string, unknown> = {
       docDate: day(docDate), partyId: dto.partyId, contactName: dto.contactName ?? null, contactPhone: dto.contactPhone ?? null, contactEmail: dto.contactEmail ?? null,
       paymentTermId: dto.paymentTermId ?? null, deliveryTerms: dto.deliveryTerms ?? null, terms: dto.terms ?? [], notes: dto.notes ?? null,

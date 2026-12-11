@@ -3,7 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import {
   DEFAULT_SETTINGS, GST_INVOICE_NO_MAX, INVOICE_DOC, INVOICE_TYPES, InvoiceAction, invoiceActionRefusal, invoiceCancelRefusal, invoiceablePending, invoiceQtyRefusal,
-  InvoiceStatus, invoiceTotals, effectiveTaxCategory, categoryGstRate, TaxCategory, InvoiceType, invoiceTypeRefusal, lineTotals, ORDER_DOC, ORDER_STATUSES, orderStatusAfterInvoice, OrderStatus, round, TenantSettings,
+  InvoiceStatus, invoiceTotals, effectiveTaxCategory, TaxCategory, InvoiceType, invoiceTypeRefusal, lineTax, ORDER_DOC, ORDER_STATUSES, orderStatusAfterInvoice, OrderStatus, round, TenantSettings,
 } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
@@ -210,8 +210,8 @@ export class InvoiceService {
         tx.item.findFirstOrThrow({ where: { id: ol.itemId, tenantId }, select: { taxCategory: true } }),
       ]);
       const taxCategory = effectiveTaxCategory(hsn.taxCategory, item.taxCategory);
-      const input = { qty: l.qty, listRate: num(ol.listRate), discPct: num(ol.discPct), gstRate: categoryGstRate(taxCategory, num(tax.rate)) };
-      const t = lineTotals(input, intraState);
+      const t = lineTax({ qty: l.qty, listRate: num(ol.listRate), discPct: num(ol.discPct), gstRate: num(tax.rate), taxCategory }, intraState);
+      const input = { qty: l.qty, listRate: num(ol.listRate), discPct: num(ol.discPct), gstRate: t.gstRate };
       out.push({
         tenantId, seq: i + 1, orderLineId: ol.id, itemId: ol.itemId, uomId: ol.uomId, hsnId: ol.hsnId, description: l.description ?? ol.description ?? null,
         serialNos: l.serialNos?.trim() || null, remarks: l.remarks ?? null, taxCategory, ...input, rate: t.rate, amount: t.amount, cgstAmount: t.cgstAmount, sgstAmount: t.sgstAmount, igstAmount: t.igstAmount,
