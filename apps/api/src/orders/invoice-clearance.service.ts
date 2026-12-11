@@ -1,7 +1,11 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
-import { INVOICE_CLEARANCE_DOC, invoiceClearanceRefusal, isCreditClient, isFreeReplacementOrder, ORDER_DOC, OrderStatus, PaymentStatus } from '@erp/shared';
+import {
+  advanceRequired, clearancePaymentBasis, INVOICE_CLEARANCE_DOC, InvoiceClearanceInput, invoiceClearanceRefusal, isCreditClient, isFreeReplacementOrder, ORDER_DOC, OrderStatus, PaymentStatus,
+  RECEIPT_ALLOCATED,
+} from '@erp/shared';
+import { OpenItemService, ReceiptAllocatedEvent } from '../accounts/open-items.service';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, WorkContext } from '../common/auth';
@@ -19,24 +23,37 @@ export const INVOICE_CLEARED = 'invoice.cleared';
 export interface InvoiceClearedEvent { tenantId: string; orderId: string; docNo: string; branchId: string; override: boolean; releasedBy: string }
 
 const fail = (code: string, message: string, field?: string) => new BadRequestException({ code, message, ...(field ? { fieldErrors: [{ field, message }] } : {}) });
+const num = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
+
+type OrderPay = {
+  status: string; orderType: string; clearedAt: Date | null; creditDays: number; paymentStatus: string;
+  advanceAmount: Prisma.Decimal; advancePct: Prisma.Decimal; confirmedAmount: Prisma.Decimal; grandTotal: Prisma.Decimal; receiptsCovered: Prisma.Decimal;
+};
+/** The gate's input for an order (4a: an advance client's required amount and what receipts cover). */
+const gateInput = (o: OrderPay, covered = num(o.receiptsCovered)): InvoiceClearanceInput => ({
+  orderStatus: o.status as OrderStatus, orderType: o.orderType, orderCleared: !!o.clearedAt, creditDays: o.creditDays, paymentStatus: o.paymentStatus as PaymentStatus,
+  advanceRequired: advanceRequired({ advanceAmount: num(o.advanceAmount), advancePct: num(o.advancePct), confirmedAmount: num(o.confirmedAmount), grandTotal: num(o.grandTotal) }),
+  advanceCovered: covered,
+});
 
 /**
  * Invoice Clearance (gate 2, 06 step 9): the hard stop before invoicing. Each cleared order has one request, made by
  * order.confirmed (or by the migration for orders cleared before this slice). Order control releases it when the
  * payment rule holds: an advance client has paid, a credit client meets its credit terms (invoiceClearanceRefusal).
- * Until Phase 4 brings receipts, the payment status is a field on the order set by an authorised user
- * (ord.payment_status.edit). Only ord.invoice_clearance.override passes the stop, with a reason written to
+ * Since Phase 4a an advance client's payment is met by posted receipts (allocated to the order's bills or held as its
+ * advance) covering what the order needs (advanceRequired); the payment status set by hand (ord.payment_status.edit) is
+ * kept only as a labelled, audited fallback. The basis used is recorded on the release (payment_basis). Only ord.invoice_clearance.override passes the stop, with a reason written to
  * sys_override_log. The releaser is another user than the order's maker. Raises invoice.cleared after the commit.
  */
 @Injectable()
 export class InvoiceClearanceService {
-  constructor(private prisma: PrismaService, private audit: AuditService, private events: EventEmitter2) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private events: EventEmitter2, private openItems: OpenItemService) {}
 
   private readonly include = {
     order: {
       select: {
         id: true, docNo: true, docDate: true, deliveryDate: true, status: true, orderType: true, dispatchRemarks: true, creditDays: true, advancePct: true,
-        grandTotal: true, confirmedAmount: true, clearedAt: true, paymentStatus: true, paymentStatusAt: true, paymentStatusRemarks: true, enteredBy: true, rowVersion: true,
+        advanceAmount: true, receiptsCovered: true, receiptsCoveredAt: true, grandTotal: true, confirmedAmount: true, clearedAt: true, paymentStatus: true, paymentStatusAt: true, paymentStatusRemarks: true, enteredBy: true, rowVersion: true,
         party: { select: { id: true, code: true, name: true } }, orderBy: { select: { fullName: true } },
         invoices: { where: { status: 'AU' }, select: { invoiceTotal: true } },
       },
@@ -47,13 +64,14 @@ export class InvoiceClearanceService {
   private row(r: Prisma.InvoiceClearanceGetPayload<{ include: InvoiceClearanceService['include'] }>) {
     const { invoices, ...order } = r.order;
     const invoiced = invoices.reduce((s, i) => s.add(i.invoiceTotal), new Prisma.Decimal(0));
-    const stop = r.status === 'PENDING' ? invoiceClearanceRefusal({
-      orderStatus: order.status as OrderStatus, orderType: order.orderType, orderCleared: !!order.clearedAt, creditDays: order.creditDays, paymentStatus: order.paymentStatus as PaymentStatus,
-    }) : null;
+    const g = gateInput(order);
+    const stop = r.status === 'PENDING' ? invoiceClearanceRefusal(g) : null;
     return {
       ...r, order, invoicedTotal: invoiced.toFixed(2),
       basis: isFreeReplacementOrder(order.orderType) ? 'FREE_REPLACEMENT' : isCreditClient(order.creditDays) ? 'CREDIT' : 'ADVANCE',
       stop,
+      // 4a: receipts are the source for an advance client; the manual marker is the fallback.
+      payment: { required: (g.advanceRequired ?? 0).toFixed(2), covered: (g.advanceCovered ?? 0).toFixed(2), coveredAt: order.receiptsCoveredAt, wouldPassBy: clearancePaymentBasis(g) },
     };
   }
 
@@ -77,7 +95,21 @@ export class InvoiceClearanceService {
     return r;
   }
 
-  async get(u: AuthUser, ctx: WorkContext, id: string) { return this.row(await this.load(this.prisma, u, ctx, id)); }
+  /** One request, with what receipts cover worked out now. */
+  async get(u: AuthUser, ctx: WorkContext, id: string) {
+    const r = await this.load(this.prisma, u, ctx, id);
+    const covered = await this.openItems.coverage(this.prisma, u.tenantId, r.orderId);
+    return this.row({ ...r, order: { ...r.order, receiptsCovered: new Prisma.Decimal(covered) } });
+  }
+
+  /** Works out what receipts cover for an order and keeps it on the order (no new rowVersion: a derived figure). */
+  async refreshCover(db: Tx | PrismaService, tenantId: string, orderId: string): Promise<{ before: number; covered: number }> {
+    const o = await db.order.findFirst({ where: { id: orderId, tenantId }, select: { receiptsCovered: true } });
+    if (!o) return { before: 0, covered: 0 };
+    const covered = await this.openItems.coverage(db, tenantId, orderId);
+    if (covered !== num(o.receiptsCovered)) await db.order.update({ where: { id: orderId }, data: { receiptsCovered: covered, receiptsCoveredAt: new Date() } });
+    return { before: num(o.receiptsCovered), covered };
+  }
 
   /** The payment status of an order (until Phase 4 receipts): set by a user with ord.payment_status.edit, audited. */
   async setPaymentStatus(u: AuthUser, ctx: WorkContext, orderId: string, dto: PaymentStatusDto) {
@@ -88,7 +120,7 @@ export class InvoiceClearanceService {
       const data = { paymentStatus: dto.paymentStatus, paymentStatusBy: u.userId, paymentStatusAt: new Date(), paymentStatusRemarks: dto.remarks?.trim() || null };
       const res = await tx.order.updateMany({ where: { id: orderId, tenantId: u.tenantId, rowVersion: dto.rowVersion }, data: { ...data, ...versionBump(u) } });
       assertVersionMatched(res.count);
-      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'PAYMENT_STATUS', entity: ORDER_DOC.docType, entityId: orderId, before: { paymentStatus: before.paymentStatus }, after: data }, tx);
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'PAYMENT_STATUS', entity: ORDER_DOC.docType, entityId: orderId, before: { paymentStatus: before.paymentStatus }, after: { ...data, source: 'MANUAL_MARKER' }, reason: 'Manual marker (fallback): posted receipts are the source of Invoice Clearance' }, tx);
       return tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { id: true, paymentStatus: true, paymentStatusAt: true, paymentStatusRemarks: true, rowVersion: true } });
     });
   }
@@ -106,17 +138,20 @@ export class InvoiceClearanceService {
         throw new ForbiddenException({ code: 'MAKER_CHECKER', message: 'You entered this order, so another user must release it for invoicing' });
       }
       const o = before.order;
-      const why = invoiceClearanceRefusal({ orderStatus: o.status as OrderStatus, orderType: o.orderType, orderCleared: !!o.clearedAt, creditDays: o.creditDays, paymentStatus: o.paymentStatus as PaymentStatus }, { override });
+      // 4a: what posted receipts cover now (kept on the order too).
+      const { covered } = await this.refreshCover(tx, u.tenantId, o.id);
+      const g = gateInput(o, covered);
+      const why = invoiceClearanceRefusal(g, { override });
       if (why) {
         await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'RELEASE_REFUSED', entity: INVOICE_CLEARANCE_DOC.docType, entityId: id, reason: why.message });
         throw fail(why.code, why.message);
       }
       const now = new Date();
       // An override is recorded as such only when the payment rule would have stopped the order.
-      const stopped = !!invoiceClearanceRefusal({ orderStatus: o.status as OrderStatus, orderType: o.orderType, orderCleared: !!o.clearedAt, creditDays: o.creditDays, paymentStatus: o.paymentStatus as PaymentStatus });
+      const stopped = !!invoiceClearanceRefusal(g);
       const overridden = override && stopped;
       const data = {
-        status: overridden ? 'OVERRIDDEN' : 'RELEASED', releasedBy: u.userId, releasedAt: now, override: overridden,
+        status: overridden ? 'OVERRIDDEN' : 'RELEASED', releasedBy: u.userId, releasedAt: now, override: overridden, paymentBasis: overridden ? null : clearancePaymentBasis(g),
         overrideReason: overridden ? reason : null, remarks: (override ? null : reason) ?? dto.remarks?.trim() ?? null,
       };
       const res = await tx.invoiceClearance.updateMany({ where: { id, tenantId: u.tenantId, rowVersion: dto.rowVersion, status: 'PENDING' }, data: { ...data, ...versionBump(u) } });
@@ -126,7 +161,7 @@ export class InvoiceClearanceService {
       }
       await this.audit.log({
         tenantId: u.tenantId, userId: u.userId, action: overridden ? 'OVERRIDE' : 'RELEASE', entity: INVOICE_CLEARANCE_DOC.docType, entityId: id,
-        before: { status: 'PENDING', paymentStatus: o.paymentStatus }, after: { ...data, orderId: o.id, orderNo: o.docNo }, reason: reason ?? undefined,
+        before: { status: 'PENDING', paymentStatus: o.paymentStatus }, after: { ...data, orderId: o.id, orderNo: o.docNo, advanceRequired: g.advanceRequired, receiptsCovered: covered }, reason: reason ?? undefined,
       }, tx);
       const branch = await tx.order.findUniqueOrThrow({ where: { id: o.id }, select: { branchId: true } });
       cleared = { tenantId: u.tenantId, orderId: o.id, docNo: o.docNo, branchId: branch.branchId, override: overridden, releasedBy: u.userId };
@@ -161,7 +196,7 @@ export class InvoiceClearanceService {
 @Injectable()
 export class InvoiceClearanceListener {
   private readonly log = new Logger('InvoiceClearanceListener');
-  constructor(private svc: InvoiceClearanceService, private prisma: PrismaService) {}
+  constructor(private svc: InvoiceClearanceService, private prisma: PrismaService, private audit?: AuditService) {}
 
   @OnEvent(ORDER_CONFIRMED)
   async onConfirmed(e: OrderConfirmedEvent) {
@@ -178,6 +213,22 @@ export class InvoiceClearanceListener {
       await this.prisma.invoiceClearance.update({ where: { id: r.id }, data: { productionCompletedAt: new Date() } });
     } catch (err) {
       this.log.warn(`Invoice clearance not marked for ${e.orderNo}: ${(err as Error).message}`);
+    }
+  }
+
+  /**
+   * receipt.allocated (4a): what posted receipts cover for each order touched is worked out again and kept on the
+   * order (audited RECEIPTS_COVERED). Invoice Clearance reads it on its lists and works it out again on release.
+   */
+  @OnEvent(RECEIPT_ALLOCATED)
+  async onReceiptAllocated(e: ReceiptAllocatedEvent) {
+    for (const orderId of e.orderIds) {
+      try {
+        const { before, covered } = await this.svc.refreshCover(this.prisma, e.tenantId, orderId);
+        if (before !== covered) await this.audit?.log({ tenantId: e.tenantId, userId: e.userId, action: 'RECEIPTS_COVERED', entity: ORDER_DOC.docType, entityId: orderId, before: { receiptsCovered: before }, after: { receiptsCovered: covered, receipts: e.receiptIds }, reason: `Receipts ${e.reason.toLowerCase().replace('_', ' ')}` });
+      } catch (err) {
+        this.log.warn(`Receipt cover not updated for order ${orderId}: ${(err as Error).message}`);
+      }
     }
   }
 }

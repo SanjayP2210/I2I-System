@@ -1,6 +1,6 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-11 (Phase 3 slice 3b, shortage list and indent, on branch `feat/phase3b-shortage-indent`, waiting for review and merge; slices 3a and 3a-2 are merged, PR #18 and #19). **Phase 1 is closed. Phase 2 is closed** (the "done when" holds; see Summary). Every Phase 2 slice (2a, 2b, 2c, 2d-1, 2d-2) is merged to main (PR #9 to #16). Manual test guide: `docs/MANUAL_TEST_GUIDE.md`; demos: `docs/DEMO_PHASE1.md`, `docs/DEMO_PHASE2.md` (`npm run seed:demo`).
+Last updated 2026-12-11 (Phase 4 slice 4a, receipts and open items, on branch `feat/phase4a-receipts-openitems` with main merged in, waiting for review and merge; slices 3b, 3c and 3d are merged, PR #20, #21 and #22). **Phase 1 is closed. Phase 2 is closed** (the "done when" holds; see Summary). Every Phase 2 slice (2a, 2b, 2c, 2d-1, 2d-2) is merged to main (PR #9 to #16). Manual test guide: `docs/MANUAL_TEST_GUIDE.md`; demos: `docs/DEMO_PHASE1.md`, `docs/DEMO_PHASE2.md` (`npm run seed:demo`).
 
 ## Summary
 
@@ -9,8 +9,9 @@ Last updated 2026-12-11 (Phase 3 slice 3b, shortage list and indent, on branch `
 | 0 | Done. Build and tests run locally and on GitHub Actions on every push (`.github/workflows/ci.yml`: build, unit, e2e, and the Playwright path) |
 | 1 | **Closed 2026-12-10.** Every Phase 1 "done when" in `14_BUILD_PLAN.md` holds: masters are created, approved (maker-checker) and imported; permissions hide screens and the server refuses the rest. Phase-end checks pass: unit and API tests, the Playwright path, the Swagger export `docs/openapi.json`, the demo guide `docs/DEMO_PHASE1.md`. Carried on: Sales' own-party scope (Phase 2), godown storage locations (Phase 3) |
 | 2 | **Closed 2026-12-11** (branch `feat/phase2-closeout`). The "done when" in `14_BUILD_PLAN.md` holds: one order runs from quotation to invoice end to end, checked step by step against the code and run in the browser by `e2e/phase1.spec.ts` (one order: quotation, acceptance, draft order, booking, approval, gate 1, planning, BOM, production order, gate 2, challan with serials, invoice, IRN through the test GSP, order Executed; then Ctrl+K and Search find its documents). Phase-end checks: unit and API tests, the Playwright path, `docs/openapi.json` (193 paths), `docs/DEMO_PHASE2.md`. Not in the "done when", carried on: a real GSP adapter (next), stock (Phase 3), receipts and the open item (Phase 4). History: slice 2a built and tested: Quotation and Proforma (numbering, GST rate by date, totals, maker-checker approval, statuses with reasons, revisions, quotation.accepted), Sales own-party scope, My work (first version). Slice 2b built and tested: Order Entry, Order Clearance (gate 1), Order Stock Block (partly: stock reads zero until Phase 3), split, revisions, {B} in default patterns. Slice 2c built and tested: order edit path (hold, edit, approve again), part codes, master BOM, order BOM, planning dates, production order. Slice 2d-1 built and tested: payment status, Invoice Clearance (gate 2) with override log, Invoice Entry, their pages, and the addendum (Support books orders, proforma from an order, tax category). Slice 2d-2 built and tested: Dispatch Challan, dispatch serial register, e-invoice and e-way bill jobs through a GSP adapter (FAKE test provider), GSP credentials encrypted in Settings. Close-out: global search and Ctrl+K document search; every Phase 2 event checked |
-| 3 | In progress. Slice 3b built (branch `feat/phase3b-shortage-indent`): Material Shortage List, Raise indent, indents (manual, from shortage, from minimum stock, from a requisition, automatic on order confirmation), minimum stock levels, requisitions. Slice 3a-2 merged: godown and location on challan and invoice lines with the godown stock check, blocks restored on a cancelled dispatch, Stock Journal, Item Ledger. Slice 3a, stock foundation, merged: voucher types, locations, opening stock, append-only stock ledger with valuation, StockLedgerService, stock block and dispatch against real stock, Stock Statement |
-| 4 to 6 | Not started |
+| 3 | In progress. Slices 3c (purchase order, PR #21) and 3d (gate pass and GRN, PR #22) merged; next QC inward. Slice 3b merged (PR #20): Material Shortage List, Raise indent, indents (manual, from shortage, from minimum stock, from a requisition, automatic on order confirmation), minimum stock levels, requisitions. Slice 3a-2 merged: godown and location on challan and invoice lines with the godown stock check, blocks restored on a cancelled dispatch, Stock Journal, Item Ledger. Slice 3a, stock foundation, merged: voucher types, locations, opening stock, append-only stock ledger with valuation, StockLedgerService, stock block and dispatch against real stock, Stock Statement |
+| 4 | In progress. Slice 4a built (branch `feat/phase4a-receipts-openitems`): voucher engine with append-only balanced ledger, ledger mapping, party ledgers, open items from issued invoices, receipts with allocation and advances, journals, receivables, party balance, ledger view; Invoice Clearance reads posted receipts |
+| 5 to 6 | Not started |
 
 ## What is built
 
@@ -45,6 +46,88 @@ Last updated 2026-12-11 (Phase 3 slice 3b, shortage list and indent, on branch `
 **Local dev database** (invented data, not in the repo or the seed; safe to delete). Each tenant has one branch, HO, and every user works there (migration branch_and_fy). Tenants DEMO, TESTB and UI<hex> (browser checks); in DEMO, role Clerk, users clerk1 / clerk<digits>, parties SMOKE1 / SMK<digits>, items SMOKE-I1 / IMP<digits>A.
 
 **Repository.** `origin` is github.com/SanjayP2210/I2I-System, branch `main`. `.env` is ignored and untracked; the only env file tracked is `.env.example`, which holds no secrets.
+
+## Done: Phase 4 slice 4a, receipts and open items (branch `feat/phase4a-receipts-openitems`, 2026-12-11)
+
+### Done
+- Migration `20261223090000_phase4a_receipts_openitems` (renamed from 20261221090000 when main was merged, so it runs after 3c and 3d): acc_ledger_mapping, acc_voucher, acc_voucher_line, acc_ledger_entry (append-only trigger; deferred balance trigger per voucher), acc_open_item, acc_receipt, acc_allocation; mst_ledger.party_id; ord_order.receipts_covered; ord_invoice_clearance.payment_basis; checks (status, one-sided amounts, debit = credit, maker-checker, allocated within amount, settled within amount); voucher types SV, RCT, JV and standard posting ledgers with the mapping for every company; grants of the new keys to Admin and the seeded Accounts role.
+- API (AccountsModule): voucher engine, ledger mapping with books lock date and Post pending invoices, party ledgers on approval, sales posting and open items on invoice.issued (advances held for the order applied), invoice cancel reverses and releases allocations, receipts (allocation oldest first or chosen, part payments, advances, later allocation, over-allocation refused, approval, numbering, cancel), journals, receivables with ageing, party balance, ledger view (hidden opening balance honoured), receipt.allocated handled by Orders.
+- Invoice Clearance: posted receipts are the source for advance clients (`advanceRequired` vs cover); the manual marker is a labelled, audited fallback; `paymentBasis` recorded on release.
+- Web: receipts, journals, receivables, party balance, ledger view, ledger mapping pages; Invoice Clearance payment card; Playwright step "Phase 4a: receipt and receivables".
+- Tests: unit `apps/api/src/accounts/accounts.spec.ts` (balance, sales posting, allocation, ageing, clearance from receipts, keys), event handlers in `phase2-events.spec.ts`; e2e `apps/api/test/accounts.e2e-spec.ts` (flow invoice to open item to receipt to clearance, allocation rules, cancellations, ledger view, journals, append-only and balance triggers, stale rowVersion, maker-checker, period lock, tenant isolation, branch scope).
+- After merging main: receipt and journal exports (`GET /accounts/receipts/export`, `/accounts/journals/export`; Export key; instrument columns left out for a role hiding bank_details) and the customer-only party picker (`/masters/parties?customer=true`).
+- Docs 03, 04, 05, 07 and `docs/openapi.json` updated.
+
+### Known gaps and next
+- Opening balances (mst_ledger.opening_balance) are not posted to the ledger: an Opening Balance Entry comes later; the Ledger View opening is the sum of postings before the from date in the branch.
+- Credit clients still pass Invoice Clearance by the CREDIT_OK marker; working credit terms out from overdue open items is open.
+- Receivables age by due date as on a date, but outstanding is today's (no as-of reconstruction of allocations).
+- Later slices: vendor bills and payments (payables, three-way match), credit and debit notes through open items, ageing escalation job, owner role view of receivables.
+
+## Done: Phase 3 slice 3d, gate pass and GRN (branch `feat/phase3d-gate-pass-grn`, merged in PR #22, 2026-12-11)
+
+### Done (2026-12-11)
+
+- **Gate Pass** `/stores/gate-passes`: returnable (RGP) and non-returnable (NGP), each its voucher type with its own number series; party, godown, purpose, expected return date (RGP), item lines with HSN, quantity and unit from the item; maker-checker approval through the Approval Rules (amount: value at purchase rates); the last approval posts the goods out of usable stock through the voucher type; returns tracked from return gate pass GRNs (the pass closes when all is back); reject and cancel with a reason (cancel reverses the stock, refused once goods came back).
+- **Goods Receipt Note** `/stores/grn`: numbered `{T}/{B}/GR/{FY}/nnnnn` (the GR default changed; unused series took the new pattern in the migration); voucher types GRN, REP (new) and GRG (new), all +1 sharing the GR series; header and lines as asked; Pending PO items and Pending gate pass; GRN without a PO needs a reason; over-receipt refused unless the new company setting `grnOverReceiptPct` allows it; approval posts on QC hold (a check constraint keeps GRN lines on QC_HOLD), updates `grn_qty` and closes a fully received PO, raises `grn.posted` after the commit; cancel refused once QC acted, billed or the stock is gone.
+- **GRN and Pending Views** `/stores/grn-pending`: pending PO items by vendor, GRNs waiting for QC (with age), GRNs not yet billed; filters, totals, export; rates hidden from roles that hide the purchase rate.
+- **My work**: gate passes and GRNs waiting for me.
+- **Grants**: no new keys (sto.gate_pass.* and sto.grn.* were in the catalog); migration `phase3d_gate_pass_grn` re-asserts them for Admin, gives Stores the working actions plus view of parties, currencies and POs, and Quality view of GRNs.
+- **Tests**: unit `apps/api/src/stores/grn.spec.ts` (received quantity, tolerance, QC hold, PO close, returns, statuses, numbering, grants) and `apps/web/src/pages/stores/grnForm.test.ts`; e2e `apps/api/test/grn.e2e-spec.ts`; Playwright step "Phase 3d" in `e2e/phase1.spec.ts` (PO to GRN).
+- **Docs**: 03, 04 (events and the Phase 3d section), 07, `docs/openapi.json`.
+
+### Choices made in this slice (say if any should change)
+
+1. "Only Stores raises a GRN" is the permission `sto.grn.create`, seeded only on Stores (and Admin, which holds every key); a company may grant it elsewhere in Role Master.
+2. Rejected quantity on the GRN is refused at the gate (not taken in, not counted as received on the PO). QC rejection is the next slice.
+3. Draft and submitted GRNs hold PO quantity against over-receipt (like 3c's indents); `grn_qty` counts authorised GRNs only.
+4. A GRN against a PO takes the PO line's net rate and currency; returned gate pass goods come back at the pass's rate, also on QC hold.
+5. GRNs not yet billed: goods receipt GRN lines whose quantity not rejected by QC is not all billed (`billed_qty`, for Phase 4 to fill).
+6. Gate pass value for the Approval Rules: quantity at the item's purchase rate.
+
+### Checks run locally
+
+API and web type checks; unit tests for the changed areas (API stores, numbering, roles, purchase, events: pass; web stores and nav: pass); OpenAPI export. The migration, the e2e spec and Playwright were not run locally (no Docker): CI runs them.
+
+### What remains
+
+- CI result for the migration, the new e2e spec and the Playwright step.
+- Next slice: QC Inward (moves QC hold to fresh or rejected, fills `qc_accepted_qty` and `qc_rejected_qty`, listens to `grn.posted`), rejection memo and return to vendor.
+- Later: gate pass and GRN print (PDF), gate pass list export, serial numbers on GRN lines, Phase 4 vendor bill filling `billed_qty`.
+
+## Done: Phase 3 slice 3c, purchase order (branch `feat/phase3c-purchase-order`, merged in PR #21, 2026-12-11)
+
+### Done (2026-12-11)
+
+- **Vendor Price Master** `/masters/vendor-prices` (new keys `mst.vendor_price.*`): vendor, item (the item's unit), currency, rate, from quantity, valid from and to, vendor part code; maker-checker approval through ApprovalService; no overlapping prices; rates hidden from roles that hide `purchase_rate` (they cannot save a price). Approved prices are a PO line's default rate (`vendorPriceOn`).
+- **Purchase Orders** `/purchase/orders` (list, form, record): numbered `{T}/{B}/G/POI/{FY}/nnnn` on saving; header and lines as asked (vendor, address and GSTIN, branch, PO type, tax type, ref, required and delivery dates, QC type, currency and rate, payment terms, sales order and machine; lines with item, part code, unit, indent reference, quantity, rate, discount, delivery days, GST from the HSN rate on the PO date through the shared `lineTax`, amount, remarks); terms grid, tax summary and totals.
+- **Pending indents**: a panel on the PO form and the page `/purchase/orders/from-indents` (draft POs grouped by vendor from the price master or as chosen). Partial quantities; one indent over several POs and one PO over several indents.
+- **Approval**: Approval Rules with amount bands (`baseTotal`, the grand total in INR), maker-checker, next step above the approver's limit, PO Pending Authorisation (`/purchase/orders/pending`), reject and cancel with a reason, `po.approved` after the commit.
+- **Indent quantities**: `pur_indent_line.po_qty` (on live POs) and new `po_auth_qty` (on authorised POs), kept in step in the PO transaction; an indent fully on authorised POs closes (CL) and reopens (AU) when such a PO is cancelled. Cancelling a PO gives its quantity back to the indent, Pending indents and the shortage list.
+- **Shortage list**: `openPurchaseOrders()` now reads authorised PO lines not yet received (`openPoSupply`); open indents subtract only authorised PO quantity.
+- **Purchase Lines View** `/purchase/po-lines`: ordered, received, pending, rate, delivery date and overdue; filters and export.
+- **My work**: submitted indents, purchase orders and vendor prices.
+- **Grants**: migration `phase3c_purchase_order` gives the new keys to Admin and the working actions to the seeded Purchase role (plus view of parties and orders for the pickers).
+- **Tests**: unit `apps/api/src/purchase/purchase-order.spec.ts` (PO totals and tax, indent-to-PO quantity, open PO quantity, vendor prices, statuses, numbering, grants) and `apps/web/src/pages/purchase/poForm.test.ts`; e2e `apps/api/test/purchase-orders.e2e-spec.ts` (tenant isolation, branch and year scope, stale rowVersion, maker-checker with amount bands, partial quantities, cancel path, hidden rates, Lines View, My work); Playwright step "Phase 3c" in `e2e/phase1.spec.ts` (vendor price, Pending indents to PO, approved).
+- **Docs**: 03, 04 (events table and the Phase 3c section), 07, `docs/openapi.json`.
+
+### Choices made in this slice (say if any should change)
+
+1. Vendor prices always need another user's approval, whatever the company setting `masterApprovalRequired` (a purchase rate is a commercial commitment).
+2. A draft or submitted PO keeps its quantity "on indent" in the shortage list; it moves to "on order" only once authorised. It still holds the indent line against a second PO (no duplicate).
+3. Pending indents shows authorised indents of the branch from any year (an indent approved late in a year is bought in the next).
+4. Tax type has two values: GST (by the vendor's state) and No GST (import or outside GST).
+5. No listener on `indent.approved`: Purchase makes the draft POs from Pending indents.
+6. The Purchase Lines View route is `/purchase/po-lines` (07 had `/purchase/lines`).
+
+### Checks run locally
+
+API and web type checks; unit tests for the changed files (API purchase, numbering, roles, events: pass; web purchase and nav: pass); OpenAPI export. The e2e spec and Playwright were not run locally (the test database's Docker was not running): CI runs them.
+
+### What remains
+
+- CI result for the new e2e spec and the Playwright step.
+- Later slices: PO print (PDF), PO amendment after authorisation, GRN against the PO (fills `grn_qty`, closes the PO), Stores' view of POs for receiving, export of the PO list itself.
 
 ## Done: Phase 3 slice 3b, shortage list and indent (branch `feat/phase3b-shortage-indent`, 2026-12-11)
 
@@ -313,7 +396,7 @@ Plan column: **Fix** = with the known issues; **Gap** = part of known issue 9; *
 
 Every page in `07_PAGES_AND_ROUTES.md`, with its phase. **Built**: the page covers its phase scope in 08 and 03. **Partly built**: the page exists but documented parts are missing (listed). **Not started**: no page.
 
-Totals (82 pages, Home `/` not counted; recounted in 3b): built 44, partly built 7, not started 31. Every Phase 2 page is built except My work and Order Stock Block (partly: see their rows). Home `/` is built (Home.tsx) and is now listed in 07. Old `/system/*` links redirect to `/admin/*`.
+Totals (84 pages, Home `/` not counted; recounted in 4a with Vendor Price Master and Ledger Mapping added): built 56, partly built 7, not started 21. Every Phase 2 page is built except My work and Order Stock Block (partly: see their rows). Home `/` is built (Home.tsx) and is now listed in 07. Old `/system/*` links redirect to `/admin/*`.
 
 | Cluster | Page | Route (07) | Phase | Status | What exists, what is missing |
 |---|---|---|---|---|---|
@@ -338,11 +421,12 @@ Totals (82 pages, Home `/` not counted; recounted in 3b): built 44, partly built
 | C Purchase | Material Shortage List | /purchase/shortage | 3 | Built | 3b: per order BOM line and per item below its minimum: order, production order, item, required, stock, on order, on indent, shortage, status; filters (order, item, order dates, status, need), search, totals, export (no rate or value for a role hiding the purchase rate); pick lines with a quantity and Raise indent. Missing: open POs (3c), saved filters |
 | C Purchase | Indent List | /purchase/indents | 3 | Built | 3b: list (status filter, search), manual indent form (order, production order, machine, reason, customised parts or a new part code), record with lines (source, stock, min and max, rate unless hidden), submit, approve, reject, cancel, revise, revisions. Missing: export, print, My work entry, draft POs (3c) |
 | C Purchase | Minimum Stock Levels | /purchase/stock-levels | 3 | Built | 3b: item, godown, minimum, maximum, batch, usable stock in the godown, active; inline add and edit |
-| C Purchase | Purchase Order | /purchase/orders | 3 | Not started | |
-| C Purchase | Purchase Lines View | /purchase/lines | 3 | Not started | |
-| D Stores and QC | Gate Pass | /stores/gate-passes | 3 | Not started | |
-| D Stores and QC | Goods Receipt Note | /stores/grn | 3 | Not started | |
-| D Stores and QC | GRN and Pending Views | /stores/grn-pending | 3 | Not started | |
+| C Purchase | Purchase Order | /purchase/orders | 3 | Built | 3c: list, form with Pending indents and terms, record with tax and totals; PO Pending Authorisation; Pending indents to draft POs by vendor. Missing: print, amendment after authorisation |
+| C Purchase | Purchase Lines View | /purchase/po-lines | 3 | Built | 3c: ordered, received, pending, rate, delivery and overdue; filters, export |
+| C Purchase | Vendor Price Master | /masters/vendor-prices | 3 | Built | 3c: vendor, item, currency, rate, from quantity, validity; maker-checker |
+| D Stores and QC | Gate Pass | /stores/gate-passes | 3 | Built | 3d: RGP and NGP with own series, stock out through the voucher type, returns tracked. Missing: print, list export |
+| D Stores and QC | Goods Receipt Note | /stores/grn | 3 | Built | 3d: against PO (tolerance, PO close) or returned gate pass, posted on QC hold. Missing: serials, print |
+| D Stores and QC | GRN and Pending Views | /stores/grn-pending | 3 | Built | 3d: pending PO items, GRNs waiting for QC, GRNs not billed; export |
 | D Stores and QC | QC Inward | /quality/inward | 3 | Not started | |
 | D Stores and QC | Daily Inspection | /quality/inspection | 3 | Not started | |
 | D Stores and QC | Stock Statement | /stores/stock-statement | 3 | Built | 3a: by item, godown, location and stock type from the stock ledger, usable flag, quantity, rate and value (FIFO or weighted average), as-on date, filters, saved filters, export, totals; no rate or value for a role hiding the purchase rate. Missing: item ledger drill-down, valuation and ageing reports |
@@ -365,12 +449,13 @@ Totals (82 pages, Home `/` not counted; recounted in 3b): built 44, partly built
 | F Dispatch | Invoice Report | /reports/invoices | 6 | Not started | |
 | G Accounts | Vendor Bill | /accounts/vendor-bills | 4 | Not started | |
 | G Accounts | Payment | /accounts/payments | 4 | Not started | |
-| G Accounts | Receipt | /accounts/receipts | 4 | Not started | |
-| G Accounts | Journal | /accounts/journals | 4 | Not started | |
+| G Accounts | Receipt | /accounts/receipts | 4 | Built | 4a: party, bank or cash, allocation oldest first or chosen, advances and later allocation, approval and RCT numbering, cancel reverses, export |
+| G Accounts | Journal | /accounts/journals | 4 | Built | 4a: balanced lines, reason, approval, JV numbering, cancel reverses, export |
 | G Accounts | Debit and Credit Notes | /accounts/notes | 4 | Not started | |
-| G Accounts | Ledger View | /accounts/ledger | 4 | Not started | |
-| G Accounts | Party Balance | /accounts/party-balance | 4 | Not started | |
-| G Accounts | Receivables | /accounts/receivables | 4 | Not started | |
+| G Accounts | Ledger View | /accounts/ledger | 4 | Built | 4a: rows with running balance, date and voucher filters, export, hidden opening balance honoured. Missing: master opening balances (Opening Balance Entry) |
+| G Accounts | Ledger Mapping | /accounts/ledger-mapping | 4 | Built | 4a: posting ledgers, bank and cash ledgers, books lock date, post pending invoices |
+| G Accounts | Party Balance | /accounts/party-balance | 4 | Built | 4a: customer ledger balance, open bills, advance; export |
+| G Accounts | Receivables | /accounts/receivables | 4 | Built | 4a: open bills by party with ageing buckets as on a date, party bills, export. Missing: as-of outstanding, escalation |
 | G Accounts | Ledger Master | /masters/ledgers | 1 | Partly built | Code, name, fixed group (asset, liability, income, expense), opening balance. Excel import, maker-checker, filters by group, saved filters, export. Missing: account groups master, party link, GST nature, payment term (Phase 4 needs) |
 | G Accounts | Currency Master | /masters/currencies | 1 | Built | Code (fixed), name, symbol, rate to INR (INR always 1); 8 common currencies seeded without rates |
 | G Accounts | Payment Terms | /masters/payment-terms | 1 | Built | Code, name, advance and balance % (add up to 100), trigger (order, dispatch, delivery, invoice), days |
@@ -401,7 +486,7 @@ Totals (82 pages, Home `/` not counted; recounted in 3b): built 44, partly built
 | I Admin and masters | Staff Expenses | /expenses | 5 | Not started | |
 
 ## Next
-0. Review and merge `feat/phase3b-shortage-indent` (CI runs unit, e2e and the Playwright path with the new Phase 3b step; the purchase e2e suite and the Phase 3b Playwright step were not run locally). Then slice 3c: purchase order from approved indents (draft POs by vendor on `indent.approved`; open POs counted by `ShortageService.openPurchaseOrders`). Before a second financial year starts: design year-end closing and opening-stock carry-forward (16_OPEN_QUESTIONS).
+0. Review and merge `feat/phase4a-receipts-openitems` (main merged in; CI runs unit, e2e and the Playwright path with the new Phase 4a step; the accounts e2e suite and the Playwright step were not run locally). Then: Phase 3 QC inward and rejection memo; Phase 4 vendor bills (filling `billed_qty`) and payments, credit and debit notes through open items, Opening Balance Entry, credit-terms check from overdue open items. Before a second financial year starts: design year-end closing and opening-stock carry-forward (16_OPEN_QUESTIONS).
 2. Owner: choose the GSP (01 #10 names none) and get sandbox credentials; then build its adapter behind `GspAdapter` and test it against the sandbox. Until then production cannot issue IRNs (FAKE is refused there).
 3. Phase 3 (stores): stock ledger, so Order Stock Block has real stock, stock leaves on the challan, production shows material availability, and the serial register links to production orders; shortage, indent, PO, gate pass, GRN, QC.
 4. Phase 2 items left open (not in its "done when"): print of quotation, proforma, order, challan and invoice; record timeline of the whole chain; My work escalation and home summary; web unit tests for the sales, orders and production pages; BOM import, sub-BOMs, production order types Sub Production and Production Stock; returnable challan return flow; a separate e-way bill for a challan.

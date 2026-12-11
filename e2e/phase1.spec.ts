@@ -674,3 +674,60 @@ test('Phase 3d: PO to GRN, received on QC hold, PO closed', async ({ page }) => 
     await expect(page.getByRole('row').filter({ hasText: /Sample Impeller/ })).toContainText('4');
   });
 });
+
+/**
+ * Phase 4a step: the invoices issued in 2d-1 and 2d-2 were posted on issue and left open bills of the customer, so
+ * Receivables lists it. Accounts (here the admin) enters a receipt from it into the BANK ledger (the Ledger Mapping's
+ * bank ledger), allocated oldest first, and submits it; the second user approves it, which numbers it from the RCT
+ * series and posts it (Dr bank, Cr the party). The bank's Ledger View then shows the receipt.
+ */
+test('Phase 4a: receipt and receivables', async ({ page }) => {
+  let receiptUrl = '';
+  let receiptNo = '';
+  await test.step('Receivables lists the invoiced customer with its open bills', async () => {
+    await signIn(page, 'admin', process.env.UI_ADMIN_PASSWORD!);
+    await page.goto('/accounts/receivables');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Receivables');
+    await expect(page.getByLabel('Totals')).toContainText('Outstanding');
+    const row = page.getByRole('row').filter({ hasText: 'Sample Textiles' });
+    await expect(row).toHaveCount(1);
+    await row.click();
+    await expect(page.getByRole('region', { name: 'Bills of Sample Textiles Pvt Ltd' }).getByText(/INV\/2627\//).first()).toBeVisible();
+  });
+
+  await test.step('the admin enters a receipt into the bank, allocated oldest first, and submits it', async () => {
+    await page.goto('/accounts/receipts/new');
+    await pick(page, '#partyId', 'Sample Textiles');
+    await pick(page, '#ledgerId', 'BANK · Bank account');
+    await page.getByLabel('Amount (₹)').fill('1000');
+    await page.getByLabel('Instrument number').fill('UTR-SAMPLE-0001');
+    await expect(page.getByLabel('Allocation')).toContainText('Remaining as advance ₹0.00');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page).toHaveURL(/\/accounts\/receipts\/[0-9a-f-]{36}$/);
+    receiptUrl = new URL(page.url()).pathname;
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Receipt (not posted yet)');
+    await page.getByRole('button', { name: 'Submit for approval' }).click();
+    await expect(page.getByText('Submitted', { exact: true }).first()).toBeVisible();
+  });
+
+  await test.step('the second user approves it: numbered from the RCT series and posted', async () => {
+    await signIn(page, 'checker', process.env.UI_CHECKER_PASSWORD!);
+    await page.goto(receiptUrl);
+    await page.getByRole('button', { name: 'Approve and post' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Receipt .+\/RCT\/\d{5}\/2627$/);
+    await expect(page.getByText('Posted', { exact: true }).first()).toBeVisible();
+    receiptNo = (await page.getByRole('heading', { level: 1 }).innerText()).replace(/^Receipt /, '').trim();
+  });
+
+  await test.step('the bank\'s Ledger View shows the receipt', async () => {
+    await page.goto('/accounts/ledger');
+    await page.getByLabel('Search the list').fill('BANK');
+    await pick(page, '#ledgerId', 'BANK · Bank account');
+    await expect(page).toHaveURL(/\/accounts\/ledger\?ledgerId=[0-9a-f-]{36}/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ledger: BANK');
+    const row = page.getByRole('row').filter({ hasText: receiptNo });
+    await expect(row).toHaveCount(1);
+    await expect(row.getByRole('cell', { name: 'RCT', exact: true })).toBeVisible();
+    await expect(page.getByLabel('Totals')).toContainText('Closing 1000.00 Dr'); // the bank's only posting
+  });
+});

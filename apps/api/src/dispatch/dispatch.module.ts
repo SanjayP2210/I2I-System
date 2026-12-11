@@ -8,6 +8,7 @@ import { ChallanService } from './challan.service';
 import { SerialService } from './serial.service';
 import { IntegrationsModule } from '../integrations/integrations.module';
 import { StoresModule } from '../stores/stores.module';
+import { AccountsModule } from '../accounts/accounts.module';
 import { EinvoiceService } from '../integrations/einvoice.service';
 import { StockLedgerService } from '../stores/stock-ledger.service';
 
@@ -96,7 +97,7 @@ export class SerialsController {
 }
 
 @Module({
-  imports: [MastersModule, IntegrationsModule, StoresModule],
+  imports: [MastersModule, IntegrationsModule, StoresModule, AccountsModule],
   providers: [InvoiceService, ChallanService, SerialService],
   controllers: [InvoicesController, EinvoiceController, ChallansController, SerialsController],
 })

@@ -1,0 +1,121 @@
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsPositive, IsString, IsUUID, MaxLength, Min, ValidateIf, ValidateNested,
+} from 'class-validator';
+import { ACC_DOC_STATUSES, RECEIPT_MODES } from '@erp/shared';
+import { ListQuery } from '../common/list';
+
+const MODES = Object.keys(RECEIPT_MODES);
+
+/** One allocation: an open item of the party and the amount set against it. */
+export class AllocationLineDto {
+  @IsUUID() openItemId: string;
+  @IsNumber({ maxDecimalPlaces: 2 }) @IsPositive() amount: number;
+}
+
+/** Instrument details of a receipt: hidden, with the rest of the bank details, from a role that hides bank_details. */
+export class BankDetailsDto {
+  @IsOptional() @IsString() @MaxLength(60) instrumentNo?: string;
+  @IsOptional() @IsDateString() instrumentDate?: string;
+  @IsOptional() @IsString() @MaxLength(120) bankName?: string;
+}
+
+export class ReceiptDto {
+  @IsDateString() docDate: string;
+  /** A customer party (approved, active). */
+  @IsUUID() partyId: string;
+  /** The bank or cash ledger the money went into (one of the Ledger Mapping's bank or cash ledgers). */
+  @IsUUID() ledgerId: string;
+  @IsNumber({ maxDecimalPlaces: 2 }) @IsPositive() amount: number;
+  @IsOptional() @IsIn(MODES) mode?: string;
+  /** An advance held for this order of the party (Invoice Clearance counts it). */
+  @IsOptional() @IsUUID() orderId?: string | null;
+  @IsOptional() @ValidateNested() @Type(() => BankDetailsDto) bankDetails?: BankDetailsDto;
+  @IsOptional() @IsString() @MaxLength(1000) remarks?: string;
+  /** Left out: oldest open item first. An empty list keeps the whole amount as an advance. */
+  @IsOptional() @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => AllocationLineDto) allocations?: AllocationLineDto[];
+}
+
+export class UpdateReceiptDto extends ReceiptDto { @IsInt() rowVersion: number; }
+
+/** Allocate a posted receipt's advance: left out, oldest open item first. */
+export class AllocateDto {
+  @IsInt() rowVersion: number;
+  @IsOptional() @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => AllocationLineDto) allocations?: AllocationLineDto[];
+}
+
+export class AccActDto {
+  @IsInt() rowVersion: number;
+  @IsOptional() @IsString() @MaxLength(500) reason?: string;
+}
+
+export class ReceiptListQuery extends ListQuery {
+  @IsOptional() @IsIn(ACC_DOC_STATUSES) status?: string;
+  @IsOptional() @IsUUID() partyId?: string;
+}
+
+/** The receipt form's open items of a party with the default allocation of an amount. */
+export class OpenItemsQuery {
+  @IsUUID() partyId: string;
+  @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) amount?: number;
+}
+
+// ---------------------------------------------------------------- journals
+
+export class JournalLineDto {
+  @IsUUID() ledgerId: string;
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) debit: number;
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) credit: number;
+  @IsOptional() @IsString() @MaxLength(500) remarks?: string;
+}
+
+export class JournalDto {
+  @IsDateString() docDate: string;
+  @IsOptional() @IsString() @MaxLength(60) refNo?: string;
+  @IsOptional() @IsString() @MaxLength(1000) narration?: string;
+  /** Why the adjustment is made (required). */
+  @IsString() @MaxLength(500) adjustReason: string;
+  @IsArray() @ArrayMinSize(2) @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => JournalLineDto) lines: JournalLineDto[];
+}
+
+export class UpdateJournalDto extends JournalDto { @IsInt() rowVersion: number; }
+
+export class JournalListQuery extends ListQuery {
+  @IsOptional() @IsIn(ACC_DOC_STATUSES) status?: string;
+}
+
+// ---------------------------------------------------------------- settings and reports
+
+export class LedgerMappingDto {
+  @IsInt() rowVersion: number;
+  @IsOptional() @IsUUID() salesLedgerId?: string | null;
+  @IsOptional() @IsUUID() cgstLedgerId?: string | null;
+  @IsOptional() @IsUUID() sgstLedgerId?: string | null;
+  @IsOptional() @IsUUID() igstLedgerId?: string | null;
+  @IsOptional() @IsUUID() roundOffLedgerId?: string | null;
+  @IsOptional() @IsUUID() receivableLedgerId?: string | null;
+  @IsArray() @ArrayMaxSize(50) @IsUUID('all', { each: true }) bankLedgerIds: string[];
+  @IsArray() @ArrayMaxSize(50) @IsUUID('all', { each: true }) cashLedgerIds: string[];
+  /** Books locked up to and including this date; null opens them. */
+  @IsOptional() @ValidateIf((_o, v) => v !== null) @IsDateString() lockedUntil?: string | null;
+}
+
+export class ReceivablesQuery extends ListQuery {
+  /** Ageing as on this date (default today). */
+  @IsOptional() @IsDateString() asOf?: string;
+  @IsOptional() @IsUUID() partyId?: string;
+  /** Bucket edges in days past due, rising: 30,60,90 (default). */
+  @IsOptional() @IsString() @MaxLength(40) buckets?: string;
+  @IsOptional() @IsIn(['true', 'false']) overdueOnly?: string;
+}
+
+export class PartyBalanceQuery extends ListQuery {
+  @IsOptional() @IsUUID() partyId?: string;
+}
+
+export class LedgerViewQuery extends ListQuery {
+  @IsUUID() ledgerId: string;
+  @IsOptional() @IsDateString() from?: string;
+  @IsOptional() @IsDateString() to?: string;
+  @IsOptional() @IsUUID() voucherTypeId?: string;
+}

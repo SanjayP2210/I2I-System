@@ -1,4 +1,4 @@
-import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale, PackageSearch, ClipboardPen, Gauge, HandHelping, ShoppingBag, Stamp, ListPlus, TableProperties, BadgeIndianRupee, DoorOpen, PackageCheck, Hourglass } from 'lucide-react';
+import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale, PackageSearch, ClipboardPen, Gauge, HandHelping, ShoppingBag, Stamp, ListPlus, TableProperties, BadgeIndianRupee, DoorOpen, PackageCheck, Hourglass, Wallet, NotebookPen, CalendarClock, Landmark, BookText, Workflow } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
 /** One sidebar entry. `permission` is what the route needs (a list: any one of them); the sidebar, Ctrl+K and route guard all read it. */
@@ -95,9 +95,15 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    // 07 section G: Ledger Master, Currency Master and Payment Terms belong to Accounts.
+    // 07 section G (Phase 4a): receipts, journals and the receivables reports; Ledger Master, Currency Master and Payment Terms belong to Accounts.
     label: 'Accounts',
     items: [
+      { label: 'Receipts', path: '/accounts/receipts', permission: 'acc.receipt.view', icon: Wallet, keywords: 'receipt rct payment received money customer allocate advance bank cash cheque neft' },
+      { label: 'Journals', path: '/accounts/journals', permission: 'acc.journal.view', icon: NotebookPen, keywords: 'journal jv voucher adjustment debit credit write off' },
+      { label: 'Receivables', path: '/accounts/receivables', permission: 'acc.open_item.view', icon: CalendarClock, keywords: 'receivables outstanding ageing overdue debtors open bills due' },
+      { label: 'Party Balance', path: '/accounts/party-balance', permission: 'acc.open_item.view', icon: Landmark, keywords: 'party balance customer ledger dr cr advance' },
+      { label: 'Ledger View', path: '/accounts/ledger', permission: 'acc.ledger_entry.view', icon: BookText, keywords: 'ledger view account statement running balance opening closing' },
+      { label: 'Ledger Mapping', path: '/accounts/ledger-mapping', permission: 'acc.ledger_mapping.view', icon: Workflow, keywords: 'ledger mapping sales gst round off bank cash lock books post pending' },
       { label: 'Ledger Master', path: '/masters/ledgers', permission: 'mst.ledger.view', icon: BookOpen, keywords: 'account opening balance' },
       { label: 'Currency Master', path: '/masters/currencies', permission: 'mst.currency.view', icon: Coins, keywords: 'currency exchange rate inr usd' },
       { label: 'Payment Terms', path: '/masters/payment-terms', permission: 'mst.payment_term.view', icon: HandCoins, keywords: 'advance credit days terms' },

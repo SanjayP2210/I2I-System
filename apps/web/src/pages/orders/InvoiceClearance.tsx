@@ -6,7 +6,8 @@ import { INVOICE_CLEARANCE_STATUSES, PAYMENT_STATUS_CODES, PAYMENT_STATUSES } fr
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatDate, formatDateTime, formatINR } from '@/lib/format';
-import { InvoiceClearanceRow, PaymentStatusCode } from '@/lib/types';
+import { ClearancePaymentBasisCode, InvoiceClearanceRow, PaymentStatusCode } from '@/lib/types';
+import { can } from '@/lib/permissions';
 import { DataTable, useServerList } from '@/components/DataTable';
 import { FilterDef, ListTools } from '@/components/ListTools';
 import { SaveError } from '@/components/form';
@@ -17,6 +18,10 @@ import { clearanceBasisText, clearanceControls, paymentMarkerEditable } from './
 
 const STATUS_TONE = { PENDING: 'warning', RELEASED: 'success', OVERRIDDEN: 'danger' } as const;
 const PAY_TONE = { PENDING: 'warning', RECEIVED: 'success', CREDIT_OK: 'success' } as const;
+/** How the payment step was met when the order was released (4a). */
+const BASIS_TEXT: Record<ClearancePaymentBasisCode, string> = {
+  RECEIPTS: 'Posted receipts cover the advance', MANUAL_MARKER: 'Manual payment marker (fallback)', CREDIT_TERMS: 'Credit terms', NO_PAYMENT_STEP: 'No payment step (free replacement)',
+};
 
 /** Status and payment as coloured badges with their words (13: never colour alone). */
 export const ClearanceBadge = ({ status }: { status: InvoiceClearanceRow['status'] }) => <Badge tone={STATUS_TONE[status]}>{INVOICE_CLEARANCE_STATUSES[status]}</Badge>;
@@ -114,7 +119,10 @@ export function InvoiceClearancePage() {
   );
 }
 
-/** The payment-received marker (01 #40): what Invoice Clearance reads until Phase 4 brings receipts. */
+/**
+ * Payment: for an advance client, what posted receipts held for the order cover of the advance needed (4a: receipts are
+ * the source). The payment-received marker (01 #40) stays as a manual fallback.
+ */
 function PaymentMarker({ row: r, onDone }: { row: InvoiceClearanceRow; onDone: () => Promise<void> }) {
   const { user } = useAuth();
   const o = r.order;
@@ -127,14 +135,28 @@ function PaymentMarker({ row: r, onDone }: { row: InvoiceClearanceRow; onDone: (
   const editable = paymentMarkerEditable(user, o.status);
   return (
     <Card className="space-y-3 text-sm">
-      <h2 className="text-sm font-semibold">Payment</h2>
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="text-sm font-semibold">Payment</h2>
+        {can(user, 'acc.receipt.create') && <Link className="text-sm text-primary underline" to={`/accounts/receipts/new?partyId=${o.party.id}&orderId=${o.id}`}>Enter a receipt</Link>}
+      </div>
+      {r.basis === 'ADVANCE' && r.payment && (
+        <p role="status" aria-label="Receipts cover">
+          Receipts cover <strong>{formatINR(r.payment.covered)}</strong> of <strong>{formatINR(r.payment.required)}</strong> needed
+          {r.payment.coveredAt ? <span className="text-muted-foreground"> (covered {formatDateTime(r.payment.coveredAt)})</span> : null}
+        </p>
+      )}
+      {r.releasedAt && !r.override && r.paymentBasis && <Info label="Payment basis at release">{BASIS_TEXT[r.paymentBasis]}</Info>}
       <div className="grid gap-3 sm:grid-cols-3">
-        <Info label="Payment status"><PaymentBadge status={o.paymentStatus} /></Info>
+        <Info label="Manual marker"><PaymentBadge status={o.paymentStatus} /></Info>
         <Info label="Marked">{o.paymentStatusAt ? formatDateTime(o.paymentStatusAt) : '—'}</Info>
         <Info label="Remarks">{o.paymentStatusRemarks ?? '—'}</Info>
       </div>
       {editable && (
-        <form className="flex flex-wrap items-end gap-2 border-t border-border pt-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+        <form className="flex flex-wrap items-end gap-2 border-t border-border pt-3" aria-label="Manual marker (fallback)" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+          <div className="w-full">
+            <h3 className="text-sm font-medium">Manual marker (fallback)</h3>
+            <p className="text-xs text-muted-foreground">Posted receipts held for this order are the source for the advance. Mark the payment by hand only when a receipt cannot be entered.</p>
+          </div>
           <Field label="Mark payment" htmlFor="paymentStatus">
             <Select id="paymentStatus" value={status} onChange={(e) => setStatus(e.target.value as PaymentStatusCode)}>
               {PAYMENT_STATUS_CODES.map((s) => <option key={s} value={s}>{PAYMENT_STATUSES[s]}</option>)}

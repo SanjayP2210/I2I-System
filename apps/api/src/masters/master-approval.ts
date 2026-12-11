@@ -6,6 +6,7 @@ import { AuditService } from '../common/audit.service';
 import { AuthUser } from '../common/auth';
 import { assertVersionMatched, versionBump } from '../common/versioning';
 import { ApprovalService } from '../workflow/approval.service';
+import { PartyLedgerService } from './party-ledger';
 
 /** The masters under maker-checker, with the approval rules' document type (Approval Rules page, gap 3). */
 export const APPROVAL_MASTERS = { party: 'mst.party', item: 'mst.item', ledger: 'mst.ledger' } as const;
@@ -26,7 +27,7 @@ const delegate = (db: Prisma.TransactionClient, kind: MasterKind) => db[kind] as
  */
 @Injectable()
 export class MasterApprovalService {
-  constructor(private prisma: PrismaService, private audit: AuditService, private approvals: ApprovalService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private approvals: ApprovalService, private partyLedgers: PartyLedgerService) {}
 
   async approvalOn(db: Prisma.TransactionClient, tenantId: string): Promise<boolean> {
     const t = await db.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { settings: true } });
@@ -71,6 +72,8 @@ export class MasterApprovalService {
         data: { approvalStatus: 'APPROVED', approvedBy: u.userId, approvedAt: new Date(), rejectReason: null, ...versionBump(u) },
       });
       assertVersionMatched(res.count);
+      // 4a: an approved customer party gets its own ledger when it has none.
+      if (kind === 'party') await this.partyLedgers.ensure(tx, u.tenantId, u.userId, id);
       return { id, approvalStatus: 'APPROVED' as const };
     });
   }
