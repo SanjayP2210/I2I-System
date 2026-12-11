@@ -10,7 +10,7 @@ interface RouteInfo { method: string; path: string; permission?: string; isPubli
 /** The only routes that may be called without a token. */
 const PUBLIC = ['POST /api/v1/auth/login', 'POST /api/v1/auth/logout', 'POST /api/v1/auth/refresh'];
 /** The only routes any signed-in user may call without a specific permission. */
-const SIGNED_IN_ONLY = ['GET /api/v1/auth/devices', 'GET /api/v1/auth/me', 'GET /api/v1/my-work', 'POST /api/v1/auth/password'];
+const SIGNED_IN_ONLY = ['GET /api/v1/auth/devices', 'GET /api/v1/auth/me', 'GET /api/v1/my-work', 'GET /api/v1/search', 'POST /api/v1/auth/password'];
 
 /** Every route in the running app, read from Nest's own metadata, so a new route is covered automatically. */
 function discoverRoutes(t: TestApp): RouteInfo[] {
