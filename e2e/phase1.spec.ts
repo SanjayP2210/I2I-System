@@ -453,3 +453,52 @@ test('Phase 2d-2: challan, serial number and e-invoice', async ({ page }) => {
     await expect(page.getByRole('row').filter({ hasText: invoiceNo }).getByText('Authorised', { exact: true })).toBeVisible();
   });
 });
+
+/**
+ * Phase 3a-2 step, after the dispatches above took two pumps out of the Sample Main Store (each line from the
+ * branch's main godown, MAIN). The admin raises a stock journal adding 2 pumps found in a count, with the reason, and
+ * submits it; the second user approves it, which numbers it from the AD series and posts it. From the Stock
+ * Statement the pump row opens its Item Ledger: opening stock, the invoice and challan going out of MAIN, the journal
+ * coming in, and the closing balance of 5.
+ */
+test('Phase 3a-2: stock journal posted, item ledger from the stock statement', async ({ page }) => {
+  let journalUrl = '';
+  await test.step('the admin enters and submits a stock journal with a reason', async () => {
+    await signIn(page, 'admin', process.env.UI_ADMIN_PASSWORD!);
+    await page.goto('/stores/stock-journal');
+    await page.getByRole('button', { name: 'New' }).click();
+    await expect(page).toHaveURL(/\/stores\/stock-journal\/new$/);
+    await page.locator('#adjustReason').fill('Physical count difference');
+    await pick(page, '#item-0', 'SMP-PUMP');
+    await pick(page, '#godown-0', 'MAIN');
+    await page.locator('#dir-0').selectOption('1');
+    await page.locator('#qty-0').fill('2');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page).toHaveURL(/\/stores\/stock-journal\/[0-9a-f-]{36}$/);
+    journalUrl = new URL(page.url()).pathname;
+    await page.getByRole('button', { name: 'Submit for approval' }).click();
+    await expect(page.getByText('Submitted', { exact: true })).toBeVisible();
+  });
+
+  await test.step('the second user approves it: numbered from the AD series and posted', async () => {
+    await signIn(page, 'checker', process.env.UI_CHECKER_PASSWORD!);
+    await page.goto(journalUrl);
+    await page.getByRole('button', { name: 'Approve and post' }).click();
+    await expect(page.getByText('Posted', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Stock journal .+\/WK\/AD\/00001\/2627$/);
+    await expect(page.getByText('Increase', { exact: true })).toBeVisible();
+  });
+
+  await test.step('the Stock Statement opens the pump\'s Item Ledger with every movement and the balance', async () => {
+    await page.goto('/stores/stock-statement');
+    await page.getByRole('row').filter({ hasText: 'SMP-PUMP' }).click();
+    await expect(page).toHaveURL(/\/stores\/item-ledger\?itemId=[0-9a-f-]{36}/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Item Ledger: SMP-PUMP');
+    for (const code of ['OS', 'DC', 'AD']) {
+      await expect(page.getByRole('row').filter({ has: page.getByRole('cell', { name: code, exact: true }) }).first()).toBeVisible();
+    }
+    const outRows = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'DC', exact: true }) });
+    await expect(outRows.first().getByRole('cell', { name: 'MAIN', exact: true })).toBeVisible();
+    await expect(page.getByLabel('Totals')).toContainText('Closing 5');
+  });
+});

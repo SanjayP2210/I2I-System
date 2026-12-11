@@ -13,6 +13,8 @@ import { Info } from '../production/productionUi';
 import { ChallanStatusBadge, EinvoiceBadge, InvoiceStatusBadge, invoiceTypeName, TaxCategoryText } from './dispatchUi';
 import { canRetryEinvoice } from './challanForm';
 import { SerialEditor } from './SerialEditor';
+import { GodownPick, usePlaces } from './GodownPick';
+import { NO_PLACE } from './places';
 import { emptyInvoiceForm, formFromInvoice, formFromOrder, INVOICE_ACT_LABEL, InvoiceAct, invoiceActions, invoiceBody, InvoiceForm, invoiceLines } from './invoiceForm';
 
 /**
@@ -41,6 +43,9 @@ export default function InvoicePage() {
     enabled: editable && !!form.orderId && can(user, 'dis.invoice.create'),
   });
   const set = <K extends keyof InvoiceForm>(k: K, v: InvoiceForm[K]) => setForm((f) => ({ ...f, [k]: v }));
+  // Godowns of the branch and usable stock of the order's items (3a-2); an invoice made from a challan sends no goods itself.
+  const fromChallan = !!inv?.challanId;
+  const places = usePlaces('/dispatch/invoices', (source.data?.lines ?? []).map((l) => l.itemId), editable && !fromChallan);
 
   useEffect(() => {
     if (inv) setForm(formFromInvoice(inv));
@@ -109,7 +114,7 @@ export default function InvoicePage() {
             <Card className="overflow-x-auto p-0">
               <table className="w-full text-sm">
                 <thead className="bg-muted/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
-                  <tr><th className="px-3 py-2">#</th><th className="px-3 py-2">Item</th><th className="px-3 py-2">HSN</th><th className="px-3 py-2">Tax category</th><th className="px-3 py-2 text-right">Rate</th><th className="px-3 py-2 text-right">Ordered</th><th className="px-3 py-2 text-right">Left</th><th className="px-3 py-2">Invoice now</th></tr>
+                  <tr><th className="px-3 py-2">#</th><th className="px-3 py-2">Item</th><th className="px-3 py-2">HSN</th><th className="px-3 py-2">Tax category</th><th className="px-3 py-2 text-right">Rate</th><th className="px-3 py-2 text-right">Ordered</th><th className="px-3 py-2 text-right">Left</th><th className="px-3 py-2">Invoice now</th>{!fromChallan && <th className="px-3 py-2">From godown</th>}</tr>
                 </thead>
                 <tbody>
                   {source.data.lines.map((l) => {
@@ -125,6 +130,8 @@ export default function InvoicePage() {
                         <td className="px-3 py-2 text-right">{formatNumber(left)}</td>
                         <td className="px-3 py-2"><Input aria-label={`Quantity for line ${l.seq}`} className="w-28" type="number" min={0} max={left} step="0.0001" disabled={left <= 0}
                           value={form.qty[l.id] ?? ''} onChange={(e) => set('qty', { ...form.qty, [l.id]: e.target.value })} /></td>
+                        {!fromChallan && <td className="px-3 py-2"><GodownPick id={`godown-${l.seq}`} places={places.data} itemId={l.itemId} disabled={left <= 0} value={form.place[l.id] ?? NO_PLACE}
+                          onChange={(v) => set('place', { ...form.place, [l.id]: v })} /></td>}
                       </tr>
                     );
                   })}
@@ -204,7 +211,8 @@ function Record({ inv }: { inv: Invoice }) {
             {inv.lines.map((l) => (
               <tr key={l.id} className="border-t border-border">
                 <td className="px-3 py-2">{l.seq}</td>
-                <td className="px-3 py-2">{l.item.code}: {l.item.name}{l.serialNos ? <div className="text-xs text-muted-foreground">Serials: {l.serialNos}</div> : null}</td>
+                <td className="px-3 py-2">{l.item.code}: {l.item.name}{l.serialNos ? <div className="text-xs text-muted-foreground">Serials: {l.serialNos}</div> : null}
+                  {l.godown && <div className="text-xs text-muted-foreground">From {l.godown.code}{l.location ? ` / ${l.location.code}` : ''}</div>}</td>
                 <td className="px-3 py-2 font-mono text-xs">{l.hsn.code}</td>
                 <td className="px-3 py-2"><TaxCategoryText category={l.taxCategory} /></td>
                 <td className="px-3 py-2 text-right">{formatNumber(l.qty)} {l.uom.code}</td>

@@ -1,6 +1,7 @@
 import { ChallanAction, challanActionRefusal, ChallanStatus, einvoiceRetryRefusal, EinvoiceStatus, parseSerials } from '@erp/shared';
 import { can, PermissionHolder } from '@/lib/permissions';
 import type { Challan } from '@/lib/types';
+import { LinePlace, NO_PLACE, placeBody, placeOf } from './places';
 
 /**
  * The Dispatch Challan form (08, 10 Dispatch Challan). Against an order: the quantity per order line. Without an
@@ -11,21 +12,24 @@ export interface ChallanForm {
   lrNo: string; lrDate: string; ewayNo: string; remarks: string;
   /** Against an order: quantity per order line id; blank leaves the line off. */
   qty: Record<string, string>;
-  /** Without an order: item lines. */
-  items: { itemId: string; qty: string; rate: string }[];
+  /** Against an order: where each order line's goods leave from (blank: the branch's main godown). */
+  place: Record<string, LinePlace>;
+  /** Without an order: item lines, each with its godown and location. */
+  items: ({ itemId: string; qty: string; rate: string } & LinePlace)[];
 }
 
 const d10 = (s: string | null | undefined) => s?.slice(0, 10) ?? '';
 export const emptyChallanForm = (docDate = new Date().toISOString().slice(0, 10)): ChallanForm => ({
-  challanType: 'SAMPLE', orderId: '', partyId: '', docDate, shipToAddress: '', transporterName: '', vehicleNo: '', lrNo: '', lrDate: '', ewayNo: '', remarks: '', qty: {},
-  items: [{ itemId: '', qty: '', rate: '' }],
+  challanType: 'SAMPLE', orderId: '', partyId: '', docDate, shipToAddress: '', transporterName: '', vehicleNo: '', lrNo: '', lrDate: '', ewayNo: '', remarks: '', qty: {}, place: {},
+  items: [{ itemId: '', qty: '', rate: '', ...NO_PLACE }],
 });
 
 export const formFromChallan = (c: Challan): ChallanForm => ({
   challanType: c.challanType, orderId: c.orderId ?? '', partyId: c.partyId, docDate: d10(c.docDate), shipToAddress: c.shipToAddress ?? '', transporterName: c.transporterName ?? '',
   vehicleNo: c.vehicleNo ?? '', lrNo: c.lrNo ?? '', lrDate: d10(c.lrDate), ewayNo: c.ewayNo ?? '', remarks: c.remarks ?? '',
   qty: Object.fromEntries(c.lines.filter((l) => l.orderLineId).map((l) => [l.orderLineId as string, String(Number(l.qty))])),
-  items: c.orderId ? [] : c.lines.map((l) => ({ itemId: l.item.id, qty: String(Number(l.qty)), rate: String(Number(l.rate)) })),
+  place: Object.fromEntries(c.lines.filter((l) => l.orderLineId).map((l) => [l.orderLineId as string, placeOf(l)])),
+  items: c.orderId ? [] : c.lines.map((l) => ({ itemId: l.item.id, qty: String(Number(l.qty)), rate: String(Number(l.rate)), ...placeOf(l) })),
 });
 
 /** The body to save: order lines or item lines by type, blank optional fields left out, the rowVersion on a change. */
@@ -33,8 +37,8 @@ export function challanBody(f: ChallanForm, rowVersion?: number) {
   const opt = (v: string) => v.trim() || undefined;
   const againstOrder = f.challanType === 'AGAINST_ORDER';
   const lines = againstOrder
-    ? Object.entries(f.qty).filter(([, q]) => Number(q) > 0).map(([orderLineId, q]) => ({ orderLineId, qty: Number(q) }))
-    : f.items.filter((l) => l.itemId && Number(l.qty) > 0).map((l) => ({ itemId: l.itemId, qty: Number(l.qty), ...(l.rate.trim() ? { rate: Number(l.rate) } : {}) }));
+    ? Object.entries(f.qty).filter(([, q]) => Number(q) > 0).map(([orderLineId, q]) => ({ orderLineId, qty: Number(q), ...placeBody(f.place[orderLineId]) }))
+    : f.items.filter((l) => l.itemId && Number(l.qty) > 0).map((l) => ({ itemId: l.itemId, qty: Number(l.qty), ...(l.rate.trim() ? { rate: Number(l.rate) } : {}), ...placeBody(l) }));
   return {
     challanType: f.challanType, ...(againstOrder ? { orderId: f.orderId } : { partyId: f.partyId }), docDate: f.docDate, shipToAddress: opt(f.shipToAddress),
     transporterName: opt(f.transporterName), vehicleNo: opt(f.vehicleNo.toUpperCase()), lrNo: opt(f.lrNo), lrDate: opt(f.lrDate), ewayNo: opt(f.ewayNo), remarks: opt(f.remarks),

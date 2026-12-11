@@ -79,6 +79,8 @@ export interface User {
 export interface Branch {
   id: string; code: string; name: string; gstin: string | null; stateCode: string | null; address: string | null;
   stateId: string | null; state: { id: string; code: string; name: string; gstStateCode: string | null } | null;
+  /** The main godown (3a-2): dispatch lines start with it. */
+  godownDefaultId?: string | null; godownDefault?: { id: string; code: string; name: string } | null;
   isActive: boolean; rowVersion: number;
 }
 
@@ -279,6 +281,8 @@ export interface InvoiceLine {
   challanLineId: string | null;
   /** Dispatch serial numbers (register, slice 2d-2). */
   serials: string[];
+  /** Where the goods leave from (3a-2); null on lines saved before. */
+  godownId: string | null; locationId: string | null; godown: { id: string; code: string; name: string } | null; location: { id: string; code: string; name: string } | null;
 }
 export interface Invoice extends InvoiceRow {
   orderId: string; gstin: string; intraState: boolean; reason: string | null; approvalStep: number | null;
@@ -313,6 +317,8 @@ export interface ChallanRow {
 export interface ChallanLine {
   id: string; seq: number; orderLineId: string | null; item: { id: string; code: string; name: string }; uom: { code: string }; qty: string; rate: string; amount: string;
   description: string | null; remarks: string | null; serials: string[];
+  /** Where the goods leave from (3a-2); null on lines saved before. */
+  godownId: string | null; locationId: string | null; godown: { id: string; code: string; name: string } | null; location: { id: string; code: string; name: string } | null;
 }
 export interface Challan extends Omit<ChallanRow, 'invoices'> {
   orderId: string | null; partyId: string; shipToAddress: string | null; transporterName: string | null; lrNo: string | null; lrDate: string | null; ewayNo: string | null;
@@ -330,6 +336,6 @@ export interface InvoiceEligibleOrder { id: string; docNo: string; orderType: st
 export interface InvoiceFromOrder {
   id: string; docNo: string; status: Order['status']; orderType: string; intraState: boolean; released: boolean; suggestedType: string;
   party: { id: string; code: string; name: string }; invoiceAddress: string | null; deliveryAddress: string | null;
-  lines: { id: string; seq: number; item: { code: string; name: string }; uom: { code: string }; hsn: { code: string }; qty: string; listRate: string; discPct: string; rate: string; taxCategory: TaxCategoryCode; invoiced: number; pending: number }[];
+  lines: { id: string; seq: number; itemId: string; item: { code: string; name: string }; uom: { code: string }; hsn: { code: string }; qty: string; listRate: string; discPct: string; rate: string; taxCategory: TaxCategoryCode; invoiced: number; pending: number }[];
 }
 export interface OverrideRow { id: string; rule: string; entity: string; entityId: string; docNo: string | null; approver: string | null; reason: string; at: string }

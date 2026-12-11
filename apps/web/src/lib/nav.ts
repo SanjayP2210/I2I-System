@@ -1,4 +1,4 @@
-import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags } from 'lucide-react';
+import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
 /** One sidebar entry. `permission` is what the route needs (a list: any one of them); the sidebar, Ctrl+K and route guard all read it. */
@@ -53,6 +53,8 @@ export const NAV: NavGroup[] = [
     label: 'Stores',
     items: [
       { label: 'Stock Statement', path: '/stores/stock-statement', permission: 'sto.stock.view', icon: ClipboardList, keywords: 'stock balance quantity value godown location qc hold rejected fifo average' },
+      { label: 'Item Ledger', path: '/stores/item-ledger', permission: 'sto.stock.view', icon: ScrollText, keywords: 'item ledger stock movement in out balance drill down history' },
+      { label: 'Stock Journal', path: '/stores/stock-journal', permission: 'sto.stock_journal.view', icon: Scale, keywords: 'stock journal adjustment increase decrease count difference damage write off ad' },
       { label: 'Opening Stock', path: '/stores/opening-stock', permission: 'sto.opening_stock.view', icon: PackagePlus, keywords: 'opening stock year start go live os import excel' },
     ],
   },

@@ -19,10 +19,11 @@ const schema = z.object({
   gstin: z.string().trim().toUpperCase().refine((v) => !v || GSTIN_RE.test(v), 'GSTIN must be 15 characters, e.g. 27ABCDE1234F1Z5'),
   stateId: z.string().nullable(),
   address: z.string().trim().max(300),
+  godownDefaultId: z.string().nullable(),
   isActive: z.boolean(),
 });
 type FormValues = z.input<typeof schema>;
-const empty: FormValues = { code: '', name: '', gstin: '', stateId: null, address: '', isActive: true };
+const empty: FormValues = { code: '', name: '', gstin: '', stateId: null, address: '', godownDefaultId: null, isActive: true };
 
 export default function BranchForm() {
   const { id = 'new' } = useParams();
@@ -34,7 +35,7 @@ export default function BranchForm() {
   const b = record.data;
   const { register, control, handleSubmit, formState: { errors } } = useForm<FormValues>({
     resolver: zodResolver(schema),
-    values: b ? { code: b.code, name: b.name, gstin: b.gstin ?? '', stateId: b.stateId, address: b.address ?? '', isActive: b.isActive } : empty,
+    values: b ? { code: b.code, name: b.name, gstin: b.gstin ?? '', stateId: b.stateId, address: b.address ?? '', godownDefaultId: b.godownDefaultId ?? null, isActive: b.isActive } : empty,
   });
 
   if (!isNew && record.isLoading) return <Loading />;
@@ -58,6 +59,14 @@ export default function BranchForm() {
                 current={b?.state ?? null} label={(x: { name: string; gstStateCode: string | null }) => `${x.name}${x.gstStateCode ? ` (${x.gstStateCode})` : ''}`} />
             )} />
           </Field>
+          {!isNew && (
+            <Field label="Main godown" htmlFor="godownDefaultId" hint="Challan and invoice lines take their goods from it unless another godown is chosen; empty: the first godown by code">
+              <Controller control={control} name="godownDefaultId" render={({ field }) => (
+                <RefSelect id="godownDefaultId" endpoint="/masters/godowns" filter={{ branchId: id }} value={field.value} onChange={field.onChange} allowEmpty emptyLabel="First godown by code"
+                  current={b?.godownDefault ?? null} label={(g: { code: string; name: string }) => `${g.code} · ${g.name}`} />
+              )} />
+            </Field>
+          )}
           <Field label="Address" htmlFor="address" className="sm:col-span-2"><Textarea id="address" rows={3} {...register('address')} /></Field>
           <label className="flex items-center gap-2 text-sm sm:col-span-2"><Checkbox {...register('isActive')} /> Active (nobody works in an inactive branch; the company keeps at least one)</label>
         </fieldset>

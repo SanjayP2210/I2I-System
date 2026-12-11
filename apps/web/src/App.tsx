@@ -68,6 +68,9 @@ const OpeningStockList = lazy(() => import('@/pages/stores/OpeningStockList'));
 const OpeningStockPage = lazy(() => import('@/pages/stores/OpeningStockPage'));
 const OpeningStockImport = lazy(() => import('@/pages/stores/OpeningStockImport'));
 const StockStatement = lazy(() => import('@/pages/stores/StockStatement'));
+const ItemLedger = lazy(() => import('@/pages/stores/ItemLedger'));
+const StockJournalList = lazy(() => import('@/pages/stores/StockJournalList'));
+const StockJournalPage = lazy(() => import('@/pages/stores/StockJournalPage'));
 
 /** Route permissions match docs/07_PAGES_AND_ROUTES.md and lib/nav.ts. The server checks the same keys on every call. */
 const guard = (permission: string | readonly string[], page: ReactNode) => <RequirePerm permission={permission}>{page}</RequirePerm>;
@@ -129,6 +132,9 @@ export default function App() {
         <Route path="stores/opening-stock/import" element={guard('sto.opening_stock.create', <OpeningStockImport />)} />
         <Route path="stores/opening-stock/:id" element={guard('sto.opening_stock.view', <OpeningStockPage />)} />
         <Route path="stores/stock-statement" element={guard('sto.stock.view', <StockStatement />)} />
+        <Route path="stores/item-ledger" element={guard('sto.stock.view', <ItemLedger />)} />
+        <Route path="stores/stock-journal" element={guard('sto.stock_journal.view', <StockJournalList />)} />
+        <Route path="stores/stock-journal/:id" element={guard('sto.stock_journal.view', <StockJournalPage />)} />
         <Route path="masters/geography" element={<Navigate to="/masters/geography/states" replace />} />
         {REFERENCE.flatMap(([k, route, perm]) => [
           <Route key={k} path={`masters/${route}`} element={guard(`${perm}.view`, <RefList k={k} />)} />,

@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import { createColumnHelper } from '@tanstack/react-table';
 import { useQuery } from '@tanstack/react-query';
 import { STOCK_TYPE_CODES, STOCK_TYPES, StockType } from '@erp/shared';
@@ -29,6 +30,7 @@ const col = createColumnHelper<Row>();
 export default function StockStatement() {
   const { user } = useAuth();
   const hide = hidesCost(user);
+  const navigate = useNavigate();
   const list = useServerList<Row>('stock-statement', '/stores/stock-statement', ['godownId', 'stockType', 'usableOnly', 'asOf', 'itemId', 'locationId']);
   const godowns = useQuery({
     queryKey: ['/masters/godowns', 'filter', user?.context.branch?.id],
@@ -37,7 +39,7 @@ export default function StockStatement() {
   const GODOWN: FilterDef = { key: 'godownId', label: 'Godown', options: (godowns.data?.items ?? []).map((g) => [g.id, `${g.code} · ${g.name}`] as const) };
   const data = list.query.data as Statement | undefined;
   const columns = [
-    col.accessor('itemCode', { header: 'Item', cell: (c) => <span><span className="font-mono text-xs">{c.getValue()}</span> · {c.row.original.itemName}</span> }),
+    col.accessor('itemCode', { header: 'Item', cell: (c) => <span><span className="font-mono text-xs text-primary underline">{c.getValue()}</span> · {c.row.original.itemName}</span> }),
     col.accessor('godownCode', { header: 'Godown' }),
     col.accessor('locationCode', { header: 'Location', cell: (c) => (c.getValue() ? <span>{c.getValue()}{c.row.original.rejectedLocation && <Badge tone="danger">Rejected stock</Badge>}</span> : 'Whole godown') }),
     col.accessor('stockType', { header: 'Stock type', cell: (c) => <StockTypeBadge type={c.getValue()} /> }),
@@ -50,7 +52,7 @@ export default function StockStatement() {
   ];
   return (
     <>
-      <PageHeader title="Stock Statement" description="Stock by item, godown, location and stock type from the stock ledger; QC hold and rejected stock are not usable" />
+      <PageHeader title="Stock Statement" description="Stock by item, godown, location and stock type from the stock ledger; QC hold and rejected stock are not usable. Open a row for the item's ledger." />
       <div className="mb-2 flex flex-wrap items-end gap-3">
         <Field label="Stock as on" htmlFor="asOf"><Input id="asOf" type="date" className="w-auto" value={list.filters.asOf ?? ''} onChange={(e) => list.setFilter('asOf', e.target.value)} /></Field>
       </div>
@@ -63,7 +65,8 @@ export default function StockStatement() {
         </Card></div>
       )}
       <DataTable columns={columns} rows={data?.items ?? []} total={data?.total ?? 0} page={list.page} pageSize={list.pageSize}
-        loading={list.query.isLoading} error={list.query.error} onPageChange={list.setPage} empty="No stock in this branch for these filters." />
+        loading={list.query.isLoading} error={list.query.error} onPageChange={list.setPage}
+        onRowClick={(r) => navigate(`/stores/item-ledger?itemId=${r.itemId}`)} empty="No stock in this branch for these filters." />
     </>
   );
 }

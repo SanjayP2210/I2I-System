@@ -8,17 +8,19 @@ describe('Dispatch Challan page', () => {
   it('against an order sends order lines with a quantity; without an order, the party and item lines', () => {
     const f = { ...emptyChallanForm('2026-07-15'), challanType: 'AGAINST_ORDER', orderId: 'o1', vehicleNo: 'gj01ab1234', qty: { l1: '2', l2: '', l3: '0' } };
     expect(challanBody(f, 3)).toEqual({ challanType: 'AGAINST_ORDER', orderId: 'o1', docDate: '2026-07-15', vehicleNo: 'GJ01AB1234', lines: [{ orderLineId: 'l1', qty: 2 }], rowVersion: 3 });
-    const s = { ...emptyChallanForm('2026-07-15'), partyId: 'p1', items: [{ itemId: 'i1', qty: '1', rate: '' }, { itemId: 'i2', qty: '2', rate: '99.5' }, { itemId: '', qty: '1', rate: '' }] };
-    expect(challanBody(s)).toMatchObject({ challanType: 'SAMPLE', partyId: 'p1', lines: [{ itemId: 'i1', qty: 1 }, { itemId: 'i2', qty: 2, rate: 99.5 }] });
+    const s = { ...emptyChallanForm('2026-07-15'), partyId: 'p1', items: [{ itemId: 'i1', qty: '1', rate: '', godownId: '', locationId: '' }, { itemId: 'i2', qty: '2', rate: '99.5', godownId: 'g1', locationId: 'l1' }, { itemId: '', qty: '1', rate: '', godownId: '', locationId: '' }] };
+    expect(challanBody(s)).toMatchObject({ challanType: 'SAMPLE', partyId: 'p1', lines: [{ itemId: 'i1', qty: 1 }, { itemId: 'i2', qty: 2, rate: 99.5, godownId: 'g1', locationId: 'l1' }] });
     expect(challanBody(s)).not.toHaveProperty('orderId');
+    // A godown chosen for an order line goes with it; a blank one is the main godown (left to the server).
+    expect(challanBody({ ...f, place: { l1: { godownId: 'g2', locationId: '' } } }).lines).toEqual([{ orderLineId: 'l1', qty: 2, godownId: 'g2', locationId: null }]);
   });
 
   it('a saved challan fills the form', () => {
     const c = {
       challanType: 'AGAINST_ORDER', orderId: 'o1', partyId: 'p1', docDate: '2026-07-15T00:00:00.000Z', lrDate: null, shipToAddress: null, transporterName: 'Sample Roadways',
-      vehicleNo: null, lrNo: null, ewayNo: null, remarks: null, lines: [{ orderLineId: 'l1', qty: '2.0000', rate: '1000', item: { id: 'i1' } }],
+      vehicleNo: null, lrNo: null, ewayNo: null, remarks: null, lines: [{ orderLineId: 'l1', qty: '2.0000', rate: '1000', item: { id: 'i1' }, godownId: 'g1', locationId: null }],
     } as unknown as Challan;
-    expect(formFromChallan(c)).toMatchObject({ docDate: '2026-07-15', transporterName: 'Sample Roadways', qty: { l1: '2' }, items: [] });
+    expect(formFromChallan(c)).toMatchObject({ docDate: '2026-07-15', transporterName: 'Sample Roadways', qty: { l1: '2' }, place: { l1: { godownId: 'g1', locationId: '' } }, items: [] });
   });
 
   it('shows only the actions the status and the user allow; cancel waits for the invoice to be cancelled', () => {

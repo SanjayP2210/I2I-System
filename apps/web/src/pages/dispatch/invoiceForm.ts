@@ -1,6 +1,7 @@
 import { InvoiceAction, invoiceActionRefusal, InvoiceStatus } from '@erp/shared';
 import { can, PermissionHolder } from '@/lib/permissions';
 import type { Invoice, InvoiceFromOrder } from '@/lib/types';
+import { LinePlace, placeBody, placeOf } from './places';
 
 /** The Invoice Entry form (08 Invoice Entry): the header fields and the quantity to invoice now per order line. */
 export interface InvoiceForm {
@@ -8,11 +9,13 @@ export interface InvoiceForm {
   transportMode: string; vehicleNo: string; lrNo: string; lrDate: string; remarks: string;
   /** Quantity to invoice now, per order line id; blank leaves the line off the invoice. */
   qty: Record<string, string>;
+  /** Where each order line's goods leave from (blank: the branch's main godown); not used for an invoice made from a challan. */
+  place: Record<string, LinePlace>;
 }
 
 const d10 = (s: string | null | undefined) => s?.slice(0, 10) ?? '';
 export const emptyInvoiceForm = (docDate = new Date().toISOString().slice(0, 10)): InvoiceForm => ({
-  orderId: '', invoiceType: '', docDate, billToAddress: '', shipToAddress: '', transporterName: '', transporterGstin: '', transportMode: '', vehicleNo: '', lrNo: '', lrDate: '', remarks: '', qty: {},
+  orderId: '', invoiceType: '', docDate, billToAddress: '', shipToAddress: '', transporterName: '', transporterGstin: '', transportMode: '', vehicleNo: '', lrNo: '', lrDate: '', remarks: '', qty: {}, place: {},
 });
 
 /** The form of a saved invoice: its fields and its lines' quantities. */
@@ -20,6 +23,7 @@ export const formFromInvoice = (inv: Invoice): InvoiceForm => ({
   orderId: inv.orderId, invoiceType: inv.invoiceType, docDate: d10(inv.docDate), billToAddress: inv.billToAddress ?? '', shipToAddress: inv.shipToAddress ?? '',
   transporterName: inv.transporterName ?? '', transporterGstin: inv.transporterGstin ?? '', transportMode: inv.transportMode ?? '', vehicleNo: inv.vehicleNo ?? '',
   lrNo: inv.lrNo ?? '', lrDate: d10(inv.lrDate), remarks: inv.remarks ?? '', qty: Object.fromEntries(inv.lines.map((l) => [l.orderLineId, String(Number(l.qty))])),
+  place: Object.fromEntries(inv.lines.map((l) => [l.orderLineId, placeOf(l)])),
 });
 
 /** A new invoice starts from the order: its suggested type, its addresses and every line's quantity still left to invoice. */
@@ -29,7 +33,7 @@ export const formFromOrder = (f: InvoiceForm, s: InvoiceFromOrder): InvoiceForm 
 });
 
 /** The lines to send: only those with a positive quantity. */
-export const invoiceLines = (f: InvoiceForm) => Object.entries(f.qty).filter(([, q]) => Number(q) > 0).map(([orderLineId, q]) => ({ orderLineId, qty: Number(q) }));
+export const invoiceLines = (f: InvoiceForm) => Object.entries(f.qty).filter(([, q]) => Number(q) > 0).map(([orderLineId, q]) => ({ orderLineId, qty: Number(q), ...placeBody(f.place[orderLineId]) }));
 
 /** The body to save: blank optional fields left out, the transporter GSTIN in capitals, the rowVersion on a change. */
 export function invoiceBody(f: InvoiceForm, rowVersion?: number) {
