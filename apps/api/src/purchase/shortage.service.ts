@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import {
-  computeShortage, OPEN_INDENT_STATUSES, requiredQty, round, SHORTAGE_CALCULATED, SHORTAGE_STATUSES, ShortageDemand, ShortageLevel, ShortageLine, ShortageStatus, ShortageSupply,
+  computeShortage, OPEN_INDENT_STATUSES, openPoSupply, requiredQty, round, SHORTAGE_CALCULATED, SHORTAGE_STATUSES, ShortageDemand, ShortageLevel, ShortageLine, ShortageStatus, ShortageSupply,
 } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
@@ -42,8 +42,8 @@ export interface CalcOptions {
 /**
  * Material Shortage List (08, 06 Purchase step 1). Reads what the orders of the branch still need from their order BOMs
  * (authorised or in production; required = quantity per unit x the product quantity not yet produced, plus scrap), usable
- * stock from the stock ledger less active order blocks, open purchase orders (openPurchaseOrders: none until Phase 3c),
- * open indents (draft, submitted or authorised, less what is already on a PO), and the minimum stock levels of the
+ * stock from the stock ledger less active order blocks, open purchase orders (authorised, not yet received; 3c),
+ * open indents (draft, submitted or authorised, less what is on authorised POs), and the minimum stock levels of the
  * branch's godowns, and works the list out with computeShortage. Stock is shared across all open orders of the branch;
  * the list shows the working year's orders in the user's scope.
  */
@@ -52,22 +52,34 @@ export class ShortageService {
   constructor(private prisma: PrismaService, private ledger: StockLedgerService, readonly audit: AuditService, private events: EventEmitter2) {}
 
   /**
-   * Quantity on open purchase orders by item and order. Phase 3c adds pur_po: this then reads PO lines that are
-   * authorised and not fully received (qty - grn_qty). Until then there are none.
+   * Quantity on open purchase orders by item and order (3c): lines of authorised POs of the branch not yet fully
+   * received (qty - grn_qty), through the pure rule openPoSupply. A line from an indent is for the indent's order (a
+   * minimum-stock line for stock); a line added by hand is for the PO's order, or for stock.
    */
-  async openPurchaseOrders(_db: Db, _tenantId: string, _branchId: string, _itemIds: string[]): Promise<ShortageSupply[]> {
-    return [];
+  async openPurchaseOrders(db: Db, tenantId: string, branchId: string, itemIds: string[]): Promise<ShortageSupply[]> {
+    if (!itemIds.length) return [];
+    const lines = await db.purchaseOrderLine.findMany({
+      where: { tenantId, itemId: { in: itemIds }, doc: { branchId, status: 'AU' } },
+      select: { itemId: true, qty: true, grnQty: true, doc: { select: { status: true, orderId: true } }, indentLine: { select: { source: true, doc: { select: { orderId: true } } } } },
+    });
+    return openPoSupply(lines.map((l) => ({
+      itemId: l.itemId, qty: num(l.qty), grnQty: num(l.grnQty), status: l.doc.status,
+      orderId: l.indentLine ? (l.indentLine.source === 'MIN_STOCK' ? null : l.indentLine.doc.orderId) : l.doc.orderId,
+    })));
   }
 
-  /** Quantity on open indents (draft, submitted, authorised) not yet on a purchase order, by item and order. */
+  /**
+   * Quantity on open indents (draft, submitted, authorised) not yet on an authorised purchase order, by item and order.
+   * A draft or submitted PO does not take it off the indent yet: until the PO is authorised it stays "on indent".
+   */
   async openIndents(db: Db, tenantId: string, branchId: string, itemIds: string[], excludeIndentId?: string): Promise<ShortageSupply[]> {
     if (!itemIds.length) return [];
     const lines = await db.indentLine.findMany({
       where: { tenantId, itemId: { in: itemIds }, doc: { branchId, status: { in: [...OPEN_INDENT_STATUSES] }, ...(excludeIndentId ? { id: { not: excludeIndentId } } : {}) } },
-      select: { itemId: true, qty: true, poQty: true, source: true, doc: { select: { orderId: true } } },
+      select: { itemId: true, qty: true, poAuthQty: true, source: true, doc: { select: { orderId: true } } },
     });
     // A minimum-stock line is for stock, not for the indent's order.
-    return lines.map((l) => ({ itemId: l.itemId, orderId: l.source === 'MIN_STOCK' ? null : l.doc.orderId, qty: round(num(l.qty) - num(l.poQty), 4) }));
+    return lines.map((l) => ({ itemId: l.itemId, orderId: l.source === 'MIN_STOCK' ? null : l.doc.orderId, qty: round(num(l.qty) - num(l.poAuthQty), 4) }));
   }
 
   /** Usable stock by item in the branch, less active order blocks (stock already promised). */

@@ -15,8 +15,10 @@ import { StockLedgerService } from '../stores/stock-ledger.service';
 import { ShortageRow, ShortageService } from './shortage.service';
 import { fail, IndentService } from './indent.service';
 import { RequisitionService } from './requisition.service';
+import { PoLineRow, PurchaseOrderService } from './purchase-order.service';
 import {
-  ActDto, IndentDto, IndentListQuery, RaiseIndentDto, RequisitionDto, RequisitionListQuery, ShortageQuery, StockLevelDto, StockLevelQuery, UpdateIndentDto,
+  ActDto, FromIndentsDto, IndentDto, IndentListQuery, PendingIndentQuery, PoDto, PoLinesQuery, PoListQuery, RaiseIndentDto, RequisitionDto, RequisitionListQuery, ShortageQuery,
+  StockLevelDto, StockLevelQuery, UpdateIndentDto, UpdatePoDto,
   UpdateRequisitionDto, UpdateStockLevelDto,
 } from './purchase.dto';
 
@@ -144,15 +146,50 @@ export class RequisitionController {
   @Post(':id/cancel') @HttpCode(200) @RequirePerm('sto.requisition.cancel') cancel(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: ActDto) { return this.svc.act(u, ctx, id, 'cancel', d); }
 }
 
+
+@ApiTags('purchase')
+@Controller('purchase/orders')
+export class PurchaseOrderController {
+  constructor(private svc: PurchaseOrderService) {}
+
+  /** ?status (SB: Pending Authorisation, oldest first), vendorId, orderId, q (number, reference, machine, vendor, order or item). */
+  @Get() @RequirePerm('pur.po.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: PoListQuery) { return this.svc.list(u, ctx, q); }
+  /** Approved indent lines of the branch not yet fully on a PO, with the vendor the price master suggests. */
+  @Get('pending-indents') @RequirePerm('pur.po.create') pending(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: PendingIndentQuery) { return this.svc.pending(u, ctx, q); }
+  /** Draft POs from pending indent lines, one per vendor (chosen, else suggested by the price master); partial quantities allowed. */
+  @Post('from-indents') @RequirePerm('pur.po.create') fromIndents(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Body() d: FromIndentsDto) { return this.svc.fromIndents(u, ctx, d); }
+  @Get(':id') @RequirePerm('pur.po.view') get(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string) { return this.svc.get(u, ctx, id); }
+  @Post() @RequirePerm('pur.po.create') create(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Body() d: PoDto) { return this.svc.create(u, ctx, d); }
+  @Put(':id') @RequirePerm('pur.po.edit') update(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: UpdatePoDto) { return this.svc.update(u, ctx, id, d); }
+  @Post(':id/submit') @HttpCode(200) @RequirePerm('pur.po.edit') submit(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: ActDto) { return this.svc.act(u, ctx, id, 'submit', d); }
+  /** Approves through the Approval Rules (amount bands); the last approval authorises it and raises po.approved after the commit. */
+  @Post(':id/approve') @HttpCode(200) @RequirePerm('pur.po.approve') approve(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: ActDto) { return this.svc.act(u, ctx, id, 'approve', d); }
+  @Post(':id/reject') @HttpCode(200) @RequirePerm('pur.po.approve') reject(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: ActDto) { return this.svc.act(u, ctx, id, 'reject', d); }
+  /** Cancels with a reason; its quantity goes back to the indents and the shortage list. */
+  @Post(':id/cancel') @HttpCode(200) @RequirePerm('pur.po.cancel') cancel(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: ActDto) { return this.svc.act(u, ctx, id, 'cancel', d); }
+}
+
+@ApiTags('purchase')
+@Controller('purchase/po-lines')
+export class PoLinesController {
+  constructor(private svc: PurchaseOrderService) {}
+
+  /** Purchase Lines View: ?vendorId, itemId, orderId, status, pendingOnly, overdue, from, to, q; summary of ordered, received, pending and overdue. */
+  @Get() @RequirePerm('pur.po.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: PoLinesQuery) { return this.svc.lines(u, ctx, q); }
+  @Get('export') @RequirePerm('pur.po.export')
+  export(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: PoLinesQuery) {
+    return exportList<PoLineRow>(this.svc.audit, u, 'po-lines', this.svc.lineColumns(u), (take) => this.svc.lineRows(u, ctx, q, take), q);
+  }
+}
 /**
  * PurchaseModule (04, C): the Material Shortage List, indents (manual, from shortage, from minimum stock, from a
  * requisition, and automatic on order confirmation), minimum stock levels, and Stores' requisitions (they make indents,
- * so they live beside them; the routes are /stores/requisitions). Phase 3c adds purchase orders.
+ * so they live beside them; the routes are /stores/requisitions); purchase orders and the Purchase Lines View (3c).
  */
 @Module({
   imports: [MastersModule, StoresModule],
-  providers: [ShortageService, IndentService, RequisitionService, StockLevelService],
-  controllers: [ShortageController, IndentController, StockLevelController, RequisitionController],
-  exports: [ShortageService, IndentService],
+  providers: [ShortageService, IndentService, RequisitionService, StockLevelService, PurchaseOrderService],
+  controllers: [ShortageController, IndentController, StockLevelController, RequisitionController, PurchaseOrderController, PoLinesController],
+  exports: [ShortageService, IndentService, PurchaseOrderService],
 })
 export class PurchaseModule {}

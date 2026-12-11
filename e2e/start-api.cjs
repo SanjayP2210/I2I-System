@@ -46,6 +46,8 @@ async function main() {
   await db.item.create({ data: { tenantId: tenant.id, code: 'SMP-PUMP', name: 'Sample Monoblock Pump 2 HP', uomId: nos.id, hsnId: hsn.id, salesRate: 18500, purchaseRate: 12000 } });
   // A sample GSTIN, so the slice 2d-2 invoice needs an IRN (B2B) from the test GSP.
   await db.party.create({ data: { tenantId: tenant.id, code: 'SMP-CUST', name: 'Sample Textiles Pvt Ltd', type: 'CUSTOMER', stateId: gujarat.id, gstin: '24AABCS9999K1Z1' } });
+  // Phase 3c: a supplier in the branches' state (CGST and SGST on its purchase orders).
+  await db.party.create({ data: { tenantId: tenant.id, code: 'SMP-VEND', name: 'Sample Castings Supplier', type: 'VENDOR', stateId: gujarat.id, gstin: '24AABCS8888L1Z2' } });
   // Phase 3a sample data: a godown in the Sample Works branch, for the opening stock the dispatch steps take from.
   await db.godown.create({ data: { tenantId: tenant.id, branchId: works.id, code: 'MAIN', name: 'Sample Main Store' } });
   const adminRole = await db.role.findFirstOrThrow({ where: { tenantId: tenant.id, key: 'admin' } });

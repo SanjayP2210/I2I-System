@@ -21,7 +21,9 @@ const EXPECTED: Record<string, string[]> = {
   'invoice.issued': [], // AccountsModule open item (Phase 4), ServiceModule warranty (Phase 5); e-invoice is queued in the approval transaction
   // Phase 3b events.
   'shortage.calculated': ['IndentService.onShortageCalculated'], // draft indents for a confirmed order's short lines
-  'indent.approved': [], // PurchaseModule draft POs by vendor (Phase 3c)
+  'indent.approved': [], // draft POs are made by Purchase from Pending indents (3c: POST /purchase/orders/from-indents)
+  // Phase 3c events.
+  'po.approved': [], // StoresModule GRN from the PO (GRN slice)
 };
 
 type Cls = new (...a: never[]) => object;

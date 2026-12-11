@@ -55,8 +55,10 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Material Shortage List (built 3b) | /purchase/shortage | PurchaseModule | purchase (production and stores view) | 3 |
 | Indent List (built 3b) | /purchase/indents, /purchase/indents/:id (new: a manual indent) | PurchaseModule | purchase, production | 3 |
 | Minimum Stock Levels (built 3b) | /purchase/stock-levels | PurchaseModule | purchase, stores (production views) | 3 |
-| Purchase Order | /purchase/orders | PurchaseModule | purchase | 3 |
-| Purchase Lines View | /purchase/lines | PurchaseModule | purchase | 3 |
+| Purchase Order (built 3c: list, form with Pending indents, record view) | /purchase/orders, /purchase/orders/new, /purchase/orders/:id | PurchaseModule | purchase | 3 |
+| PO Pending Authorisation (built 3c: the list filtered to submitted POs) | /purchase/orders/pending (opens /purchase/orders?status=SB) | PurchaseModule | purchase, approvers | 3 |
+| Pending Indents (built 3c: approved indent lines to draft POs by vendor) | /purchase/orders/from-indents | PurchaseModule | purchase | 3 |
+| Purchase Lines View (built 3c) | /purchase/po-lines | PurchaseModule | purchase | 3 |
 
 ### D. Stores and Quality
 
@@ -137,6 +139,7 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Voucher Types (built 3a) | /masters/voucher-types | ReferenceMastersModule | admin (stores, purchase, billing view) | 3 |
 | Machines | /masters/machines | ReferenceMastersModule | admin, sales, service | 1 |
 | Item Master | /masters/items | MastersModule | admin, design, stores, purchase | 1 |
+| Vendor Price Master (built 3c) | /masters/vendor-prices, /masters/vendor-prices/:id | MastersModule | admin, purchase | 3 |
 | User Master | /admin/users | UsersModule | admin | 1 |
 | Role Master | /admin/roles | RolesModule | admin | 1 |
 | Registered Devices | /admin/devices | DevicesModule | admin | 1 |
@@ -152,6 +155,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 
 ## What is built
+
+Phase 3c (built 2026-12-11, purchase order): Vendor Price Master `/masters/vendor-prices` (vendor, item, unit, currency, rate unless hidden, from quantity, valid from and to, vendor part code, approval status; filters vendor, item, valid on, approval and active; export) and `/masters/vendor-prices/new`, `/:id` (Save and submit for approval or keep as draft; Approve and Reject with a reason for another user). Purchase Orders `/purchase/orders` (number, date, vendor, type, ref no, order, machine, required by (overdue in words), quantity, total unless hidden, QC, entered and authorised by, status; status filter), PO Pending Authorisation `/purchase/orders/pending` (the list of submitted POs with the role each waits for and when it was submitted), `/purchase/orders/new` and `/purchase/orders/:id` (the form while draft or rejected: vendor, address, PO type, tax type, QC type, ref no and date, required and delivery dates, currency and rate, payment terms, sales order, machine details; lines with item, quantity, rate (blank: the vendor price), discount, delivery days, remarks; a Pending indents panel that adds approved indent lines with the quantity left or less; business terms; otherwise the record with Submit for approval, Approve, Reject and Cancel with a reason, lines with their indent, received quantity and due date, the tax summary and totals). Pending Indents `/purchase/orders/from-indents` (approved indent lines with what is left and the suggested vendor; tick, set quantity or vendor, Make draft POs: one per vendor). Purchase Lines View `/purchase/po-lines` (PO, date, vendor, item, order, indent, ordered, received, pending, rate unless hidden, delivery date with overdue, status; filters vendor, item, dates, status, pending only, overdue; totals; export). Sidebar: Purchase Orders, PO Pending Authorisation, Pending Indents and Purchase Lines View under Purchase; Vendor Price Master under Masters. PDF print of the PO is later.
 
 Phase 3a-2 (built 2026-12-11, godown and journal): Stock Journal `/stores/stock-journal`, `/stores/stock-journal/new`, `/stores/stock-journal/:id` (date, reason for the adjustment, lines by item, godown, location, stock type, Increase or Decrease, quantity and, for an increase, rate; the record view with Submit, Approve and post, Reject, Cancel), Item Ledger `/stores/item-ledger?itemId=` (opened from a Stock Statement row: date, voucher, document link, in, out, balance, type, godown, location, rate and value unless hidden; item, from and to dates, godown, stock type and voucher type filters; opening, in, out and closing totals; Export). Challan and invoice lines get a "From godown" picker (main godown by default, each godown and location with the item's usable stock); the record shows the godown. The Branch form gets Main godown.
 

@@ -1257,6 +1257,223 @@
         ]
       }
     },
+    "/api/v1/masters/vendor-prices": {
+      "get": {
+        "operationId": "VendorPriceController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "masters"
+        ]
+      },
+      "post": {
+        "operationId": "VendorPriceController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VendorPriceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "masters"
+        ]
+      }
+    },
+    "/api/v1/masters/vendor-prices/export": {
+      "get": {
+        "operationId": "VendorPriceController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "masters"
+        ]
+      }
+    },
+    "/api/v1/masters/vendor-prices/best": {
+      "get": {
+        "operationId": "VendorPriceController_best",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "masters"
+        ]
+      }
+    },
+    "/api/v1/masters/vendor-prices/{id}": {
+      "get": {
+        "operationId": "VendorPriceController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "masters"
+        ]
+      },
+      "put": {
+        "operationId": "VendorPriceController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateVendorPriceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "masters"
+        ]
+      }
+    },
+    "/api/v1/masters/vendor-prices/{id}/submit": {
+      "post": {
+        "operationId": "VendorPriceController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VendorPriceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "masters"
+        ]
+      }
+    },
+    "/api/v1/masters/vendor-prices/{id}/approve": {
+      "post": {
+        "operationId": "VendorPriceController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VendorPriceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "masters"
+        ]
+      }
+    },
+    "/api/v1/masters/vendor-prices/{id}/reject": {
+      "post": {
+        "operationId": "VendorPriceController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VendorPriceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "masters"
+        ]
+      }
+    },
     "/api/v1/masters/countries/export": {
       "get": {
         "operationId": "Masters_countries_Controller_export",
@@ -7647,6 +7864,294 @@
           "stores"
         ]
       }
+    },
+    "/api/v1/purchase/orders": {
+      "get": {
+        "operationId": "PurchaseOrderController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "purchase"
+        ]
+      },
+      "post": {
+        "operationId": "PurchaseOrderController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "purchase"
+        ]
+      }
+    },
+    "/api/v1/purchase/orders/pending-indents": {
+      "get": {
+        "operationId": "PurchaseOrderController_pending",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "purchase"
+        ]
+      }
+    },
+    "/api/v1/purchase/orders/from-indents": {
+      "post": {
+        "operationId": "PurchaseOrderController_fromIndents",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FromIndentsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "purchase"
+        ]
+      }
+    },
+    "/api/v1/purchase/orders/{id}": {
+      "get": {
+        "operationId": "PurchaseOrderController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "purchase"
+        ]
+      },
+      "put": {
+        "operationId": "PurchaseOrderController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "purchase"
+        ]
+      }
+    },
+    "/api/v1/purchase/orders/{id}/submit": {
+      "post": {
+        "operationId": "PurchaseOrderController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "purchase"
+        ]
+      }
+    },
+    "/api/v1/purchase/orders/{id}/approve": {
+      "post": {
+        "operationId": "PurchaseOrderController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "purchase"
+        ]
+      }
+    },
+    "/api/v1/purchase/orders/{id}/reject": {
+      "post": {
+        "operationId": "PurchaseOrderController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "purchase"
+        ]
+      }
+    },
+    "/api/v1/purchase/orders/{id}/cancel": {
+      "post": {
+        "operationId": "PurchaseOrderController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "purchase"
+        ]
+      }
+    },
+    "/api/v1/purchase/po-lines": {
+      "get": {
+        "operationId": "PoLinesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "purchase"
+        ]
+      }
+    },
+    "/api/v1/purchase/po-lines/export": {
+      "get": {
+        "operationId": "PoLinesController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "purchase"
+        ]
+      }
     }
   },
   "info": {
@@ -7747,6 +8252,18 @@
         "properties": {}
       },
       "UpdateLedgerDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "VendorPriceDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateVendorPriceDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "VendorPriceActDto": {
         "type": "object",
         "properties": {}
       },
@@ -7935,6 +8452,18 @@
         "properties": {}
       },
       "UpdateRequisitionDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "FromIndentsDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "PoDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdatePoDto": {
         "type": "object",
         "properties": {}
       }

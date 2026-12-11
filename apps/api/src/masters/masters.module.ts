@@ -12,6 +12,7 @@ import { assertVersionMatched, versionBump } from '../common/versioning';
 import { MasterApprovalService } from './master-approval';
 import { ExportColumn, exportList, SavedFilterDto, SavedFiltersService } from '../common/list-tools';
 import { partyScope, scopeUserIds } from '../common/sales-scope';
+import { VendorPriceController, VendorPriceService } from './vendor-price';
 
 export const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
@@ -395,5 +396,5 @@ export class MastersController {
   @Post('ledgers/:id/reject') @HttpCode(200) @RequirePerm('mst.ledger.approve') rejectledger(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: RejectDto) { return this.approval.reject(u, 'ledger', id, d.rowVersion, d.reason); }
 }
 
-@Module({ providers: [MastersService, MasterApprovalService, SavedFiltersService], controllers: [MastersController], exports: [MasterApprovalService, MastersService] })
+@Module({ providers: [MastersService, MasterApprovalService, SavedFiltersService, VendorPriceService], controllers: [MastersController, VendorPriceController], exports: [MasterApprovalService, MastersService, VendorPriceService] })
 export class MastersModule {}

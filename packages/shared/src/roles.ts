@@ -59,6 +59,7 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'pur.shortage': ['purchase'],
   'pur.indent': ['purchase', 'production'],
   'pur.po': ['purchase'],
+  'mst.vendor_price': ['purchase'],
   'pur.stock_level': ['purchase', 'stores'],
   'sto.gate_pass': ['stores'],
   'sto.grn': ['stores'],
@@ -98,7 +99,9 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
  * HSN codes, a Party form the cities and payment terms, a Godown pick list the godowns.
  */
 const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
-  'ord.order': ['sales'],
+  // 3c: Purchase names the sales order a PO serves and picks the vendor from the parties.
+  'ord.order': ['sales', 'purchase'],
+  'mst.party': ['purchase'],
   'mst.geography': ['sales', 'accounts', 'purchase'],
   'mst.currency': ['sales', 'purchase'],
   'mst.payment_term': ['sales', 'purchase'],
