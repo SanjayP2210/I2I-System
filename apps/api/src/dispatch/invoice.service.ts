@@ -24,6 +24,8 @@ import { StockLedgerService } from '../stores/stock-ledger.service';
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | PrismaService;
+/** The godown and location a line's goods leave from (3a-2). */
+const PLACE = { godown: { select: { id: true, code: true, name: true } }, location: { select: { id: true, code: true, name: true } } } as const;
 
 /** Raised after the commit when an invoice is issued (approved and numbered) (04 Events); Phase 4 posts the receivable. */
 export const INVOICE_ISSUED = 'invoice.issued';
@@ -103,7 +105,7 @@ export class InvoiceService {
         shipTo: { select: { id: true, code: true, name: true, gstin: true } },
         branch: { select: { id: true, code: true, name: true, gstin: true } },
         order: { select: { id: true, docNo: true, status: true, orderType: true, poNo: true } }, challan: { select: { id: true, docNo: true, status: true } },
-        lines: { include: { item: { select: { id: true, code: true, name: true } }, uom: { select: { code: true } }, hsn: { select: { code: true } }, orderLine: { select: { seq: true, qty: true } } }, orderBy: { seq: 'asc' } },
+        lines: { include: { item: { select: { id: true, code: true, name: true } }, uom: { select: { code: true } }, hsn: { select: { code: true } }, orderLine: { select: { seq: true, qty: true } }, ...PLACE }, orderBy: { seq: 'asc' } },
       },
     });
     const ids = [row.enteredBy, row.authBy].filter(Boolean) as string[];
@@ -135,7 +137,7 @@ export class InvoiceService {
       invoiceAddress: order.invoiceAddress, deliveryAddress: order.deliveryAddress, released: ['RELEASED', 'OVERRIDDEN'].includes(order.invoiceClearance?.status ?? ''),
       suggestedType: order.orderType === 'PR_FR' || order.orderType === 'PR_WEB_FR' ? 'FREE_REPLACEMENT' : order.orderType === 'BUS_SUP' ? 'GST_SERVICE' : order.intraState ? 'GST_TAX' : 'GST_OGS',
       lines: order.lines.map((l) => ({
-        id: l.id, seq: l.seq, item: { code: l.item.code, name: l.item.name }, uom: l.uom, hsn: { code: l.hsn.code }, qty: l.qty, listRate: l.listRate, discPct: l.discPct, rate: l.rate,
+        id: l.id, seq: l.seq, itemId: l.itemId, item: { code: l.item.code, name: l.item.name }, uom: l.uom, hsn: { code: l.hsn.code }, qty: l.qty, listRate: l.listRate, discPct: l.discPct, rate: l.rate,
         taxCategory: effectiveTaxCategory(l.hsn.taxCategory, l.item.taxCategory),
         invoiced: held.get(l.id) ?? 0, pending: invoiceablePending(num(l.qty), held.get(l.id) ?? 0),
       })),
@@ -199,7 +201,7 @@ export class InvoiceService {
     const settings = await this.settings(tx, tenantId);
     const challanWhy = invoiceChallanRefusal(settings.challanRequiredBeforeInvoice, !!dto.challanId);
     if (challanWhy) throw fail('CHALLAN_REQUIRED', challanWhy, 'challanId');
-    let challanLines: { id: string; orderLineId: string | null }[] = [];
+    let challanLines: { id: string; orderLineId: string | null; godownId: string | null; locationId: string | null }[] = [];
     if (dto.challanId) {
       const ch = await tx.challan.findFirst({ where: { id: dto.challanId, tenantId, branchId: ctx.branchId }, include: { lines: true } });
       if (!ch || ch.orderId !== order.id) throw fail('CHALLAN_NOT_ON_ORDER', `The challan is not a challan of order ${order.docNo}`, 'challanId');
@@ -228,6 +230,9 @@ export class InvoiceService {
       const why = invoiceQtyRefusal(l.qty, invoiceablePending(num(ol.qty), held.get(ol.id) ?? 0));
       if (why) throw fail('QTY_ABOVE_PENDING', `Order line ${ol.seq}: ${why}`);
       await this.masters.assertUsable(tx, 'item', tenantId, ol.itemId);
+      // Where the goods leave from: the challan's line when made from a challan (it sent them), else chosen or the main godown.
+      const cl = challanLines.find((c) => c.orderLineId === ol.id);
+      const place = cl ? { godownId: cl.godownId, locationId: cl.locationId } : await this.stock.dispatchPlace(tx, tenantId, ctx.branchId, l, `Line ${i + 1}`);
       const { tax } = await hsnRateOn(tx, tenantId, ol.hsnId, docDate);
       // 01 #41: the item's tax category overrides its HSN code's; a line that is not Taxable carries 0% GST.
       const [hsn, item] = await Promise.all([
@@ -239,7 +244,7 @@ export class InvoiceService {
       const input = { qty: l.qty, listRate: num(ol.listRate), discPct: num(ol.discPct), gstRate: t.gstRate };
       out.push({
         tenantId, seq: i + 1, orderLineId: ol.id, itemId: ol.itemId, uomId: ol.uomId, hsnId: ol.hsnId, description: l.description ?? ol.description ?? null,
-        serialNos: l.serialNos?.trim() || null, remarks: l.remarks ?? null, challanLineId: challanLines.find((c) => c.orderLineId === ol.id)?.id ?? null, taxCategory, ...input, rate: t.rate, amount: t.amount, cgstAmount: t.cgstAmount, sgstAmount: t.sgstAmount, igstAmount: t.igstAmount,
+        serialNos: l.serialNos?.trim() || null, remarks: l.remarks ?? null, challanLineId: cl?.id ?? null, ...place, taxCategory, ...input, rate: t.rate, amount: t.amount, cgstAmount: t.cgstAmount, sgstAmount: t.sgstAmount, igstAmount: t.igstAmount,
         createdBy: u.userId, updatedBy: u.userId,
       });
     }
@@ -337,7 +342,7 @@ export class InvoiceService {
             await this.stock.dispatch(tx, u, {
               branchId: before.branchId, fyCode: before.fyCode, txnDate: before.docDate, voucherCode: before.invoiceType === 'GST_SERVICE' ? VOUCHER.SERVICE_INVOICE : VOUCHER.INVOICE,
               docType: INVOICE_DOC.docType, docId: id, docNo, orderId: before.orderId,
-              lines: lines.map((l) => ({ lineId: l.id, itemId: l.itemId, qty: num(l.qty), orderLineId: l.orderLineId })),
+              lines: lines.map((l) => ({ lineId: l.id, itemId: l.itemId, qty: num(l.qty), orderLineId: l.orderLineId, godownId: l.godownId, locationId: l.locationId })),
             });
           }
           data = { status: 'AU', docNo, authBy: u.userId, authAt: now, approverIds, reason: null };
@@ -347,7 +352,11 @@ export class InvoiceService {
         case 'reject': data = { status: 'RJ', reason }; break;
         case 'cancel':
           // Goods the invoice sent itself come back into stock; a challan's goods stay out with the challan.
-          if (before.status === 'AU') await this.stock.reverse(tx, u, INVOICE_DOC.docType, id, `Invoice ${before.docNo} cancelled: ${reason}`);
+          // The order's blocks it used up are blocked again (3a-2).
+          if (before.status === 'AU') {
+            await this.stock.reverse(tx, u, INVOICE_DOC.docType, id, `Invoice ${before.docNo} cancelled: ${reason}`);
+            await this.stock.restoreBlocks(tx, u, INVOICE_DOC.docType, id, `Invoice ${before.docNo} cancelled: ${reason}`);
+          }
           data = { status: 'CN', reason };
           break;
       }

@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
-  DEFAULT_SETTINGS, issueCost, isUsableStock, round, STOCK_TYPES, StockEffect, StockMove, StockType, StockValuation, TenantSettings, valuate, Valuation,
+  blocksRestorable, blockUse, defaultDispatchGodown, DEFAULT_SETTINGS, issueCost, isUsableStock, round, STOCK_TYPES, StockEffect, StockMove, StockType, StockValuation, TenantSettings, valuate, Valuation,
 } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
@@ -37,7 +37,7 @@ export interface PostInput {
   remarks?: string | null;
 }
 
-export interface DispatchLine { lineId: string; itemId: string; qty: number; orderLineId?: string | null }
+export interface DispatchLine { lineId: string; itemId: string; qty: number; orderLineId?: string | null; godownId?: string | null; locationId?: string | null }
 
 export interface BalanceFilter { itemId?: string; godownId?: string; locationId?: string; stockType?: string; asOf?: Date; itemIds?: string[] }
 
@@ -146,7 +146,7 @@ export class StockLedgerService {
   }
 
   /** Stock of one bucket (item, godown, location, stock type) in a branch. */
-  private async bucketQty(db: Db, tenantId: string, b: { branchId: string; itemId: string; godownId: string; locationId: string | null; stockType: string }) {
+  async bucketQty(db: Db, tenantId: string, b: { branchId: string; itemId: string; godownId: string; locationId: string | null; stockType: string }) {
     const s = await db.stockLedger.aggregate({ where: { tenantId, branchId: b.branchId, itemId: b.itemId, godownId: b.godownId, locationId: b.locationId, stockType: b.stockType }, _sum: { qtyIn: true, qtyOut: true } });
     return round(num(s._sum.qtyIn) - num(s._sum.qtyOut), 4);
   }
@@ -156,10 +156,73 @@ export class StockLedgerService {
     return tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${`${tenantId}:${itemId}`}))`;
   }
 
-  /** Usable stock of an item in a branch (optionally one godown): fresh, outside rejected-stock locations. */
-  async usable(tenantId: string, branchId: string, itemId: string, db: Db = this.prisma, godownId?: string): Promise<number> {
-    const s = await db.stockLedger.aggregate({ where: { tenantId, branchId, itemId, ...(godownId ? { godownId } : {}), ...USABLE }, _sum: { qtyIn: true, qtyOut: true } });
+  /** Usable stock of an item in a branch (optionally one godown, or one location of it): fresh, outside rejected-stock locations. */
+  async usable(tenantId: string, branchId: string, itemId: string, db: Db = this.prisma, godownId?: string, locationId?: string | null): Promise<number> {
+    const s = await db.stockLedger.aggregate({
+      where: { tenantId, branchId, itemId, ...(godownId ? { godownId } : {}), ...(locationId ? { locationId } : {}), ...USABLE },
+      _sum: { qtyIn: true, qtyOut: true },
+    });
     return round(num(s._sum.qtyIn) - num(s._sum.qtyOut), 4);
+  }
+
+  /**
+   * Checks where a document line keeps or takes its stock: a godown of the document's branch (GODOWN_NOT_IN_BRANCH),
+   * active, and a location of that godown (LOCATION_NOT_IN_GODOWN), active. `usableOnly` also refuses a rejected-stock
+   * location (dispatch takes usable stock only).
+   */
+  async assertPlace(db: Db, tenantId: string, branchId: string, godownId: string, locationId: string | null | undefined, at: string, usableOnly = false) {
+    const godown = await db.godown.findFirst({ where: { id: godownId, tenantId } });
+    if (!godown) throw new NotFoundException(`${at}: godown not found`);
+    if (godown.branchId !== branchId) throw fail('GODOWN_NOT_IN_BRANCH', `${at}: godown ${godown.code} belongs to another branch`);
+    if (!godown.isActive) throw fail('GODOWN_INACTIVE', `${at}: godown ${godown.code} is inactive`);
+    if (!locationId) return { godown, location: null };
+    const location = await db.location.findFirst({ where: { id: locationId, tenantId } });
+    if (!location) throw new NotFoundException(`${at}: location not found`);
+    if (location.godownId !== godown.id) throw fail('LOCATION_NOT_IN_GODOWN', `${at}: location ${location.code} is not in godown ${godown.code}`);
+    if (!location.isActive) throw fail('LOCATION_INACTIVE', `${at}: location ${location.code} is inactive`);
+    if (usableOnly && location.isRejected) throw fail('LOCATION_REJECTED', `${at}: location ${location.code} holds rejected stock, which is never dispatched`);
+    return { godown, location };
+  }
+
+  /**
+   * The godown and location a dispatch line takes its goods from (3a-2): the ones chosen, checked (a godown of the
+   * branch, a usable location in it), or the branch's main godown when none is chosen.
+   */
+  async dispatchPlace(db: Db, tenantId: string, branchId: string, l: { godownId?: string | null; locationId?: string | null }, at: string) {
+    const godownId = l.godownId || (await this.mainGodown(db, tenantId, branchId));
+    if (!godownId) {
+      if (l.locationId) throw fail('GODOWN_REQUIRED', `${at}: choose the godown of the location`);
+      return { godownId: null, locationId: null };
+    }
+    await this.assertPlace(db, tenantId, branchId, godownId, l.locationId, at, true);
+    return { godownId, locationId: l.locationId || null };
+  }
+
+  /**
+   * What a dispatch form needs to pick a godown (3a-2): the branch's main godown, its active godowns with their active
+   * usable locations, and the usable stock of the items asked for by godown and location.
+   */
+  async places(tenantId: string, branchId: string, itemIds: string[] = []) {
+    const [mainGodownId, godowns] = await Promise.all([
+      this.mainGodown(this.prisma, tenantId, branchId),
+      this.prisma.godown.findMany({
+        where: { tenantId, branchId, isActive: true }, orderBy: { code: 'asc' },
+        select: { id: true, code: true, name: true, locations: { where: { isActive: true, isRejected: false }, orderBy: { code: 'asc' }, select: { id: true, code: true, name: true } } },
+      }),
+    ]);
+    const stock = itemIds.length
+      ? (await this.balances(tenantId, branchId, { itemIds: itemIds.slice(0, 200), stockType: 'FRESH' })).filter((b) => b.usable).map((b) => ({ itemId: b.itemId, godownId: b.godownId, locationId: b.locationId, qty: b.qty }))
+      : [];
+    return { mainGodownId, godowns, stock };
+  }
+
+  /** The branch's main godown (Branches page), else its first active godown by code; null when it has none. */
+  async mainGodown(db: Db, tenantId: string, branchId: string): Promise<string | null> {
+    const [branch, godowns] = await Promise.all([
+      db.branch.findFirst({ where: { id: branchId, tenantId }, select: { godownDefaultId: true } }),
+      db.godown.findMany({ where: { tenantId, branchId, isActive: true }, select: { id: true, code: true, isActive: true } }),
+    ]);
+    return defaultDispatchGodown(branch?.godownDefaultId, godowns);
   }
 
   /**
@@ -222,16 +285,20 @@ export class StockLedgerService {
   }
 
   /**
-   * Dispatch of a challan or an invoice (Phase 3a): when its voucher type reduces stock (-1), refuses to send more
-   * than the stock free for it (STOCK_NOT_AVAILABLE) unless the company allows negative stock, takes the goods from the
-   * branch's usable stock and posts the rows. The order's blocks on the dispatched lines are used up: released, with a
-   * new block for what is left. A voucher type with another effect posts nothing here.
+   * Dispatch of a challan or an invoice: when its voucher type reduces stock (-1), refuses to send more than the stock
+   * free for it in the branch (STOCK_NOT_AVAILABLE: usable stock less other orders' blocks) and, for a line that names
+   * its godown (3a-2), more than the usable stock in that godown or location (STOCK_NOT_AVAILABLE_IN_GODOWN), unless
+   * the company allows negative stock. A line with a godown takes its goods there (from its location when given, else
+   * from the godown's locations by code); a line saved before godowns were chosen takes them from the branch's godowns
+   * by code, as in 3a. The order's blocks on the dispatched lines are used up: released and marked with the document
+   * and the quantity used, with a new block for what is left. A voucher type with another effect posts nothing here.
    */
   async dispatch(tx: Tx, u: AuthUser, d: { branchId: string; fyCode: string; txnDate: Date; voucherCode: string; docType: string; docId: string; docNo: string; orderId?: string | null; lines: DispatchLine[] }) {
     const vt = await this.voucher(tx, u.tenantId, d.voucherCode);
     if (vt.stockEffect !== '-1' || !d.lines.length) return [];
     const allowNegative = (await this.settings(tx, u.tenantId)).allowNegativeStock;
     const post: PostLine[] = [];
+    const code = async (itemId: string) => (await tx.item.findFirst({ where: { id: itemId, tenantId: u.tenantId }, select: { code: true } }))?.code ?? 'the item';
     // One item's lines together, so two lines of the same item are checked against the stock once.
     const byItem = new Map<string, DispatchLine[]>();
     for (const l of d.lines) byItem.set(l.itemId, [...(byItem.get(l.itemId) ?? []), l]);
@@ -239,44 +306,80 @@ export class StockLedgerService {
       await this.lockItem(tx, u.tenantId, itemId);
       const want = round(lines.reduce((s, l) => s + l.qty, 0), 4);
       const free = await this.freeFor(tx, u.tenantId, d.branchId, itemId, d.orderId);
-      if (want > free && !allowNegative) {
-        const item = await tx.item.findFirst({ where: { id: itemId, tenantId: u.tenantId }, select: { code: true } });
-        throw fail('STOCK_NOT_AVAILABLE', `Only ${Math.max(0, free)} of ${item?.code ?? 'the item'} is in usable stock for this dispatch; ${want} cannot be sent`);
-      }
-      const { takes, short } = await this.allocate(tx, u.tenantId, d.branchId, itemId, want);
-      if (short > 0) {
-        // Negative stock (allowed by the company): the rest goes out of the branch's first godown.
-        const g = await tx.godown.findFirst({ where: { tenantId: u.tenantId, branchId: d.branchId, isActive: true }, orderBy: { code: 'asc' } });
-        if (!g) throw fail('NO_GODOWN', 'This branch has no godown: add one on the Godowns page');
-        takes.push({ godownId: g.id, locationId: null, qty: short });
-      }
-      // Spread the takes over the lines in order.
-      let ti = 0;
-      for (const l of lines) {
-        let left = l.qty;
-        while (left > 0 && ti < takes.length) {
-          const t = takes[ti];
-          const q = round(Math.min(left, t.qty), 4);
-          post.push({ lineId: l.lineId, itemId, godownId: t.godownId, locationId: t.locationId, stockType: 'FRESH', qty: q });
-          t.qty = round(t.qty - q, 4);
-          left = round(left - q, 4);
-          if (t.qty <= 0) ti++;
+      if (want > free && !allowNegative) throw fail('STOCK_NOT_AVAILABLE', `Only ${Math.max(0, free)} of ${await code(itemId)} is in usable stock for this dispatch; ${want} cannot be sent`);
+      // Then by place: the godown and location each line names ('' for an older line without one).
+      const byPlace = new Map<string, DispatchLine[]>();
+      for (const l of lines) { const k = l.godownId ? `${l.godownId}|${l.locationId ?? ''}` : ''; byPlace.set(k, [...(byPlace.get(k) ?? []), l]); }
+      for (const [place, group] of byPlace) {
+        const need = round(group.reduce((s, l) => s + l.qty, 0), 4);
+        let takes: { godownId: string; locationId: string | null; qty: number }[];
+        let short: number;
+        if (!place) {
+          ({ takes, short } = await this.allocate(tx, u.tenantId, d.branchId, itemId, need));
+          if (short > 0) {
+            // Negative stock (allowed by the company): the rest goes out of the branch's main godown.
+            const g = await this.mainGodown(tx, u.tenantId, d.branchId);
+            if (!g) throw fail('NO_GODOWN', 'This branch has no godown: add one on the Godowns page');
+            takes.push({ godownId: g, locationId: null, qty: short });
+          }
+        } else {
+          const [godownId, loc] = place.split('|');
+          const locationId = loc || null;
+          if (locationId) {
+            const have = Math.max(0, await this.usable(u.tenantId, d.branchId, itemId, tx, godownId, locationId));
+            takes = have > 0 ? [{ godownId, locationId, qty: Math.min(have, need) }] : [];
+            short = round(need - Math.min(have, need), 4);
+          } else {
+            ({ takes, short } = await this.allocate(tx, u.tenantId, d.branchId, itemId, need, godownId));
+          }
+          if (short > 0 && !allowNegative) {
+            const g = await tx.godown.findFirst({ where: { id: godownId, tenantId: u.tenantId }, select: { code: true } });
+            const l = locationId ? await tx.location.findFirst({ where: { id: locationId, tenantId: u.tenantId }, select: { code: true } }) : null;
+            throw fail('STOCK_NOT_AVAILABLE_IN_GODOWN', `Only ${round(need - short, 4)} of ${await code(itemId)} is in usable stock in godown ${g?.code ?? ''}${l ? `, location ${l.code}` : ''}; ${need} cannot be sent from there`);
+          }
+          if (short > 0) takes.push({ godownId, locationId, qty: short });
         }
-        if (l.orderLineId && d.orderId) await this.useBlocks(tx, u, d.orderId, l.orderLineId, l.qty, `Dispatched on ${d.docNo}`);
+        // Spread the takes over the lines in order.
+        let ti = 0;
+        for (const l of group) {
+          let left = l.qty;
+          while (left > 0 && ti < takes.length) {
+            const t = takes[ti];
+            const q = round(Math.min(left, t.qty), 4);
+            post.push({ lineId: l.lineId, itemId, godownId: t.godownId, locationId: t.locationId, stockType: 'FRESH', qty: q });
+            t.qty = round(t.qty - q, 4);
+            left = round(left - q, 4);
+            if (t.qty <= 0) ti++;
+          }
+        }
       }
+      for (const l of lines) if (l.orderLineId && d.orderId) await this.useBlocks(tx, u, d, l.orderLineId, l.qty);
     }
     return this.post(tx, u, { branchId: d.branchId, fyCode: d.fyCode, txnDate: d.txnDate, voucherCode: d.voucherCode, docType: d.docType, docId: d.docId, docNo: d.docNo, lines: post });
   }
 
-  /** Uses up an order line's active blocks by the quantity dispatched: they are released, and what is left is blocked again. */
-  private async useBlocks(tx: Tx, u: AuthUser, orderId: string, lineId: string, qty: number, reason: string) {
+  /**
+   * Uses up an order line's active blocks by the quantity dispatched: they are released and marked with the document
+   * and the quantity it used (so a cancellation can block it again), and what is left is blocked again.
+   */
+  private async useBlocks(tx: Tx, u: AuthUser, d: { orderId?: string | null; docType: string; docId: string; docNo: string }, lineId: string, qty: number) {
+    const orderId = d.orderId as string;
+    const reason = `Dispatched on ${d.docNo}`;
     const blocks = await tx.stockBlock.findMany({ where: { tenantId: u.tenantId, orderId, lineId, status: 'ACTIVE' }, orderBy: { createdAt: 'asc' } });
     if (!blocks.length) return;
     const held = round(blocks.reduce((s, b) => s + num(b.qty), 0), 4);
+    const use = blockUse(blocks.map((b) => ({ id: b.id, qty: num(b.qty) })), qty);
     const now = new Date();
-    await tx.stockBlock.updateMany({ where: { id: { in: blocks.map((b) => b.id) } }, data: { status: 'RELEASED', releasedAt: now, releasedBy: u.userId, releaseReason: reason, updatedBy: u.userId, rowVersion: { increment: 1 } } });
     for (const b of blocks) {
-      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'RELEASE', entity: 'ord.stock_block', entityId: b.id, before: { status: 'ACTIVE', qty: b.qty }, after: { status: 'RELEASED' }, reason }, tx);
+      const used = use.find((x) => x.id === b.id)?.used ?? 0;
+      await tx.stockBlock.update({
+        where: { id: b.id },
+        data: {
+          status: 'RELEASED', releasedAt: now, releasedBy: u.userId, releaseReason: reason, updatedBy: u.userId, rowVersion: { increment: 1 },
+          ...(used > 0 ? { usedDocType: d.docType, usedDocId: d.docId, usedQty: used } : {}),
+        },
+      });
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'RELEASE', entity: 'ord.stock_block', entityId: b.id, before: { status: 'ACTIVE', qty: b.qty }, after: { status: 'RELEASED', usedQty: used, usedBy: d.docNo }, reason }, tx);
     }
     const rest = round(held - qty, 4);
     if (rest > 0) {
@@ -284,6 +387,31 @@ export class StockLedgerService {
       const nb = await tx.stockBlock.create({ data: { tenantId: u.tenantId, orderId, lineId, itemId: first.itemId, qty: rest, remarks: `Rest of the block after: ${reason}`.slice(0, 500), createdBy: u.userId, updatedBy: u.userId } });
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: 'ord.stock_block', entityId: nb.id, after: { orderId, lineId, itemId: first.itemId, qty: rest } }, tx);
     }
+  }
+
+  /**
+   * A cancelled dispatch (3a-2): blocks again, line by line, the quantity of the order's blocks it used up, as new
+   * active blocks, and stamps the used blocks as restored (once only). Skipped when the order may not hold blocks
+   * now (held or cancelled). Returns the blocks made. Call it in the cancelling transaction, after the reversal.
+   */
+  async restoreBlocks(tx: Tx, u: AuthUser, docType: string, docId: string, reason: string) {
+    const used = await tx.stockBlock.findMany({ where: { tenantId: u.tenantId, usedDocType: docType, usedDocId: docId, restoredAt: null }, orderBy: { createdAt: 'asc' }, include: { order: { select: { status: true } } } });
+    if (!used.length) return [];
+    const now = new Date();
+    await tx.stockBlock.updateMany({ where: { id: { in: used.map((b) => b.id) } }, data: { restoredAt: now, updatedBy: u.userId, rowVersion: { increment: 1 } } });
+    const byLine = new Map<string, typeof used>();
+    for (const b of used) byLine.set(b.lineId, [...(byLine.get(b.lineId) ?? []), b]);
+    const made = [];
+    for (const [lineId, blocks] of byLine) {
+      const first = blocks[0];
+      if (!blocksRestorable(first.order.status)) continue;
+      const qty = round(blocks.reduce((s, b) => s + num(b.usedQty), 0), 4);
+      if (qty <= 0) continue;
+      const nb = await tx.stockBlock.create({ data: { tenantId: u.tenantId, orderId: first.orderId, lineId, itemId: first.itemId, qty, remarks: `Blocked again: ${reason}`.slice(0, 500), createdBy: u.userId, updatedBy: u.userId } });
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'RESTORE', entity: 'ord.stock_block', entityId: nb.id, after: { orderId: first.orderId, lineId, itemId: first.itemId, qty, from: blocks.map((b) => b.id) }, reason }, tx);
+      made.push(nb);
+    }
+    return made;
   }
 
   /** Stock type label for messages and exports. */
