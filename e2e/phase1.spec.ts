@@ -260,7 +260,8 @@ test('Phase 2c: part code, master BOM approved, order BOM copied, production ord
  * Phase 2d-1 step: the order from Phase 2c waits at Invoice Clearance (gate 2) because the advance is not marked as
  * received. A second administrator overrides the stop with a reason, which shows in the Audit page's override list;
  * accounts (here the admin) marks the payment received. The admin raises the invoice from the released order and
- * submits it; the second user approves it, which numbers it from the GSTIN's INV series and executes the order.
+ * submits it for one of the two pumps; the second user approves it, which numbers it from the GSTIN's INV series and
+ * moves the order to Part Execute (slice 2d-2 dispatches the other pump on a challan).
  */
 test('Phase 2d-1: invoice clearance override, payment marker, invoice issued', async ({ page }) => {
   let order = '';
@@ -302,6 +303,7 @@ test('Phase 2d-1: invoice clearance override, payment marker, invoice issued', a
     await pick(page, '#orderId', order);
     await expect(page.getByLabel('Quantity for line 1')).not.toHaveValue('');
     await expect(page.locator('#invoiceType')).toHaveValue('GST_TAX');
+    await page.getByLabel('Quantity for line 1').fill('1');
     await page.locator('#transporterName').fill('Sample Roadways');
     await page.getByRole('button', { name: 'Save draft' }).click();
     await expect(page).toHaveURL(/\/dispatch\/invoices\/[0-9a-f-]{36}$/);
@@ -311,13 +313,79 @@ test('Phase 2d-1: invoice clearance override, payment marker, invoice issued', a
     await expect(page.getByText('Submitted', { exact: true }).first()).toBeVisible();
   });
 
-  await test.step('a second user approves it: numbered from the INV series, the order executed', async () => {
+  await test.step('a second user approves it: numbered from the INV series, the order part executed', async () => {
     await signIn(page, 'checker', process.env.UI_CHECKER_PASSWORD!);
     await page.goto(invoiceUrl);
     await page.getByRole('button', { name: 'Approve and issue' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Invoice INV\/2627\/\d{4}$/);
     await expect(page.getByText('Issued', { exact: true }).first()).toBeVisible();
     await page.getByRole('link', { name: order }).first().click();
-    await expect(page.getByText('Executed', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Part Execute', { exact: true }).first()).toBeVisible();
+  });
+});
+
+/**
+ * Phase 2d-2 step: the company turns on the test GSP and "challan before invoice", and saves its GSP password (shown
+ * only as saved). The admin makes the challan for the rest of the order in one click and records the pump's serial
+ * number; the second user approves it (DC number) and makes its invoice in one click; the admin approves the invoice,
+ * whose IRN and e-way bill come back from the background job. The serial register shows the serial on both documents.
+ */
+test('Phase 2d-2: challan, serial number and e-invoice', async ({ page }) => {
+  let challanUrl = '';
+  let invoiceUrl = '';
+  await test.step('Settings: challan before invoice, the test GSP on, credentials saved encrypted', async () => {
+    await signIn(page, 'admin', process.env.UI_ADMIN_PASSWORD!);
+    await page.goto('/admin/settings');
+    await page.getByLabel('Delivery challan required before invoice').check();
+    await page.getByLabel('GSP provider').selectOption('FAKE');
+    await page.getByLabel('GSP username').fill('sample-gsp-user');
+    await page.getByLabel('Generate e-invoices through the GSP').check();
+    await page.getByRole('button', { name: 'Save settings' }).click();
+    await expect(page.getByText('Settings saved.')).toBeVisible();
+    await page.getByLabel('GSP password').fill('Sample-Gsp-Pass-1');
+    await page.getByRole('button', { name: 'Save credentials' }).click();
+    await expect(page.getByText('GSP credentials saved.')).toBeVisible();
+    await expect(page.getByLabel('GSP password')).toHaveValue('');
+    await expect(page.getByText('Saved (hidden)').first()).toBeVisible();
+  });
+
+  await test.step('one click from the released order to a challan; the serial number is recorded; submitted', async () => {
+    await page.goto('/dispatch/challans');
+    await page.getByRole('button', { name: /^Make challan for / }).first().click();
+    await expect(page).toHaveURL(/\/dispatch\/challans\/[0-9a-f-]{36}$/);
+    challanUrl = new URL(page.url()).pathname;
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Challan (not issued yet)');
+    await page.getByLabel('Serial numbers for line 1').fill('smp-sn-0001');
+    await Promise.all([page.waitForResponse((r) => r.url().endsWith('/serials') && r.ok()), page.getByRole('button', { name: 'Save serial numbers' }).click()]);
+    await expect(page.getByText('SMP-SN-0001').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Submit for approval' }).click();
+    await expect(page.getByText('Submitted', { exact: true }).first()).toBeVisible();
+  });
+
+  await test.step('the second user approves the challan (DC number) and makes its invoice in one click', async () => {
+    await signIn(page, 'checker', process.env.UI_CHECKER_PASSWORD!);
+    await page.goto(challanUrl);
+    await page.getByRole('button', { name: 'Approve and issue' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Challan ${process.env.UI_TENANT}/DC/00001/2627`);
+    await page.getByRole('button', { name: 'Make invoice' }).click();
+    await expect(page).toHaveURL(/\/dispatch\/invoices\/[0-9a-f-]{36}$/);
+    invoiceUrl = new URL(page.url()).pathname;
+    await expect(page.getByLabel('Serial numbers for line 1')).toHaveValue('SMP-SN-0001');
+    await page.getByRole('button', { name: 'Submit for approval' }).click();
+    await expect(page.getByText('Submitted', { exact: true }).first()).toBeVisible();
+  });
+
+  await test.step('the admin approves the invoice; the IRN and e-way bill come back in the background', async () => {
+    await signIn(page, 'admin', process.env.UI_ADMIN_PASSWORD!);
+    await page.goto(invoiceUrl);
+    await page.getByRole('button', { name: 'Approve and issue' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Invoice INV\/2627\/\d{4}$/);
+    await expect(page.getByText('IRN generated').first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('irn')).toHaveText(/^[0-9a-f]{64}$/);
+    const invoiceNo = (await page.getByRole('heading', { level: 1 }).innerText()).replace('Invoice ', '');
+    await page.goto('/dispatch/serials?q=SMP-SN');
+    const row = page.getByRole('row').filter({ hasText: 'SMP-SN-0001' });
+    await expect(row.getByText(invoiceNo)).toBeVisible();
+    await expect(row.getByText(`${process.env.UI_TENANT}/DC/00001/2627`)).toBeVisible();
   });
 });
