@@ -16,7 +16,7 @@ describe('permission catalog', () => {
       expect(new Set(keys).size).toBe(keys.length);
       for (const r of m.resources) {
         expect(r.key).toMatch(/^[a-z]+(_[a-z]+)*$/);
-        expect(r.key).not.toMatch(/[^s]s$/); // plural ("users"), but "gate_pass" is fine
+        expect(r.key.replace(/status$/, '')).not.toMatch(/[^s]s$/); // plural ("users"), but "gate_pass" and "payment_status" are fine
         expect(r.actions.length).toBeGreaterThan(0);
         for (const a of r.actions) expect(ACTIONS).toContain(a);
       }
