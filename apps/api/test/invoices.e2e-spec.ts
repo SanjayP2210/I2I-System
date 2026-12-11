@@ -1,5 +1,5 @@
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { bearer, createTestApp, makeRole, makeTenant, makeUser, signIn, TestApp, TestTenant } from './helpers';
+import { allowDispatchWithoutStock, bearer, createTestApp, makeRole, makeTenant, makeUser, signIn, TestApp, TestTenant } from './helpers';
 
 /**
  * Phase 2 slice 2d-1: Invoice Clearance (gate 2) and Invoice Entry. The hard stop (advance and credit clients, payment
@@ -83,6 +83,7 @@ describe('Invoice Clearance and Invoice Entry (e2e)', () => {
     const wk = await t.prisma.branch.create({ data: { tenantId: co.id, code: 'WK', name: 'Sample Works', stateId: gujarat, gstin: '24AAACS1234F1Z5' } });
     const pn = await t.prisma.branch.create({ data: { tenantId: co.id, code: 'PN', name: 'Sample Pune', stateId: maharashtra, gstin: '27AAACS1234F1Z9' } });
     for (const b of [wk, pn]) await t.prisma.userBranch.create({ data: { tenantId: co.id, userId: co.admin.id, branchId: b.id } });
+    await allowDispatchWithoutStock(t.prisma, co.id);
     admin = (await signIn(t, co.code, co.admin)).accessToken;
     admin2 = (await signIn(t, co.code, await makeUser(t.prisma, co.id, [co.adminRoleId], 'admintwo'))).accessToken;
 

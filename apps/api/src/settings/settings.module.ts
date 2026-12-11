@@ -21,6 +21,8 @@ class GspDto {
 class SettingsDto {
   @IsOptional() @IsBoolean() challanRequiredBeforeInvoice?: boolean;
   @IsOptional() @IsIn(['FIFO', 'WEIGHTED_AVG']) stockValuation?: 'FIFO' | 'WEIGHTED_AVG';
+  /** Allow dispatch beyond the usable stock (stock goes below zero). Off by default. */
+  @IsOptional() @IsBoolean() allowNegativeStock?: boolean;
   @IsOptional() @ValidateNested() @Type(() => GspDto) gsp?: GspDto;
   /** The company's number patterns for invoices and gate passes; a blank one goes back to the default. */
   @IsOptional() @IsObject() numberPatterns?: Record<string, string>;

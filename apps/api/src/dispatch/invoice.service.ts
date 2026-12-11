@@ -3,7 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import {
   DEFAULT_SETTINGS, EINVOICE_OPEN, GST_INVOICE_NO_MAX, invoiceChallanRefusal, INVOICE_DOC, INVOICE_TYPES, InvoiceAction, invoiceActionRefusal, invoiceCancelRefusal, invoiceablePending, invoiceQtyRefusal,
-  ChallanStatus, challanToInvoiceRefusal, ChallanType, InvoiceStatus, invoiceTotals, effectiveTaxCategory, TaxCategory, InvoiceType, invoiceTypeRefusal, lineTax, ORDER_DOC, orderStatusAfterInvoice, OrderStatus, round, TenantSettings,
+  ChallanStatus, challanToInvoiceRefusal, ChallanType, InvoiceStatus, invoiceTotals, effectiveTaxCategory, TaxCategory, InvoiceType, invoiceTypeRefusal, lineTax, ORDER_DOC, orderStatusAfterInvoice, OrderStatus, round, TenantSettings, VOUCHER,
 } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
@@ -20,6 +20,7 @@ import { releasedOrder } from './order-gate';
 import { SerialService } from './serial.service';
 import { ChallanService } from './challan.service';
 import { EinvoiceService, QueuedJob } from '../integrations/einvoice.service';
+import { StockLedgerService } from '../stores/stock-ledger.service';
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | PrismaService;
@@ -52,7 +53,7 @@ export class InvoiceService {
   constructor(
     private prisma: PrismaService, private audit: AuditService, private numbering: NumberingService, private approvals: ApprovalService,
     private masters: MasterApprovalService, private events: EventEmitter2, private serials: SerialService, private challans: ChallanService,
-    private einvoice: EinvoiceService,
+    private einvoice: EinvoiceService, private stock: StockLedgerService,
   ) {}
 
   // ---------------------------------------------------------------- reads
@@ -330,12 +331,25 @@ export class InvoiceService {
           const series = INVOICE_TYPES[before.invoiceType as InvoiceType].series;
           const docNo = await this.numbering.next({ tenantId: u.tenantId, branchId: before.branchId, fyCode: before.fyCode }, series, tx);
           if (docNo.length > GST_INVOICE_NO_MAX) throw fail('INVOICE_NO_TOO_LONG', `Invoice number ${docNo} is longer than ${GST_INVOICE_NO_MAX} characters: shorten the ${series} pattern in Settings`);
+          // An invoice without a challan sends the goods itself, through its voucher type (SI goods, SSI service: no stock).
+          if (!before.challanId) {
+            const lines = await tx.invoiceLine.findMany({ where: { docId: id }, orderBy: { seq: 'asc' } });
+            await this.stock.dispatch(tx, u, {
+              branchId: before.branchId, fyCode: before.fyCode, txnDate: before.docDate, voucherCode: before.invoiceType === 'GST_SERVICE' ? VOUCHER.SERVICE_INVOICE : VOUCHER.INVOICE,
+              docType: INVOICE_DOC.docType, docId: id, docNo, orderId: before.orderId,
+              lines: lines.map((l) => ({ lineId: l.id, itemId: l.itemId, qty: num(l.qty), orderLineId: l.orderLineId })),
+            });
+          }
           data = { status: 'AU', docNo, authBy: u.userId, authAt: now, approverIds, reason: null };
           auditAction = 'ISSUE';
           break;
         }
         case 'reject': data = { status: 'RJ', reason }; break;
-        case 'cancel': data = { status: 'CN', reason }; break;
+        case 'cancel':
+          // Goods the invoice sent itself come back into stock; a challan's goods stay out with the challan.
+          if (before.status === 'AU') await this.stock.reverse(tx, u, INVOICE_DOC.docType, id, `Invoice ${before.docNo} cancelled: ${reason}`);
+          data = { status: 'CN', reason };
+          break;
       }
       const res = await tx.invoice.updateMany({ where: { id, tenantId: u.tenantId, rowVersion: dto.rowVersion, status: before.status }, data: { ...data, ...versionBump(u) } });
       assertVersionMatched(res.count);

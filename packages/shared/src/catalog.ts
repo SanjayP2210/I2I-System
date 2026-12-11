@@ -40,6 +40,8 @@ export const MODULES: readonly CatalogModule[] = [
     res('approval_rule', 'Approval Rules', ['view', 'create', 'edit']),
     // Edit renames a device; Approve approves or blocks it.
     res('device', 'Registered Devices', ['view', 'edit', 'approve']),
+    // Voucher types are data: number series and stock effect of every stock document (06 "Stock effect is data").
+    res('voucher_type', 'Voucher Types', ['view', 'create', 'edit', 'export', 'print']),
   ] },
   { key: 'mst', label: 'Masters', resources: [
     res('party', 'Party Master', MASTER),
@@ -80,6 +82,9 @@ export const MODULES: readonly CatalogModule[] = [
     res('grn', 'Goods Receipt Note', DOCUMENT),
     res('issue', 'Issue to Production', DOCUMENT),
     res('stock', 'Stock Reports', REPORT),
+    // Locations inside godowns (bin, rack, pallet, open space) and the location types.
+    res('location', 'Godown Locations', ['view', 'create', 'edit', 'export', 'print']),
+    res('opening_stock', 'Opening Stock', DOCUMENT),
   ] },
   { key: 'qc', label: 'Quality', resources: [
     res('inward', 'QC Inward', DOCUMENT),

@@ -2,22 +2,22 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { round } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
+import { StockLedgerService } from '../stores/stock-ledger.service';
 
 type Db = Prisma.TransactionClient | PrismaService;
 
 /**
- * Stock as Order Stock Block sees it. On-hand stock comes from the stock ledger, which Phase 3 (purchase and stores)
- * builds; until then onHand returns zero for every item, so nothing can be blocked in production use yet. Blocks
- * already made count against what is available. Phase 3 replaces onHand only; callers stay as they are.
+ * Stock as Order Stock Block sees it (Phase 3a): on-hand is the usable stock of the branch read from the stock ledger
+ * (fresh stock outside rejected-stock locations; QC hold and rejected stock never count). Blocks already made count
+ * against what is available, so a block is made only up to the usable stock not held by another block.
  */
 @Injectable()
 export class StockService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private ledger: StockLedgerService) {}
 
-  /** On-hand stock of an item in a branch. Zero until the Phase 3 stock ledger exists. */
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  async onHand(tenantId: string, branchId: string, itemId: string, db: Db = this.prisma): Promise<number> {
-    return 0;
+  /** Usable on-hand stock of an item in a branch, from the stock ledger. */
+  onHand(tenantId: string, branchId: string, itemId: string, db: Db = this.prisma): Promise<number> {
+    return this.ledger.usable(tenantId, branchId, itemId, db);
   }
 
   /** Quantity of an item held by active blocks of the branch's orders. */

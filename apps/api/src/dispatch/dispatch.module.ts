@@ -7,6 +7,7 @@ import { InvoiceService } from './invoice.service';
 import { ChallanService } from './challan.service';
 import { SerialService } from './serial.service';
 import { IntegrationsModule } from '../integrations/integrations.module';
+import { StoresModule } from '../stores/stores.module';
 import { EinvoiceService } from '../integrations/einvoice.service';
 
 /** DispatchModule (04): Invoice Entry at /dispatch/invoices. Fixed paths come before :id. */
@@ -86,7 +87,7 @@ export class SerialsController {
 }
 
 @Module({
-  imports: [MastersModule, IntegrationsModule],
+  imports: [MastersModule, IntegrationsModule, StoresModule],
   providers: [InvoiceService, ChallanService, SerialService],
   controllers: [InvoicesController, EinvoiceController, ChallansController, SerialsController],
 })
