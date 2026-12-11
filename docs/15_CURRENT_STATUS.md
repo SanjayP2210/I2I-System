@@ -34,7 +34,7 @@ Last updated 2026-12-11 (slice 2d-1 completed; earlier corrected against `docs/A
 - On a 409 the form offers a reload, which drops the user's unsaved edits.
 - Role Master and the user form load roles with one page of 100; a company with more roles than that would need paging there.
 - Approval rules and limits are tested on ApprovalService and through the approve endpoints of quotation, proforma, order, BOM and production order.
-- No web unit tests yet for the sales, orders, production and My work pages. `invoice.cleared` and `invoice.issued` are raised with no listener yet (Invoice Entry reads the release directly; Phase 4 posts the receivable).
+- No web unit tests yet for the sales, orders, production and My work pages (Invoice Entry and Invoice Clearance have them). `invoice.cleared` and `invoice.issued` are raised with no listener yet (Invoice Entry reads the release directly; Phase 4 posts the receivable).
 - Number Series: a change of pattern in Settings starts new series only; a series already used keeps its own pattern (gap-free). The page lists only active branches.
 - Not built yet from 13_UX_GUIDELINES: the 5-open-items strip, column chooser, group by, print, bulk approve, record timeline, document search in Ctrl+K (pages only for now). Saved filters and export are built on master lists.
 - The per-address sign-in limit is in memory per API instance and sees the proxy's address unless the API is told to trust the proxy (set when deploying behind one).
@@ -44,6 +44,14 @@ Last updated 2026-12-11 (slice 2d-1 completed; earlier corrected against `docs/A
 **Local dev database** (invented data, not in the repo or the seed; safe to delete). Each tenant has one branch, HO, and every user works there (migration branch_and_fy). Tenants DEMO, TESTB and UI<hex> (browser checks); in DEMO, role Clerk, users clerk1 / clerk<digits>, parties SMOKE1 / SMK<digits>, items SMOKE-I1 / IMP<digits>A.
 
 **Repository.** `origin` is github.com/SanjayP2210/I2I-System, branch `main`. `.env` is ignored and untracked; the only env file tracked is `.env.example`, which holds no secrets.
+
+## Done: tax category on every sales document (branch `fix/tax-category-everywhere`, 2026-12-11)
+
+- Shared `lineTax` / `lineTaxTotals` (`packages/shared/src/line-tax.ts`) used by quotations, proformas, orders (save, retotal, split, tax panel) and invoices; the screens' live totals use it too.
+- Migration `tax_category_everywhere`: `tax_category` on quotation, proforma and order lines; `non_taxable_total` on their headers. Older lines stay TAXABLE until their document is saved again.
+- Quotation, proforma and order pages show a Tax category column and the non-taxable value in the totals.
+- Invoice Entry and Invoice Clearance logic moved to `invoiceForm.ts` and `invoiceClearanceRules.ts`, with web unit tests (8). API unit tests for the shared function (9). E2E: the same lines give the same totals on a quotation, proforma, order and invoice, within the state and across states.
+- Next: slice 2d-2 (e-invoice, e-way bill, challan, serials).
 
 ## Done: Phase 2 slice 2d-1, Invoice Clearance and Invoice Entry (branch `feat/phase2d1-invoice`, 2026-12-11)
 

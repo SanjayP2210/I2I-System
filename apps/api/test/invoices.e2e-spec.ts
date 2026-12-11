@@ -247,6 +247,47 @@ describe('Invoice Clearance and Invoice Entry (e2e)', () => {
       expect((await act(admin, res.body, 'cancel', { reason: 'Sample: test only' })).body.status).toBe('CN');
     });
 
+    it('01 #41 everywhere: the same lines give the same totals on a quotation, proforma, order and invoice', async () => {
+      const tax18 = await t.prisma.tax.findFirstOrThrow({ where: { tenantId: co.id, rate: 18 } });
+      const pumpHsn = (await t.prisma.item.findUniqueOrThrow({ where: { id: pump } })).hsnId!;
+      const nonGstHsn = await t.prisma.hsn.create({ data: { tenantId: co.id, code: '27101990', description: 'Sample non-GST goods', taxId: tax18.id, taxCategory: 'NON_GST' } });
+      await t.prisma.hsnRate.create({ data: { tenantId: co.id, hsnId: nonGstHsn.id, taxId: tax18.id, effectiveFrom: new Date('2025-01-01') } });
+      const mk = (code: string, hsnId: string, taxCategory?: string) =>
+        t.prisma.item.create({ data: { tenantId: co.id, code, name: `Sample ${code}`, uomId: co.uomId, hsnId, salesRate: 100, purchaseRate: 50, taxCategory } }).then((i) => i.id);
+      const nonGst = await mk('ALL-NONGST', nonGstHsn.id);
+      const zero = await mk('ALL-ZERO', pumpHsn, 'ZERO_RATED'); // the item's override wins over a taxable code
+      const exempt = await mk('ALL-EXEMPT', nonGstHsn.id, 'EXEMPT'); // and over a non-GST code
+      const lines = [
+        { itemId: pump, qty: 3, listRate: 333.33, discPct: 5 }, { itemId: nonGst, qty: 2, listRate: 125.5 },
+        { itemId: zero, qty: 1, listRate: 999.99, discPct: 2.5 }, { itemId: exempt, qty: 4, listRate: 10.01 }, { itemId: valve, qty: 1, listRate: 250 },
+      ];
+      const categories = ['TAXABLE', 'NON_GST', 'ZERO_RATED', 'EXEMPT', 'TAXABLE'];
+      const keys = ['subTotal', 'discountTotal', 'taxableTotal', 'nonTaxableTotal', 'cgstTotal', 'sgstTotal', 'igstTotal', 'taxTotal', 'grandTotal'];
+      const totals = (d: Doc) => Object.fromEntries(keys.map((k) => [k, Number(d[k])]));
+      const lineTax = (d: Doc) => d.lines.map((l: Doc) => [l.taxCategory, Number(l.gstRate), Number(l.amount), Number(l.cgstAmount) + Number(l.sgstAmount) + Number(l.igstAmount)]);
+
+      for (const [partyId, invoiceType] of [[local, 'GST_TAX'], [away, 'GST_OGS']]) {
+        const q = await api(admin).post('/sales/quotations', { docDate: '2026-07-01', partyId, lines });
+        expect(q.status).toBe(201);
+        const rel = await released({ partyId, lines });
+        const order = (await api(admin).get(`/orders/${rel.id}`)).body;
+        const pf = await api(admin).post(`/sales/proformas/from-order/${rel.id}`, { docDate: '2026-07-02' });
+        expect(pf.status).toBe(201);
+        const inv = await api(billing).post('/dispatch/invoices', invoiceBody(rel, { invoiceType }));
+        expect(inv.status).toBe(201);
+
+        expect(q.body.lines.map((l: Doc) => l.taxCategory)).toEqual(categories);
+        // Taxable: 3 x 316.6635 = 949.99 and 250 at 18% (171 + 45). Apart at 0% GST: 251 + 974.99 + 40.04.
+        expect(totals(q.body)).toMatchObject({ taxableTotal: 1199.99, nonTaxableTotal: 1266.03, taxTotal: 216, grandTotal: 2682.02 });
+        for (const d of [order, pf.body, inv.body]) {
+          expect(totals(d)).toEqual(totals(q.body));
+          expect(lineTax(d)).toEqual(lineTax(q.body));
+        }
+        expect(order.taxPanel.every((r: Doc) => r.rate === (partyId === local ? 9 : 18))).toBe(true);
+        expect((await act(admin, inv.body, 'cancel', { reason: 'Sample: test only' })).body.status).toBe('CN');
+      }
+    });
+
     it('maker-checker: the maker cannot issue; another approver numbers it from the GSTIN series; stale saves get 409', async () => {
       const s = (await act(billing, first, 'submit')).body;
       expect(s.status).toBe('SB');
