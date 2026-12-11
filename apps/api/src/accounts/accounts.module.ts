@@ -1,0 +1,151 @@
+import { Body, Controller, Get, HttpCode, Injectable, Module, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../prisma.service';
+import { AuditService } from '../common/audit.service';
+import { AuthUser, Context, CurrentUser, RequirePerm, WorkContext } from '../common/auth';
+import { assertVersionMatched, versionBump } from '../common/versioning';
+import { exportList } from '../common/list-tools';
+import { MastersModule } from '../masters/masters.module';
+import { MasterApprovalService } from '../masters/master-approval';
+import {
+  AccActDto, AllocateDto, JournalDto, JournalListQuery, LedgerMappingDto, LedgerViewQuery, OpenItemsQuery, PartyBalanceQuery, ReceiptDto, ReceiptListQuery, ReceivablesQuery,
+  UpdateJournalDto, UpdateReceiptDto,
+} from './accounts.dto';
+import { day, PostingService, ymd } from './posting.service';
+import { OpenItemService } from './open-items.service';
+import { ReceiptService } from './receipt.service';
+import { JournalService } from './journal.service';
+import { AccountsReportService, LedgerViewRow, PartyBalanceRow, ReceivableRow } from './reports.service';
+
+const MAPPING = 'acc.ledger_mapping';
+const SINGLE = ['salesLedgerId', 'cgstLedgerId', 'sgstLedgerId', 'igstLedgerId', 'roundOffLedgerId', 'receivableLedgerId'] as const;
+const LEDGER = { select: { id: true, code: true, name: true, group: true } } as const;
+
+/**
+ * Ledger Mapping (4a): the ledgers postings use (sales, CGST, SGST, IGST, round-off, the receivable control), the bank
+ * and cash ledgers receipts may use, and the books lock date. One row per company, made with the company. Each
+ * ledger must be the company's, approved and active. rowVersion; audited.
+ */
+@Injectable()
+export class LedgerMappingService {
+  constructor(private prisma: PrismaService, private audit: AuditService, private masters: MasterApprovalService, private posting: PostingService) {}
+
+  async get(u: AuthUser) {
+    const m = await this.prisma.ledgerMapping.findUnique({
+      where: { tenantId: u.tenantId },
+      include: { salesLedger: LEDGER, cgstLedger: LEDGER, sgstLedger: LEDGER, igstLedger: LEDGER, roundOffLedger: LEDGER, receivableLedger: LEDGER },
+    });
+    const ids = [...(m?.bankLedgerIds ?? []), ...(m?.cashLedgerIds ?? [])];
+    const ledgers = ids.length ? await this.prisma.ledger.findMany({ where: { tenantId: u.tenantId, id: { in: ids } }, select: LEDGER.select }) : [];
+    const pick = (list: string[]) => list.map((id) => ledgers.find((l) => l.id === id)).filter(Boolean);
+    const base = m ?? (await this.posting.mapping(this.prisma, u.tenantId));
+    return { ...base, lockedUntil: base.lockedUntil ? ymd(base.lockedUntil) : null, bankLedgers: pick(base.bankLedgerIds), cashLedgers: pick(base.cashLedgerIds) };
+  }
+
+  async update(u: AuthUser, dto: LedgerMappingDto) {
+    return this.prisma.$transaction(async (tx) => {
+      const before = await tx.ledgerMapping.findUnique({ where: { tenantId: u.tenantId } });
+      const ids = [...SINGLE.map((k) => dto[k]).filter((x): x is string => !!x), ...dto.bankLedgerIds, ...dto.cashLedgerIds];
+      for (const id of new Set(ids)) await this.masters.assertUsable(tx, 'ledger', u.tenantId, id);
+      const data = {
+        ...Object.fromEntries(SINGLE.map((k) => [k, dto[k] ?? null])),
+        bankLedgerIds: [...new Set(dto.bankLedgerIds)], cashLedgerIds: [...new Set(dto.cashLedgerIds)], lockedUntil: dto.lockedUntil ? day(dto.lockedUntil) : null,
+      } as Prisma.LedgerMappingUncheckedUpdateInput;
+      if (!before) {
+        if (dto.rowVersion !== 0) assertVersionMatched(0);
+        await tx.ledgerMapping.create({ data: { ...(data as Prisma.LedgerMappingUncheckedCreateInput), tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId } });
+      } else {
+        const res = await tx.ledgerMapping.updateMany({ where: { tenantId: u.tenantId, rowVersion: dto.rowVersion }, data: { ...(data as Prisma.LedgerMappingUncheckedUpdateManyInput), ...versionBump(u) } });
+        assertVersionMatched(res.count);
+      }
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: MAPPING, entityId: before?.id, before, after: data }, tx);
+      return null;
+    }).then(() => this.get(u));
+  }
+}
+
+@ApiTags('accounts')
+@Controller('accounts/ledger-mapping')
+export class LedgerMappingController {
+  constructor(private svc: LedgerMappingService, private openItems: OpenItemService) {}
+  @Get() @RequirePerm('acc.ledger_mapping.view') get(@CurrentUser() u: AuthUser) { return this.svc.get(u); }
+  @Put() @RequirePerm('acc.ledger_mapping.edit') update(@CurrentUser() u: AuthUser, @Body() d: LedgerMappingDto) { return this.svc.update(u, d); }
+  /** Posts issued invoices whose sales posting failed (for example before the mapping was complete). */
+  @Post('post-pending') @HttpCode(200) @RequirePerm('acc.ledger_mapping.edit') postPending(@CurrentUser() u: AuthUser) { return this.openItems.postPending(u); }
+}
+
+@ApiTags('accounts')
+@Controller('accounts/receipts')
+export class ReceiptsController {
+  constructor(private svc: ReceiptService) {}
+  @Get() @RequirePerm('acc.receipt.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: ReceiptListQuery) { return this.svc.list(u, ctx, q); }
+  /** A party's open bills in the branch and the default (oldest first) allocation of ?amount. */
+  @Get('open-items') @RequirePerm('acc.receipt.view') openItems(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: OpenItemsQuery) { return this.svc.openItemsFor(u, ctx, q); }
+  @Get(':id') @RequirePerm('acc.receipt.view') get(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string) { return this.svc.get(u, ctx, id); }
+  @Post() @RequirePerm('acc.receipt.create') create(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Body() d: ReceiptDto) { return this.svc.create(u, ctx, d); }
+  @Put(':id') @RequirePerm('acc.receipt.edit') update(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: UpdateReceiptDto) { return this.svc.update(u, ctx, id, d); }
+  @Post(':id/submit') @HttpCode(200) @RequirePerm('acc.receipt.edit') submit(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: AccActDto) { return this.svc.act(u, ctx, id, 'submit', d); }
+  /** Approves; the last approval numbers it, posts it (Dr bank or cash, Cr party) and settles the allocated bills. */
+  @Post(':id/approve') @HttpCode(200) @RequirePerm('acc.receipt.approve') approve(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: AccActDto) { return this.svc.act(u, ctx, id, 'approve', d); }
+  @Post(':id/reject') @HttpCode(200) @RequirePerm('acc.receipt.approve') reject(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: AccActDto) { return this.svc.act(u, ctx, id, 'reject', d); }
+  /** Cancels; a posted receipt is reversed and its allocations released. */
+  @Post(':id/cancel') @HttpCode(200) @RequirePerm('acc.receipt.cancel') cancel(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: AccActDto) { return this.svc.act(u, ctx, id, 'cancel', d); }
+  /** Allocates a posted receipt's advance to open bills (left out: oldest first). */
+  @Post(':id/allocate') @HttpCode(200) @RequirePerm('acc.receipt.edit') allocate(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: AllocateDto) { return this.svc.allocate(u, ctx, id, d); }
+}
+
+@ApiTags('accounts')
+@Controller('accounts/journals')
+export class JournalsController {
+  constructor(private svc: JournalService) {}
+  @Get() @RequirePerm('acc.journal.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: JournalListQuery) { return this.svc.list(u, ctx, q); }
+  @Get(':id') @RequirePerm('acc.journal.view') get(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string) { return this.svc.get(u, ctx, id); }
+  @Post() @RequirePerm('acc.journal.create') create(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Body() d: JournalDto) { return this.svc.create(u, ctx, d); }
+  @Put(':id') @RequirePerm('acc.journal.edit') update(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: UpdateJournalDto) { return this.svc.update(u, ctx, id, d); }
+  @Post(':id/submit') @HttpCode(200) @RequirePerm('acc.journal.edit') submit(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: AccActDto) { return this.svc.act(u, ctx, id, 'submit', d); }
+  /** Approves; the last approval numbers it from the JV series and posts its lines. */
+  @Post(':id/approve') @HttpCode(200) @RequirePerm('acc.journal.approve') approve(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: AccActDto) { return this.svc.act(u, ctx, id, 'approve', d); }
+  @Post(':id/reject') @HttpCode(200) @RequirePerm('acc.journal.approve') reject(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: AccActDto) { return this.svc.act(u, ctx, id, 'reject', d); }
+  /** Cancels; a posted journal gets reversing rows. */
+  @Post(':id/cancel') @HttpCode(200) @RequirePerm('acc.journal.cancel') cancel(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: AccActDto) { return this.svc.act(u, ctx, id, 'cancel', d); }
+}
+
+@ApiTags('accounts')
+@Controller('accounts')
+export class AccountsReportsController {
+  constructor(private svc: AccountsReportService) {}
+  /** Open items by party with ageing buckets (?asOf, ?buckets=30,60,90, ?partyId, ?overdueOnly, q). */
+  @Get('receivables') @RequirePerm('acc.open_item.view') receivables(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: ReceivablesQuery) { return this.svc.receivablesList(u, ctx, q); }
+  @Get('receivables/items') @RequirePerm('acc.open_item.view') items(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: ReceivablesQuery) { return this.svc.receivableItems(u, ctx, q); }
+  @Get('receivables/export') @RequirePerm('acc.open_item.export')
+  async exportReceivables(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: ReceivablesQuery) {
+    const r = await this.svc.receivables(u, ctx, q);
+    return exportList<ReceivableRow>(this.svc.audit, u, 'receivables', this.svc.receivableColumns(r.buckets), async () => r.rows, q);
+  }
+  @Get('party-balance') @RequirePerm('acc.open_item.view') partyBalance(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: PartyBalanceQuery) { return this.svc.partyBalanceList(u, ctx, q); }
+  @Get('party-balance/export') @RequirePerm('acc.open_item.export')
+  exportPartyBalance(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: PartyBalanceQuery) {
+    return exportList<PartyBalanceRow>(this.svc.audit, u, 'party-balance', this.svc.partyBalanceColumns, async () => this.svc.partyBalances(u, ctx, q), q);
+  }
+  /** A ledger's rows with running balance (?ledgerId required; from, to: default the working year; voucherTypeId). */
+  @Get('ledger') @RequirePerm('acc.ledger_entry.view') ledger(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: LedgerViewQuery) { return this.svc.ledgerViewList(u, ctx, q); }
+  @Get('ledger/export') @RequirePerm('acc.ledger_entry.export')
+  async exportLedger(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: LedgerViewQuery) {
+    const r = await this.svc.ledgerView(u, ctx, q);
+    return exportList<LedgerViewRow>(this.svc.audit, u, 'ledger', this.svc.ledgerColumns, async () => r.rows, q);
+  }
+}
+
+/**
+ * AccountsModule (04, G; Phase 4a): the voucher engine (PostingService), open items and the sales posting of issued
+ * invoices (OpenItemService, exported to Dispatch for cancellations and to Orders for Invoice Clearance), receipts
+ * with allocation, journals, ledger mapping and the receivables, party balance and ledger reports.
+ */
+@Module({
+  imports: [MastersModule],
+  providers: [PostingService, OpenItemService, ReceiptService, JournalService, LedgerMappingService, AccountsReportService],
+  controllers: [LedgerMappingController, ReceiptsController, JournalsController, AccountsReportsController],
+  exports: [PostingService, OpenItemService],
+})
+export class AccountsModule {}

@@ -6,6 +6,7 @@ import { AppModule } from '../app.module';
 import { QuotationHandoff } from '../orders/orders.service';
 import { InvoiceClearanceListener } from '../orders/invoice-clearance.service';
 import { IndentService } from '../purchase/indent.service';
+import { OpenItemService } from '../accounts/open-items.service';
 
 /**
  * Phase 2 close-out: every event Phase 2 raises (04 "Events between modules") has a handler, with a test here, or is
@@ -18,7 +19,10 @@ const EXPECTED: Record<string, string[]> = {
   'order.confirmed': ['IndentService.onOrderConfirmed', 'InvoiceClearanceListener.onConfirmed'],
   'production.completed': ['InvoiceClearanceListener.onProductionCompleted'],
   'invoice.cleared': [], // DispatchModule: Invoice Entry reads the release directly (04)
-  'invoice.issued': [], // AccountsModule open item (Phase 4), ServiceModule warranty (Phase 5); e-invoice is queued in the approval transaction
+  // 4a: AccountsModule posts the sales voucher and the open item (ServiceModule warranty comes in Phase 5); e-invoice is queued in the approval transaction.
+  'invoice.issued': ['OpenItemService.onInvoiceIssued'],
+  // 4a: OrdersModule works out what receipts cover for the orders touched (Invoice Clearance).
+  'receipt.allocated': ['InvoiceClearanceListener.onReceiptAllocated'],
   // Phase 3b events.
   'shortage.calculated': ['IndentService.onShortageCalculated'], // draft indents for a confirmed order's short lines
   'indent.approved': [], // PurchaseModule draft POs by vendor (Phase 3c)
@@ -117,6 +121,47 @@ describe('Phase 2 events', () => {
       await listener.onProductionCompleted(completed as never);
       expect(request).not.toHaveBeenCalled();
       expect(prisma.invoiceClearance.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('invoice.issued: OpenItemService (4a)', () => {
+    const issued = { tenantId: 't1', invoiceId: 'i1', docNo: 'INV/2627/0001', orderId: 'o1', branchId: 'b1', gstin: 'G', invoiceTotal: '1180.00', issuedBy: 'u1' };
+    const make = (transaction: jest.Mock) => {
+      const prisma = { $transaction: transaction };
+      const audit = { log: jest.fn().mockResolvedValue({}) };
+      const events = { emitAsync: jest.fn().mockResolvedValue([]) };
+      return { svc: new OpenItemService(prisma as never, audit as never, {} as never, events as never), audit, events };
+    };
+    it('posts the invoice in a transaction and raises receipt.allocated when an advance was applied', async () => {
+      const ev = { tenantId: 't1', orderIds: ['o1'] };
+      const { svc, events } = make(jest.fn().mockResolvedValue(ev));
+      await svc.onInvoiceIssued(issued);
+      expect(events.emitAsync).toHaveBeenCalledWith('receipt.allocated', ev);
+    });
+    it('a failure is audited POSTING_FAILED and never thrown back to the issue', async () => {
+      const { svc, audit, events } = make(jest.fn().mockRejectedValue({ response: { message: 'Set the sales ledger' } }));
+      await expect(svc.onInvoiceIssued(issued)).resolves.toBeUndefined();
+      expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 't1', userId: 'u1', action: 'POSTING_FAILED', entityId: 'i1', reason: 'Invoice INV/2627/0001: Set the sales ledger' }));
+      expect(events.emitAsync).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('receipt.allocated: InvoiceClearanceListener (4a)', () => {
+    const e = { tenantId: 't1', branchId: 'b1', partyId: 'p1', userId: 'u1', reason: 'POSTED' as const, receiptIds: ['r1'], orderIds: ['o1', 'o2'], allocations: [] };
+    it('works out each order\'s cover again and audits a change', async () => {
+      const refreshCover = jest.fn().mockResolvedValueOnce({ before: 0, covered: 2360 }).mockResolvedValueOnce({ before: 50, covered: 50 });
+      const audit = { log: jest.fn().mockResolvedValue({}) };
+      const prisma = {};
+      await new InvoiceClearanceListener({ refreshCover } as never, prisma as never, audit as never).onReceiptAllocated(e);
+      expect(refreshCover).toHaveBeenCalledWith(prisma, 't1', 'o1');
+      expect(refreshCover).toHaveBeenCalledWith(prisma, 't1', 'o2');
+      expect(audit.log).toHaveBeenCalledTimes(1);
+      expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'RECEIPTS_COVERED', entityId: 'o1', after: expect.objectContaining({ receiptsCovered: 2360 }) }));
+    });
+    it('a failure for one order is logged and the others are still done', async () => {
+      const refreshCover = jest.fn().mockRejectedValueOnce(new Error('gone')).mockResolvedValueOnce({ before: 0, covered: 10 });
+      await expect(new InvoiceClearanceListener({ refreshCover } as never, {} as never, { log: jest.fn() } as never).onReceiptAllocated(e)).resolves.toBeUndefined();
+      expect(refreshCover).toHaveBeenCalledTimes(2);
     });
   });
 

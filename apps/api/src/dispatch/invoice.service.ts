@@ -3,7 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import {
   DEFAULT_SETTINGS, EINVOICE_OPEN, GST_INVOICE_NO_MAX, invoiceChallanRefusal, INVOICE_DOC, INVOICE_TYPES, InvoiceAction, invoiceActionRefusal, invoiceCancelRefusal, invoiceablePending, invoiceQtyRefusal,
-  ChallanStatus, challanToInvoiceRefusal, ChallanType, InvoiceStatus, invoiceTotals, effectiveTaxCategory, TaxCategory, InvoiceType, invoiceTypeRefusal, lineTax, ORDER_DOC, orderStatusAfterInvoice, OrderStatus, round, TenantSettings, VOUCHER,
+  RECEIPT_ALLOCATED, ChallanStatus, challanToInvoiceRefusal, ChallanType, InvoiceStatus, invoiceTotals, effectiveTaxCategory, TaxCategory, InvoiceType, invoiceTypeRefusal, lineTax, ORDER_DOC, orderStatusAfterInvoice, OrderStatus, round, TenantSettings, VOUCHER,
 } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
@@ -21,15 +21,16 @@ import { SerialService } from './serial.service';
 import { ChallanService } from './challan.service';
 import { EinvoiceService, QueuedJob } from '../integrations/einvoice.service';
 import { StockLedgerService } from '../stores/stock-ledger.service';
+import { OpenItemService, ReceiptAllocatedEvent } from '../accounts/open-items.service';
+import { INVOICE_ISSUED, InvoiceIssuedEvent } from './invoice-events';
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | PrismaService;
 /** The godown and location a line's goods leave from (3a-2). */
 const PLACE = { godown: { select: { id: true, code: true, name: true } }, location: { select: { id: true, code: true, name: true } } } as const;
 
-/** Raised after the commit when an invoice is issued (approved and numbered) (04 Events); Phase 4 posts the receivable. */
-export const INVOICE_ISSUED = 'invoice.issued';
-export interface InvoiceIssuedEvent { tenantId: string; invoiceId: string; docNo: string; orderId: string; branchId: string; gstin: string; invoiceTotal: string; issuedBy: string }
+export { INVOICE_ISSUED } from './invoice-events';
+export type { InvoiceIssuedEvent } from './invoice-events';
 
 export type InvoiceStatusAction = Extract<InvoiceAction, 'submit' | 'approve' | 'reject' | 'cancel'>;
 
@@ -55,7 +56,7 @@ export class InvoiceService {
   constructor(
     private prisma: PrismaService, private audit: AuditService, private numbering: NumberingService, private approvals: ApprovalService,
     private masters: MasterApprovalService, private events: EventEmitter2, private serials: SerialService, private challans: ChallanService,
-    private einvoice: EinvoiceService, private stock: StockLedgerService,
+    private einvoice: EinvoiceService, private stock: StockLedgerService, private openItems: OpenItemService,
   ) {}
 
   // ---------------------------------------------------------------- reads
@@ -303,6 +304,7 @@ export class InvoiceService {
    */
   async act(u: AuthUser, ctx: WorkContext, id: string, action: InvoiceStatusAction, dto: InvoiceActDto) {
     let issued: InvoiceIssuedEvent | null = null;
+    let released: ReceiptAllocatedEvent | null = null;
     let job: QueuedJob | null = null;
     const result = await this.prisma.$transaction(async (tx) => {
       const before = await this.load(tx, u, ctx, id);
@@ -356,6 +358,8 @@ export class InvoiceService {
           if (before.status === 'AU') {
             await this.stock.reverse(tx, u, INVOICE_DOC.docType, id, `Invoice ${before.docNo} cancelled: ${reason}`);
             await this.stock.restoreBlocks(tx, u, INVOICE_DOC.docType, id, `Invoice ${before.docNo} cancelled: ${reason}`);
+            // 4a: the sales voucher is reversed and the open item cancelled; its allocations go back to the receipts as advances.
+            released = await this.openItems.reverseInvoice(tx, u, id, `Invoice ${before.docNo} cancelled: ${reason}`);
           }
           data = { status: 'CN', reason };
           break;
@@ -381,6 +385,7 @@ export class InvoiceService {
     });
     await this.einvoice.dispatch(job);
     if (issued) await this.events.emitAsync(INVOICE_ISSUED, issued);
+    if (released) await this.events.emitAsync(RECEIPT_ALLOCATED, released);
     return job ? this.get(u, ctx, id) : result;
   }
 

@@ -10,6 +10,7 @@ import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
 import { listPage, ListQuery, paging } from '../common/list';
 import { assertVersionMatched, versionBump } from '../common/versioning';
 import { MasterApprovalService } from './master-approval';
+import { PartyLedgerService } from './party-ledger';
 import { ExportColumn, exportList, SavedFilterDto, SavedFiltersService } from '../common/list-tools';
 import { partyScope, scopeUserIds } from '../common/sales-scope';
 
@@ -83,7 +84,7 @@ class UpdateLedgerDto extends LedgerDto { @IsInt() rowVersion: number; }
 
 @Injectable()
 export class MastersService {
-  constructor(private prisma: PrismaService, private audit: AuditService, private approval: MasterApprovalService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private approval: MasterApprovalService, private partyLedgers: PartyLedgerService) {}
 
   /** List filters shared by the three masters. */
   private filters(q: MasterListQuery) {
@@ -181,6 +182,8 @@ export class MastersService {
     city: { select: { id: true, name: true } },
     state: { select: { id: true, code: true, name: true, gstStateCode: true } },
     paymentTerm: { select: { id: true, code: true, name: true } },
+    // 4a: the party's own ledger (made when a customer is approved).
+    ledger: { select: { id: true, code: true, name: true } },
   } as const;
 
   private readonly itemInclude = {
@@ -199,6 +202,10 @@ export class MastersService {
       const data = { ...(await this.partyData(tx, u.tenantId, dto)), ...(await this.marketing(tx, u, dto.marketingUserId, true)), ...(await this.approval.stamp(tx, u, draft)) };
       const row = await tx.party.create({ data: { ...data, tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId }, include: this.partyInclude });
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: 'party', entityId: row.id, after: data }, tx);
+      // 4a: an approved customer gets its own ledger at once.
+      if (data.approvalStatus === 'APPROVED' && (await this.partyLedgers.ensure(tx, u.tenantId, u.userId, row.id))) {
+        return tx.party.findFirstOrThrow({ where: { id: row.id, tenantId: u.tenantId }, include: this.partyInclude });
+      }
       return row;
     });
   }
@@ -211,6 +218,7 @@ export class MastersService {
       const res = await tx.party.updateMany({ where: { id, tenantId: u.tenantId, rowVersion }, data: { ...data, ...versionBump(u) } });
       assertVersionMatched(res.count);
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: 'party', entityId: id, before, after: data }, tx);
+      if (data.approvalStatus === 'APPROVED') await this.partyLedgers.ensure(tx, u.tenantId, u.userId, id);
       return tx.party.findFirstOrThrow({ where: { id, tenantId: u.tenantId }, include: this.partyInclude });
     });
   }
@@ -395,5 +403,5 @@ export class MastersController {
   @Post('ledgers/:id/reject') @HttpCode(200) @RequirePerm('mst.ledger.approve') rejectledger(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: RejectDto) { return this.approval.reject(u, 'ledger', id, d.rowVersion, d.reason); }
 }
 
-@Module({ providers: [MastersService, MasterApprovalService, SavedFiltersService], controllers: [MastersController], exports: [MasterApprovalService, MastersService] })
+@Module({ providers: [MastersService, MasterApprovalService, PartyLedgerService, SavedFiltersService], controllers: [MastersController], exports: [MasterApprovalService, MastersService, PartyLedgerService] })
 export class MastersModule {}

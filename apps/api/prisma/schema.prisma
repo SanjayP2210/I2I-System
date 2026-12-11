@@ -57,12 +57,16 @@ model Branch {
   stateId         String?        @map("state_id") @db.Uuid
   state           State?         @relation(fields: [stateId], references: [id])
 
-  quotations Quotation[]
-  proformas  Proforma[]
-  orders     Order[]
-  prodOrders ProdOrder[]
-  invoices   Invoice[]
-  challans   Challan[]
+  quotations    Quotation[]
+  proformas     Proforma[]
+  orders        Order[]
+  prodOrders    ProdOrder[]
+  invoices      Invoice[]
+  challans      Challan[]
+  accVouchers   AccVoucher[]
+  ledgerEntries LedgerEntry[]
+  openItems     OpenItem[]
+  receipts      Receipt[]
 
   @@unique([tenantId, code])
   @@index([stateId])
@@ -424,6 +428,12 @@ model Party {
   shippedInvoices Invoice[]        @relation("InvoiceShipTo")
   challans        Challan[]
   dispatchSerials DispatchSerial[]
+  // Accounts (4a): the party's own ledger (made when a customer is approved), postings, open items, receipts.
+  ledger          Ledger?          @relation("PartyLedger")
+  accVouchers     AccVoucher[]
+  ledgerEntries   LedgerEntry[]
+  openItems       OpenItem[]
+  receipts        Receipt[]
 
   @@unique([tenantId, code])
   @@index([tenantId, name])
@@ -497,25 +507,38 @@ model Item {
 }
 
 model Ledger {
-  id             String    @id @default(uuid()) @db.Uuid
-  tenantId       String    @map("tenant_id") @db.Uuid
+  id             String           @id @default(uuid()) @db.Uuid
+  tenantId       String           @map("tenant_id") @db.Uuid
   code           String
   name           String
   group          String // LEDGER_GROUPS in packages/shared; check constraint mst_ledger_group_check
-  openingBalance Decimal   @default(0) @map("opening_balance") @db.Decimal(18, 2)
+  openingBalance Decimal          @default(0) @map("opening_balance") @db.Decimal(18, 2)
   // Master approval (05 Approval model): DRAFT, SUBMITTED, APPROVED, REJECTED (check constraint). Existing rows and every
   // save while the company setting masterApprovalRequired is off are APPROVED. Only approved masters go on documents.
-  approvalStatus String    @default("APPROVED") @map("approval_status")
-  enteredBy      String?   @map("entered_by") @db.Uuid // who created or last changed it (the maker)
-  approvedBy     String?   @map("approved_by") @db.Uuid // who approved or rejected it (the checker)
-  approvedAt     DateTime? @map("approved_at")
-  rejectReason   String?   @map("reject_reason")
-  isActive       Boolean   @default(true) @map("is_active")
-  createdAt      DateTime  @default(now()) @map("created_at")
-  createdBy      String?   @map("created_by") @db.Uuid
-  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at")
-  updatedBy      String?   @map("updated_by") @db.Uuid
-  rowVersion     Int       @default(1) @map("row_version")
+  approvalStatus String           @default("APPROVED") @map("approval_status")
+  enteredBy      String?          @map("entered_by") @db.Uuid // who created or last changed it (the maker)
+  approvedBy     String?          @map("approved_by") @db.Uuid // who approved or rejected it (the checker)
+  approvedAt     DateTime?        @map("approved_at")
+  rejectReason   String?          @map("reject_reason")
+  /// The party this ledger is the account of (4a): made when a customer party is approved; one ledger per party.
+  partyId        String?          @unique @map("party_id") @db.Uuid
+  party          Party?           @relation("PartyLedger", fields: [partyId], references: [id])
+  isActive       Boolean          @default(true) @map("is_active")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  createdBy      String?          @map("created_by") @db.Uuid
+  updatedAt      DateTime         @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?          @map("updated_by") @db.Uuid
+  rowVersion     Int              @default(1) @map("row_version")
+  mapSales       LedgerMapping[]  @relation("MapSales")
+  mapCgst        LedgerMapping[]  @relation("MapCgst")
+  mapSgst        LedgerMapping[]  @relation("MapSgst")
+  mapIgst        LedgerMapping[]  @relation("MapIgst")
+  mapRoundOff    LedgerMapping[]  @relation("MapRoundOff")
+  mapReceivable  LedgerMapping[]  @relation("MapReceivable")
+  voucherLines   AccVoucherLine[]
+  entries        LedgerEntry[]
+  openItems      OpenItem[]
+  receipts       Receipt[]        @relation("ReceiptLedger")
 
   @@unique([tenantId, code])
   @@index([tenantId, approvalStatus])
@@ -1058,6 +1081,10 @@ model Order {
   paymentTermsConfirmed Boolean           @default(false) @map("payment_terms_confirmed")
   advanceReceived       Decimal           @default(0) @map("advance_received") @db.Decimal(18, 2)
   confirmedAmount       Decimal           @default(0) @map("confirmed_amount") @db.Decimal(18, 2)
+  // Phase 4a: what posted receipts cover for this order (allocations to its bills and advances held for it), kept by
+  // receipt.allocated for lists; Invoice Clearance works it out again when it releases.
+  receiptsCovered       Decimal           @default(0) @map("receipts_covered") @db.Decimal(18, 2)
+  receiptsCoveredAt     DateTime?         @map("receipts_covered_at")
   clearanceRemarks      String?           @map("clearance_remarks")
   clearedBy             String?           @map("cleared_by") @db.Uuid
   clearedAt             DateTime?         @map("cleared_at")
@@ -1079,6 +1106,8 @@ model Order {
   invoices              Invoice[]
   challans              Challan[]
   proformas             Proforma[]
+  receipts              Receipt[]
+  openItems             OpenItem[]
   invoiceClearance      InvoiceClearance?
   // Payment status until Phase 4 receipts: set by an authorised user (ord.payment_status.edit)
   paymentStatus         String            @default("PENDING") @map("payment_status") // PAYMENT_STATUSES (check)
@@ -1388,6 +1417,8 @@ model InvoiceClearance {
   releasedAt            DateTime? @map("released_at")
   override              Boolean   @default(false)
   overrideReason        String?   @map("override_reason")
+  /// What passed the payment stop on release (4a): RECEIPTS, MANUAL_MARKER, CREDIT_TERMS, NO_PAYMENT_STEP (check).
+  paymentBasis          String?   @map("payment_basis")
   remarks               String?
   isActive              Boolean   @default(true) @map("is_active")
   createdAt             DateTime  @default(now()) @map("created_at")
@@ -1756,6 +1787,9 @@ model VoucherType {
   openingStocks OpeningStock[]
   stockJournals StockJournal[]
   stockLedger   StockLedger[]
+  accVouchers   AccVoucher[]
+  ledgerEntries LedgerEntry[]
+  receipts      Receipt[]
 
   @@unique([tenantId, code])
   @@map("sys_voucher_type")
@@ -2257,4 +2291,292 @@ model IssueLine {
   @@index([uomId])
   @@index([requisitionLineId])
   @@map("sto_issue_line")
+}
+
+// ---------- Accounts (Phase 4a): voucher engine, ledger postings, open items, receipts ----------
+// Rules in packages/shared accounts.ts; checks, the balance trigger and the append-only trigger in migration
+// phase4a_receipts_openitems.
+
+/// The company's posting ledgers and the books lock date (one row per company; 4a).
+model LedgerMapping {
+  id                 String    @id @default(uuid()) @db.Uuid
+  tenantId           String    @unique @map("tenant_id") @db.Uuid
+  salesLedgerId      String?   @map("sales_ledger_id") @db.Uuid
+  salesLedger        Ledger?   @relation("MapSales", fields: [salesLedgerId], references: [id])
+  cgstLedgerId       String?   @map("cgst_ledger_id") @db.Uuid
+  cgstLedger         Ledger?   @relation("MapCgst", fields: [cgstLedgerId], references: [id])
+  sgstLedgerId       String?   @map("sgst_ledger_id") @db.Uuid
+  sgstLedger         Ledger?   @relation("MapSgst", fields: [sgstLedgerId], references: [id])
+  igstLedgerId       String?   @map("igst_ledger_id") @db.Uuid
+  igstLedger         Ledger?   @relation("MapIgst", fields: [igstLedgerId], references: [id])
+  roundOffLedgerId   String?   @map("round_off_ledger_id") @db.Uuid
+  roundOffLedger     Ledger?   @relation("MapRoundOff", fields: [roundOffLedgerId], references: [id])
+  /// The receivable control ledger: party ledgers made on approval take its group.
+  receivableLedgerId String?   @map("receivable_ledger_id") @db.Uuid
+  receivableLedger   Ledger?   @relation("MapReceivable", fields: [receivableLedgerId], references: [id])
+  /// Ledgers a receipt may be banked to (debited).
+  bankLedgerIds      String[]  @default([]) @map("bank_ledger_ids") @db.Uuid
+  cashLedgerIds      String[]  @default([]) @map("cash_ledger_ids") @db.Uuid
+  /// Books locked up to and including this date: nothing is posted or reversed on or before it.
+  lockedUntil        DateTime? @map("locked_until") @db.Date
+  isActive           Boolean   @default(true) @map("is_active")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  createdBy          String?   @map("created_by") @db.Uuid
+  updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy          String?   @map("updated_by") @db.Uuid
+  rowVersion         Int       @default(1) @map("row_version")
+
+  @@index([salesLedgerId])
+  @@index([cgstLedgerId])
+  @@index([sgstLedgerId])
+  @@index([igstLedgerId])
+  @@index([roundOffLedgerId])
+  @@index([receivableLedgerId])
+  @@map("acc_ledger_mapping")
+}
+
+/// An accounting voucher: the header of a double entry. Journals are entered and approved here (status DR to AU); a
+/// sales posting (source dis.invoice) and a receipt's posting (source acc.receipt) are made posted. Totals must match.
+model AccVoucher {
+  id            String           @id @default(uuid()) @db.Uuid
+  tenantId      String           @map("tenant_id") @db.Uuid
+  branchId      String           @map("branch_id") @db.Uuid
+  branch        Branch           @relation(fields: [branchId], references: [id])
+  fyCode        String           @map("fy_code")
+  voucherTypeId String           @map("voucher_type_id") @db.Uuid
+  voucherType   VoucherType      @relation(fields: [voucherTypeId], references: [id])
+  docNo         String?          @map("doc_no") // from the voucher type's series on posting; a sales voucher takes the invoice's
+  docDate       DateTime         @map("doc_date") @db.Date
+  sourceType    String?          @map("source_type") // dis.invoice, acc.receipt; null for a journal
+  sourceId      String?          @map("source_id") @db.Uuid
+  partyId       String?          @map("party_id") @db.Uuid
+  party         Party?           @relation(fields: [partyId], references: [id])
+  refNo         String?          @map("ref_no")
+  narration     String?
+  adjustReason  String?          @map("adjust_reason") // a journal's reason (required for journals)
+  totalDebit    Decimal          @default(0) @map("total_debit") @db.Decimal(18, 2)
+  totalCredit   Decimal          @default(0) @map("total_credit") @db.Decimal(18, 2)
+  status        String           @default("DR") // ACC_DOC_STATUSES (check)
+  reason        String? // reject or cancel
+  enteredBy     String?          @map("entered_by") @db.Uuid
+  submittedAt   DateTime?        @map("submitted_at")
+  approvalStep  Int?             @map("approval_step")
+  approverIds   String[]         @default([]) @map("approver_ids") @db.Uuid
+  authBy        String?          @map("auth_by") @db.Uuid
+  authAt        DateTime?        @map("auth_at")
+  lines         AccVoucherLine[]
+  entries       LedgerEntry[]
+  receipt       Receipt?
+  openItems     OpenItem[]
+  isActive      Boolean          @default(true) @map("is_active")
+  createdAt     DateTime         @default(now()) @map("created_at")
+  createdBy     String?          @map("created_by") @db.Uuid
+  updatedAt     DateTime         @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?          @map("updated_by") @db.Uuid
+  rowVersion    Int              @default(1) @map("row_version")
+
+  @@unique([tenantId, branchId, voucherTypeId, fyCode, docNo])
+  @@unique([tenantId, sourceType, sourceId])
+  @@index([tenantId, branchId, fyCode, status])
+  @@index([branchId])
+  @@index([voucherTypeId])
+  @@index([partyId])
+  @@map("acc_voucher")
+}
+
+model AccVoucherLine {
+  id         String        @id @default(uuid()) @db.Uuid
+  tenantId   String        @map("tenant_id") @db.Uuid
+  voucherId  String        @map("voucher_id") @db.Uuid
+  voucher    AccVoucher    @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  seq        Int
+  ledgerId   String        @map("ledger_id") @db.Uuid
+  ledger     Ledger        @relation(fields: [ledgerId], references: [id])
+  debit      Decimal       @default(0) @db.Decimal(18, 2)
+  credit     Decimal       @default(0) @db.Decimal(18, 2)
+  remarks    String?
+  entries    LedgerEntry[]
+  isActive   Boolean       @default(true) @map("is_active")
+  createdAt  DateTime      @default(now()) @map("created_at")
+  createdBy  String?       @map("created_by") @db.Uuid
+  updatedAt  DateTime      @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?       @map("updated_by") @db.Uuid
+  rowVersion Int           @default(1) @map("row_version")
+
+  @@unique([voucherId, seq])
+  @@index([ledgerId])
+  @@map("acc_voucher_line")
+}
+
+/// Ledger postings: append-only (the trigger acc_ledger_entry_append_only refuses UPDATE, DELETE and TRUNCATE). A
+/// correction or a cancelled voucher posts reversing rows. Each voucher's rows balance (deferred trigger).
+model LedgerEntry {
+  id            String          @id @default(uuid()) @db.Uuid
+  tenantId      String          @map("tenant_id") @db.Uuid
+  /// Posting order (rows of one transaction share created_at).
+  seq           Int             @default(autoincrement())
+  branchId      String          @map("branch_id") @db.Uuid
+  branch        Branch          @relation(fields: [branchId], references: [id])
+  fyCode        String          @map("fy_code")
+  txnDate       DateTime        @map("txn_date") @db.Date
+  voucherId     String          @map("voucher_id") @db.Uuid
+  voucher       AccVoucher      @relation(fields: [voucherId], references: [id])
+  voucherLineId String?         @map("voucher_line_id") @db.Uuid
+  voucherLine   AccVoucherLine? @relation(fields: [voucherLineId], references: [id])
+  voucherTypeId String          @map("voucher_type_id") @db.Uuid
+  voucherType   VoucherType     @relation(fields: [voucherTypeId], references: [id])
+  docType       String          @map("doc_type") // dis.invoice, acc.receipt, acc.journal
+  docId         String          @map("doc_id") @db.Uuid
+  docNo         String?         @map("doc_no")
+  ledgerId      String          @map("ledger_id") @db.Uuid
+  ledger        Ledger          @relation(fields: [ledgerId], references: [id])
+  partyId       String?         @map("party_id") @db.Uuid
+  party         Party?          @relation(fields: [partyId], references: [id])
+  debit         Decimal         @default(0) @db.Decimal(18, 2)
+  credit        Decimal         @default(0) @db.Decimal(18, 2)
+  narration     String?
+  reversesId    String?         @map("reverses_id") @db.Uuid
+  reverses      LedgerEntry?    @relation("LedgerReversal", fields: [reversesId], references: [id])
+  reversedBy    LedgerEntry[]   @relation("LedgerReversal")
+  isActive      Boolean         @default(true) @map("is_active")
+  createdAt     DateTime        @default(now()) @map("created_at")
+  createdBy     String?         @map("created_by") @db.Uuid
+  updatedAt     DateTime        @default(now()) @map("updated_at")
+  updatedBy     String?         @map("updated_by") @db.Uuid
+  rowVersion    Int             @default(1) @map("row_version")
+
+  @@index([tenantId, ledgerId, txnDate])
+  @@index([tenantId, docType, docId])
+  @@index([branchId])
+  @@index([voucherId])
+  @@index([voucherLineId])
+  @@index([voucherTypeId])
+  @@index([ledgerId])
+  @@index([partyId])
+  @@index([reversesId])
+  @@map("acc_ledger_entry")
+}
+
+/// What a party owes on a document (11 "Payment matching"): made when an invoice is issued, settled by allocations.
+model OpenItem {
+  id            String       @id @default(uuid()) @db.Uuid
+  tenantId      String       @map("tenant_id") @db.Uuid
+  branchId      String       @map("branch_id") @db.Uuid
+  branch        Branch       @relation(fields: [branchId], references: [id])
+  fyCode        String       @map("fy_code")
+  partyId       String       @map("party_id") @db.Uuid
+  party         Party        @relation(fields: [partyId], references: [id])
+  ledgerId      String       @map("ledger_id") @db.Uuid
+  ledger        Ledger       @relation(fields: [ledgerId], references: [id])
+  docType       String       @map("doc_type") // dis.invoice
+  docId         String       @map("doc_id") @db.Uuid
+  docNo         String       @map("doc_no")
+  docDate       DateTime     @map("doc_date") @db.Date
+  dueDate       DateTime     @map("due_date") @db.Date
+  orderId       String?      @map("order_id") @db.Uuid
+  order         Order?       @relation(fields: [orderId], references: [id])
+  voucherId     String?      @map("voucher_id") @db.Uuid
+  voucher       AccVoucher?  @relation(fields: [voucherId], references: [id])
+  amount        Decimal      @db.Decimal(18, 2)
+  settledAmount Decimal      @default(0) @map("settled_amount") @db.Decimal(18, 2)
+  status        String       @default("OPEN") // OPEN_ITEM_STATUSES (check)
+  cancelledAt   DateTime?    @map("cancelled_at")
+  cancelReason  String?      @map("cancel_reason")
+  allocations   Allocation[]
+  isActive      Boolean      @default(true) @map("is_active")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  createdBy     String?      @map("created_by") @db.Uuid
+  updatedAt     DateTime     @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?      @map("updated_by") @db.Uuid
+  rowVersion    Int          @default(1) @map("row_version")
+
+  @@unique([tenantId, docType, docId])
+  @@index([tenantId, branchId, partyId, status])
+  @@index([branchId])
+  @@index([partyId])
+  @@index([ledgerId])
+  @@index([orderId])
+  @@index([voucherId])
+  @@map("acc_open_item")
+}
+
+/// Money received from a customer into a bank or cash ledger; allocated to open items, the rest an advance on the party.
+model Receipt {
+  id              String       @id @default(uuid()) @db.Uuid
+  tenantId        String       @map("tenant_id") @db.Uuid
+  branchId        String       @map("branch_id") @db.Uuid
+  branch          Branch       @relation(fields: [branchId], references: [id])
+  fyCode          String       @map("fy_code")
+  voucherTypeId   String       @map("voucher_type_id") @db.Uuid
+  voucherType     VoucherType  @relation(fields: [voucherTypeId], references: [id])
+  docNo           String?      @map("doc_no") // from the RCT voucher type's series on posting
+  docDate         DateTime     @map("doc_date") @db.Date
+  partyId         String       @map("party_id") @db.Uuid
+  party           Party        @relation(fields: [partyId], references: [id])
+  ledgerId        String       @map("ledger_id") @db.Uuid // the bank or cash ledger (debited)
+  ledger          Ledger       @relation("ReceiptLedger", fields: [ledgerId], references: [id])
+  orderId         String?      @map("order_id") @db.Uuid // an advance held for this order (Invoice Clearance)
+  order           Order?       @relation(fields: [orderId], references: [id])
+  amount          Decimal      @db.Decimal(18, 2)
+  allocatedAmount Decimal      @default(0) @map("allocated_amount") @db.Decimal(18, 2)
+  mode            String       @default("NEFT") // RECEIPT_MODES (check)
+  instrumentNo    String?      @map("instrument_no") // bank details: hideable as bank_details
+  instrumentDate  DateTime?    @map("instrument_date") @db.Date
+  bankName        String?      @map("bank_name")
+  remarks         String?
+  status          String       @default("DR") // ACC_DOC_STATUSES (check)
+  reason          String?
+  enteredBy       String?      @map("entered_by") @db.Uuid
+  submittedAt     DateTime?    @map("submitted_at")
+  approvalStep    Int?         @map("approval_step")
+  approverIds     String[]     @default([]) @map("approver_ids") @db.Uuid
+  authBy          String?      @map("auth_by") @db.Uuid
+  authAt          DateTime?    @map("auth_at")
+  voucherId       String?      @unique @map("voucher_id") @db.Uuid
+  voucher         AccVoucher?  @relation(fields: [voucherId], references: [id])
+  allocations     Allocation[]
+  isActive        Boolean      @default(true) @map("is_active")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  createdBy       String?      @map("created_by") @db.Uuid
+  updatedAt       DateTime     @default(now()) @updatedAt @map("updated_at")
+  updatedBy       String?      @map("updated_by") @db.Uuid
+  rowVersion      Int          @default(1) @map("row_version")
+
+  @@unique([tenantId, branchId, docNo])
+  @@index([tenantId, branchId, fyCode, status])
+  @@index([branchId])
+  @@index([voucherTypeId])
+  @@index([partyId])
+  @@index([ledgerId])
+  @@index([orderId])
+  @@map("acc_receipt")
+}
+
+/// A receipt's amount set against an open item. PLANNED on a receipt not posted yet, ACTIVE once posted (it settles
+/// the open item), RELEASED when undone (the receipt or the invoice cancelled): the money is an advance again.
+model Allocation {
+  id            String    @id @default(uuid()) @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  receiptId     String    @map("receipt_id") @db.Uuid
+  receipt       Receipt   @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  openItemId    String    @map("open_item_id") @db.Uuid
+  openItem      OpenItem  @relation(fields: [openItemId], references: [id])
+  amount        Decimal   @db.Decimal(18, 2)
+  status        String    @default("PLANNED") // ALLOCATION_STATUSES (check)
+  allocatedAt   DateTime? @map("allocated_at")
+  allocatedBy   String?   @map("allocated_by") @db.Uuid
+  releasedAt    DateTime? @map("released_at")
+  releasedBy    String?   @map("released_by") @db.Uuid
+  releaseReason String?   @map("release_reason")
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  createdBy     String?   @map("created_by") @db.Uuid
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?   @map("updated_by") @db.Uuid
+  rowVersion    Int       @default(1) @map("row_version")
+
+  @@index([receiptId])
+  @@index([openItemId])
+  @@index([tenantId, status])
+  @@map("acc_allocation")
 }

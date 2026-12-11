@@ -117,6 +117,11 @@ export const MODULES: readonly CatalogModule[] = [
     res('receipt', 'Receipt', DOCUMENT),
     res('journal', 'Journal', DOCUMENT),
     res('note', 'Debit and Credit Notes', DOCUMENT),
+    // 4a: open items by party with ageing (Receivables) and party balances; ledger rows with running balance (Ledger View).
+    res('open_item', 'Receivables and Party Balance', REPORT),
+    res('ledger_entry', 'Ledger View', REPORT),
+    // 4a: the company's posting ledgers (sales, GST, round-off, receivable control, bank and cash) and the books lock date.
+    res('ledger_mapping', 'Ledger Mapping', ['view', 'edit']),
   ] },
   { key: 'ser', label: 'After-sales', resources: [
     res('service_request', 'Service Request', DOCUMENT),
