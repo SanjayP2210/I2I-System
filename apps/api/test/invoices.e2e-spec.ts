@@ -191,6 +191,11 @@ describe('Invoice Clearance and Invoice Entry (e2e)', () => {
 
     it('makes a draft from a released order: GST by state, totals and round-off, no number yet', async () => {
       const order = await released();
+      // The new-invoice order picker lists released orders with something left to invoice; a pending one is not there.
+      const pending = await confirmed();
+      const eligible = (await api(billing).get('/dispatch/invoices/eligible')).body.map((o: Doc) => o.id);
+      expect(eligible).toContain(order.id);
+      expect(eligible).not.toContain(pending.id);
       const res = await api(billing).post('/dispatch/invoices', invoiceBody(order, { lines: [{ orderLineId: order.lines[0].id, qty: 1 }] }));
       expect(res.status).toBe(201);
       // 1 x 1000.30 at 18 %: CGST 90.03 + SGST 90.03 = 180.06; 1180.36 rounds to 1180.00

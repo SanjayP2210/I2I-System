@@ -124,6 +124,19 @@ export class InvoiceService {
     };
   }
 
+  /** Live orders of the branch released by Invoice Clearance (released or overridden) with quantity left to invoice. */
+  async eligible(u: AuthUser, ctx: WorkContext) {
+    const orders = await this.prisma.order.findMany({
+      where: { tenantId: u.tenantId, branchId: ctx.branchId, status: { in: ['A', 'PE'] }, invoiceClearance: { status: { in: ['RELEASED', 'OVERRIDDEN'] } }, ...(await this.scope(this.prisma, u)).order },
+      select: { id: true, docNo: true, orderType: true, intraState: true, party: { select: { id: true, code: true, name: true } }, lines: { select: { id: true, qty: true } } },
+      orderBy: { docNo: 'asc' }, take: 500,
+    });
+    const held = await this.invoicedQty(this.prisma, orders.flatMap((o) => o.lines.map((l) => l.id)));
+    return orders
+      .filter((o) => o.lines.some((l) => invoiceablePending(num(l.qty), held.get(l.id) ?? 0) > 0))
+      .map(({ lines: _l, ...o }) => o);
+  }
+
   /** Quantity of each order line on live invoices (optionally without one invoice, the one being changed). */
   private async invoicedQty(db: Db, orderLineIds: string[], exceptInvoiceId?: string, issuedOnly = false) {
     const rows = await db.invoiceLine.groupBy({

@@ -1,3 +1,4 @@
+import { TAX_CATEGORIES, TAX_CATEGORY_CODES, TaxCategory } from '@erp/shared';
 import { ReactNode, useEffect, useState } from 'react';
 import { ColumnDef, createColumnHelper } from '@tanstack/react-table';
 import { Link, NavLink, useNavigate, useParams } from 'react-router-dom';
@@ -18,7 +19,7 @@ type Row = { id: string; rowVersion: number; isActive: boolean } & Record<string
 /** A field of a reference-master form. */
 type FieldDef =
   | { name: string; label: string; kind: 'text' | 'number' | 'date'; hint?: string; upper?: boolean; step?: string; optional?: boolean; fixedOnEdit?: boolean }
-  | { name: string; label: string; kind: 'select'; options: readonly string[]; hint?: string }
+  | { name: string; label: string; kind: 'select'; options: readonly string[]; labels?: Readonly<Record<string, string>>; hint?: string }
   | { name: string; label: string; kind: 'ref'; endpoint: string; show: (r: any) => string; hint?: string; optional?: boolean; searchable?: boolean };
 
 /** One reference master's pages (list and form), at /masters/<route>. The API is /masters/<api>. */
@@ -106,13 +107,14 @@ export const MASTERS: Record<string, MasterDef> = {
   },
   hsn: {
     key: 'hsn', title: 'HSN and SAC Codes', description: 'Goods (HSN) and services (SAC) codes with their GST rate', api: 'hsn', route: 'hsn', permission: 'mst.hsn',
-    columns: [{ key: 'code', header: 'Code' }, { key: 'description', header: 'Description' }, { key: 'tax', header: 'GST', cell: (r) => r.tax?.code }, { key: 'isService', header: 'Kind', cell: (r) => (r.isService ? 'Service (SAC)' : 'Goods (HSN)') }],
+    columns: [{ key: 'code', header: 'Code' }, { key: 'description', header: 'Description' }, { key: 'tax', header: 'GST', cell: (r) => r.tax?.code }, { key: 'isService', header: 'Kind', cell: (r) => (r.isService ? 'Service (SAC)' : 'Goods (HSN)') }, { key: 'taxCategory', header: 'Tax category', cell: (r) => TAX_CATEGORIES[r.taxCategory as TaxCategory] ?? '—' }],
     fields: [
       { name: 'code', label: 'Code', kind: 'text', hint: '4, 6 or 8 digits; SAC codes start with 99' }, { name: 'description', label: 'Description', kind: 'text' },
       { name: 'taxId', label: 'GST rate', kind: 'ref', endpoint: '/masters/tax-rates', show: (x) => `${x.name}` },
       { name: 'rateFrom', label: 'Rate applies from', kind: 'date', optional: true, hint: 'Needed when the GST rate changes: documents before this date keep the old rate' },
+      { name: 'taxCategory', label: 'Tax category', kind: 'select', options: TAX_CATEGORY_CODES, labels: TAX_CATEGORIES, hint: 'Nil rated, exempt, non-GST and zero-rated goods carry 0% GST on invoices and are reported apart. An item may override it.' },
     ],
-    empty: { code: '', description: '', taxId: null, isService: false, rateFrom: '' },
+    empty: { code: '', description: '', taxId: null, isService: false, rateFrom: '', taxCategory: 'TAXABLE' },
     extra: (r) => (r.rates?.length ? (
       <div className="sm:col-span-2 text-sm">
         <div className="mb-1 font-medium">GST rate history</div>
@@ -225,7 +227,7 @@ export function ReferenceForm({ def }: { def: MasterDef }) {
                   allowEmpty={f.optional} searchable={f.searchable} current={record.data?.[f.name.replace(/Id$/, '')] ?? null} />
               ) : f.kind === 'select' ? (
                 <Select id={f.name} value={String(v[f.name] ?? '')} onChange={(e) => set(f.name, e.target.value)}>
-                  {f.options.map((o) => <option key={o} value={o}>{o}</option>)}
+                  {f.options.map((o) => <option key={o} value={o}>{f.labels?.[o] ?? o}</option>)}
                 </Select>
               ) : (
                 <Input id={f.name} type={f.kind === 'number' ? 'number' : f.kind === 'date' ? 'date' : 'text'} step={f.kind === 'number' ? f.step : undefined}

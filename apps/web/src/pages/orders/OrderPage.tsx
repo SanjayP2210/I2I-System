@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import {
-  advanceAmount, BUSINESS_TERM_TYPES, PLAN_DATE_FIELDS, PlanDateField, DEFAULT_ORDER_TERMS, docTotals, ORDER_REASON_ACTIONS, ORDER_TYPES, OrderAction, orderActionRefusal, OrderType,
+  advanceAmount, BUSINESS_TERM_TYPES, PLAN_DATE_FIELDS, PlanDateField, DEFAULT_ORDER_TERMS, docTotals, ORDER_REASON_ACTIONS, ORDER_TYPES, OrderAction, orderActionRefusal, OrderType, proformaFromOrderRefusal,
 } from '@erp/shared';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -114,13 +114,21 @@ function Actions({ order, onDone }: { order: Order; onDone: (r: Order) => void }
     mutationFn: (a: StatusAction) => api<Order>(`/orders/${order.id}/${a}`, { method: 'POST', json: { rowVersion: order.rowVersion, ...(reason.trim() ? { reason: reason.trim() } : {}) } }),
     onSuccess: (r) => { setAsking(null); setReason(''); onDone(r); },
   });
+  const navigate = useNavigate();
+  // 01 #39: an advance-payment customer gets a proforma from the order, numbered and approved like one from a quotation.
+  const proforma = useMutation({
+    mutationFn: () => api<{ id: string }>(`/sales/proformas/from-order/${order.id}`, { method: 'POST', json: {} }),
+    onSuccess: (p) => navigate(`/sales/proformas/${p.id}`),
+  });
+  const canProforma = !order.draft && can(user, 'sal.proforma.create') && !proformaFromOrderRefusal({ status: order.status, creditDays: order.creditDays, advancePct: Number(order.advancePct) });
   const available = (Object.keys(LABEL) as StatusAction[]).filter((a) => !orderActionRefusal(stateOf(order), a) && can(user, PERM[a]));
-  if (!available.length) return null;
+  if (!available.length && !canProforma) return null;
   const run = (a: StatusAction) => (ORDER_REASON_ACTIONS.includes(a) ? (setAsking(a), setReason('')) : act.mutate(a));
   return (
     <Card className="mb-4 space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         {available.map((a) => <Button key={a} size="sm" variant={a === 'cancel' || a === 'hold' ? 'secondary' : 'primary'} disabled={act.isPending} onClick={() => run(a)}>{LABEL[a]}</Button>)}
+        {canProforma && <Button size="sm" variant="secondary" disabled={proforma.isPending} onClick={() => proforma.mutate()}>Raise proforma</Button>}
         {order.draft && <span className="text-xs text-muted-foreground">Made from quotation {order.quotation?.docNo}. Check it, enter the customer PO and delivery date, then book it.</span>}
         {!order.draft && (order.status === 'B' || (order.status === 'H' && !order.authBy)) && <span className="text-xs text-muted-foreground">Waiting for approval{order.approvalStep ? ` (step ${order.approvalStep})` : ''}; the person who entered it cannot approve it.</span>}
         {order.status === 'H' && order.authBy && <span className="text-xs text-muted-foreground">Held after approval. A change now is saved as a new revision and needs approval (and clearance) again.</span>}
@@ -133,7 +141,7 @@ function Actions({ order, onDone }: { order: Order; onDone: (r: Order) => void }
           <Button type="button" size="sm" variant="ghost" onClick={() => setAsking(null)}>Back</Button>
         </form>
       )}
-      <SaveError error={act.error} />
+      <SaveError error={act.error ?? proforma.error} />
     </Card>
   );
 }

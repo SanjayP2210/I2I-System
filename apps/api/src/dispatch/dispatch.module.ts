@@ -12,6 +12,8 @@ export class InvoicesController {
   constructor(private svc: InvoiceService) {}
 
   @Get() @RequirePerm('dis.invoice.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: InvoiceListQuery) { return this.svc.list(u, ctx, q); }
+  /** Orders released by Invoice Clearance with something left to invoice: the order picker of a new invoice. */
+  @Get('eligible') @RequirePerm('dis.invoice.create') eligible(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext) { return this.svc.eligible(u, ctx); }
   /** The order's lines and what is left to invoice, for a new invoice. */
   @Get('from-order/:orderId') @RequirePerm('dis.invoice.create')
   fromOrder(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('orderId', ParseUUIDPipe) id: string) { return this.svc.fromOrder(u, ctx, id); }

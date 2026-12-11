@@ -11,7 +11,7 @@ import { Item } from '@/lib/types';
 import { FormPage, useSave } from '@/components/form';
 import { RefSelect } from '@/components/RefSelect';
 import { Alert, Checkbox, Field, Input, Loading, PageHeader, Select } from '@/components/ui';
-import { ITEM_SOURCES } from '@erp/shared';
+import { ITEM_SOURCES, TAX_CATEGORIES, TAX_CATEGORY_CODES } from '@erp/shared';
 import { DraftToggle, MasterApprovalPanel } from '@/components/MasterApproval';
 
 /** Rates are numeric(18,4) (01_DECISIONS #29). */
@@ -23,6 +23,7 @@ const schema = z.object({
   itemGroup: z.string().trim().max(10),
   itemType: z.string().trim().max(10),
   source: z.string(),
+  taxCategory: z.string(),
   name: z.string().trim().min(1, 'Name is required').max(200),
   uomId: z.string().min(1, 'Choose a unit'),
   hsnId: z.string().nullable(),
@@ -33,7 +34,7 @@ const schema = z.object({
 type FormIn = z.input<typeof schema>;
 type FormOut = z.output<typeof schema>;
 
-const empty: FormIn = { code: '', itemGroup: '', itemType: '', source: '', name: '', uomId: '', hsnId: null, salesRate: '0', purchaseRate: '0', isActive: true };
+const empty: FormIn = { code: '', itemGroup: '', itemType: '', source: '', taxCategory: '', name: '', uomId: '', hsnId: null, salesRate: '0', purchaseRate: '0', isActive: true };
 
 /** Item Master: the unit and the HSN/SAC code come from their masters; the GST rate is the HSN code's rate. */
 export default function ItemForm() {
@@ -50,14 +51,14 @@ export default function ItemForm() {
   const { register, control, handleSubmit, formState: { errors } } = useForm<FormIn, unknown, FormOut>({
     // A hidden purchase rate keeps its '0' placeholder (valid) and is never sent; the server strips it for these roles anyway.
     resolver: zodResolver(schema),
-    values: it ? { code: it.code, itemGroup: it.itemGroup ?? '', itemType: it.itemType ?? '', source: it.source ?? '', name: it.name, uomId: it.uomId, hsnId: it.hsnId, salesRate: it.salesRate, purchaseRate: it.purchaseRate ?? '0', isActive: it.isActive } : empty,
+    values: it ? { code: it.code, itemGroup: it.itemGroup ?? '', itemType: it.itemType ?? '', source: it.source ?? '', taxCategory: it.taxCategory ?? '', name: it.name, uomId: it.uomId, hsnId: it.hsnId, salesRate: it.salesRate, purchaseRate: it.purchaseRate ?? '0', isActive: it.isActive } : empty,
   });
 
   if (!isNew && record.isLoading) return <Loading />;
   if (record.error) return <Alert>Item not found.</Alert>;
 
-  const submit = handleSubmit(({ purchaseRate, code, itemGroup, itemType, source, ...v }) => save.mutate({
-    ...v, ...(code ? { code } : {}), itemGroup: itemGroup || null, itemType: itemType || null, source: source || null, draft, ...(hideCost ? {} : { purchaseRate }), ...(it ? { rowVersion: it.rowVersion } : {}) }));
+  const submit = handleSubmit(({ purchaseRate, code, itemGroup, itemType, source, taxCategory, ...v }) => save.mutate({
+    ...v, ...(code ? { code } : {}), itemGroup: itemGroup || null, itemType: itemType || null, source: source || null, taxCategory: taxCategory || null, draft, ...(hideCost ? {} : { purchaseRate }), ...(it ? { rowVersion: it.rowVersion } : {}) }));
 
   return (
     <>
@@ -73,6 +74,12 @@ export default function ItemForm() {
             <Select id="source" {...register('source')}>
               <option value="">Not set</option>
               {(Object.keys(ITEM_SOURCES) as (keyof typeof ITEM_SOURCES)[]).map((k) => <option key={k} value={k}>{ITEM_SOURCES[k]}</option>)}
+            </Select>
+          </Field>
+          <Field label="Tax category" htmlFor="taxCategory" hint="Blank: the HSN code's category. Set it only when this item differs (01 #41)">
+            <Select id="taxCategory" {...register('taxCategory')}>
+              <option value="">As the HSN code{it?.hsn?.taxCategory ? ` (${TAX_CATEGORIES[it.hsn.taxCategory as keyof typeof TAX_CATEGORIES]})` : ''}</option>
+              {TAX_CATEGORY_CODES.map((k) => <option key={k} value={k}>{TAX_CATEGORIES[k]}</option>)}
             </Select>
           </Field>
           <Field label="Unit" htmlFor="uomId" error={errors.uomId?.message}>

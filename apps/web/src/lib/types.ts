@@ -47,9 +47,9 @@ export interface Party extends MasterApprovalFields {
 export interface Item extends MasterApprovalFields {
   id: string; code: string; name: string; uomId: string; hsnId: string | null;
   uom: { id: string; code: string; name: string };
-  hsn: { id: string; code: string; description: string; tax: { code: string; rate: string } } | null;
+  hsn: { id: string; code: string; description: string; taxCategory?: string; tax: { code: string; rate: string } } | null;
   salesRate: string; purchaseRate?: string; isActive: boolean; rowVersion: number;
-  itemGroup?: string | null; itemType?: string | null; source?: string | null;
+  itemGroup?: string | null; itemType?: string | null; source?: string | null; taxCategory?: string | null;
 }
 
 export interface Ledger extends MasterApprovalFields {
@@ -148,7 +148,7 @@ export interface SalesDoc {
   revisions?: { revision: number; at: string; grandTotal: string }[];
   proformas?: { id: string; docNo: string; status: string }[];
   // proforma
-  quotationId?: string; quotation?: { id: string; docNo: string; revision: number }; poNo?: string | null; poDate?: string | null;
+  quotationId?: string | null; quotation?: { id: string; docNo: string; revision: number } | null; order?: { id: string; docNo: string; status: string } | null; poNo?: string | null; poDate?: string | null;
 }
 
 export interface SalesDocRow {
@@ -247,3 +247,47 @@ export interface ProdOrder extends ProdOrderRow {
   progress: { id: string; entryDate: string; qty: string; remarks: string | null; byName: string | null; createdAt: string }[];
 }
 export interface EligibleOrder { id: string; docNo: string; productionStart: string | null; productionEnd: string | null; party: { name: string }; products: ProdProduct[] }
+
+// ---------------------------------------------------------------- slice 2d-1: Invoice Clearance and Invoice Entry
+
+export type InvoiceClearanceStatusCode = 'PENDING' | 'RELEASED' | 'OVERRIDDEN';
+export type PaymentStatusCode = 'PENDING' | 'RECEIVED' | 'CREDIT_OK';
+export interface InvoiceClearanceRow {
+  id: string; orderId: string; status: InvoiceClearanceStatusCode; rowVersion: number; requestedAt: string;
+  productionCompletedAt: string | null; override: boolean; overrideReason: string | null; releasedBy: string | null; releasedAt: string | null;
+  basis: 'ADVANCE' | 'CREDIT' | 'FREE_REPLACEMENT'; invoicedTotal: string; stop: { code: string; message: string } | null;
+  order: {
+    id: string; docNo: string; docDate: string; deliveryDate: string | null; status: Order['status']; orderType: string; creditDays: number; advancePct: string;
+    grandTotal: string; confirmedAmount: string | null; clearedAt: string | null; paymentStatus: PaymentStatusCode; paymentStatusAt: string | null;
+    paymentStatusRemarks: string | null; rowVersion: number; party: { id: string; code: string; name: string }; orderBy: { fullName: string } | null;
+  };
+}
+
+export type InvoiceStatusCode = 'DR' | 'SB' | 'AU' | 'RJ' | 'CN';
+export type TaxCategoryCode = 'TAXABLE' | 'NIL_RATED' | 'EXEMPT' | 'NON_GST' | 'ZERO_RATED';
+export interface InvoiceRow {
+  id: string; docNo: string | null; docDate: string; invoiceType: string; status: InvoiceStatusCode; invoiceTotal: string; rowVersion: number;
+  party: { id: string; code: string; name: string }; order: { id: string; docNo: string };
+}
+export interface InvoiceLine {
+  id: string; seq: number; orderLineId: string; item: { id: string; code: string; name: string }; uom: { code: string }; hsn: { code: string };
+  qty: string; listRate: string; discPct: string; rate: string; amount: string; gstRate: string; taxCategory: TaxCategoryCode;
+  cgstAmount: string; sgstAmount: string; igstAmount: string; description: string | null; serialNos: string | null; remarks: string | null;
+}
+export interface Invoice extends InvoiceRow {
+  orderId: string; gstin: string; intraState: boolean; reason: string | null; approvalStep: number | null;
+  billToAddress: string | null; shipToId: string | null; shipToAddress: string | null; poNo: string | null; poDate: string | null;
+  transporterName: string | null; transporterGstin: string | null; transportMode: string | null; vehicleNo: string | null; lrNo: string | null; lrDate: string | null; remarks: string | null;
+  subTotal: string; discountTotal: string; taxableTotal: string; nonTaxableTotal: string; cgstTotal: string; sgstTotal: string; igstTotal: string; taxTotal: string;
+  grandTotal: string; roundOff: string; totalQty: string; enteredByName: string | null; authByName: string | null; authAt: string | null;
+  branch: { id: string; code: string; name: string; gstin: string | null };
+  order: { id: string; docNo: string; status: Order['status']; orderType: string; poNo: string | null };
+  lines: InvoiceLine[];
+}
+export interface InvoiceEligibleOrder { id: string; docNo: string; orderType: string; intraState: boolean; party: { id: string; code: string; name: string } }
+export interface InvoiceFromOrder {
+  id: string; docNo: string; status: Order['status']; orderType: string; intraState: boolean; released: boolean; suggestedType: string;
+  party: { id: string; code: string; name: string }; invoiceAddress: string | null; deliveryAddress: string | null;
+  lines: { id: string; seq: number; item: { code: string; name: string }; uom: { code: string }; hsn: { code: string }; qty: string; listRate: string; discPct: string; rate: string; taxCategory: TaxCategoryCode; invoiced: number; pending: number }[];
+}
+export interface OverrideRow { id: string; rule: string; entity: string; entityId: string; docNo: string | null; approver: string | null; reason: string; at: string }
