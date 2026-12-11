@@ -38,6 +38,10 @@ export const STANDARD_VOUCHER_TYPES: readonly StandardVoucherType[] = [
   { code: 'ISP', name: 'Issue for production', seriesCode: 'ISP', docType: 'sto.issue', stockEffect: '-1' },
   { code: 'RGP', name: 'Returnable gate pass', seriesCode: 'RGP', docType: 'sto.gate_pass', stockEffect: '-1' },
   { code: 'NGP', name: 'Non-returnable gate pass', seriesCode: 'NGP', docType: 'sto.gate_pass', stockEffect: '-1' },
+  // 3e: rejected goods back to the vendor: a non-returnable gate pass taking rejected stock out (shares the NGP series).
+  { code: 'RTV', name: 'Return gate pass (rejected goods to vendor)', seriesCode: 'NGP', docType: 'sto.gate_pass', stockEffect: '-1' },
+  // 3e: QC inward (GAM) moves goods out of QC hold into fresh or rejected stock, line by line.
+  { code: 'QC', name: 'QC inward (goods acceptance memo)', seriesCode: 'QC', docType: 'qc.inward', stockEffect: 'ADJ' },
   { code: 'DC', name: 'Dispatch challan', seriesCode: 'DC', docType: 'dis.challan', stockEffect: '-1' },
   // An invoice made without a challan sends the goods itself; one made from a challan posts nothing (the challan did).
   { code: 'SI', name: 'Sales invoice (goods)', seriesCode: 'INV', docType: 'dis.invoice', stockEffect: '-1' },
@@ -49,7 +53,7 @@ export const STANDARD_VOUCHER_TYPES: readonly StandardVoucherType[] = [
 /** Voucher type codes the built documents post through. */
 export const VOUCHER = {
   OPENING_STOCK: 'OS', CHALLAN: 'DC', INVOICE: 'SI', SERVICE_INVOICE: 'SSI', STOCK_JOURNAL: 'AD',
-  GRN: 'GRN', REPAIR_IN: 'REP', RETURN_GATE_PASS: 'GRG', RGP: 'RGP', NGP: 'NGP',
+  GRN: 'GRN', REPAIR_IN: 'REP', RETURN_GATE_PASS: 'GRG', RGP: 'RGP', NGP: 'NGP', RETURN_TO_VENDOR: 'RTV', QC_INWARD: 'QC',
 } as const;
 
 // ---------------------------------------------------------------- locations

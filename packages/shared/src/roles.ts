@@ -72,6 +72,7 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'qc.inward': ['quality'],
   'qc.inspection': ['quality', 'production'],
   'qc.rejection_memo': ['quality'],
+  'qc.rejection_reason': ['quality'],
   'prd.bom': ['design'],
   'prd.order': ['production'],
   'prd.order_bom': ['design'],
@@ -105,6 +106,9 @@ const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'mst.party': ['purchase', 'stores'],
   'pur.po': ['stores'],
   'sto.grn': ['quality'],
+  // 3e: Stores sees rejection memos to send the goods back on a return gate pass; Purchase sees them to decide on a reopen.
+  'qc.rejection_memo': ['stores', 'purchase'],
+  'qc.inward': ['stores', 'purchase'],
   'mst.geography': ['sales', 'accounts', 'purchase'],
   'mst.currency': ['sales', 'purchase', 'stores'],
   'mst.payment_term': ['sales', 'purchase'],

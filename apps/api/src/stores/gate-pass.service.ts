@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { Prisma } from '@prisma/client';
 import {
   GATE_PASS_DOC, GATE_PASS_STATUS_LABEL, GatePassAction, gatePassActionRefusal, gatePassDatesRefusal, GatePassKind, gatePassOverdue, GatePassStatus,
-  gatePassStatusAfterReturn, returnPending, round,
+  gatePassStatusAfterReturn, LIVE_GRN_STATUSES, memoReturnPending, memoStatusAfterReturn, REJECTION_MEMO_DOC, RETURN_GATE_PASS, returnPending, round,
 } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
@@ -104,6 +104,7 @@ export class GatePassService {
       include: {
         branch: { select: { id: true, code: true, name: true } }, voucherType: { select: { id: true, code: true, name: true } },
         party: { select: { id: true, code: true, name: true, gstin: true } }, godown: { select: { id: true, code: true, name: true } },
+        rejectionMemo: { select: { id: true, docNo: true } },
         lines: {
           orderBy: { seq: 'asc' },
           include: {
@@ -184,6 +185,7 @@ export class GatePassService {
     return this.prisma.$transaction(async (tx) => {
       const before = await this.load(tx, u, ctx, id);
       await this.refuse(u, before, 'edit');
+      if (before.rejectionMemoId) throw fail('RETURN_PASS_FIXED', 'A return gate pass of rejected goods follows its rejection memo: cancel it and make it again from the memo');
       if (dto.kind !== before.kind) throw fail('KIND_FIXED', `This is a ${before.kind} gate pass with its own number: make a new gate pass for the other kind`, 'kind');
       const { header, lines } = await this.prepare(tx, u, ctx, dto);
       const res = await tx.gatePass.updateMany({ where: { id, tenantId: u.tenantId, rowVersion, status: before.status }, data: { ...header, status: 'DR', approvalStep: null, approverIds: [], ...versionBump(u) } });
@@ -216,6 +218,7 @@ export class GatePassService {
       let auditAction = action.toUpperCase();
       switch (action) {
         case 'submit': {
+          if (before.rejectionMemoId) await this.returnable(tx, u, before.rejectionMemoId, lines, id);
           await this.masters.assertUsable(tx, 'party', u.tenantId, before.partyId);
           for (const l of lines) await this.masters.assertUsable(tx, 'item', u.tenantId, l.itemId);
           const first = await this.approvals.nextApprover(u.tenantId, DOC, before.totalValue.toString());
@@ -228,8 +231,15 @@ export class GatePassService {
           const d = await this.approvals.approve(u, { docType: DOC, docId: id, amount: before.totalValue.toString(), entryUserId: before.enteredBy, atStep: before.approvalStep, approvedBy: before.approverIds }, tx);
           const approverIds = [...before.approverIds, u.userId];
           if (d.outcome !== 'APPROVED') { data = { approvalStep: d.nextStep, approverIds }; auditAction = 'NEXT_STEP'; break; }
-          // Goods out of the godown through the voucher type (RGP or NGP: -1), only from usable stock.
           const vt = await tx.voucherType.findUniqueOrThrow({ where: { id: before.voucherTypeId } });
+          if (before.rejectionMemoId) {
+            // 3e: rejected goods back to the vendor, out of rejected stock through the voucher type (RTV: -1).
+            await this.postReturn(tx, u, before, vt.code, lines);
+            data = { status: 'AU', authBy: u.userId, authAt: now, approverIds, reason: null };
+            auditAction = 'AUTHORISE';
+            break;
+          }
+          // Goods out of the godown through the voucher type (RGP or NGP: -1), only from usable stock.
           await this.ledger.dispatch(tx, u, {
             branchId: before.branchId, fyCode: before.fyCode, txnDate: before.docDate, voucherCode: vt.code, docType: DOC, docId: id, docNo: before.docNo,
             lines: lines.map((l) => ({ lineId: l.id, itemId: l.itemId, qty: num(l.qty), godownId: before.godownId, locationId: l.locationId })),
@@ -252,12 +262,101 @@ export class GatePassService {
       }
       const res = await tx.gatePass.updateMany({ where: { id, tenantId: u.tenantId, rowVersion: dto.rowVersion, status: before.status }, data: { ...data, ...versionBump(u) } });
       assertVersionMatched(res.count);
+      if (before.rejectionMemoId && (data.status === 'AU' || (action === 'cancel' && before.status === 'AU'))) await this.syncMemoReturn(tx, u, before.rejectionMemoId);
       await this.audit.log({
         tenantId: u.tenantId, userId: u.userId, action: auditAction, entity: DOC, entityId: id,
         before: { status: before.status }, after: { status: data.status ?? before.status, ...(data.approvalStep ? { approvalStep: data.approvalStep } : {}) }, reason: reason ?? undefined,
       }, tx);
       return this.get(u, ctx, id, tx);
     });
+  }
+
+  // ---------------------------------------------------------------- return of rejected goods (3e)
+
+  /**
+   * What of a rejection memo may still go on a return gate pass: an authorised memo of the branch, its rejected quantity
+   * less what live return passes (drafts too, except the one given) already carry. Refuses more than that.
+   */
+  private async returnable(tx: Tx, u: AuthUser, memoId: string, lines: { qty: Prisma.Decimal | number }[], exceptPassId?: string) {
+    const memo = await tx.rejectionMemo.findFirst({ where: { id: memoId, tenantId: u.tenantId } });
+    if (!memo) throw new NotFoundException('Rejection memo not found');
+    if (memo.status !== 'AU') throw fail('MEMO_NOT_OPEN', `Rejection memo ${memo.docNo} is not authorised with goods to return`);
+    const on = await tx.gatePassLine.aggregate({
+      where: { doc: { rejectionMemoId: memoId, status: { in: [...LIVE_GRN_STATUSES] }, ...(exceptPassId ? { id: { not: exceptPassId } } : {}) } }, _sum: { qty: true },
+    });
+    const left = memoReturnPending(num(memo.qty), num(on._sum.qty));
+    const want = round(lines.reduce((s, l) => s + num(l.qty), 0), 4);
+    if (want > left) throw fail('RETURN_ABOVE_REJECTED', `Only ${left} of rejection memo ${memo.docNo} is still to go back; ${want} cannot be returned`, 'qty');
+    return { memo, left };
+  }
+
+  /**
+   * Makes a draft return gate pass from an authorised rejection memo: non-returnable (voucher type RTV, the NGP number
+   * series), to the memo's vendor, from the memo's godown and rejected-stock location, for the quantity still to go
+   * back (or the quantity given, not more). The approval takes the goods out of rejected stock.
+   */
+  createReturn(u: AuthUser, ctx: WorkContext, memoId: string, dto: { docDate?: string; qty?: number; vehicleNo?: string; remarks?: string }) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${`memo-return:${memoId}`}))`;
+      const memo = await tx.rejectionMemo.findFirst({ where: { id: memoId, tenantId: u.tenantId, branchId: ctx.branchId } });
+      if (!memo) throw new NotFoundException('Rejection memo not found');
+      const { left } = await this.returnable(tx, u, memoId, []);
+      const qty = dto.qty ?? left;
+      await this.returnable(tx, u, memoId, [{ qty }]);
+      if (!(qty > 0)) throw fail('INVALID_QTY', 'The quantity to return must be more than zero', 'qty');
+      const docDate = (dto.docDate ?? new Date().toISOString()).slice(0, 10);
+      const fy = await tx.financialYear.findFirst({ where: { tenantId: u.tenantId, code: ctx.fyCode } });
+      if (fy && (docDate < ymd(fy.startDate)! || docDate > ymd(fy.endDate)!)) throw fail('DATE_OUTSIDE_YEAR', `The date must be in the financial year ${fy.code}`, 'docDate');
+      await this.masters.assertUsable(tx, 'party', u.tenantId, memo.vendorId);
+      const vt = await this.ledger.voucher(tx, u.tenantId, RETURN_GATE_PASS.voucher);
+      if (vt.stockEffect !== '-1') throw fail('VOUCHER_EFFECT', `Voucher type ${vt.code} must take stock out (-1) to return rejected goods: change it on the Voucher Types page`);
+      const item = await tx.item.findFirstOrThrow({ where: { id: memo.itemId, tenantId: u.tenantId }, select: { uomId: true, hsnId: true } });
+      const docNo = await this.numbering.next({ tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode }, vt.seriesCode ?? RETURN_GATE_PASS.kind, tx);
+      const value = round(qty * num(memo.rate), 2);
+      const header = {
+        docDate: day(docDate), partyId: memo.vendorId, godownId: memo.godownId, purpose: `Rejected goods returned: rejection memo ${memo.docNo}`,
+        expectedReturnDate: null, vehicleNo: dto.vehicleNo?.trim() || null, remarks: dto.remarks?.trim() || null, totalQty: qty, totalValue: value,
+      };
+      const row = await tx.gatePass.create({
+        data: {
+          ...header, tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, docNo, kind: RETURN_GATE_PASS.kind, voucherTypeId: vt.id, rejectionMemoId: memo.id, status: 'DR', createdBy: u.userId, updatedBy: u.userId,
+          lines: { create: [{ tenantId: u.tenantId, seq: 1, itemId: memo.itemId, uomId: item.uomId, hsnId: item.hsnId, locationId: memo.locationId, qty, rate: memo.rate, value, createdBy: u.userId, updatedBy: u.userId }] },
+        },
+      });
+      await this.audit.log({
+        tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: DOC, entityId: row.id,
+        after: { docNo, kind: RETURN_GATE_PASS.kind, voucher: vt.code, rejectionMemo: memo.docNo, ...(hidesCost(u) ? strip(header, ['totalValue']) : header), qty },
+      }, tx);
+      return this.get(u, ctx, row.id, tx);
+    });
+  }
+
+  /** Posts a return gate pass: the goods leave rejected stock in the memo's godown and location (never usable stock). */
+  private async postReturn(tx: Tx, u: AuthUser, pass: { id: string; branchId: string; fyCode: string; docDate: Date; docNo: string; godownId: string; rejectionMemoId: string | null }, voucherCode: string, lines: { id: string; itemId: string; qty: Prisma.Decimal; locationId: string | null }[]) {
+    await this.returnable(tx, u, pass.rejectionMemoId!, lines, pass.id);
+    for (const l of lines) {
+      await this.ledger.lockItem(tx, u.tenantId, l.itemId);
+      const have = await this.ledger.bucketQty(tx, u.tenantId, { branchId: pass.branchId, itemId: l.itemId, godownId: pass.godownId, locationId: l.locationId, stockType: RETURN_GATE_PASS.stockType });
+      if (have < num(l.qty)) throw fail('STOCK_NOT_AVAILABLE', `Only ${Math.max(0, have)} of the rejected goods is in rejected stock there; ${num(l.qty)} cannot be returned`);
+    }
+    await this.ledger.post(tx, u, {
+      branchId: pass.branchId, fyCode: pass.fyCode, txnDate: pass.docDate, voucherCode, docType: DOC, docId: pass.id, docNo: pass.docNo, remarks: `Return gate pass ${pass.docNo}`,
+      lines: lines.map((l) => ({ lineId: l.id, itemId: l.itemId, godownId: pass.godownId, locationId: l.locationId, stockType: RETURN_GATE_PASS.stockType, qty: num(l.qty) })),
+    });
+  }
+
+  /**
+   * Keeps a rejection memo in step with its return gate passes, in the pass's transaction: returned_qty = quantity on
+   * authorised return passes; the memo closes (CL) when all is back with the vendor and opens again (AU) when a pass is
+   * cancelled. Audited.
+   */
+  async syncMemoReturn(tx: Tx, u: AuthUser, memoId: string) {
+    const s = await tx.gatePassLine.aggregate({ where: { doc: { rejectionMemoId: memoId, status: 'AU' } }, _sum: { qty: true } });
+    const memo = await tx.rejectionMemo.update({ where: { id: memoId }, data: { returnedQty: num(s._sum.qty), updatedBy: u.userId } });
+    const to = memoStatusAfterReturn(memo.status, num(memo.qty), num(memo.returnedQty));
+    if (!to) return;
+    await tx.rejectionMemo.update({ where: { id: memoId }, data: { status: to, rowVersion: { increment: 1 }, updatedBy: u.userId } });
+    await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: to === 'CL' ? 'CLOSE' : 'REOPEN', entity: REJECTION_MEMO_DOC.docType, entityId: memoId, before: { status: memo.status }, after: { status: to }, reason: to === 'CL' ? 'rejected goods returned to the vendor' : 'a return gate pass was cancelled' }, tx);
   }
 
   // ---------------------------------------------------------------- returns (called by GRN)

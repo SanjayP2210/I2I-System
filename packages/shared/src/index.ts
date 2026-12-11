@@ -22,3 +22,4 @@ export * from './stock';
 export * from './purchase';
 export * from './purchase-order';
 export * from './grn';
+export * from './quality';

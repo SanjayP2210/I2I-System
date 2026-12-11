@@ -20,7 +20,9 @@ export const DEFAULT_SERIES: Readonly<Record<string, string>> = {
   POI: '{T}/{B}/G/POI/{FY}/{N:4}',
   // GRNs run per branch (3d), with the financial year before the serial as in the legacy system.
   GR: '{T}/{B}/GR/{FY}/{N:5}',
-  QC: '{T}/QC/{N:5}/{FY}',
+  // QC inward (GAM) and rejection memos run per branch (3e), so they carry {B}.
+  QC: '{T}/{B}/QC/{N:5}/{FY}',
+  RJM: '{T}/{B}/RJM/{N:5}/{FY}',
   RJC: '{T}/RJC/{N:5}/{FY}',
   SR: '{T}/SR/{N:5}/{FY}',
   DC: '{T}/DC/{N:5}/{FY}',
@@ -43,7 +45,7 @@ export const DEFAULT_SERIES: Readonly<Record<string, string>> = {
 /** What each series numbers, for the Number Series page. */
 export const SERIES_LABELS: Readonly<Record<string, string>> = {
   VR: 'Visit report', QT: 'Quotation', PRO: 'Proforma invoice', OP: 'Order', PROD: 'Production order', IND: 'Indent', REQ: 'Requisition',
-  POI: 'Purchase order', GR: 'Goods receipt note', QC: 'Quality check', RJC: 'Repair job card', SR: 'Service request',
+  POI: 'Purchase order', GR: 'Goods receipt note', QC: 'QC inward (GAM)', RJM: 'Rejection memo', RJC: 'Repair job card', SR: 'Service request',
   DC: 'Dispatch challan', SRT: 'Sales return', INV: 'Goods invoice', SINV: 'Service invoice', FOC: 'Free replacement invoice',
   RGP: 'Returnable gate pass', NGP: 'Non-returnable gate pass',
   OS: 'Opening stock', ISP: 'Issue for production', IR: 'Issue return', PR: 'Production return', AD: 'Stock journal',

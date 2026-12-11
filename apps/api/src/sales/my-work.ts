@@ -1,7 +1,7 @@
 import { Controller, Get, Injectable } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
-import { ageInDays, BOM_DOC, CHALLAN_DOC, GATE_PASS_DOC, GRN_DOC, INDENT_DOC, INVOICE_DOC, ORDER_DOC, PO_DOC, PROD_ORDER_DOC, SALES_DOCS, VENDOR_PRICE_DOC, withRevision } from '@erp/shared';
+import { ageInDays, BOM_DOC, CHALLAN_DOC, GATE_PASS_DOC, GRN_DOC, INDENT_DOC, INVOICE_DOC, ORDER_DOC, PO_DOC, PROD_ORDER_DOC, QC_INWARD_DOC, REJECTION_MEMO_DOC, SALES_DOCS, VENDOR_PRICE_DOC, withRevision } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuthUser, CurrentUser } from '../common/auth';
 import { partyScope, scopeUserIds } from '../common/sales-scope';
@@ -205,7 +205,36 @@ export class MyWorkService {
         }));
       },
     };
-    return [...docs, orders, boms, prodOrders, invoices, challans, indents, pos, gatePasses, grns, ...masters, prices];
+    // 3e: QC inward (GAM; amount: the inspected value in INR; Auth By must differ from QC By) and rejection memos waiting for approval.
+    const gams: Source = {
+      docType: QC_INWARD_DOC.docType, label: 'QC inward (GAM)',
+      load: async (u) => {
+        const rows = await this.prisma.qcInward.findMany({
+          where: { tenantId: u.tenantId, status: 'SB', isActive: true, branchId: { in: u.branches.map((b) => b.id) } },
+          include: { vendor: { select: { name: true } }, branch: { select: { code: true } } },
+          orderBy: { submittedAt: 'asc' }, take: 500,
+        });
+        return rows.map((r) => ({
+          id: r.id, number: r.docNo, party: r.vendor.name, branch: r.branch.code, amount: r.totalValue, since: r.submittedAt ?? r.updatedAt,
+          enteredBy: r.qcBy ?? r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/quality/inward/${r.id}`,
+        }));
+      },
+    };
+    const memos: Source = {
+      docType: REJECTION_MEMO_DOC.docType, label: 'Rejection memos',
+      load: async (u) => {
+        const rows = await this.prisma.rejectionMemo.findMany({
+          where: { tenantId: u.tenantId, status: 'SB', isActive: true, branchId: { in: u.branches.map((b) => b.id) } },
+          include: { vendor: { select: { name: true } }, branch: { select: { code: true } } },
+          orderBy: { submittedAt: 'asc' }, take: 500,
+        });
+        return rows.map((r) => ({
+          id: r.id, number: r.docNo, party: r.vendor.name, branch: r.branch.code, amount: r.amount, since: r.submittedAt ?? r.updatedAt,
+          enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/quality/rejection-memos/${r.id}`,
+        }));
+      },
+    };
+    return [...docs, orders, boms, prodOrders, invoices, challans, indents, pos, gatePasses, grns, gams, memos, ...masters, prices];
   }
 
   async list(u: AuthUser): Promise<{ groups: MyWorkGroup[]; total: number }> {

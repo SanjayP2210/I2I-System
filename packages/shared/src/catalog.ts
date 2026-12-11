@@ -98,6 +98,8 @@ export const MODULES: readonly CatalogModule[] = [
     res('inward', 'QC Inward', DOCUMENT),
     res('inspection', 'Daily Inspection', DOCUMENT),
     res('rejection_memo', 'Rejection Memo', DOCUMENT),
+    // 3e: the reasons QC picks for a rejected quantity (Admin and Quality maintain them).
+    res('rejection_reason', 'Rejection Reasons', RECORD),
   ] },
   { key: 'prd', label: 'Production', resources: [
     res('bom', 'Bill of Material', DOCUMENT),

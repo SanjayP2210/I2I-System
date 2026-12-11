@@ -1,6 +1,6 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import {
-  HOME_CURRENCY, splitGst, STANDARD_COUNTRY, STANDARD_CURRENCIES, STANDARD_GST_RATES, STANDARD_LOCATION_TYPES, STANDARD_STATES, STANDARD_UOMS, STANDARD_VOUCHER_TYPES,
+  HOME_CURRENCY, splitGst, STANDARD_COUNTRY, STANDARD_CURRENCIES, STANDARD_GST_RATES, STANDARD_LOCATION_TYPES, STANDARD_REJECTION_REASONS, STANDARD_STATES, STANDARD_UOMS, STANDARD_VOUCHER_TYPES,
 } from '@erp/shared';
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -39,4 +39,6 @@ export async function provisionStandardData(db: Db, tenantId: string): Promise<v
   // Stock voucher types and location types (Phase 3a; companies that existed before got them from phase3a_stock_foundation).
   await db.voucherType.createMany({ data: STANDARD_VOUCHER_TYPES.map((v) => ({ tenantId, ...v, isStandard: true })), skipDuplicates: true });
   await db.locationType.createMany({ data: STANDARD_LOCATION_TYPES.map((t) => ({ tenantId, ...t })), skipDuplicates: true });
+  // QC rejection reasons (3e; companies that existed before got them from phase3e_qc_rejection).
+  await db.rejectionReason.createMany({ data: STANDARD_REJECTION_REASONS.map((r) => ({ tenantId, ...r })), skipDuplicates: true });
 }
