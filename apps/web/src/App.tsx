@@ -71,6 +71,12 @@ const StockStatement = lazy(() => import('@/pages/stores/StockStatement'));
 const ItemLedger = lazy(() => import('@/pages/stores/ItemLedger'));
 const StockJournalList = lazy(() => import('@/pages/stores/StockJournalList'));
 const StockJournalPage = lazy(() => import('@/pages/stores/StockJournalPage'));
+const RequisitionList = lazy(() => import('@/pages/stores/RequisitionList'));
+const RequisitionPage = lazy(() => import('@/pages/stores/RequisitionPage'));
+const ShortageList = lazy(() => import('@/pages/purchase/ShortageList'));
+const IndentList = lazy(() => import('@/pages/purchase/IndentList'));
+const IndentPage = lazy(() => import('@/pages/purchase/IndentPage'));
+const StockLevels = lazy(() => import('@/pages/purchase/StockLevels'));
 
 /** Route permissions match docs/07_PAGES_AND_ROUTES.md and lib/nav.ts. The server checks the same keys on every call. */
 const guard = (permission: string | readonly string[], page: ReactNode) => <RequirePerm permission={permission}>{page}</RequirePerm>;
@@ -135,6 +141,12 @@ export default function App() {
         <Route path="stores/item-ledger" element={guard('sto.stock.view', <ItemLedger />)} />
         <Route path="stores/stock-journal" element={guard('sto.stock_journal.view', <StockJournalList />)} />
         <Route path="stores/stock-journal/:id" element={guard('sto.stock_journal.view', <StockJournalPage />)} />
+        <Route path="stores/requisitions" element={guard('sto.requisition.view', <RequisitionList />)} />
+        <Route path="stores/requisitions/:id" element={guard('sto.requisition.view', <RequisitionPage />)} />
+        <Route path="purchase/shortage" element={guard('pur.shortage.view', <ShortageList />)} />
+        <Route path="purchase/indents" element={guard('pur.indent.view', <IndentList />)} />
+        <Route path="purchase/indents/:id" element={guard('pur.indent.view', <IndentPage />)} />
+        <Route path="purchase/stock-levels" element={guard('pur.stock_level.view', <StockLevels />)} />
         <Route path="masters/geography" element={<Navigate to="/masters/geography/states" replace />} />
         {REFERENCE.flatMap(([k, route, perm]) => [
           <Route key={k} path={`masters/${route}`} element={guard(`${perm}.view`, <RefList k={k} />)} />,
