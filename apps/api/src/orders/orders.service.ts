@@ -453,7 +453,7 @@ export class OrdersService {
 
   /**
    * Order Stock Block: reserves stock for lines of an authorised order. Each quantity may not exceed what the line
-   * still needs, nor the stock free in the branch (StockService: zero until the Phase 3 ledger exists). Blocks of
+   * still needs, nor the stock free in the branch (StockService: usable stock from the stock ledger, less other blocks). Blocks of
    * the same item are taken one at a time (an advisory lock per item), so two orders never hold the same stock.
    */
   async block(u: AuthUser, ctx: WorkContext, id: string, dto: StockBlockDto) {

@@ -63,6 +63,8 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'sto.grn': ['stores'],
   'sto.issue': ['stores'],
   'sto.stock': ['stores', 'purchase', 'production'],
+  'sto.location': ['stores'],
+  'sto.opening_stock': ['stores'],
   'qc.inward': ['quality'],
   'qc.inspection': ['quality', 'production'],
   'qc.rejection_memo': ['quality'],
@@ -102,6 +104,8 @@ const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'mst.hsn': ['stores', 'purchase', 'sales', 'billing'],
   'mst.godown': ['purchase', 'production', 'quality'],
   'mst.machine': ['order_control', 'production', 'billing'],
+  'sys.voucher_type': ['stores', 'purchase', 'billing'],
+  'sto.location': ['purchase', 'quality', 'production'],
 };
 
 /** Every user has staff expenses (05: base access), so every seeded role gets them. */

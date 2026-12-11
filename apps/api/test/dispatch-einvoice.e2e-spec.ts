@@ -1,4 +1,4 @@
-import { bearer, createTestApp, makeRole, makeTenant, makeUser, signIn, TestApp, TestTenant } from './helpers';
+import { allowDispatchWithoutStock, bearer, createTestApp, makeRole, makeTenant, makeUser, signIn, TestApp, TestTenant } from './helpers';
 
 /**
  * Phase 2 slice 2d-2: Dispatch Challan (one click from a released order, one click to the invoice, DC numbering,
@@ -82,6 +82,7 @@ describe('Dispatch Challan, serials and e-invoice (e2e)', () => {
     co = await makeTenant(t.prisma, 'Dispatch Co');
     const gujarat = (await t.prisma.state.findFirstOrThrow({ where: { tenantId: co.id, gstStateCode: '24' } })).id;
     await t.prisma.branch.update({ where: { id: co.branchId }, data: { stateId: gujarat, gstin: '24AAACS1234F1Z5' } });
+    await allowDispatchWithoutStock(t.prisma, co.id);
     admin = (await signIn(t, co.code, co.admin)).accessToken;
     b2b = (await t.prisma.party.create({ data: { tenantId: co.id, code: 'C-B2B', name: 'Sample Registered Buyer', type: 'CUSTOMER', stateId: gujarat, gstin: '24AABCS9999K1Z1' } })).id;
     const tax18 = await t.prisma.tax.findFirstOrThrow({ where: { tenantId: co.id, rate: 18 } });

@@ -108,7 +108,7 @@ Key columns only; the common and document-header columns above apply to every ta
 | mst_hsn | code (unique per tenant; HSN for goods, 4 to 8 digits, or SAC for services, 6 digits starting 99, flagged by is_service), description, tax_id (the current rate: the one with the latest date in mst_hsn_rate), tax_category (TAXABLE by default, NIL_RATED, EXEMPT, NON_GST, ZERO_RATED; check; built in the 2d-1 addendum, 01 #41). Not seeded |
 | mst_hsn_rate | hsn_id, tax_id, effective_from (unique per HSN code and date). A code's rate from a date: a new code's rate applies from 1 July 2017 or the slab's start, whichever is later; a change needs the date it applies from, after the current one, inside the slab's validity. Documents take the rate in force on their date (`GET /masters/hsn/:id/rate?on=`), so old documents keep their old rates (01 #37) |
 | mst_item_vendor_price | item_id, vendor_id, rate, currency_id, valid_from, valid_to |
-| mst_godown | branch_id, code (unique per tenant), name, address. Storage locations inside a godown come later as a tree (sto_location: godown_id, parent_id) |
+| mst_godown | branch_id, code (unique per tenant), name, address. Storage locations inside it: sto_location (built 3a) |
 | mst_item_stock_level | item_id, godown_id, min_qty, max_qty, batch_qty |
 | mst_currency | code (ISO 4217, unique per tenant, never changed), name, symbol, rate_to_inr (numeric(18,4), entered by the company; INR is always 1). Seeded: 8 common currencies, without rates |
 | mst_payment_term | code, name, advance_pct, balance_pct (numeric(5,2), the two add up to 100), trigger (ORDER, DISPATCH, DELIVERY, INVOICE: `PAYMENT_TRIGGERS`), days. Not seeded; party credit days moved into terms coded CR<n> by the link_masters migration |
@@ -147,8 +147,11 @@ Key columns only; the common and document-header columns above apply to every ta
 |---|---|
 | sto_gate_pass, sto_gate_pass_line | type (returnable, non_returnable), party_id, hsn, qty, expected_return |
 | sto_grn, sto_grn_line | grn_type (goods_receipt, return_gatepass, repairing), po_id, ref_no, ref_date; lines: item_id, qty, accepted_qty, rejected_qty, qc_status |
-| sto_stock_ledger | item_id, godown_id, txn_type, ref_doc, qty_in, qty_out, rate, txn_date (append only) |
-| sto_stock_balance (view) | item_id, godown_id, on_hand, reserved, wip, available |
+| sto_stock_ledger | Built in 3a. Append-only: the trigger `sto_stock_ledger_append_only` refuses UPDATE, DELETE and TRUNCATE. seq (posting order), branch_id, fy_code, txn_date, voucher_type_id, doc_type, doc_id, doc_line_id, doc_no, item_id, godown_id, location_id, stock_type FRESH, QC_HOLD or REJECTED (check), qty_in, qty_out (exactly one above zero: check), rate (receipt rate or issue cost), value, reverses_id (a reversing row; unique: a row is reversed once), remarks. A correction or a cancelled document posts reversing rows. No stored balance: balances, usable stock and values are sums of this table (StockLedgerService) |
+| sto_location_type | Built in 3a: code (unique per tenant), name. Seeded BIN, RACK, PALLET, OPEN |
+| sto_location | Built in 3a: godown_id, parent_id (same godown, no loops; parent_id <> id check), location_type_id, code (unique per godown), name, is_rejected (stock here is never usable) |
+| sto_opening_stock, sto_opening_stock_line | Built in 3a: branch_id, fy_code, voucher_type_id (OS), doc_no (from the voucher type's series on the last approval), doc_date, remarks, total_qty, total_value, status DR, SB, AU (posted), RJ, CN (check), reason, entered_by, approval_step, approver_ids, auth_by (differs from entered_by: check), auth_at; lines: seq, item_id, godown_id, location_id, stock_type, qty (> 0), rate, value |
+| sto_stock_balance (view) | Not built: balances come from StockLedgerService (sums of sto_stock_ledger); reserved is ord_stock_block |
 | sto_serial | item_id, serial_no, production_order_id, invoice_line_id, warranty_start, warranty_end, status |
 | qc_inward, qc_inward_line | grn_id, godown_id, qc_by; lines: grn_line_id, accepted_qty, rejected_qty, reason |
 | qc_inspection, qc_inspection_line | part_no, supplier_id, project, deviation_notes; lines: accepted, conditional, rework, reject qty |
@@ -212,12 +215,12 @@ The legacy review shows these documents exist in the old system. They are not in
 
 | Needed | Why | Notes from the legacy review |
 |---|---|---|
-| sys_voucher_type | Every voucher type is data: prefix, restart rule, which screen it uses and its **stock effect (+1, 0, -1)** | Legacy has a voucher-type master with a stock-effect column. GRN, opening stock, issue return, production return add stock; issue for production, returnable and non-returnable gate pass, challan reduce it; stock adjustment adjusts; repair job card has no effect. Copy this idea: stock direction is configuration, not code. |
-| sto_location, sto_location_type | Locations form a tree inside a godown (bin, rack, pallet, open space) | A rejected-stock location is needed to support the QC rejection flow. |
+| sys_voucher_type | **Built in 3a**: code (unique per tenant, fixed), name, series_code (a number series), doc_type (the screen), stock_effect '1', '0', '-1' or 'ADJ' (check), is_standard. Seeded: GRN, OS, IR, PR (+1); ISP, RGP, NGP, DC, SI (-1); SSI, RJC (0); AD (ADJ). Every voucher type is data: prefix, restart rule, which screen it uses and its **stock effect (+1, 0, -1)** | Legacy has a voucher-type master with a stock-effect column. GRN, opening stock, issue return, production return add stock; issue for production, returnable and non-returnable gate pass, challan reduce it; stock adjustment adjusts; repair job card has no effect. Copy this idea: stock direction is configuration, not code. |
+| sto_location, sto_location_type | **Built in 3a.** Locations form a tree inside a godown (bin, rack, pallet, open space) | A rejected-stock location is needed to support the QC rejection flow. |
 | sto_requisition (+ _line) | Production asks Stores for material against a production order, order or job card | Buttons "Issue" and "Indent" on the requisition create an issue or an indent. |
 | sto_issue, sto_issue_return (+ lines) | Issue to production and return from production | Issue carries production no, order no, job card no, serial ids. |
 | prd_jobcard (+ material lines + process lines) | Manufacturing job card with material cost lines and process lines (process, start, end, hours, cost) | Order costing needs labour and machine time. |
-| sto_opening_stock, sto_adjustment | Year-start stock and stock journal | Adjustment is a voucher type with stock effect "adjusts". |
+| sto_opening_stock (built 3a), sto_adjustment | Year-start stock and stock journal | Adjustment is a voucher type with stock effect "adjusts". |
 | pur_inquiry, pur_vendor_quotation | Purchase inquiry and vendor quotation | Rarely used in the legacy login (no rights seen); confirm before building. |
 | acc_voucher_type (or reuse sys_voucher_type) | Prefix, restart number and screen for each accounting voucher | Legacy has 54 voucher types; many inactive. |
 | acc_tds_section, acc_tax, acc_tax_class | TDS and tax masters | TDS is per party (applicable, section, rate) and applied on the vendor bill, with an "on basic amount" option. |

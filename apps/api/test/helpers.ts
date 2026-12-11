@@ -99,3 +99,16 @@ export async function signIn(t: TestApp, tenantCode: string, user: TestUser): Pr
 }
 
 export const bearer = (s: Session | string) => ({ Authorization: `Bearer ${typeof s === 'string' ? s : s.accessToken}` });
+
+/**
+ * For suites about dispatch rather than stock (Phase 3a): every branch gets a godown and the company allows negative
+ * stock, so challans and invoices issue without opening stock. Stock rules have their own suite (stock.e2e-spec).
+ */
+export async function allowDispatchWithoutStock(prisma: PrismaService, tenantId: string): Promise<void> {
+  const t = await prisma.tenant.findUniqueOrThrow({ where: { id: tenantId } });
+  await prisma.tenant.update({ where: { id: tenantId }, data: { settings: { ...(t.settings as object), allowNegativeStock: true } } });
+  for (const b of await prisma.branch.findMany({ where: { tenantId } })) {
+    const code = `MAIN-${b.code}`;
+    if (!(await prisma.godown.findFirst({ where: { tenantId, code } }))) await prisma.godown.create({ data: { tenantId, branchId: b.id, code, name: `Sample main store ${b.code}` } });
+  }
+}

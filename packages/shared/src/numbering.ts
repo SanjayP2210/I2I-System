@@ -21,6 +21,12 @@ export const DEFAULT_SERIES: Readonly<Record<string, string>> = {
   SR: '{T}/SR/{N:5}/{FY}',
   DC: '{T}/DC/{N:5}/{FY}',
   SRT: '{T}/SRT/{N:5}/{FY}',
+  // Stores documents (Phase 3a) run per branch, so they carry {B}.
+  OS: '{T}/{B}/OS/{N:5}/{FY}',
+  ISP: '{T}/{B}/ISP/{N:5}/{FY}',
+  IR: '{T}/{B}/IR/{N:5}/{FY}',
+  PR: '{T}/{B}/PR/{N:5}/{FY}',
+  AD: '{T}/{B}/AD/{N:5}/{FY}',
   // Each company sets these in Settings (01_DECISIONS #31). The defaults are neutral: no company code, and invoice
   // numbers stay within the 16 characters GST allows.
   INV: 'INV/{FY}/{N:4}',
@@ -36,6 +42,7 @@ export const SERIES_LABELS: Readonly<Record<string, string>> = {
   POI: 'Purchase order', GR: 'Goods receipt note', QC: 'Quality check', RJC: 'Repair job card', SR: 'Service request',
   DC: 'Dispatch challan', SRT: 'Sales return', INV: 'Goods invoice', SINV: 'Service invoice', FOC: 'Free replacement invoice',
   RGP: 'Returnable gate pass', NGP: 'Non-returnable gate pass',
+  OS: 'Opening stock', ISP: 'Issue for production', IR: 'Issue return', PR: 'Production return', AD: 'Stock journal',
 };
 
 /**

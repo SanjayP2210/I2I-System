@@ -66,7 +66,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | GRN and Pending Views | /stores/grn-pending | StoresModule | stores, quality | 3 |
 | QC Inward | /quality/inward | QualityModule | quality | 3 |
 | Daily Inspection | /quality/inspection | QualityModule | quality, production | 3 |
-| Stock Statement | /stores/stock | StoresModule | stores, purchase | 3 |
+| Stock Statement (built 3a) | /stores/stock-statement | StoresModule | stores, purchase, production | 3 |
+| Opening Stock (built 3a) | /stores/opening-stock, /stores/opening-stock/import | StoresModule | stores | 3 |
 | Stock in WIP | /stores/stock/wip | StoresModule | stores, production | 3 |
 | Item Consumption | /stores/stock/consumption | StoresModule | stores | 3 |
 | Min and Max Report | /stores/stock/min-max | StoresModule | stores, purchase | 3 |
@@ -126,7 +127,10 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Units of Measure | /masters/uoms | ReferenceMastersModule | admin, design, stores, purchase | 1 |
 | GST Rates | /masters/tax-rates | ReferenceMastersModule | admin, accounts | 1 |
 | HSN and SAC Codes | /masters/hsn | ReferenceMastersModule | admin, accounts, design | 1 |
-| Godowns | /masters/godowns | ReferenceMastersModule | admin, stores | 1 |
+| Godowns (location tree on the form, 3a) | /masters/godowns | ReferenceMastersModule | admin, stores | 1 |
+| Godown Locations (built 3a) | /masters/locations | ReferenceMastersModule | admin, stores | 3 |
+| Location Types (built 3a) | /masters/location-types | ReferenceMastersModule | admin, stores | 3 |
+| Voucher Types (built 3a) | /masters/voucher-types | ReferenceMastersModule | admin (stores, purchase, billing view) | 3 |
 | Machines | /masters/machines | ReferenceMastersModule | admin, sales, service | 1 |
 | Item Master | /masters/items | MastersModule | admin, design, stores, purchase | 1 |
 | User Master | /admin/users | UsersModule | admin | 1 |
@@ -144,6 +148,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 
 ## What is built
+
+Phase 3a (built 2026-12-11, stock foundation): Voucher Types `/masters/voucher-types` (code, name, number series, stock effect +1, 0, -1 or adjusts; the code of a type never changes), Location Types `/masters/location-types`, Godown Locations `/masters/locations` (godown, parent location in the same godown, type, code, rejected-stock flag; `?godownId=` from the godown form) and the Godown form's location tree; Opening Stock `/stores/opening-stock` (list), `/stores/opening-stock/new` and `/:id` (lines by item, godown, location, stock type, quantity and rate while draft or rejected; Submit, Approve and post, Reject, Cancel with a reason), `/stores/opening-stock/import` (Excel preview, then the clean rows as a draft); Stock Statement `/stores/stock-statement` (item, godown, location, stock type, usable, quantity, rate and value; filters godown, stock type, usable only, as-on date and item search; saved filters; export; totals). A role that hides the purchase rate sees no rate or value. Sidebar: a Stores group (Stock Statement, Opening Stock); Godown Locations, Location Types and Voucher Types under Masters.
 
 Phase 2d-1 (built 2026-12-11): Invoice Clearance `/orders/invoice-clearance` (worklist of requests with basis, payment, invoiced amount and the stop that holds each; filter Pending, Released, Overridden) and `/orders/invoice-clearance/:id` (record view: Release for invoicing, Override with a reason, and the payment-received marker for ord.payment_status.edit); Invoices `/dispatch/invoices` (list with status and type filters), `/dispatch/invoices/new?orderId=` and `/dispatch/invoices/:id` (the form while draft or rejected: released order, type, date, addresses, transport, quantity per order line with its tax category; otherwise the record view with Submit, Approve and issue, Reject, Cancel with a reason, the number once issued, lines and totals with the non-taxable value apart); the Overrides tab on the Audit page `/admin/audit?view=overrides`. Sidebar: Invoice Clearance under Orders, a new Dispatch group with Invoices. Addendum (01 #38 to #41): the order record offers Raise proforma for an advance-payment customer, the proforma record links its order, the HSN and Item forms have Tax category.
 

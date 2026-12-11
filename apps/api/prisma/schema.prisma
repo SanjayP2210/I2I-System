@@ -26,27 +26,29 @@ model Tenant {
 }
 
 model Branch {
-  id           String         @id @default(uuid()) @db.Uuid
-  tenantId     String         @map("tenant_id") @db.Uuid
-  code         String
-  name         String
-  gstin        String?
+  id            String         @id @default(uuid()) @db.Uuid
+  tenantId      String         @map("tenant_id") @db.Uuid
+  code          String
+  name          String
+  gstin         String?
   // GST state code (two digits): the first two characters of the GSTIN when there is one.
-  stateCode    String?        @map("state_code")
-  address      String?
-  isActive     Boolean        @default(true) @map("is_active")
-  tenant       Tenant         @relation(fields: [tenantId], references: [id])
-  numberSeries NumberSeries[]
-  users        UserBranch[]
-  godowns      Godown[]
-  createdAt    DateTime       @default(now()) @map("created_at")
-  createdBy    String?        @map("created_by") @db.Uuid
-  updatedAt    DateTime       @default(now()) @updatedAt @map("updated_at")
-  updatedBy    String?        @map("updated_by") @db.Uuid
-  rowVersion   Int            @default(1) @map("row_version")
+  stateCode     String?        @map("state_code")
+  address       String?
+  isActive      Boolean        @default(true) @map("is_active")
+  tenant        Tenant         @relation(fields: [tenantId], references: [id])
+  numberSeries  NumberSeries[]
+  users         UserBranch[]
+  godowns       Godown[]
+  openingStocks OpeningStock[]
+  stockLedger   StockLedger[]
+  createdAt     DateTime       @default(now()) @map("created_at")
+  createdBy     String?        @map("created_by") @db.Uuid
+  updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?        @map("updated_by") @db.Uuid
+  rowVersion    Int            @default(1) @map("row_version")
   // State from the state master; state_code keeps its GST code for printing
-  stateId      String?        @map("state_id") @db.Uuid
-  state        State?         @relation(fields: [stateId], references: [id])
+  stateId       String?        @map("state_id") @db.Uuid
+  state         State?         @relation(fields: [stateId], references: [id])
 
   quotations Quotation[]
   proformas  Proforma[]
@@ -458,18 +460,20 @@ model Item {
   // Overrides the HSN code's tax category for this item (01 #41); null = the HSN code's. TAX_CATEGORIES (check constraint)
   taxCategory String? @map("tax_category")
 
-  quotationLines   QuotationLine[]
-  proformaLines    ProformaLine[]
-  orderLines       OrderLine[]
-  stockBlocks      StockBlock[]
-  boms             Bom[]
-  bomLines         BomLine[]
-  orderBomLines    OrderBomLine[]   @relation("OrderBomLineItem")
-  orderBomProducts OrderBomLine[]   @relation("OrderBomLineProduct")
-  prodOrders       ProdOrder[]
-  invoiceLines     InvoiceLine[]
-  challanLines     ChallanLine[]
-  dispatchSerials  DispatchSerial[]
+  quotationLines    QuotationLine[]
+  proformaLines     ProformaLine[]
+  orderLines        OrderLine[]
+  stockBlocks       StockBlock[]
+  boms              Bom[]
+  bomLines          BomLine[]
+  orderBomLines     OrderBomLine[]     @relation("OrderBomLineItem")
+  orderBomProducts  OrderBomLine[]     @relation("OrderBomLineProduct")
+  prodOrders        ProdOrder[]
+  invoiceLines      InvoiceLine[]
+  challanLines      ChallanLine[]
+  dispatchSerials   DispatchSerial[]
+  openingStockLines OpeningStockLine[]
+  stockLedger       StockLedger[]
 
   @@unique([tenantId, code])
   @@index([tenantId, name])
@@ -722,21 +726,23 @@ model HsnRate {
 }
 
 model Godown {
-  id         String   @id @default(uuid()) @db.Uuid
-  tenantId   String   @map("tenant_id") @db.Uuid
-  branchId   String   @map("branch_id") @db.Uuid
-  code       String
-  name       String
-  address    String?
-  // Storage locations inside a godown (bin, rack, rejected-stock area) come later as sto_location rows
-  // with godown_id and parent_id: a tree per godown (03_DATABASE "Tables ... design them when their phase starts").
-  branch     Branch   @relation(fields: [branchId], references: [id])
-  isActive   Boolean  @default(true) @map("is_active")
-  createdAt  DateTime @default(now()) @map("created_at")
-  createdBy  String?  @map("created_by") @db.Uuid
-  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
-  updatedBy  String?  @map("updated_by") @db.Uuid
-  rowVersion Int      @default(1) @map("row_version")
+  id                String             @id @default(uuid()) @db.Uuid
+  tenantId          String             @map("tenant_id") @db.Uuid
+  branchId          String             @map("branch_id") @db.Uuid
+  code              String
+  name              String
+  address           String?
+  // Storage locations inside a godown (bin, rack, pallet, rejected-stock area): sto_location, a tree per godown.
+  branch            Branch             @relation(fields: [branchId], references: [id])
+  locations         Location[]
+  openingStockLines OpeningStockLine[]
+  stockLedger       StockLedger[]
+  isActive          Boolean            @default(true) @map("is_active")
+  createdAt         DateTime           @default(now()) @map("created_at")
+  createdBy         String?            @map("created_by") @db.Uuid
+  updatedAt         DateTime           @default(now()) @updatedAt @map("updated_at")
+  updatedBy         String?            @map("updated_by") @db.Uuid
+  rowVersion        Int                @default(1) @map("row_version")
 
   @@unique([tenantId, code])
   @@index([branchId])
@@ -1677,4 +1683,201 @@ model EinvoiceLog {
   @@index([tenantId, status])
   @@index([invoiceId])
   @@map("int_einvoice_log")
+}
+
+// ---------------------------------------------------------------- Phase 3a: stock foundation
+
+/// Every voucher type is data (06 "Stock effect is data"): its number series and its stock effect. Never hard-code
+/// stock direction: documents post through their voucher type's stock_effect.
+model VoucherType {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  code        String // GRN, OS, DC, ... (fixed once used by documents)
+  name        String
+  seriesCode  String?  @map("series_code") // a DEFAULT_SERIES key: the number series of its documents
+  docType     String?  @map("doc_type") // the screen (permission resource) whose documents use it
+  stockEffect String   @map("stock_effect") // '1' adds, '0' none, '-1' reduces, 'ADJ' adjusts (check)
+  isStandard  Boolean  @default(false) @map("is_standard")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?  @map("updated_by") @db.Uuid
+  rowVersion  Int      @default(1) @map("row_version")
+
+  openingStocks OpeningStock[]
+  stockLedger   StockLedger[]
+
+  @@unique([tenantId, code])
+  @@map("sys_voucher_type")
+}
+
+/// Kinds of storage location: bin, rack, pallet, open space, and a company's own.
+model LocationType {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  code       String
+  name       String
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+
+  locations Location[]
+
+  @@unique([tenantId, code])
+  @@map("sto_location_type")
+}
+
+/// A storage location inside a godown; locations form a tree (parent in the same godown). Stock in a location flagged
+/// is_rejected is never usable (06 QC rejection handling).
+model Location {
+  id             String       @id @default(uuid()) @db.Uuid
+  tenantId       String       @map("tenant_id") @db.Uuid
+  godownId       String       @map("godown_id") @db.Uuid
+  godown         Godown       @relation(fields: [godownId], references: [id])
+  parentId       String?      @map("parent_id") @db.Uuid
+  parent         Location?    @relation("LocationTree", fields: [parentId], references: [id])
+  children       Location[]   @relation("LocationTree")
+  locationTypeId String       @map("location_type_id") @db.Uuid
+  locationType   LocationType @relation(fields: [locationTypeId], references: [id])
+  code           String
+  name           String
+  isRejected     Boolean      @default(false) @map("is_rejected")
+  isActive       Boolean      @default(true) @map("is_active")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  createdBy      String?      @map("created_by") @db.Uuid
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?      @map("updated_by") @db.Uuid
+  rowVersion     Int          @default(1) @map("row_version")
+
+  openingStockLines OpeningStockLine[]
+  stockLedger       StockLedger[]
+
+  @@unique([tenantId, godownId, code])
+  @@index([godownId])
+  @@index([parentId])
+  @@index([locationTypeId])
+  @@map("sto_location")
+}
+
+/// Opening stock (year-start or go-live stock): lines by item, godown, location, stock type, quantity and rate.
+/// Approved through the Approval Rules; the last approval numbers it (OS series) and posts it to the stock ledger.
+model OpeningStock {
+  id            String      @id @default(uuid()) @db.Uuid
+  tenantId      String      @map("tenant_id") @db.Uuid
+  branchId      String      @map("branch_id") @db.Uuid
+  branch        Branch      @relation(fields: [branchId], references: [id])
+  fyCode        String      @map("fy_code")
+  voucherTypeId String      @map("voucher_type_id") @db.Uuid
+  voucherType   VoucherType @relation(fields: [voucherTypeId], references: [id])
+  docNo         String?     @map("doc_no")
+  docDate       DateTime    @map("doc_date") @db.Date
+  remarks       String?
+  totalQty      Decimal     @default(0) @map("total_qty") @db.Decimal(18, 4)
+  totalValue    Decimal     @default(0) @map("total_value") @db.Decimal(18, 2)
+  status        String      @default("DR") // DR, SB, AU, RJ, CN (check)
+  reason        String?
+  enteredBy     String?     @map("entered_by") @db.Uuid
+  submittedAt   DateTime?   @map("submitted_at")
+  approvalStep  Int?        @map("approval_step")
+  approverIds   String[]    @default([]) @map("approver_ids") @db.Uuid
+  authBy        String?     @map("auth_by") @db.Uuid
+  authAt        DateTime?   @map("auth_at")
+  isActive      Boolean     @default(true) @map("is_active")
+  createdAt     DateTime    @default(now()) @map("created_at")
+  createdBy     String?     @map("created_by") @db.Uuid
+  updatedAt     DateTime    @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?     @map("updated_by") @db.Uuid
+  rowVersion    Int         @default(1) @map("row_version")
+
+  lines OpeningStockLine[]
+
+  @@unique([tenantId, branchId, docNo])
+  @@index([tenantId, branchId, fyCode, status])
+  @@index([branchId])
+  @@index([voucherTypeId])
+  @@map("sto_opening_stock")
+}
+
+model OpeningStockLine {
+  id         String       @id @default(uuid()) @db.Uuid
+  tenantId   String       @map("tenant_id") @db.Uuid
+  docId      String       @map("doc_id") @db.Uuid
+  doc        OpeningStock @relation(fields: [docId], references: [id], onDelete: Cascade)
+  seq        Int
+  itemId     String       @map("item_id") @db.Uuid
+  item       Item         @relation(fields: [itemId], references: [id])
+  godownId   String       @map("godown_id") @db.Uuid
+  godown     Godown       @relation(fields: [godownId], references: [id])
+  locationId String?      @map("location_id") @db.Uuid
+  location   Location?    @relation(fields: [locationId], references: [id])
+  stockType  String       @default("FRESH") @map("stock_type") // FRESH, QC_HOLD, REJECTED (check)
+  qty        Decimal      @db.Decimal(18, 4)
+  rate       Decimal      @default(0) @db.Decimal(18, 4)
+  value      Decimal      @default(0) @db.Decimal(18, 2)
+  isActive   Boolean      @default(true) @map("is_active")
+  createdAt  DateTime     @default(now()) @map("created_at")
+  createdBy  String?      @map("created_by") @db.Uuid
+  updatedAt  DateTime     @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?      @map("updated_by") @db.Uuid
+  rowVersion Int          @default(1) @map("row_version")
+
+  @@unique([docId, seq])
+  @@index([itemId])
+  @@index([godownId])
+  @@index([locationId])
+  @@map("sto_opening_stock_line")
+}
+
+/// The stock ledger: append-only (a trigger refuses UPDATE and DELETE). Every receipt, issue and return posts rows; a
+/// correction is a reversing row (reverses_id). Balances are sums of this table, never stored.
+model StockLedger {
+  id            String        @id @default(uuid()) @db.Uuid
+  tenantId      String        @map("tenant_id") @db.Uuid
+  /// Posting order within a date (rows of one transaction share created_at).
+  seq           Int           @default(autoincrement())
+  branchId      String        @map("branch_id") @db.Uuid
+  branch        Branch        @relation(fields: [branchId], references: [id])
+  fyCode        String        @map("fy_code")
+  txnDate       DateTime      @map("txn_date") @db.Date
+  voucherTypeId String        @map("voucher_type_id") @db.Uuid
+  voucherType   VoucherType   @relation(fields: [voucherTypeId], references: [id])
+  docType       String        @map("doc_type") // sto.opening_stock, dis.challan, dis.invoice, ...
+  docId         String        @map("doc_id") @db.Uuid
+  docLineId     String?       @map("doc_line_id") @db.Uuid
+  docNo         String?       @map("doc_no")
+  itemId        String        @map("item_id") @db.Uuid
+  item          Item          @relation(fields: [itemId], references: [id])
+  godownId      String        @map("godown_id") @db.Uuid
+  godown        Godown        @relation(fields: [godownId], references: [id])
+  locationId    String?       @map("location_id") @db.Uuid
+  location      Location?     @relation(fields: [locationId], references: [id])
+  stockType     String        @map("stock_type") // FRESH, QC_HOLD, REJECTED (check)
+  qtyIn         Decimal       @default(0) @map("qty_in") @db.Decimal(18, 4)
+  qtyOut        Decimal       @default(0) @map("qty_out") @db.Decimal(18, 4)
+  rate          Decimal       @default(0) @db.Decimal(18, 4)
+  value         Decimal       @default(0) @db.Decimal(18, 2)
+  reversesId    String?       @map("reverses_id") @db.Uuid
+  reverses      StockLedger?  @relation("StockReversal", fields: [reversesId], references: [id])
+  reversedBy    StockLedger[] @relation("StockReversal")
+  remarks       String?
+  isActive      Boolean       @default(true) @map("is_active")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  createdBy     String?       @map("created_by") @db.Uuid
+  updatedAt     DateTime      @default(now()) @map("updated_at")
+  updatedBy     String?       @map("updated_by") @db.Uuid
+  rowVersion    Int           @default(1) @map("row_version")
+
+  @@index([tenantId, branchId, itemId, txnDate])
+  @@index([tenantId, docType, docId])
+  @@index([branchId])
+  @@index([voucherTypeId])
+  @@index([itemId])
+  @@index([godownId])
+  @@index([locationId])
+  @@index([reversesId])
+  @@map("sto_stock_ledger")
 }

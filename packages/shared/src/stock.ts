@@ -1,0 +1,212 @@
+import type { StockValuation } from './settings';
+
+/**
+ * Stock foundation (Phase 3a): voucher types, locations, stock types, the opening stock document and valuation.
+ * Stock direction is data (06 "Stock effect is data"): every stock document posts through its voucher type
+ * (sys_voucher_type.stock_effect), never through a direction written in code.
+ */
+
+// ---------------------------------------------------------------- voucher types
+
+/** Stock effect of a voucher type: +1 adds, 0 none, -1 reduces, ADJ adjusts (each line says up or down). */
+export const STOCK_EFFECTS = { '1': 'Adds stock (+1)', '0': 'No stock effect (0)', '-1': 'Reduces stock (-1)', ADJ: 'Adjusts stock (+ or -)' } as const;
+export type StockEffect = keyof typeof STOCK_EFFECTS;
+export const STOCK_EFFECT_CODES = Object.keys(STOCK_EFFECTS) as StockEffect[];
+export const isStockEffect = (v: unknown): v is StockEffect => typeof v === 'string' && v in STOCK_EFFECTS;
+
+export interface StandardVoucherType {
+  code: string; name: string;
+  /** The number series (sys_number_series doc type, DEFAULT_SERIES key) the documents of this type take; null when none. */
+  seriesCode: string | null;
+  /** The screen (permission resource, e.g. sto.opening_stock) whose documents use this type; null when not built yet. */
+  docType: string | null;
+  stockEffect: StockEffect;
+}
+
+/**
+ * The standard stock voucher types every company starts with (12 Stores "Voucher type master"). A company may change
+ * a type's name, series and stock effect, or add its own; the code of a standard type stays (documents look it up).
+ */
+export const STANDARD_VOUCHER_TYPES: readonly StandardVoucherType[] = [
+  { code: 'GRN', name: 'Goods receipt note', seriesCode: 'GR', docType: 'sto.grn', stockEffect: '1' },
+  { code: 'OS', name: 'Opening stock', seriesCode: 'OS', docType: 'sto.opening_stock', stockEffect: '1' },
+  { code: 'IR', name: 'Issue return', seriesCode: 'IR', docType: 'sto.issue', stockEffect: '1' },
+  { code: 'PR', name: 'Production return', seriesCode: 'PR', docType: 'sto.issue', stockEffect: '1' },
+  { code: 'ISP', name: 'Issue for production', seriesCode: 'ISP', docType: 'sto.issue', stockEffect: '-1' },
+  { code: 'RGP', name: 'Returnable gate pass', seriesCode: 'RGP', docType: 'sto.gate_pass', stockEffect: '-1' },
+  { code: 'NGP', name: 'Non-returnable gate pass', seriesCode: 'NGP', docType: 'sto.gate_pass', stockEffect: '-1' },
+  { code: 'DC', name: 'Dispatch challan', seriesCode: 'DC', docType: 'dis.challan', stockEffect: '-1' },
+  // An invoice made without a challan sends the goods itself; one made from a challan posts nothing (the challan did).
+  { code: 'SI', name: 'Sales invoice (goods)', seriesCode: 'INV', docType: 'dis.invoice', stockEffect: '-1' },
+  { code: 'SSI', name: 'Service invoice', seriesCode: 'SINV', docType: 'dis.invoice', stockEffect: '0' },
+  { code: 'AD', name: 'Stock journal (adjustment)', seriesCode: 'AD', docType: null, stockEffect: 'ADJ' },
+  { code: 'RJC', name: 'Repair job card', seriesCode: 'RJC', docType: 'ser.repair_jobcard', stockEffect: '0' },
+];
+
+/** Voucher type codes the built documents post through. */
+export const VOUCHER = { OPENING_STOCK: 'OS', CHALLAN: 'DC', INVOICE: 'SI', SERVICE_INVOICE: 'SSI' } as const;
+
+// ---------------------------------------------------------------- locations
+
+/** Location types every company starts with (12 Stores "Other masters"); a company adds its own. */
+export const STANDARD_LOCATION_TYPES: readonly { code: string; name: string }[] = [
+  { code: 'BIN', name: 'Bin' }, { code: 'RACK', name: 'Rack' }, { code: 'PALLET', name: 'Pallet' }, { code: 'OPEN', name: 'Open space' },
+];
+
+/** Why a location cannot take this parent, or null: same godown, not itself, not one of its own children. */
+export function locationParentRefusal(
+  self: { id?: string; godownId: string }, parent: { id: string; godownId: string } | null, ancestorsOfParent: readonly string[],
+): string | null {
+  if (!parent) return null;
+  if (parent.godownId !== self.godownId) return 'The parent location must be in the same godown';
+  if (self.id && (parent.id === self.id || ancestorsOfParent.includes(self.id))) return 'A location cannot sit inside itself or one of its own sub-locations';
+  return null;
+}
+
+// ---------------------------------------------------------------- stock types
+
+/** FRESH is usable; QC_HOLD waits for quality control; REJECTED waits to go back to the vendor (06 QC rejection). */
+export const STOCK_TYPES = { FRESH: 'Fresh', QC_HOLD: 'QC hold', REJECTED: 'Rejected' } as const;
+export type StockType = keyof typeof STOCK_TYPES;
+export const STOCK_TYPE_CODES = Object.keys(STOCK_TYPES) as StockType[];
+/** Only fresh stock outside a rejected-stock location can be blocked, issued or dispatched. */
+export const USABLE_STOCK_TYPES: readonly StockType[] = ['FRESH'];
+export const isUsableStock = (stockType: string, locationRejected: boolean): boolean =>
+  (USABLE_STOCK_TYPES as readonly string[]).includes(stockType) && !locationRejected;
+
+// ---------------------------------------------------------------- opening stock document
+
+export const OPENING_STOCK_DOC = { docType: 'sto.opening_stock', label: 'Opening stock', voucher: VOUCHER.OPENING_STOCK } as const;
+export const OPENING_STOCK_STATUSES = ['DR', 'SB', 'AU', 'RJ', 'CN'] as const;
+export type OpeningStockStatus = (typeof OPENING_STOCK_STATUSES)[number];
+export const OPENING_STOCK_STATUS_LABEL: Record<OpeningStockStatus, string> = { DR: 'Draft', SB: 'Submitted', AU: 'Posted', RJ: 'Rejected', CN: 'Cancelled' };
+export const OPENING_STOCK_ACTIONS = ['edit', 'submit', 'approve', 'reject', 'cancel'] as const;
+export type OpeningStockAction = (typeof OPENING_STOCK_ACTIONS)[number];
+export const OPENING_STOCK_REASON_ACTIONS: readonly OpeningStockAction[] = ['reject', 'cancel'];
+
+/**
+ * Why an action is not allowed on an opening stock entry, or null. Drafts and rejected entries are changed and
+ * submitted; a submitted one is approved (numbered and posted to the stock ledger) or rejected; a posted one may be
+ * cancelled with a reason (reversing rows in the ledger).
+ */
+export function openingStockActionRefusal(status: OpeningStockStatus, action: OpeningStockAction): string | null {
+  const is = `Opening stock is ${OPENING_STOCK_STATUS_LABEL[status]}`;
+  switch (action) {
+    case 'edit': case 'submit': return status === 'DR' || status === 'RJ' ? null : `${is}: only a draft or rejected entry is changed or submitted`;
+    case 'approve': case 'reject': return status === 'SB' ? null : `${is}: only a submitted entry is approved or rejected`;
+    case 'cancel': return status === 'CN' ? `${is} already` : null;
+  }
+}
+
+// ---------------------------------------------------------------- valuation
+
+/** One stock ledger row of an item, in posting order (date, then posting sequence). */
+export interface StockMove {
+  id: string;
+  qtyIn: number;
+  qtyOut: number;
+  /** Receipt rate, or the cost the issue went out at. */
+  rate: number;
+  /** Set on a reversing row: the row it cancels. */
+  reversesId?: string | null;
+}
+
+export interface Valuation { qty: number; value: number; rate: number }
+
+const r4 = (n: number) => Math.round(n * 1e4) / 1e4;
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** A reversing row and the row it reverses cancel out: neither counts in valuation. */
+export function withoutReversed(moves: readonly StockMove[]): StockMove[] {
+  const gone = new Set<string>();
+  for (const m of moves) if (m.reversesId) { gone.add(m.id); gone.add(m.reversesId); }
+  return moves.filter((m) => !gone.has(m.id));
+}
+
+interface Layer { qty: number; rate: number }
+
+/**
+ * Runs the moves and returns what is left: FIFO keeps receipt layers and takes issues from the oldest; WEIGHTED_AVG
+ * keeps a running average that receipts change and issues do not. Stock that went below zero (only when the company
+ * allows negative stock) is owed at the last known rate and settled by the next receipt.
+ */
+function run(method: StockValuation, moves: readonly StockMove[]) {
+  const layers: Layer[] = [];
+  let qty = 0;
+  let value = 0;
+  let lastRate = 0;
+  for (const m of withoutReversed(moves)) {
+    if (m.qtyIn > 0) {
+      lastRate = m.rate;
+      if (method === 'FIFO') {
+        let incoming = m.qtyIn;
+        // Settle stock owed (a negative layer) first.
+        while (incoming > 0 && layers.length && layers[0].qty < 0) {
+          const settle = Math.min(incoming, -layers[0].qty);
+          layers[0].qty += settle;
+          incoming -= settle;
+          if (layers[0].qty === 0) layers.shift();
+        }
+        if (incoming > 0) layers.push({ qty: incoming, rate: m.rate });
+      } else {
+        value = qty < 0 ? (qty + m.qtyIn) * m.rate : value + m.qtyIn * m.rate;
+      }
+      qty += m.qtyIn;
+    }
+    if (m.qtyOut > 0) {
+      if (method === 'FIFO') {
+        let outgoing = m.qtyOut;
+        while (outgoing > 0 && layers.length && layers[0].qty > 0) {
+          const take = Math.min(outgoing, layers[0].qty);
+          lastRate = layers[0].rate;
+          layers[0].qty -= take;
+          outgoing -= take;
+          if (layers[0].qty === 0) layers.shift();
+        }
+        if (outgoing > 0) layers.push({ qty: -outgoing, rate: lastRate });
+      } else {
+        const avg = qty > 0 ? value / qty : lastRate;
+        lastRate = avg;
+        value -= m.qtyOut * avg;
+      }
+      qty -= m.qtyOut;
+    }
+  }
+  if (method === 'FIFO') value = layers.reduce((s, l) => s + l.qty * l.rate, 0);
+  return { qty, value, layers, lastRate };
+}
+
+/** Quantity, value and unit rate of an item's stock after its moves, by the company's valuation method. */
+export function valuate(method: StockValuation, moves: readonly StockMove[]): Valuation {
+  const s = run(method, moves);
+  const qty = r4(s.qty);
+  return { qty, value: r2(s.value), rate: qty > 0 ? r4(s.value / s.qty) : r4(s.lastRate) };
+}
+
+/**
+ * The cost of taking `qty` out now: FIFO from the oldest layers, WEIGHTED_AVG at the running average. Beyond the stock
+ * held (negative stock) the last known rate is used.
+ */
+export function issueCost(method: StockValuation, moves: readonly StockMove[], qty: number): { rate: number; value: number } {
+  if (qty <= 0) return { rate: 0, value: 0 };
+  const s = run(method, moves);
+  if (method === 'WEIGHTED_AVG') {
+    const avg = s.qty > 0 ? s.value / s.qty : s.lastRate;
+    return { rate: r4(avg), value: r2(qty * avg) };
+  }
+  let left = qty;
+  let value = 0;
+  let rate = s.lastRate;
+  for (const l of s.layers) {
+    if (left <= 0 || l.qty <= 0) continue;
+    const take = Math.min(left, l.qty);
+    value += take * l.rate;
+    rate = l.rate;
+    left -= take;
+  }
+  value += left * rate;
+  return { rate: r4(value / qty), value: r2(value) };
+}
+
+/** Rows of the stock statement whose value is hidden when the user's role hides the purchase rate. */
+export const STOCK_COST_FIELD = 'purchase_rate';

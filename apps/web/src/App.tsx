@@ -29,6 +29,7 @@ const REFERENCE: [string, string, string][] = [
   ['states', 'geography/states', 'mst.geography'], ['cities', 'geography/cities', 'mst.geography'], ['countries', 'geography/countries', 'mst.geography'],
   ['currencies', 'currencies', 'mst.currency'], ['payment-terms', 'payment-terms', 'mst.payment_term'], ['uoms', 'uoms', 'mst.uom'],
   ['tax-rates', 'tax-rates', 'mst.tax'], ['hsn', 'hsn', 'mst.hsn'], ['godowns', 'godowns', 'mst.godown'], ['machines', 'machines', 'mst.machine'],
+  ['voucher-types', 'voucher-types', 'sys.voucher_type'], ['location-types', 'location-types', 'sto.location'], ['locations', 'locations', 'sto.location'],
 ];
 const BranchForm = lazy(() => import('@/pages/system/BranchForm'));
 const FinancialYears = lazy(() => import('@/pages/system/FinancialYears'));
@@ -63,6 +64,10 @@ const ChallanList = lazy(() => import('@/pages/dispatch/ChallanList'));
 const ChallanPage = lazy(() => import('@/pages/dispatch/ChallanPage'));
 const SerialRegister = lazy(() => import('@/pages/dispatch/SerialRegister'));
 const PendingIrnList = lazy(() => import('@/pages/dispatch/PendingIrnList'));
+const OpeningStockList = lazy(() => import('@/pages/stores/OpeningStockList'));
+const OpeningStockPage = lazy(() => import('@/pages/stores/OpeningStockPage'));
+const OpeningStockImport = lazy(() => import('@/pages/stores/OpeningStockImport'));
+const StockStatement = lazy(() => import('@/pages/stores/StockStatement'));
 
 /** Route permissions match docs/07_PAGES_AND_ROUTES.md and lib/nav.ts. The server checks the same keys on every call. */
 const guard = (permission: string | readonly string[], page: ReactNode) => <RequirePerm permission={permission}>{page}</RequirePerm>;
@@ -120,6 +125,10 @@ export default function App() {
         <Route path="dispatch/challans/:id" element={guard('dis.challan.view', <ChallanPage />)} />
         <Route path="dispatch/serials" element={guard('dis.serial.view', <SerialRegister />)} />
         <Route path="dispatch/einvoice/pending" element={guard('dis.einvoice.view', <PendingIrnList />)} />
+        <Route path="stores/opening-stock" element={guard('sto.opening_stock.view', <OpeningStockList />)} />
+        <Route path="stores/opening-stock/import" element={guard('sto.opening_stock.create', <OpeningStockImport />)} />
+        <Route path="stores/opening-stock/:id" element={guard('sto.opening_stock.view', <OpeningStockPage />)} />
+        <Route path="stores/stock-statement" element={guard('sto.stock.view', <StockStatement />)} />
         <Route path="masters/geography" element={<Navigate to="/masters/geography/states" replace />} />
         {REFERENCE.flatMap(([k, route, perm]) => [
           <Route key={k} path={`masters/${route}`} element={guard(`${perm}.view`, <RefList k={k} />)} />,

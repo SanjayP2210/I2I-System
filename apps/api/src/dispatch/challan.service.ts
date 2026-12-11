@@ -1,8 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
-  CHALLAN_DOC, ChallanAction, challanActionRefusal, ChallanStatus, challanToInvoiceRefusal, ChallanType, invoiceablePending, invoiceQtyRefusal, round,
+  CHALLAN_DOC, ChallanAction, challanActionRefusal, ChallanStatus, challanToInvoiceRefusal, ChallanType, invoiceablePending, invoiceQtyRefusal, round, VOUCHER,
 } from '@erp/shared';
+import { StockLedgerService } from '../stores/stock-ledger.service';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, WorkContext } from '../common/auth';
@@ -39,7 +40,7 @@ const lineKey = (l: { orderLineId: string | null; itemId: string }) => l.orderLi
 export class ChallanService {
   constructor(
     private prisma: PrismaService, private audit: AuditService, private numbering: NumberingService, private approvals: ApprovalService,
-    private masters: MasterApprovalService, private serials: SerialService,
+    private masters: MasterApprovalService, private serials: SerialService, private stock: StockLedgerService,
   ) {}
 
   private async scopeIds(db: Db, u: AuthUser) { return scopeUserIds(db, u); }
@@ -266,12 +267,22 @@ export class ChallanService {
           if (d.outcome !== 'APPROVED') { data = { approvalStep: d.nextStep, approverIds }; auditAction = 'NEXT_STEP'; break; }
           await recheck();
           const docNo = await this.numbering.next({ tenantId: u.tenantId, branchId: before.branchId, fyCode: before.fyCode }, CHALLAN_DOC.series, tx);
+          // Stock leaves through the challan's voucher type (DC): refused beyond the usable stock unless negative stock is allowed.
+          const lines = await tx.challanLine.findMany({ where: { docId: id }, orderBy: { seq: 'asc' } });
+          await this.stock.dispatch(tx, u, {
+            branchId: before.branchId, fyCode: before.fyCode, txnDate: before.docDate, voucherCode: VOUCHER.CHALLAN, docType: CHALLAN_DOC.docType, docId: id, docNo, orderId: before.orderId,
+            lines: lines.map((l) => ({ lineId: l.id, itemId: l.itemId, qty: num(l.qty), orderLineId: l.orderLineId })),
+          });
           data = { status: 'AU', docNo, authBy: u.userId, authAt: now, approverIds, reason: null };
           auditAction = 'ISSUE';
           break;
         }
         case 'reject': data = { status: 'RJ', reason }; break;
-        case 'cancel': data = { status: 'CN', reason }; break;
+        case 'cancel':
+          // An issued challan's goods come back into stock (reversing rows).
+          if (before.status === 'AU') await this.stock.reverse(tx, u, CHALLAN_DOC.docType, id, `Challan ${before.docNo} cancelled: ${reason}`);
+          data = { status: 'CN', reason };
+          break;
       }
       const res = await tx.challan.updateMany({ where: { id, tenantId: u.tenantId, rowVersion: dto.rowVersion, status: before.status }, data: { ...data, ...versionBump(u) } });
       assertVersionMatched(res.count);

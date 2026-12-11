@@ -1,4 +1,4 @@
-import { TAX_CATEGORIES, TAX_CATEGORY_CODES, TaxCategory } from '@erp/shared';
+import { DEFAULT_SERIES, SERIES_LABELS, STOCK_EFFECT_CODES, STOCK_EFFECTS, StockEffect, TAX_CATEGORIES, TAX_CATEGORY_CODES, TaxCategory } from '@erp/shared';
 import { ReactNode, useEffect, useState } from 'react';
 import { ColumnDef, createColumnHelper } from '@tanstack/react-table';
 import { Link, NavLink, useNavigate, useParams } from 'react-router-dom';
@@ -20,7 +20,8 @@ type Row = { id: string; rowVersion: number; isActive: boolean } & Record<string
 type FieldDef =
   | { name: string; label: string; kind: 'text' | 'number' | 'date'; hint?: string; upper?: boolean; step?: string; optional?: boolean; fixedOnEdit?: boolean }
   | { name: string; label: string; kind: 'select'; options: readonly string[]; labels?: Readonly<Record<string, string>>; hint?: string }
-  | { name: string; label: string; kind: 'ref'; endpoint: string; show: (r: any) => string; hint?: string; optional?: boolean; searchable?: boolean };
+  | { name: string; label: string; kind: 'ref'; endpoint: string; show: (r: any) => string; hint?: string; optional?: boolean; searchable?: boolean }
+  | { name: string; label: string; kind: 'checkbox'; hint?: string };
 
 /** One reference master's pages (list and form), at /masters/<route>. The API is /masters/<api>. */
 export interface MasterDef {
@@ -32,12 +33,28 @@ export interface MasterDef {
   tabs?: boolean;
   /** Why a record's fields cannot change (only Active can), e.g. a standard GST slab; null when they can. */
   locked?: (r: Row) => string | null;
+  /** Address-bar filters passed to the API besides Status (e.g. ?godownId= from the godown page). */
+  filterKeys?: string[];
   /** Read-only detail under the form, e.g. an HSN code's dated rates. */
   extra?: (r: Row) => ReactNode;
 }
 
 const GEO_TABS = [['states', 'States'], ['cities', 'Cities'], ['countries', 'Countries']] as const;
 const num = (v: unknown) => (v === null || v === undefined || v === '' ? '' : String(Number(v)));
+const SERIES_OPTIONS = ['', ...Object.keys(DEFAULT_SERIES)];
+const SERIES_NAMES: Record<string, string> = { '': 'No number series', ...Object.fromEntries(Object.keys(DEFAULT_SERIES).map((k) => [k, `${k}: ${SERIES_LABELS[k] ?? k}`])) };
+
+type LocRow = { id: string; code: string; name: string; parentId: string | null; isRejected: boolean; isActive: boolean; locationType: { name: string } };
+/** A godown's locations as an indented tree (parents before their children). */
+export function locationTree(rows: LocRow[]): (LocRow & { depth: number })[] {
+  const out: (LocRow & { depth: number })[] = [];
+  const ids = new Set(rows.map((r) => r.id));
+  const walk = (parent: string | null, depth: number) => {
+    for (const r of rows.filter((x) => (x.parentId && ids.has(x.parentId) ? x.parentId : null) === parent)) { out.push({ ...r, depth }); if (depth < 20) walk(r.id, depth + 1); }
+  };
+  walk(null, 0);
+  return out;
+}
 
 export const MASTERS: Record<string, MasterDef> = {
   states: {
@@ -125,13 +142,67 @@ export const MASTERS: Record<string, MasterDef> = {
     ) : null),
   },
   godowns: {
-    key: 'godowns', title: 'Godowns', description: 'Stores of each branch (racks and bins inside them come later)', api: 'godowns', route: 'godowns', permission: 'mst.godown',
+    key: 'godowns', title: 'Godowns', description: 'Stores of each branch, with the locations (racks, bins, pallets) inside them', api: 'godowns', route: 'godowns', permission: 'mst.godown',
     columns: [{ key: 'code', header: 'Code' }, { key: 'name', header: 'Name' }, { key: 'branch', header: 'Branch', cell: (r) => r.branch?.name }],
     fields: [
       { name: 'branchId', label: 'Branch', kind: 'ref', endpoint: '/branches', show: (b) => `${b.name} (${b.code})` },
       { name: 'code', label: 'Code', kind: 'text', upper: true }, { name: 'name', label: 'Name', kind: 'text' }, { name: 'address', label: 'Address', kind: 'text', optional: true },
     ],
     empty: { branchId: null, code: '', name: '', address: '' },
+    extra: (r) => (
+      <div className="sm:col-span-2 text-sm">
+        <div className="mb-1 flex items-center justify-between font-medium">
+          <span>Locations in this godown</span>
+          <Link className="text-xs underline" to={`/masters/locations?godownId=${r.id}`}>Manage locations</Link>
+        </div>
+        {r.locations?.length ? (
+          <ul className="space-y-0.5" aria-label="Location tree">
+            {locationTree(r.locations).map((l) => (
+              <li key={l.id} style={{ paddingLeft: `${l.depth * 1.25}rem` }}>
+                <Link className="underline" to={`/masters/locations/${l.id}`}>{l.code}</Link> · {l.name} <span className="text-muted-foreground">({l.locationType.name})</span>
+                {l.isRejected && <span className="ml-1 rounded bg-destructive/10 px-1 text-xs text-destructive">Rejected stock</span>}
+                {!l.isActive && <span className="ml-1 text-xs text-muted-foreground">inactive</span>}
+              </li>
+            ))}
+          </ul>
+        ) : <p className="text-muted-foreground">No locations yet: stock is kept in the godown as a whole.</p>}
+      </div>
+    ),
+  },
+  'voucher-types': {
+    key: 'voucher-types', title: 'Voucher Types', description: 'Every stock document\'s number series and stock effect: stock direction is data, not code', api: 'voucher-types', route: 'voucher-types', permission: 'sys.voucher_type',
+    columns: [{ key: 'code', header: 'Code' }, { key: 'name', header: 'Name' }, { key: 'seriesCode', header: 'Series', cell: (r) => r.seriesCode ?? '—' }, { key: 'stockEffect', header: 'Stock effect', cell: (r) => STOCK_EFFECTS[r.stockEffect as StockEffect] ?? r.stockEffect }],
+    fields: [
+      { name: 'code', label: 'Code', kind: 'text', upper: true, fixedOnEdit: true, hint: 'Documents find their voucher type by code, so it never changes' },
+      { name: 'name', label: 'Name', kind: 'text' },
+      { name: 'seriesCode', label: 'Number series', kind: 'select', options: SERIES_OPTIONS, labels: SERIES_NAMES, hint: 'Patterns are set on the Number Series page' },
+      { name: 'stockEffect', label: 'Stock effect', kind: 'select', options: STOCK_EFFECT_CODES, labels: STOCK_EFFECTS, hint: 'What a posted document of this type does to stock' },
+    ],
+    empty: { code: '', name: '', seriesCode: '', stockEffect: '1' },
+  },
+  'location-types': {
+    key: 'location-types', title: 'Location Types', description: 'Kinds of storage location inside a godown: bin, rack, pallet, open space', api: 'location-types', route: 'location-types', permission: 'sto.location',
+    columns: [{ key: 'code', header: 'Code' }, { key: 'name', header: 'Name' }],
+    fields: [{ name: 'code', label: 'Code', kind: 'text', upper: true }, { name: 'name', label: 'Name', kind: 'text' }],
+    empty: { code: '', name: '' },
+  },
+  locations: {
+    key: 'locations', title: 'Godown Locations', description: 'Racks, bins, pallets and open spaces inside each godown, as a tree; stock in a rejected-stock location is never usable', api: 'locations', route: 'locations', permission: 'sto.location',
+    columns: [
+      { key: 'godown', header: 'Godown', cell: (r) => r.godown?.code }, { key: 'code', header: 'Code' }, { key: 'name', header: 'Name' },
+      { key: 'locationType', header: 'Type', cell: (r) => r.locationType?.name }, { key: 'parent', header: 'Inside', cell: (r) => r.parent?.code ?? '—' },
+      { key: 'isRejected', header: 'Rejected stock', cell: (r) => (r.isRejected ? 'Yes' : 'No') },
+    ],
+    fields: [
+      { name: 'godownId', label: 'Godown', kind: 'ref', endpoint: '/masters/godowns', show: (g) => `${g.code} · ${g.name}` },
+      { name: 'parentId', label: 'Inside location', kind: 'ref', endpoint: '/masters/locations', show: (l) => `${l.godown?.code ?? ''} ${l.code} · ${l.name}`, optional: true, searchable: true, hint: 'Blank: directly in the godown. The parent must be in the same godown.' },
+      { name: 'locationTypeId', label: 'Location type', kind: 'ref', endpoint: '/masters/location-types', show: (x) => x.name },
+      { name: 'code', label: 'Code', kind: 'text', upper: true, hint: 'Unique in the godown, e.g. R1-B2' },
+      { name: 'name', label: 'Name', kind: 'text' },
+      { name: 'isRejected', label: 'Rejected-stock location (stock here is never usable)', kind: 'checkbox' },
+    ],
+    empty: { godownId: null, parentId: null, locationTypeId: null, code: '', name: '', isRejected: false },
+    filterKeys: ['godownId'],
   },
   machines: {
     key: 'machines', title: 'Machines', description: 'Product models: the machine on orders, serials and warranty', api: 'machines', route: 'machines', permission: 'mst.machine',
@@ -157,7 +228,7 @@ function GeoTabs() {
 export function ReferenceList({ def }: { def: MasterDef }) {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const list = useServerList<Row>(def.api, `/masters/${def.api}`, [ACTIVE_FILTER.key]);
+  const list = useServerList<Row>(def.api, `/masters/${def.api}`, [ACTIVE_FILTER.key, ...(def.filterKeys ?? [])]);
   const col = createColumnHelper<Row>();
   const columns: ColumnDef<Row, any>[] = [
     ...def.columns.map((c) => col.accessor((r) => r[c.key], { id: c.key, header: c.header, cell: (x) => (c.cell ? c.cell(x.row.original) : x.getValue()) })),
@@ -183,6 +254,7 @@ export function toBody(def: MasterDef, v: Record<string, unknown>, row?: Row) {
     if (typeof x === 'string') x = x.trim();
     if (f.kind === 'number') x = x === '' || x === null || x === undefined ? null : Number(x);
     if ((f.kind === 'text' || f.kind === 'date') && x === '') x = null;
+    if (f.kind === 'checkbox') x = !!x;
     if (x === null && !('optional' in f && f.optional)) continue;
     out[f.name] = x;
   }
@@ -204,7 +276,7 @@ export function ReferenceForm({ def }: { def: MasterDef }) {
     const r = record.data;
     if (!r) return;
     const next: Record<string, unknown> = { isActive: r.isActive, isService: r.isService };
-    for (const f of def.fields) next[f.name] = f.kind === 'date' ? (r[f.name] ? String(r[f.name]).slice(0, 10) : '') : f.kind === 'number' ? num(r[f.name]) : (r[f.name] ?? (f.kind === 'ref' ? null : ''));
+    for (const f of def.fields) next[f.name] = f.kind === 'date' ? (r[f.name] ? String(r[f.name]).slice(0, 10) : '') : f.kind === 'number' ? num(r[f.name]) : f.kind === 'checkbox' ? !!r[f.name] : (r[f.name] ?? (f.kind === 'ref' ? null : ''));
     setV(next);
   }, [record.data, def]);
 
@@ -220,7 +292,9 @@ export function ReferenceForm({ def }: { def: MasterDef }) {
         <fieldset disabled={!canSave} className="grid gap-4 sm:grid-cols-2">
           {lockNote && <p className="text-sm text-muted-foreground sm:col-span-2">{lockNote}</p>}
           <fieldset disabled={!!lockNote} className="contents">
-          {def.fields.map((f) => (
+          {def.fields.map((f) => f.kind === 'checkbox' ? (
+            <label key={f.name} className="flex items-center gap-2 text-sm sm:col-span-2"><Checkbox id={f.name} checked={!!v[f.name]} onChange={(e) => set(f.name, e.target.checked)} /> {f.label}</label>
+          ) : (
             <Field key={f.name} label={f.label} htmlFor={f.name} hint={f.hint}>
               {f.kind === 'ref' ? (
                 <RefSelect id={f.name} endpoint={f.endpoint} value={v[f.name] as string | null} onChange={(x) => set(f.name, x)} label={f.show}

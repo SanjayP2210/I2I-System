@@ -4,7 +4,7 @@ import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min,
 } from 'class-validator';
-import { HOME_CURRENCY, PAYMENT_TRIGGERS, splitGst, TAX_CATEGORY_CODES } from '@erp/shared';
+import { DEFAULT_SERIES, HOME_CURRENCY, locationParentRefusal, PAYMENT_TRIGGERS, splitGst, STOCK_EFFECT_CODES, TAX_CATEGORY_CODES } from '@erp/shared';
 import { ListQuery } from '../common/list';
 import { MasterConfig, masterController, masterProvider } from './master-crud';
 import { checkStandardSlab, saveHsnRate } from './gst-rates';
@@ -111,6 +111,53 @@ class MachineDto {
   @IsOptional() @Transform(blankToNull) @IsString() @MaxLength(100) category?: string | null;
   @IsOptional() @IsInt() @Min(0) @Max(240) warrantyMonths?: number | null;
   @IsOptional() @IsBoolean() isActive?: boolean;
+}
+
+// ---------------------------------------------------------------- Stock: voucher types, location types, locations (Phase 3a)
+
+class VoucherTypeDto {
+  @Transform(upper) @IsString() @Matches(/^[A-Z0-9-]{1,10}$/, { message: 'code: up to 10 capital letters, digits or "-"' }) code: string;
+  @Transform(trim) @IsString() @MaxLength(100) name: string;
+  /** The number series of its documents (a series code such as OS or DC); blank for none. */
+  @IsOptional() @Transform(blankToNull) @IsString() @MaxLength(10) seriesCode?: string | null;
+  /** '1' adds, '0' none, '-1' reduces, 'ADJ' adjusts. */
+  @IsIn(STOCK_EFFECT_CODES) stockEffect: string;
+  @IsOptional() @IsBoolean() isActive?: boolean;
+}
+class LocationTypeDto {
+  @Transform(upper) @IsString() @Matches(/^[A-Z0-9-]{1,20}$/, { message: 'code: up to 20 capital letters, digits or "-"' }) code: string;
+  @Transform(trim) @IsString() @MaxLength(60) name: string;
+  @IsOptional() @IsBoolean() isActive?: boolean;
+}
+class LocationDto {
+  @IsUUID() godownId: string;
+  @IsOptional() @Transform(blankToNull) @IsUUID() parentId?: string | null;
+  @IsUUID() locationTypeId: string;
+  @Transform(upper) @IsString() @Matches(/^[A-Z0-9-]{1,20}$/, { message: 'code: up to 20 capital letters, digits or "-"' }) code: string;
+  @Transform(trim) @IsString() @MaxLength(100) name: string;
+  /** Rejected-stock location: stock here is never usable (QC rejections wait here to go back). */
+  @IsOptional() @IsBoolean() isRejected?: boolean;
+  @IsOptional() @IsBoolean() isActive?: boolean;
+}
+class LocationQuery extends ListQuery { @IsOptional() @IsUUID() godownId?: string; }
+
+/** A location's parent must be in its godown and not one of its own sub-locations (no loops in the tree). */
+async function checkLocation(tx: Tx, tenantId: string, dto: Record<string, unknown>, before?: Record<string, unknown> & { id: string }) {
+  await mustOwn(tx, 'godown', tenantId, dto.godownId, 'Godown');
+  await mustOwn(tx, 'locationType', tenantId, dto.locationTypeId, 'Location type');
+  if (before && dto.godownId !== before.godownId) throw fail('GODOWN_FIXED', 'A location stays in its godown: add a new location in the other godown');
+  const parentId = (dto.parentId as string | null | undefined) ?? null;
+  if (!parentId) return { ...dto, parentId: null };
+  const parent = await tx.location.findFirst({ where: { id: parentId, tenantId } });
+  if (!parent) throw new NotFoundException('Parent location not found');
+  const ancestors: string[] = [];
+  for (let p: string | null = parent.parentId; p && ancestors.length < 50; ) {
+    ancestors.push(p);
+    p = (await tx.location.findFirst({ where: { id: p, tenantId }, select: { parentId: true } }))?.parentId ?? null;
+  }
+  const why = locationParentRefusal({ id: before?.id, godownId: dto.godownId as string }, parent, ancestors);
+  if (why) throw fail('LOCATION_PARENT', why);
+  return dto;
 }
 
 /** Update = create + the rowVersion the client loaded. */
@@ -221,9 +268,43 @@ const CONFIGS: Record<string, { path: string; permission: string; cfg: MasterCon
   godown: {
     path: 'godowns', permission: 'mst.godown', dto: GodownDto, query: GodownQuery,
     cfg: {
-      model: 'godown', entity: 'godown', search: ['code', 'name'], orderBy: { code: 'asc' }, include: { branch: { select: { id: true, code: true, name: true } } },
+      model: 'godown', entity: 'godown', search: ['code', 'name'], orderBy: { code: 'asc' },
+      include: {
+        branch: { select: { id: true, code: true, name: true } },
+        // The godown's location tree (parentId links), shown on the godown form.
+        locations: { orderBy: { code: 'asc' }, select: { id: true, code: true, name: true, parentId: true, isRejected: true, isActive: true, locationType: { select: { code: true, name: true } } } },
+      },
       filters: (q) => (q.branchId ? { branchId: q.branchId } : {}),
       prepare: async (tx, tenantId, dto) => { await mustOwn(tx, 'branch', tenantId, dto.branchId, 'Branch'); return dto; },
+    },
+  },
+  voucherType: {
+    path: 'voucher-types', permission: 'sys.voucher_type', dto: VoucherTypeDto,
+    cfg: {
+      model: 'voucherType', entity: 'voucher_type', search: ['code', 'name'], orderBy: { code: 'asc' },
+      prepare: async (_tx, _t, dto, before) => {
+        // Documents find their voucher type by code, so a code never changes; the stock effect and series are data.
+        if (before && dto.code !== before.code) throw fail('CODE_FIXED', 'A voucher type code cannot be changed');
+        const series = dto.seriesCode as string | null | undefined;
+        if (series && !(series in DEFAULT_SERIES)) throw fail('UNKNOWN_SERIES', `Series ${series} does not exist: use one of ${Object.keys(DEFAULT_SERIES).join(', ')}`);
+        return dto;
+      },
+    },
+  },
+  locationType: {
+    path: 'location-types', permission: 'sto.location', dto: LocationTypeDto,
+    cfg: { model: 'locationType', entity: 'location_type', search: ['code', 'name'], orderBy: { code: 'asc' } },
+  },
+  location: {
+    path: 'locations', permission: 'sto.location', dto: LocationDto, query: LocationQuery,
+    cfg: {
+      model: 'location', entity: 'location', search: ['code', 'name'], orderBy: [{ godownId: 'asc' }, { code: 'asc' }] as unknown as Record<string, 'asc'>,
+      include: {
+        godown: { select: { id: true, code: true, name: true, branchId: true } }, parent: { select: { id: true, code: true, name: true } },
+        locationType: { select: { id: true, code: true, name: true } },
+      },
+      filters: (q) => (q.godownId ? { godownId: q.godownId } : {}),
+      prepare: (tx, tenantId, dto, before) => checkLocation(tx, tenantId, dto, before),
     },
   },
   machine: {

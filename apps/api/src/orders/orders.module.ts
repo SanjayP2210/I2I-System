@@ -4,6 +4,7 @@ import { AuditService } from '../common/audit.service';
 import { AuthUser, Context, CurrentUser, RequirePerm, WorkContext } from '../common/auth';
 import { ExportColumn, exportList, SavedFilterDto, SavedFiltersService } from '../common/list-tools';
 import { MastersModule } from '../masters/masters.module';
+import { StoresModule } from '../stores/stores.module';
 import {
   ClearanceDto, InvoiceClearanceActDto, InvoiceClearanceListQuery, OrderActDto, OrderDto, OrderListQuery, PaymentStatusDto, PlanDatesDto, ReleaseBlockDto, SplitDto, StockBlockDto,
   StockBlockListQuery, UpdateOrderDto,
@@ -81,7 +82,7 @@ export class OrdersController {
 }
 
 @Module({
-  imports: [MastersModule],
+  imports: [MastersModule, StoresModule],
   providers: [OrdersService, StockService, QuotationHandoff, SavedFiltersService, InvoiceClearanceService, InvoiceClearanceListener],
   controllers: [OrdersController],
   exports: [OrdersService, StockService, InvoiceClearanceService],
