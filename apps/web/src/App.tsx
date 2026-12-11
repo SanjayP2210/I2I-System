@@ -73,6 +73,11 @@ const StockJournalList = lazy(() => import('@/pages/stores/StockJournalList'));
 const StockJournalPage = lazy(() => import('@/pages/stores/StockJournalPage'));
 const RequisitionList = lazy(() => import('@/pages/stores/RequisitionList'));
 const RequisitionPage = lazy(() => import('@/pages/stores/RequisitionPage'));
+const GatePassList = lazy(() => import('@/pages/stores/GatePassList'));
+const GatePassPage = lazy(() => import('@/pages/stores/GatePassPage'));
+const GrnList = lazy(() => import('@/pages/stores/GrnList'));
+const GrnPage = lazy(() => import('@/pages/stores/GrnPage'));
+const GrnPending = lazy(() => import('@/pages/stores/GrnPending'));
 const ShortageList = lazy(() => import('@/pages/purchase/ShortageList'));
 const IndentList = lazy(() => import('@/pages/purchase/IndentList'));
 const IndentPage = lazy(() => import('@/pages/purchase/IndentPage'));
@@ -149,6 +154,11 @@ export default function App() {
         <Route path="stores/stock-journal/:id" element={guard('sto.stock_journal.view', <StockJournalPage />)} />
         <Route path="stores/requisitions" element={guard('sto.requisition.view', <RequisitionList />)} />
         <Route path="stores/requisitions/:id" element={guard('sto.requisition.view', <RequisitionPage />)} />
+        <Route path="stores/gate-passes" element={guard('sto.gate_pass.view', <GatePassList />)} />
+        <Route path="stores/gate-passes/:id" element={guard('sto.gate_pass.view', <GatePassPage />)} />
+        <Route path="stores/grn" element={guard('sto.grn.view', <GrnList />)} />
+        <Route path="stores/grn/:id" element={guard('sto.grn.view', <GrnPage />)} />
+        <Route path="stores/grn-pending" element={guard('sto.grn.view', <GrnPending />)} />
         <Route path="purchase/shortage" element={guard('pur.shortage.view', <ShortageList />)} />
         <Route path="purchase/indents" element={guard('pur.indent.view', <IndentList />)} />
         <Route path="purchase/indents/:id" element={guard('pur.indent.view', <IndentPage />)} />
