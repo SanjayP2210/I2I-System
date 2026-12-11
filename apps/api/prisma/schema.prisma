@@ -53,6 +53,7 @@ model Branch {
   orders     Order[]
   prodOrders ProdOrder[]
   invoices   Invoice[]
+  challans   Challan[]
 
   @@unique([tenantId, code])
   @@index([stateId])
@@ -403,14 +404,16 @@ model Party {
   paymentTerm    PaymentTerm? @relation(fields: [paymentTermId], references: [id])
 
   /// The marketing user who owns the party (05 Sales scope).
-  marketingUserId String?     @map("marketing_user_id") @db.Uuid
-  marketingUser   User?       @relation("MarketingUser", fields: [marketingUserId], references: [id])
+  marketingUserId String?          @map("marketing_user_id") @db.Uuid
+  marketingUser   User?            @relation("MarketingUser", fields: [marketingUserId], references: [id])
   quotations      Quotation[]
   proformas       Proforma[]
-  orders          Order[]     @relation("OrderParty")
-  invoicedOrders  Order[]     @relation("OrderInvoiceTo")
-  invoices        Invoice[]   @relation("InvoiceParty")
-  shippedInvoices Invoice[]   @relation("InvoiceShipTo")
+  orders          Order[]          @relation("OrderParty")
+  invoicedOrders  Order[]          @relation("OrderInvoiceTo")
+  invoices        Invoice[]        @relation("InvoiceParty")
+  shippedInvoices Invoice[]        @relation("InvoiceShipTo")
+  challans        Challan[]
+  dispatchSerials DispatchSerial[]
 
   @@unique([tenantId, code])
   @@index([tenantId, name])
@@ -461,10 +464,12 @@ model Item {
   stockBlocks      StockBlock[]
   boms             Bom[]
   bomLines         BomLine[]
-  orderBomLines    OrderBomLine[]  @relation("OrderBomLineItem")
-  orderBomProducts OrderBomLine[]  @relation("OrderBomLineProduct")
+  orderBomLines    OrderBomLine[]   @relation("OrderBomLineItem")
+  orderBomProducts OrderBomLine[]   @relation("OrderBomLineProduct")
   prodOrders       ProdOrder[]
   invoiceLines     InvoiceLine[]
+  challanLines     ChallanLine[]
+  dispatchSerials  DispatchSerial[]
 
   @@unique([tenantId, code])
   @@index([tenantId, name])
@@ -630,6 +635,7 @@ model Uom {
   orderBomLines  OrderBomLine[]
   prodOrders     ProdOrder[]
   invoiceLines   InvoiceLine[]
+  challanLines   ChallanLine[]
 
   @@unique([tenantId, code])
   @@map("mst_uom")
@@ -1040,6 +1046,7 @@ model Order {
   orderBom              OrderBom?
   prodOrders            ProdOrder[]
   invoices              Invoice[]
+  challans              Challan[]
   proformas             Proforma[]
   invoiceClearance      InvoiceClearance?
   // Payment status until Phase 4 receipts: set by an authorised user (ord.payment_status.edit)
@@ -1094,6 +1101,7 @@ model OrderLine {
   remarks      String?
   blocks       StockBlock[]
   invoiceLines InvoiceLine[]
+  challanLines ChallanLine[]
   isActive     Boolean       @default(true) @map("is_active")
   createdAt    DateTime      @default(now()) @map("created_at")
   createdBy    String?       @map("created_by") @db.Uuid
@@ -1416,9 +1424,20 @@ model Invoice {
   nonTaxableTotal  Decimal       @default(0) @map("non_taxable_total") @db.Decimal(18, 2) // nil rated, exempt, non-GST and zero-rated value
   invoiceTotal     Decimal       @default(0) @map("invoice_total") @db.Decimal(18, 2)
   totalQty         Decimal       @default(0) @map("total_qty") @db.Decimal(18, 4)
-  irn              String? // e-invoice (Phase 5)
+  // E-invoice and e-way bill (2d-2): copied from int_einvoice_log when the GSP job succeeds.
+  einvoiceStatus   String        @default("NOT_REQUIRED") @map("einvoice_status") // EINVOICE_STATUSES (check constraint)
+  irn              String?
+  irnAt            DateTime?     @map("irn_at")
   ackNo            String?       @map("ack_no")
+  ackDate          DateTime?     @map("ack_date")
+  signedQr         String?       @map("signed_qr")
   ewayNo           String?       @map("eway_no")
+  ewayDate         DateTime?     @map("eway_date")
+  ewayValidUntil   DateTime?     @map("eway_valid_until")
+  irnCancelledAt   DateTime?     @map("irn_cancelled_at")
+  challanId        String?       @map("challan_id") @db.Uuid // the challan it was made from (setting challanRequiredBeforeInvoice)
+  challan          Challan?      @relation(fields: [challanId], references: [id])
+  einvoiceLogs     EinvoiceLog[]
   status           String        @default("DR") // INVOICE_STATUSES (check constraint)
   reason           String? // why it was last rejected or cancelled
   enteredBy        String?       @map("entered_by") @db.Uuid
@@ -1441,47 +1460,221 @@ model Invoice {
   @@index([orderId])
   @@index([partyId])
   @@index([shipToId])
+  @@index([challanId])
+  @@index([tenantId, einvoiceStatus])
   @@map("dis_invoice")
 }
 
 model InvoiceLine {
-  id          String    @id @default(uuid()) @db.Uuid
-  tenantId    String    @map("tenant_id") @db.Uuid
-  docId       String    @map("doc_id") @db.Uuid
-  doc         Invoice   @relation(fields: [docId], references: [id], onDelete: Cascade)
-  seq         Int
-  orderLineId String    @map("order_line_id") @db.Uuid
-  orderLine   OrderLine @relation(fields: [orderLineId], references: [id])
-  itemId      String    @map("item_id") @db.Uuid
-  item        Item      @relation(fields: [itemId], references: [id])
-  description String?
-  uomId       String    @map("uom_id") @db.Uuid
-  uom         Uom       @relation(fields: [uomId], references: [id])
-  hsnId       String    @map("hsn_id") @db.Uuid
-  hsn         Hsn       @relation(fields: [hsnId], references: [id])
-  gstRate     Decimal   @map("gst_rate") @db.Decimal(18, 4) // in force on the invoice date; 0 unless the line is TAXABLE
-  taxCategory String    @default("TAXABLE") @map("tax_category") // the item's override, else the HSN code's, on the save (01 #41)
-  qty         Decimal   @db.Decimal(18, 4)
-  listRate    Decimal   @map("list_rate") @db.Decimal(18, 4)
-  discPct     Decimal   @default(0) @map("disc_pct") @db.Decimal(18, 4)
-  rate        Decimal   @db.Decimal(18, 4)
-  amount      Decimal   @db.Decimal(18, 2)
-  cgstAmount  Decimal   @default(0) @map("cgst_amount") @db.Decimal(18, 2)
-  sgstAmount  Decimal   @default(0) @map("sgst_amount") @db.Decimal(18, 2)
-  igstAmount  Decimal   @default(0) @map("igst_amount") @db.Decimal(18, 2)
-  serialNos   String?   @map("serial_nos") // free text until the serial register (Phase 3)
-  remarks     String?
-  isActive    Boolean   @default(true) @map("is_active")
-  createdAt   DateTime  @default(now()) @map("created_at")
-  createdBy   String?   @map("created_by") @db.Uuid
-  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
-  updatedBy   String?   @map("updated_by") @db.Uuid
-  rowVersion  Int       @default(1) @map("row_version")
+  id            String           @id @default(uuid()) @db.Uuid
+  tenantId      String           @map("tenant_id") @db.Uuid
+  docId         String           @map("doc_id") @db.Uuid
+  doc           Invoice          @relation(fields: [docId], references: [id], onDelete: Cascade)
+  seq           Int
+  orderLineId   String           @map("order_line_id") @db.Uuid
+  orderLine     OrderLine        @relation(fields: [orderLineId], references: [id])
+  itemId        String           @map("item_id") @db.Uuid
+  item          Item             @relation(fields: [itemId], references: [id])
+  description   String?
+  uomId         String           @map("uom_id") @db.Uuid
+  uom           Uom              @relation(fields: [uomId], references: [id])
+  hsnId         String           @map("hsn_id") @db.Uuid
+  hsn           Hsn              @relation(fields: [hsnId], references: [id])
+  gstRate       Decimal          @map("gst_rate") @db.Decimal(18, 4) // in force on the invoice date; 0 unless the line is TAXABLE
+  taxCategory   String           @default("TAXABLE") @map("tax_category") // the item's override, else the HSN code's, on the save (01 #41)
+  qty           Decimal          @db.Decimal(18, 4)
+  listRate      Decimal          @map("list_rate") @db.Decimal(18, 4)
+  discPct       Decimal          @default(0) @map("disc_pct") @db.Decimal(18, 4)
+  rate          Decimal          @db.Decimal(18, 4)
+  amount        Decimal          @db.Decimal(18, 2)
+  cgstAmount    Decimal          @default(0) @map("cgst_amount") @db.Decimal(18, 2)
+  sgstAmount    Decimal          @default(0) @map("sgst_amount") @db.Decimal(18, 2)
+  igstAmount    Decimal          @default(0) @map("igst_amount") @db.Decimal(18, 2)
+  serialNos     String?          @map("serial_nos") // free text of 2d-1; the serial register is dis_dispatch_serial (2d-2)
+  challanLineId String?          @map("challan_line_id") @db.Uuid
+  challanLine   ChallanLine?     @relation(fields: [challanLineId], references: [id])
+  serials       DispatchSerial[]
+  remarks       String?
+  isActive      Boolean          @default(true) @map("is_active")
+  createdAt     DateTime         @default(now()) @map("created_at")
+  createdBy     String?          @map("created_by") @db.Uuid
+  updatedAt     DateTime         @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?          @map("updated_by") @db.Uuid
+  rowVersion    Int              @default(1) @map("row_version")
 
   @@unique([docId, seq])
   @@index([orderLineId])
   @@index([itemId])
   @@index([uomId])
   @@index([hsnId])
+  @@index([challanLineId])
   @@map("dis_invoice_line")
+}
+
+/// Dispatch Challan (2d-2, 10 Dispatch Challan): goods leave against an order released by Invoice Clearance, or without a sale.
+model Challan {
+  id              String        @id @default(uuid()) @db.Uuid
+  tenantId        String        @map("tenant_id") @db.Uuid
+  branchId        String        @map("branch_id") @db.Uuid
+  branch          Branch        @relation(fields: [branchId], references: [id])
+  fyCode          String        @map("fy_code")
+  docNo           String?       @map("doc_no") // given on approval (DC series)
+  docDate         DateTime      @map("doc_date") @db.Date
+  challanType     String        @map("challan_type") // CHALLAN_TYPES (check constraint)
+  orderId         String?       @map("order_id") @db.Uuid // required for AGAINST_ORDER (check constraint)
+  order           Order?        @relation(fields: [orderId], references: [id])
+  partyId         String        @map("party_id") @db.Uuid
+  party           Party         @relation(fields: [partyId], references: [id])
+  shipToAddress   String?       @map("ship_to_address")
+  transporterName String?       @map("transporter_name")
+  vehicleNo       String?       @map("vehicle_no")
+  lrNo            String?       @map("lr_no")
+  lrDate          DateTime?     @map("lr_date") @db.Date
+  ewayNo          String?       @map("eway_no")
+  remarks         String?
+  totalQty        Decimal       @default(0) @map("total_qty") @db.Decimal(18, 4)
+  totalValue      Decimal       @default(0) @map("total_value") @db.Decimal(18, 2)
+  status          String        @default("DR") // CHALLAN_STATUSES (check constraint)
+  reason          String?
+  enteredBy       String?       @map("entered_by") @db.Uuid
+  submittedAt     DateTime?     @map("submitted_at")
+  approvalStep    Int?          @map("approval_step")
+  approverIds     String[]      @default([]) @map("approver_ids") @db.Uuid
+  authBy          String?       @map("auth_by") @db.Uuid
+  authAt          DateTime?     @map("auth_at")
+  lines           ChallanLine[]
+  invoices        Invoice[]
+  isActive        Boolean       @default(true) @map("is_active")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  createdBy       String?       @map("created_by") @db.Uuid
+  updatedAt       DateTime      @default(now()) @updatedAt @map("updated_at")
+  updatedBy       String?       @map("updated_by") @db.Uuid
+  rowVersion      Int           @default(1) @map("row_version")
+
+  @@unique([tenantId, branchId, docNo])
+  @@index([tenantId, branchId, fyCode, status])
+  @@index([branchId])
+  @@index([orderId])
+  @@index([partyId])
+  @@map("dis_challan")
+}
+
+model ChallanLine {
+  id           String           @id @default(uuid()) @db.Uuid
+  tenantId     String           @map("tenant_id") @db.Uuid
+  docId        String           @map("doc_id") @db.Uuid
+  doc          Challan          @relation(fields: [docId], references: [id], onDelete: Cascade)
+  seq          Int
+  orderLineId  String?          @map("order_line_id") @db.Uuid
+  orderLine    OrderLine?       @relation(fields: [orderLineId], references: [id])
+  itemId       String           @map("item_id") @db.Uuid
+  item         Item             @relation(fields: [itemId], references: [id])
+  uomId        String           @map("uom_id") @db.Uuid
+  uom          Uom              @relation(fields: [uomId], references: [id])
+  description  String?
+  qty          Decimal          @db.Decimal(18, 4)
+  rate         Decimal          @default(0) @db.Decimal(18, 4)
+  amount       Decimal          @default(0) @db.Decimal(18, 2)
+  remarks      String?
+  invoiceLines InvoiceLine[]
+  serials      DispatchSerial[]
+  isActive     Boolean          @default(true) @map("is_active")
+  createdAt    DateTime         @default(now()) @map("created_at")
+  createdBy    String?          @map("created_by") @db.Uuid
+  updatedAt    DateTime         @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?          @map("updated_by") @db.Uuid
+  rowVersion   Int              @default(1) @map("row_version")
+
+  @@unique([docId, seq])
+  @@index([orderLineId])
+  @@index([itemId])
+  @@index([uomId])
+  @@map("dis_challan_line")
+}
+
+/// Dispatch serial register (2d-2): one row per serial number sent out. A LIVE serial of an item is unique per company
+/// (partial unique index in the migration); cancelling the document RELEASES it. A challan's serials follow it to its invoice.
+model DispatchSerial {
+  id             String       @id @default(uuid()) @db.Uuid
+  tenantId       String       @map("tenant_id") @db.Uuid
+  branchId       String       @map("branch_id") @db.Uuid
+  fyCode         String       @map("fy_code")
+  itemId         String       @map("item_id") @db.Uuid
+  item           Item         @relation(fields: [itemId], references: [id])
+  serialNo       String       @map("serial_no")
+  partyId        String       @map("party_id") @db.Uuid
+  party          Party        @relation(fields: [partyId], references: [id])
+  challanLineId  String?      @map("challan_line_id") @db.Uuid
+  challanLine    ChallanLine? @relation(fields: [challanLineId], references: [id])
+  invoiceLineId  String?      @map("invoice_line_id") @db.Uuid
+  invoiceLine    InvoiceLine? @relation(fields: [invoiceLineId], references: [id])
+  status         String       @default("LIVE") // LIVE or RELEASED (check constraint)
+  releasedReason String?      @map("released_reason")
+  isActive       Boolean      @default(true) @map("is_active")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  createdBy      String?      @map("created_by") @db.Uuid
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?      @map("updated_by") @db.Uuid
+  rowVersion     Int          @default(1) @map("row_version")
+
+  @@index([tenantId, serialNo])
+  @@index([tenantId, branchId, fyCode])
+  @@index([itemId])
+  @@index([partyId])
+  @@index([challanLineId])
+  @@index([invoiceLineId])
+  @@map("dis_dispatch_serial")
+}
+
+// ---------- Integrations (int_) ----------
+
+/// GSP credentials of a company (01 #10): AES-256-GCM with the key in GSP_CREDENTIALS_KEY; never returned, logged or audited.
+model GspCredential {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @unique @map("tenant_id") @db.Uuid
+  secretEnc  String   @map("secret_enc")
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+
+  @@map("int_gsp_credential")
+}
+
+/// One e-invoice job (generate IRN with the e-way bill, or cancel the IRN): request, response, status and attempts.
+model EinvoiceLog {
+  id             String    @id @default(uuid()) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  invoiceId      String    @map("invoice_id") @db.Uuid
+  invoice        Invoice   @relation(fields: [invoiceId], references: [id])
+  operation      String // EINVOICE_OPERATIONS (check constraint)
+  provider       String
+  status         String    @default("QUEUED") // EINVOICE_JOB_STATUSES (check constraint)
+  attempts       Int       @default(0)
+  maxAttempts    Int       @map("max_attempts")
+  request        Json?
+  response       Json?
+  error          String?
+  irn            String?
+  ackNo          String?   @map("ack_no")
+  ackDate        DateTime? @map("ack_date")
+  signedQr       String?   @map("signed_qr")
+  ewayNo         String?   @map("eway_no")
+  ewayDate       DateTime? @map("eway_date")
+  ewayValidUntil DateTime? @map("eway_valid_until")
+  queuedBy       String?   @map("queued_by") @db.Uuid
+  startedAt      DateTime? @map("started_at")
+  finishedAt     DateTime? @map("finished_at")
+  isActive       Boolean   @default(true) @map("is_active")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  createdBy      String?   @map("created_by") @db.Uuid
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?   @map("updated_by") @db.Uuid
+  rowVersion     Int       @default(1) @map("row_version")
+
+  @@index([tenantId, status])
+  @@index([invoiceId])
+  @@map("int_einvoice_log")
 }

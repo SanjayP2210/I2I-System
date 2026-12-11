@@ -36,7 +36,7 @@ export default function OrderBomPage() {
     setLines(Object.fromEntries(v.products.map((p) => [p.id, (v.orderBom?.lines ?? []).filter((l) => l.productItemId === p.id).map(toForm)])));
     setRemarks(v.orderBom?.remarks ?? '');
   }, [v]);
-  const done = async (r: OrderBomView) => { await qc.invalidateQueries({ queryKey: ['order-boms'], refetchType: 'all' }); qc.setQueryData(['order-boms', id], r); };
+  const done = async (r: OrderBomView) => { qc.setQueryData(['order-boms', id], r); await qc.invalidateQueries({ queryKey: ['order-boms'], refetchType: 'all', predicate: (q) => q.queryKey[1] !== id || q.queryKey.length > 2 }); };
   const save = useMutation({
     mutationFn: () => api<OrderBomView>(`/production/order-boms/${id}`, {
       method: 'PUT',

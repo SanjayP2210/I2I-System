@@ -84,8 +84,9 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Page | Route | Module | Role | Phase |
 |---|---|---|---|---|
 | Invoice Entry (built 2d-1) | /dispatch/invoices | DispatchModule | billing | 2 |
-| Dispatch Serial Numbers | /dispatch/serials | DispatchModule | stores, billing | 2 |
-| Dispatch Challan | /dispatch/challans | DispatchModule | billing, stores | 2 |
+| Dispatch Serial Numbers (built 2d-2) | /dispatch/serials | DispatchModule | stores, billing | 2 |
+| Dispatch Challan (built 2d-2) | /dispatch/challans | DispatchModule | billing, stores | 2 |
+| Pending IRN (built 2d-2) | /dispatch/einvoice/pending | DispatchModule, IntegrationsModule | billing | 2 |
 | Invoice Report | /reports/invoices | ReportsModule | billing, owner | 6 |
 
 ### G. Accounts
@@ -149,6 +150,8 @@ Phase 2d-1 (built 2026-12-11): Invoice Clearance `/orders/invoice-clearance` (wo
 Phase 2c (built 2026-12-10): Bill of Material `/production/boms`, `/production/boms/new`, `/production/boms/:id` (the form while draft or rejected, otherwise the record view with Submit, Approve, Reject, Revise); Order BOMs `/production/order-boms` and `/production/order-boms/:orderId` (key prd.order_bom, new); Production Orders `/production/orders`, `/production/orders/new?orderId=`, `/production/orders/:id` (progress entered on the record); Production Planning `/orders/planning`. The order record shows the planning dates, BOM status and its production orders; the order list has a BOM column. Sidebar group Production (after Orders); Production Planning is in Orders.
 
 Phase 2a (built 2026-12-10): Quotations `/sales/quotations`, `/sales/quotations/new`, `/sales/quotations/:id` (the form while draft or rejected, otherwise the record view with Submit, Approve, Reject, Customer accepted, Revise, Close, Cancel and Create proforma); Proforma Invoices `/sales/proformas`, `/sales/proformas/:id` (new ones only from an accepted quotation); My work `/my-work` (link at the top of the sidebar for everyone). The sidebar's Sales group comes first.
+
+Phase 2d-2 (built 2026-12-11): Dispatch Challans `/dispatch/challans` (list with status and type filters; a Ready to dispatch panel lists orders released by Invoice Clearance, each with Make challan: one click to the draft), `/dispatch/challans/new` (a challan without an order: sample, returnable, repair return; party and item lines) and `/dispatch/challans/:id` (the form while draft or rejected; otherwise the record view with Submit, Approve and issue, Reject, Cancel with a reason, the DC number, lines, serial numbers per line, and Make invoice: one click to the draft invoice); Dispatch Serial Numbers `/dispatch/serials` (the register: search by serial, item, party, challan or invoice number; dispatched or released); Pending IRN `/dispatch/einvoice/pending` (issued invoices whose IRN or its cancellation is pending or failed). The invoice record shows its challan, serial numbers per line and an E-invoice and e-way bill panel (status, IRN, acknowledgement, e-way bill and validity, the jobs with attempts and errors, Retry for dis.einvoice.create; refreshes itself while a job runs). Settings: GSP provider (list), username, attempts per call, IRN cancel window, the on switch, and a separate GSP credentials form (saved encrypted, shown only as saved). Sidebar, Dispatch group: Invoices, Dispatch Challans, Dispatch Serial Numbers, Pending IRN.
 
 Sidebar (built 2026-12-10): grouped by the clusters above in this order: Sales, Orders, Purchase, Stores, Quality, Production, Dispatch, Accounts, After-sales, then cluster I as two groups, Masters and System. Phase 1 shows Accounts (Ledger Master, Currency Master, Payment Terms: section G), Masters and System; a group shows only when the user may open one of its pages. The order is `CLUSTERS` in `apps/web/src/lib/nav.ts`, checked by a test.
 

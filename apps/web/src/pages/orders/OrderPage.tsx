@@ -76,8 +76,8 @@ export default function OrderPage() {
   useEffect(() => { if (o) setForm(fromOrder(o)); }, [o]);
 
   const done = async (r: Order) => {
-    await qc.invalidateQueries({ queryKey: ['orders'], refetchType: 'all' });
     qc.setQueryData(['orders', r.id], r);
+    await qc.invalidateQueries({ queryKey: ['orders'], refetchType: 'all', predicate: (q) => q.queryKey[1] !== r.id || q.queryKey.length > 2 });
     if (isNew) navigate(`/orders/${r.id}`, { replace: true });
   };
   const save = useMutation({

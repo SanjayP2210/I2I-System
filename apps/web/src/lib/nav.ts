@@ -1,4 +1,4 @@
-import { Banknote, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText } from 'lucide-react';
+import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
 /** One sidebar entry. `permission` is what the route needs (a list: any one of them); the sidebar, Ctrl+K and route guard all read it. */
@@ -62,6 +62,9 @@ export const NAV: NavGroup[] = [
     label: 'Dispatch',
     items: [
       { label: 'Invoices', path: '/dispatch/invoices', permission: 'dis.invoice.view', icon: Receipt, keywords: 'invoice billing gst tax ogs service free replacement inv' },
+      { label: 'Dispatch Challans', path: '/dispatch/challans', permission: 'dis.challan.view', icon: Truck, keywords: 'challan delivery dc dispatch sample returnable repair' },
+      { label: 'Dispatch Serial Numbers', path: '/dispatch/serials', permission: 'dis.serial.view', icon: ScanBarcode, keywords: 'serial number sr no machine register warranty' },
+      { label: 'Pending IRN', path: '/dispatch/einvoice/pending', permission: 'dis.einvoice.view', icon: QrCode, keywords: 'e-invoice irn gsp eway e-way bill failed retry' },
     ],
   },
   {

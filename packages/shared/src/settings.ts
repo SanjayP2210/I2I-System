@@ -1,4 +1,5 @@
 import { ConfigurableSeries } from './numbering';
+import { DEFAULT_GSP, GspSettings } from './dispatch';
 
 export type StockValuation = 'FIFO' | 'WEIGHTED_AVG';
 
@@ -6,7 +7,8 @@ export type StockValuation = 'FIFO' | 'WEIGHTED_AVG';
 export interface TenantSettings {
   challanRequiredBeforeInvoice: boolean;
   stockValuation: StockValuation;
-  gsp: { provider: string; username: string; enabled: boolean };
+  /** GSP for e-invoice and e-way bill (01 #10): non-secret fields only; credentials are stored encrypted apart. */
+  gsp: GspSettings;
   /** The company's own number patterns for invoices and gate passes; a missing one uses the neutral default. */
   numberPatterns: Partial<Record<ConfigurableSeries, string>>;
   /** Sign-in from a device the user has not used before waits for an Admin to approve it (Registered Devices). */
@@ -28,7 +30,7 @@ export interface TenantSettings {
 export const DEFAULT_SETTINGS: TenantSettings = {
   challanRequiredBeforeInvoice: false,
   stockValuation: 'WEIGHTED_AVG',
-  gsp: { provider: '', username: '', enabled: false },
+  gsp: DEFAULT_GSP,
   numberPatterns: {},
   deviceApprovalRequired: false,
   masterApprovalRequired: false,

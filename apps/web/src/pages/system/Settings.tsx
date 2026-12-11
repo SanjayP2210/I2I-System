@@ -1,10 +1,11 @@
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CONFIGURABLE_SERIES, ConfigurableSeries, DEFAULT_SERIES, invalidSeriesPattern, longestDocNo } from '@erp/shared';
+import { CONFIGURABLE_SERIES, ConfigurableSeries, DEFAULT_SERIES, GSP_PROVIDER_CODES, GSP_PROVIDERS, invalidSeriesPattern, longestDocNo } from '@erp/shared';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { can } from '@/lib/permissions';
-import { TenantSettings } from '@/lib/types';
+import { GspCredentialsView, TenantSettings } from '@/lib/types';
 import { SaveError } from '@/components/form';
 import { Alert, Button, Card, Checkbox, Field, Input, Loading, PageHeader, Select } from '@/components/ui';
 
@@ -96,14 +97,25 @@ export default function Settings() {
           <Card className="space-y-4">
             <h2 className="text-sm font-semibold">GST e-invoice and e-way bill (GSP)</h2>
             <p className="text-xs text-muted-foreground">
-              Your company's own GSP account (ClearTax, Masters India or similar). The GSP password and API keys will be entered here once the
-              integration is built; they will be stored encrypted and never shown again.
+              Your company's own GSP account. When on, approving an invoice to a GST-registered customer queues its IRN (and its e-way bill, when the
+              invoice has transport details) in the background: approval never waits for the GSP, and a failed call can be retried from the invoice.
             </p>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="GSP provider" htmlFor="gspProvider"><Input id="gspProvider" {...register('gsp.provider')} /></Field>
+              <Field label="GSP provider" htmlFor="gspProvider">
+                <Select id="gspProvider" {...register('gsp.provider')}>
+                  <option value="">Choose…</option>
+                  {GSP_PROVIDER_CODES.map((p) => <option key={p} value={p}>{GSP_PROVIDERS[p].name}</option>)}
+                </Select>
+              </Field>
               <Field label="GSP username" htmlFor="gspUsername"><Input id="gspUsername" autoComplete="off" {...register('gsp.username')} /></Field>
+              <Field label="Attempts per call" htmlFor="gspMaxAttempts" hint="1 to 10; each retry waits longer than the last.">
+                <Input id="gspMaxAttempts" type="number" min={1} max={10} {...register('gsp.maxAttempts', { valueAsNumber: true })} />
+              </Field>
+              <Field label="IRN cancel window (hours)" htmlFor="gspCancelHours" hint="The GST portal cancels an IRN only within this time after it was generated.">
+                <Input id="gspCancelHours" type="number" min={1} max={72} {...register('gsp.irnCancelHours', { valueAsNumber: true })} />
+              </Field>
             </div>
-            <label className="flex items-center gap-2 text-sm"><Checkbox {...register('gsp.enabled')} /> Enabled</label>
+            <label className="flex items-center gap-2 text-sm"><Checkbox {...register('gsp.enabled')} /> Generate e-invoices through the GSP</label>
           </Card>
           <Card className="space-y-4">
             <h2 className="text-sm font-semibold">Document numbering</h2>
@@ -127,6 +139,39 @@ export default function Settings() {
         </fieldset>
         {canEdit && <Button type="submit" disabled={save.isPending || !isDirty || badPatterns}>{save.isPending ? 'Saving…' : 'Save settings'}</Button>}
       </form>
+      <GspCredentialsCard canEdit={canEdit} />
     </>
+  );
+}
+
+/**
+ * GSP password and API keys (01 #10): saved on their own, stored encrypted on the server and never shown again; the
+ * page only shows whether each is set. A blank box keeps the stored value.
+ */
+function GspCredentialsCard({ canEdit }: { canEdit: boolean }) {
+  const qc = useQueryClient();
+  const view = useQuery({ queryKey: ['settings', 'gsp-credentials'], queryFn: () => api<GspCredentialsView>('/settings/gsp-credentials') });
+  const [form, setForm] = useState({ password: '', clientId: '', clientSecret: '' });
+  const save = useMutation({
+    mutationFn: () => api<GspCredentialsView>('/settings/gsp-credentials', { method: 'PUT', json: { rowVersion: view.data?.rowVersion ?? 0, ...form } }),
+    onSuccess: (v) => { qc.setQueryData(['settings', 'gsp-credentials'], v); setForm({ password: '', clientId: '', clientSecret: '' }); },
+  });
+  const v = view.data;
+  const state = (set?: boolean) => (set ? 'Saved (hidden)' : 'Not set');
+  return (
+    <Card className="mt-4 max-w-3xl space-y-4">
+      <h2 className="text-sm font-semibold">GSP credentials</h2>
+      <p className="text-xs text-muted-foreground">Stored encrypted. They are never shown again, written to a log or to the audit trail; leave a box blank to keep what is saved.</p>
+      <form className="grid gap-4 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }} autoComplete="off">
+        <Field label="GSP password" htmlFor="gspPassword" hint={state(v?.hasPassword)}><Input id="gspPassword" type="password" autoComplete="new-password" disabled={!canEdit} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
+        <Field label="Client ID" htmlFor="gspClientId" hint={state(v?.hasClientId)}><Input id="gspClientId" type="password" autoComplete="off" disabled={!canEdit} value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })} /></Field>
+        <Field label="Client secret" htmlFor="gspClientSecret" hint={state(v?.hasClientSecret)}><Input id="gspClientSecret" type="password" autoComplete="off" disabled={!canEdit} value={form.clientSecret} onChange={(e) => setForm({ ...form, clientSecret: e.target.value })} /></Field>
+        <div className="sm:col-span-3 space-y-2">
+          <SaveError error={save.error} />
+          {save.isSuccess && <Alert tone="success">GSP credentials saved.</Alert>}
+          {canEdit && <Button type="submit" disabled={save.isPending || !(form.password || form.clientId || form.clientSecret)}>{save.isPending ? 'Saving…' : 'Save credentials'}</Button>}
+        </div>
+      </form>
+    </Card>
   );
 }

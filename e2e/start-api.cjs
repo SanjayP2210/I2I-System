@@ -20,7 +20,11 @@ async function main() {
   await admin.$executeRawUnsafe(`CREATE DATABASE "${name}"`);
   await admin.$disconnect();
 
-  const env = { ...process.env, DATABASE_URL: url.toString() };
+  // GSP jobs (slice 2d-2): a throwaway credentials key, a short retry delay and, with REDIS_URL (CI), its own queue prefix.
+  const env = {
+    ...process.env, DATABASE_URL: url.toString(), GSP_CREDENTIALS_KEY: process.env.GSP_CREDENTIALS_KEY || require('crypto').randomBytes(32).toString('hex'),
+    GSP_RETRY_DELAY_MS: '200', QUEUE_PREFIX: name,
+  };
   execSync('npx prisma migrate deploy', { cwd: api, env, stdio: 'pipe' });
   execSync('npx ts-node prisma/seed.ts', { cwd: api, env: { ...env, SEED_TENANT_CODE: process.env.UI_TENANT, SEED_ADMIN_USER: 'admin', SEED_ADMIN_PASSWORD: process.env.UI_ADMIN_PASSWORD, SEED_TENANT_NAME: 'Sample Engineering Works' }, stdio: 'pipe' });
 
@@ -40,7 +44,8 @@ async function main() {
   await db.hsnRate.create({ data: { tenantId: tenant.id, hsnId: hsn.id, taxId: tax.id, effectiveFrom: new Date('2017-07-01') } });
   const nos = await db.uom.findFirstOrThrow({ where: { tenantId: tenant.id, code: 'NOS' } });
   await db.item.create({ data: { tenantId: tenant.id, code: 'SMP-PUMP', name: 'Sample Monoblock Pump 2 HP', uomId: nos.id, hsnId: hsn.id, salesRate: 18500, purchaseRate: 12000 } });
-  await db.party.create({ data: { tenantId: tenant.id, code: 'SMP-CUST', name: 'Sample Textiles Pvt Ltd', type: 'CUSTOMER', stateId: gujarat.id } });
+  // A sample GSTIN, so the slice 2d-2 invoice needs an IRN (B2B) from the test GSP.
+  await db.party.create({ data: { tenantId: tenant.id, code: 'SMP-CUST', name: 'Sample Textiles Pvt Ltd', type: 'CUSTOMER', stateId: gujarat.id, gstin: '24AABCS9999K1Z1' } });
   const adminRole = await db.role.findFirstOrThrow({ where: { tenantId: tenant.id, key: 'admin' } });
   const bcrypt = require('bcryptjs');
   const branches = await db.branch.findMany({ where: { tenantId: tenant.id }, select: { id: true } });

@@ -97,6 +97,8 @@ export const MODULES: readonly CatalogModule[] = [
     res('challan', 'Dispatch Challan', DOCUMENT),
     res('eway_bill', 'E-way Bill', DOCUMENT),
     res('serial', 'Dispatch Serial Numbers', RECORD),
+    // E-invoice jobs: view the status and the pending-IRN list, create = queue or retry a job, cancel = cancel the IRN.
+    res('einvoice', 'E-invoice (IRN)', ['view', 'create', 'cancel']),
   ] },
   { key: 'acc', label: 'Accounts', resources: [
     res('vendor_bill', 'Vendor Bill', DOCUMENT),
