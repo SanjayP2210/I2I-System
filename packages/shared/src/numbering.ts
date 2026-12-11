@@ -13,7 +13,9 @@ export const DEFAULT_SERIES: Readonly<Record<string, string>> = {
   OP: '{T}/{B}/OP/{N:5}/{FY}',
   // Production orders run per branch too, so they carry {B} like orders.
   PROD: '{T}/{B}/PROD/{N:5}/{FY}',
-  IND: '{T}/IND/{N:5}/{FY}',
+  // Indents and requisitions run per branch (3b), so they carry {B} like production orders.
+  IND: '{T}/{B}/IND/{N:5}/{FY}',
+  REQ: '{T}/{B}/REQ/{N:5}/{FY}',
   POI: '{T}/G/POI/{FY}/{N:4}',
   GR: '{T}/GR/{FY}/{N:5}',
   QC: '{T}/QC/{N:5}/{FY}',
@@ -38,7 +40,7 @@ export const DEFAULT_SERIES: Readonly<Record<string, string>> = {
 
 /** What each series numbers, for the Number Series page. */
 export const SERIES_LABELS: Readonly<Record<string, string>> = {
-  VR: 'Visit report', QT: 'Quotation', PRO: 'Proforma invoice', OP: 'Order', PROD: 'Production order', IND: 'Indent',
+  VR: 'Visit report', QT: 'Quotation', PRO: 'Proforma invoice', OP: 'Order', PROD: 'Production order', IND: 'Indent', REQ: 'Requisition',
   POI: 'Purchase order', GR: 'Goods receipt note', QC: 'Quality check', RJC: 'Repair job card', SR: 'Service request',
   DC: 'Dispatch challan', SRT: 'Sales return', INV: 'Goods invoice', SINV: 'Service invoice', FOC: 'Free replacement invoice',
   RGP: 'Returnable gate pass', NGP: 'Non-returnable gate pass',

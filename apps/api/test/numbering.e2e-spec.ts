@@ -37,9 +37,9 @@ describe('Document numbering (e2e)', () => {
   it('restarts every financial year and keeps each company separate', async () => {
     const other = await makeTenant(t.prisma, 'Other Numbering Co');
     await t.prisma.financialYear.create({ data: { tenantId: co.id, code: '2728', startDate: new Date('2027-04-01'), endDate: new Date('2028-03-31') } });
-    expect(await numbers.next({ tenantId: co.id, branchId: co.branchId, fyCode: '2627' }, 'IND')).toBe(`${co.code}/IND/00001/2627`);
-    expect(await numbers.next({ tenantId: co.id, branchId: co.branchId, fyCode: '2728' }, 'IND')).toBe(`${co.code}/IND/00001/2728`);
-    expect(await numbers.next({ tenantId: other.id, branchId: other.branchId, fyCode: '2627' }, 'IND')).toBe(`${other.code}/IND/00001/2627`);
+    expect(await numbers.next({ tenantId: co.id, branchId: co.branchId, fyCode: '2627' }, 'IND')).toBe(`${co.code}/HO/IND/00001/2627`);
+    expect(await numbers.next({ tenantId: co.id, branchId: co.branchId, fyCode: '2728' }, 'IND')).toBe(`${co.code}/HO/IND/00001/2728`);
+    expect(await numbers.next({ tenantId: other.id, branchId: other.branchId, fyCode: '2627' }, 'IND')).toBe(`${other.code}/HO/IND/00001/2627`);
   });
 
   it('uses neutral defaults for invoices and gate passes until the company sets its own in Settings; a series in use keeps its pattern', async () => {

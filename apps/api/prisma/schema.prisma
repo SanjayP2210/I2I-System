@@ -45,6 +45,9 @@ model Branch {
   openingStocks   OpeningStock[]
   stockJournals   StockJournal[]
   stockLedger     StockLedger[]
+  indents         Indent[]
+  requisitions    Requisition[]
+  issues          Issue[]
   createdAt       DateTime       @default(now()) @map("created_at")
   createdBy       String?        @map("created_by") @db.Uuid
   updatedAt       DateTime       @default(now()) @updatedAt @map("updated_at")
@@ -480,6 +483,10 @@ model Item {
   openingStockLines OpeningStockLine[]
   stockJournalLines StockJournalLine[]
   stockLedger       StockLedger[]
+  stockLevels       ItemStockLevel[]
+  indentLines       IndentLine[]
+  requisitionLines  RequisitionLine[]
+  issueLines        IssueLine[]
 
   @@unique([tenantId, code])
   @@index([tenantId, name])
@@ -646,6 +653,9 @@ model Uom {
   prodOrders     ProdOrder[]
   invoiceLines   InvoiceLine[]
   challanLines   ChallanLine[]
+  indentLines    IndentLine[]
+  reqLines       RequisitionLine[]
+  issueLines     IssueLine[]
 
   @@unique([tenantId, code])
   @@map("mst_uom")
@@ -747,6 +757,9 @@ model Godown {
   challanLines      ChallanLine[]
   invoiceLines      InvoiceLine[]
   stockLedger       StockLedger[]
+  stockLevels       ItemStockLevel[]
+  requisitions      Requisition[]
+  issues            Issue[]
   isActive          Boolean            @default(true) @map("is_active")
   createdAt         DateTime           @default(now()) @map("created_at")
   createdBy         String?            @map("created_by") @db.Uuid
@@ -1061,6 +1074,8 @@ model Order {
   stockBlocks           StockBlock[]
   orderBom              OrderBom?
   prodOrders            ProdOrder[]
+  indents               Indent[]
+  requisitions          Requisition[]
   invoices              Invoice[]
   challans              Challan[]
   proformas             Proforma[]
@@ -1317,6 +1332,8 @@ model ProdOrder {
   startedAt    DateTime?      @map("started_at")
   completedAt  DateTime?      @map("completed_at")
   progress     ProdProgress[]
+  indents      Indent[]
+  requisitions Requisition[]
   isActive     Boolean        @default(true) @map("is_active")
   createdAt    DateTime       @default(now()) @map("created_at")
   createdBy    String?        @map("created_by") @db.Uuid
@@ -1990,4 +2007,254 @@ model StockLedger {
   @@index([locationId])
   @@index([reversesId])
   @@map("sto_stock_ledger")
+}
+
+/// Minimum, maximum and batch quantity of an item in a godown (3b). Items whose usable stock in the branch (plus open
+/// POs and indents not tied to an order) is below the godowns' minimum join the Material Shortage List.
+model ItemStockLevel {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  itemId     String   @map("item_id") @db.Uuid
+  item       Item     @relation(fields: [itemId], references: [id])
+  godownId   String   @map("godown_id") @db.Uuid
+  godown     Godown   @relation(fields: [godownId], references: [id])
+  minQty     Decimal  @default(0) @map("min_qty") @db.Decimal(18, 4)
+  maxQty     Decimal  @default(0) @map("max_qty") @db.Decimal(18, 4)
+  batchQty   Decimal  @default(0) @map("batch_qty") @db.Decimal(18, 4)
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+
+  @@unique([tenantId, itemId, godownId])
+  @@index([itemId])
+  @@index([godownId])
+  @@map("mst_item_stock_level")
+}
+
+/// Indent ({T}/{B}/IND/nnnnn/{FY}, 3b): what Purchase is asked to buy. Lines come from the shortage list, from minimum
+/// stock levels, or by hand for customised parts. Approved (AU) indents are what Purchase works from.
+model Indent {
+  id             String       @id @default(uuid()) @db.Uuid
+  tenantId       String       @map("tenant_id") @db.Uuid
+  branchId       String       @map("branch_id") @db.Uuid
+  branch         Branch       @relation(fields: [branchId], references: [id])
+  fyCode         String       @map("fy_code")
+  docNo          String       @map("doc_no")
+  docDate        DateTime     @map("doc_date") @db.Date
+  department     String // INDENT_DEPARTMENTS (check)
+  orderId        String?      @map("order_id") @db.Uuid
+  order          Order?       @relation(fields: [orderId], references: [id])
+  prodOrderId    String?      @map("prod_order_id") @db.Uuid
+  prodOrder      ProdOrder?   @relation(fields: [prodOrderId], references: [id])
+  requisitionId  String?      @map("requisition_id") @db.Uuid
+  requisition    Requisition? @relation(fields: [requisitionId], references: [id])
+  machineDetails String?      @map("machine_details")
+  // Why parts are indented by hand: required when a line is MANUAL (check in the service).
+  manualReason   String?      @map("manual_reason")
+  remarks        String?
+  totalQty       Decimal      @default(0) @map("total_qty") @db.Decimal(18, 4)
+  // Lines' quantity at the items' purchase rate: the amount the Approval Rules see (hideable purchase_rate).
+  totalValue     Decimal      @default(0) @map("total_value") @db.Decimal(18, 2)
+  status         String       @default("DR") // INDENT_STATUSES (check)
+  reason         String? // why it was last rejected or cancelled
+  revision       Int          @default(0)
+  revisions      Json         @default("[]") // earlier authorised versions: [{ revision, at, by, lines }]
+  enteredBy      String?      @map("entered_by") @db.Uuid
+  submittedAt    DateTime?    @map("submitted_at")
+  approvalStep   Int?         @map("approval_step")
+  approverIds    String[]     @default([]) @map("approver_ids") @db.Uuid
+  authBy         String?      @map("auth_by") @db.Uuid
+  authAt         DateTime?    @map("auth_at")
+  isActive       Boolean      @default(true) @map("is_active")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  createdBy      String?      @map("created_by") @db.Uuid
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?      @map("updated_by") @db.Uuid
+  rowVersion     Int          @default(1) @map("row_version")
+
+  lines IndentLine[]
+
+  @@unique([tenantId, branchId, docNo])
+  @@index([tenantId, branchId, fyCode, status])
+  @@index([branchId])
+  @@index([orderId])
+  @@index([prodOrderId])
+  @@index([requisitionId])
+  @@map("pur_indent")
+}
+
+model IndentLine {
+  id                String           @id @default(uuid()) @db.Uuid
+  tenantId          String           @map("tenant_id") @db.Uuid
+  docId             String           @map("doc_id") @db.Uuid
+  doc               Indent           @relation(fields: [docId], references: [id], onDelete: Cascade)
+  seq               Int
+  itemId            String           @map("item_id") @db.Uuid
+  item              Item             @relation(fields: [itemId], references: [id])
+  uomId             String           @map("uom_id") @db.Uuid
+  uom               Uom              @relation(fields: [uomId], references: [id])
+  requiredDate      DateTime?        @map("required_date") @db.Date
+  qty               Decimal          @db.Decimal(18, 4)
+  // Quantity put on purchase orders (Phase 3c); what is left is still on indent.
+  poQty             Decimal          @default(0) @map("po_qty") @db.Decimal(18, 4)
+  // Usable stock in the branch and the item's levels when the line was saved (for the reader).
+  stockQty          Decimal          @default(0) @map("stock_qty") @db.Decimal(18, 4)
+  minQty            Decimal          @default(0) @map("min_qty") @db.Decimal(18, 4)
+  maxQty            Decimal          @default(0) @map("max_qty") @db.Decimal(18, 4)
+  rate              Decimal          @default(0) @db.Decimal(18, 4) // the item's purchase rate (hideable)
+  source            String // INDENT_SOURCES (check)
+  // A part code made from this manual indent (none existed).
+  newPart           Boolean          @default(false) @map("new_part")
+  requisitionLineId String?          @map("requisition_line_id") @db.Uuid
+  requisitionLine   RequisitionLine? @relation(fields: [requisitionLineId], references: [id])
+  remarks           String?
+  isActive          Boolean          @default(true) @map("is_active")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  createdBy         String?          @map("created_by") @db.Uuid
+  updatedAt         DateTime         @default(now()) @updatedAt @map("updated_at")
+  updatedBy         String?          @map("updated_by") @db.Uuid
+  rowVersion        Int              @default(1) @map("row_version")
+
+  @@unique([docId, seq])
+  @@index([tenantId, itemId])
+  @@index([itemId])
+  @@index([uomId])
+  @@index([requisitionLineId])
+  @@map("pur_indent_line")
+}
+
+/// Requisition ({T}/{B}/REQ/nnnnn/{FY}, 3b): Production asks Stores for material against a production order, an
+/// order or a job card. Issue makes a draft issue (issuing is a later slice); Indent asks Purchase for what stock lacks.
+model Requisition {
+  id           String     @id @default(uuid()) @db.Uuid
+  tenantId     String     @map("tenant_id") @db.Uuid
+  branchId     String     @map("branch_id") @db.Uuid
+  branch       Branch     @relation(fields: [branchId], references: [id])
+  fyCode       String     @map("fy_code")
+  docNo        String     @map("doc_no")
+  docDate      DateTime   @map("doc_date") @db.Date
+  requiredDate DateTime?  @map("required_date") @db.Date
+  godownId     String?    @map("godown_id") @db.Uuid
+  godown       Godown?    @relation(fields: [godownId], references: [id])
+  department   String?
+  orderId      String?    @map("order_id") @db.Uuid
+  order        Order?     @relation(fields: [orderId], references: [id])
+  prodOrderId  String?    @map("prod_order_id") @db.Uuid
+  prodOrder    ProdOrder? @relation(fields: [prodOrderId], references: [id])
+  jobCardNo    String?    @map("job_card_no") // the job card register comes later: its number for now
+  remarks      String?
+  status       String     @default("DR") // REQUISITION_STATUSES (check)
+  reason       String?
+  enteredBy    String?    @map("entered_by") @db.Uuid
+  isActive     Boolean    @default(true) @map("is_active")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  createdBy    String?    @map("created_by") @db.Uuid
+  updatedAt    DateTime   @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?    @map("updated_by") @db.Uuid
+  rowVersion   Int        @default(1) @map("row_version")
+
+  lines   RequisitionLine[]
+  indents Indent[]
+  issues  Issue[]
+
+  @@unique([tenantId, branchId, docNo])
+  @@index([tenantId, branchId, fyCode, status])
+  @@index([branchId])
+  @@index([godownId])
+  @@index([orderId])
+  @@index([prodOrderId])
+  @@map("sto_requisition")
+}
+
+model RequisitionLine {
+  id           String       @id @default(uuid()) @db.Uuid
+  tenantId     String       @map("tenant_id") @db.Uuid
+  docId        String       @map("doc_id") @db.Uuid
+  doc          Requisition  @relation(fields: [docId], references: [id], onDelete: Cascade)
+  seq          Int
+  itemId       String       @map("item_id") @db.Uuid
+  item         Item         @relation(fields: [itemId], references: [id])
+  uomId        String       @map("uom_id") @db.Uuid
+  uom          Uom          @relation(fields: [uomId], references: [id])
+  qty          Decimal      @db.Decimal(18, 4)
+  stockQty     Decimal      @default(0) @map("stock_qty") @db.Decimal(18, 4)
+  issuedQty    Decimal      @default(0) @map("issued_qty") @db.Decimal(18, 4)
+  requiredDate DateTime?    @map("required_date") @db.Date
+  remarks      String?
+  isActive     Boolean      @default(true) @map("is_active")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  createdBy    String?      @map("created_by") @db.Uuid
+  updatedAt    DateTime     @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?      @map("updated_by") @db.Uuid
+  rowVersion   Int          @default(1) @map("row_version")
+  indentLines  IndentLine[]
+  issueLines   IssueLine[]
+
+  @@unique([docId, seq])
+  @@index([itemId])
+  @@index([uomId])
+  @@map("sto_requisition_line")
+}
+
+/// Issue to production (3b: drafts made by a requisition's Issue button only; numbering, posting and the page come in
+/// the issue slice through the ISP voucher type).
+model Issue {
+  id            String       @id @default(uuid()) @db.Uuid
+  tenantId      String       @map("tenant_id") @db.Uuid
+  branchId      String       @map("branch_id") @db.Uuid
+  branch        Branch       @relation(fields: [branchId], references: [id])
+  fyCode        String       @map("fy_code")
+  docNo         String?      @map("doc_no")
+  docDate       DateTime     @map("doc_date") @db.Date
+  requisitionId String?      @map("requisition_id") @db.Uuid
+  requisition   Requisition? @relation(fields: [requisitionId], references: [id])
+  godownId      String?      @map("godown_id") @db.Uuid
+  godown        Godown?      @relation(fields: [godownId], references: [id])
+  status        String       @default("DR") // DR only in 3b (check: DR, SB, AU, RJ, CN)
+  remarks       String?
+  enteredBy     String?      @map("entered_by") @db.Uuid
+  isActive      Boolean      @default(true) @map("is_active")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  createdBy     String?      @map("created_by") @db.Uuid
+  updatedAt     DateTime     @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?      @map("updated_by") @db.Uuid
+  rowVersion    Int          @default(1) @map("row_version")
+  lines         IssueLine[]
+
+  @@index([tenantId, branchId, fyCode, status])
+  @@index([branchId])
+  @@index([requisitionId])
+  @@index([godownId])
+  @@map("sto_issue")
+}
+
+model IssueLine {
+  id                String           @id @default(uuid()) @db.Uuid
+  tenantId          String           @map("tenant_id") @db.Uuid
+  docId             String           @map("doc_id") @db.Uuid
+  doc               Issue            @relation(fields: [docId], references: [id], onDelete: Cascade)
+  seq               Int
+  itemId            String           @map("item_id") @db.Uuid
+  item              Item             @relation(fields: [itemId], references: [id])
+  uomId             String           @map("uom_id") @db.Uuid
+  uom               Uom              @relation(fields: [uomId], references: [id])
+  requestedQty      Decimal          @map("requested_qty") @db.Decimal(18, 4)
+  qty               Decimal          @db.Decimal(18, 4)
+  requisitionLineId String?          @map("requisition_line_id") @db.Uuid
+  requisitionLine   RequisitionLine? @relation(fields: [requisitionLineId], references: [id])
+  isActive          Boolean          @default(true) @map("is_active")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  createdBy         String?          @map("created_by") @db.Uuid
+  updatedAt         DateTime         @default(now()) @updatedAt @map("updated_at")
+  updatedBy         String?          @map("updated_by") @db.Uuid
+  rowVersion        Int              @default(1) @map("row_version")
+
+  @@unique([docId, seq])
+  @@index([itemId])
+  @@index([uomId])
+  @@index([requisitionLineId])
+  @@map("sto_issue_line")
 }

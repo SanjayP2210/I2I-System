@@ -34,7 +34,7 @@ class PartyDto {
   /** With master approval on: keep as a draft instead of submitting it. */
   @IsOptional() @IsBoolean() draft?: boolean;
 }
-class ItemDto {
+export class ItemDto {
   /** Part code. Left blank on a new item, it comes from the company's part code rule (Settings: partCodePattern). */
   @IsOptional() @IsString() @MaxLength(40) code?: string;
   @IsString() name: string;
@@ -259,14 +259,17 @@ export class MastersService {
     return nextPartCode(p.prefix, p.width, used.map((i) => i.code));
   }
 
-  createItem(u: AuthUser, { draft, ...dto }: ItemDto) {
-    return this.prisma.$transaction(async (tx) => {
-      await this.itemRefs(tx, u.tenantId, dto);
-      dto.code = await this.partCode(tx, u.tenantId, dto);
-      const row = await tx.item.create({ data: { ...dto, code: dto.code!, ...(await this.approval.stamp(tx, u, draft)), tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId }, include: this.itemInclude });
-      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: 'item', entityId: row.id, after: dto }, tx);
-      return row;
-    });
+  createItem(u: AuthUser, dto: ItemDto) {
+    return this.prisma.$transaction((tx) => this.createItemIn(tx, u, dto));
+  }
+
+  /** Creates an item inside a caller's transaction (a new part code made from a manual indent, 3b). */
+  async createItemIn(tx: Prisma.TransactionClient, u: AuthUser, { draft, ...dto }: ItemDto) {
+    await this.itemRefs(tx, u.tenantId, dto);
+    dto.code = await this.partCode(tx, u.tenantId, dto);
+    const row = await tx.item.create({ data: { ...dto, code: dto.code!, ...(await this.approval.stamp(tx, u, draft)), tenantId: u.tenantId, createdBy: u.userId, updatedBy: u.userId }, include: this.itemInclude });
+    await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: 'item', entityId: row.id, after: dto }, tx);
+    return row;
   }
 
   updateItem(u: AuthUser, id: string, { rowVersion, draft, ...dto }: UpdateItemDto) {
@@ -392,5 +395,5 @@ export class MastersController {
   @Post('ledgers/:id/reject') @HttpCode(200) @RequirePerm('mst.ledger.approve') rejectledger(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: RejectDto) { return this.approval.reject(u, 'ledger', id, d.rowVersion, d.reason); }
 }
 
-@Module({ providers: [MastersService, MasterApprovalService, SavedFiltersService], controllers: [MastersController], exports: [MasterApprovalService] })
+@Module({ providers: [MastersService, MasterApprovalService, SavedFiltersService], controllers: [MastersController], exports: [MasterApprovalService, MastersService] })
 export class MastersModule {}
