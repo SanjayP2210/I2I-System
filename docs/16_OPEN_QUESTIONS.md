@@ -201,3 +201,12 @@ The code already answers these open questions (audit of 2026-12-11, code on main
 - Who owns which permission key: the module that owns the data, per 05 (01 #24).
 - Invoice and gate-pass number patterns (06 shows a legacy company prefix): tenant settings with a neutral default (01 #31).
 - Invoice numbers across branches of one GSTIN: one invoice series per GSTIN registration and financial year, shared by its branches; other documents keep a series per branch (01 #36).
+
+## Year-end closing and opening-stock carry-forward (recorded 2026-12-11, slice 3a-2)
+
+Must be designed and built before a company starts its second financial year. Today every stock document and the stock ledger carry fy_code, but balances are worked out from all rows of the branch, whatever the year; the Item Ledger starts each year from the balance before its first date. Open points:
+- Does year-end closing post an opening entry for the new year (an OS voucher per branch, godown, location and stock type, at the closing value), or do balances keep running across years with no closing entry?
+- Who closes a year (sys.fy close is a flag today), and what is refused in a closed year (stock journals, reversals of an old year's documents, cancellations)?
+- Valuation across the year boundary: does the new year start from the closing FIFO layers or weighted-average rate of the old one?
+- How are pending documents handled at year-end (drafts and submitted journals, blocks of open orders, challans not yet invoiced)?
+- The accounting side (Phase 4) closes the books at the same time: the stock value must agree with the closing stock in the accounts.

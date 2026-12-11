@@ -67,6 +67,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | QC Inward | /quality/inward | QualityModule | quality | 3 |
 | Daily Inspection | /quality/inspection | QualityModule | quality, production | 3 |
 | Stock Statement (built 3a) | /stores/stock-statement | StoresModule | stores, purchase, production | 3 |
+| Item Ledger (built 3a-2: drill-down from the Stock Statement) | /stores/item-ledger?itemId= | StoresModule | stores, purchase, production | 3 |
+| Stock Journal (built 3a-2) | /stores/stock-journal, /stores/stock-journal/:id | StoresModule | stores | 3 |
 | Opening Stock (built 3a) | /stores/opening-stock, /stores/opening-stock/import | StoresModule | stores | 3 |
 | Stock in WIP | /stores/stock/wip | StoresModule | stores, production | 3 |
 | Item Consumption | /stores/stock/consumption | StoresModule | stores | 3 |
@@ -148,6 +150,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 
 ## What is built
+
+Phase 3a-2 (built 2026-12-11, godown and journal): Stock Journal `/stores/stock-journal`, `/stores/stock-journal/new`, `/stores/stock-journal/:id` (date, reason for the adjustment, lines by item, godown, location, stock type, Increase or Decrease, quantity and, for an increase, rate; the record view with Submit, Approve and post, Reject, Cancel), Item Ledger `/stores/item-ledger?itemId=` (opened from a Stock Statement row: date, voucher, document link, in, out, balance, type, godown, location, rate and value unless hidden; item, from and to dates, godown, stock type and voucher type filters; opening, in, out and closing totals; Export). Challan and invoice lines get a "From godown" picker (main godown by default, each godown and location with the item's usable stock); the record shows the godown. The Branch form gets Main godown.
 
 Phase 3a (built 2026-12-11, stock foundation): Voucher Types `/masters/voucher-types` (code, name, number series, stock effect +1, 0, -1 or adjusts; the code of a type never changes), Location Types `/masters/location-types`, Godown Locations `/masters/locations` (godown, parent location in the same godown, type, code, rejected-stock flag; `?godownId=` from the godown form) and the Godown form's location tree; Opening Stock `/stores/opening-stock` (list), `/stores/opening-stock/new` and `/:id` (lines by item, godown, location, stock type, quantity and rate while draft or rejected; Submit, Approve and post, Reject, Cancel with a reason), `/stores/opening-stock/import` (Excel preview, then the clean rows as a draft); Stock Statement `/stores/stock-statement` (item, godown, location, stock type, usable, quantity, rate and value; filters godown, stock type, usable only, as-on date and item search; saved filters; export; totals). A role that hides the purchase rate sees no rate or value. Sidebar: a Stores group (Stock Statement, Opening Stock); Godown Locations, Location Types and Voucher Types under Masters.
 
