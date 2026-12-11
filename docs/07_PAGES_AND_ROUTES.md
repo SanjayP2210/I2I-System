@@ -52,8 +52,9 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 | Page | Route | Module | Role | Phase |
 |---|---|---|---|---|
-| Material Shortage List | /purchase/shortage | PurchaseModule | purchase | 3 |
-| Indent List | /purchase/indents | PurchaseModule | purchase, production | 3 |
+| Material Shortage List (built 3b) | /purchase/shortage | PurchaseModule | purchase (production and stores view) | 3 |
+| Indent List (built 3b) | /purchase/indents, /purchase/indents/:id (new: a manual indent) | PurchaseModule | purchase, production | 3 |
+| Minimum Stock Levels (built 3b) | /purchase/stock-levels | PurchaseModule | purchase, stores (production views) | 3 |
 | Purchase Order | /purchase/orders | PurchaseModule | purchase | 3 |
 | Purchase Lines View | /purchase/lines | PurchaseModule | purchase | 3 |
 
@@ -70,6 +71,7 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Item Ledger (built 3a-2: drill-down from the Stock Statement) | /stores/item-ledger?itemId= | StoresModule | stores, purchase, production | 3 |
 | Stock Journal (built 3a-2) | /stores/stock-journal, /stores/stock-journal/:id | StoresModule | stores | 3 |
 | Opening Stock (built 3a) | /stores/opening-stock, /stores/opening-stock/import | StoresModule | stores | 3 |
+| Requisition (built 3b) | /stores/requisitions, /stores/requisitions/:id | PurchaseModule (RequisitionService) | production, stores (purchase views) | 3 |
 | Stock in WIP | /stores/stock/wip | StoresModule | stores, production | 3 |
 | Item Consumption | /stores/stock/consumption | StoresModule | stores | 3 |
 | Min and Max Report | /stores/stock/min-max | StoresModule | stores, purchase | 3 |
