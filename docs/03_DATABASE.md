@@ -81,7 +81,7 @@ Key columns only; the common and document-header columns above apply to every ta
 | sys_audit_log | entity, entity_id, action, before, after, user_id, created_at, reason (append-only). Actions include CREATE, UPDATE, APPROVE, IMPORT, EXPORT (rows, filters and columns of a list export), SAVE and DELETE (saved filters), LOGIN, LOGIN_LOCKED (the failed attempts and the client address) |
 | (Sales scope) | Phase 2a: sys_user.reports_to_id (reporting head; no loops, refused by the API, and never the user itself, check constraint), sys_role.own_parties_only (seeded true for the Sales role), mst_party.marketing_user_id. A user whose every role is own-parties-only sees parties, quotations and proformas whose party's marketing user is the user or anyone below them in the reporting tree (recursive query) |
 | sys_saved_filter | user_id, list_key (the list: parties, items, ledgers, uoms, ...), name (unique per user and list), params (jsonb: the list's query parameters such as q, type, isActive; never the page). A user's own named filters (13 Lists); built in migration phase1_closeout |
-| sys_override_log | rule (for example invoice_clearance), entity_id, approver_id, reason, at |
+| sys_override_log | Built in 2d-1 (migration `phase2d1_invoice`): rule (invoice_clearance), entity (ord.order), entity_id, doc_no, approver_id, reason (check: not blank), at. Append-only; listed by `GET /audit/overrides` |
 | sys_approval_rule | doc_type (a catalog resource with an Approve action, e.g. `sal.quotation`), step (>= 1), min_amount, max_amount (numeric(18,2); null = no upper bound; check min <= max), role_id (the approver role; it must hold `<doc_type>.approve`). A document's chain is its type's active rules whose band holds its amount, by step. Bands of one doc_type and step must not overlap among active rules (checked by the API, `BAND_OVERLAP`). Built in Phase 1 (gap 3) |
 | sys_approval_request | doc_type, doc_id, step_no, requested_to_role_id, status, acted_by, acted_at, comment |
 | sys_attachment | entity, entity_id, file_key, file_name, size, uploaded_by |
@@ -130,7 +130,7 @@ Key columns only; the common and document-header columns above apply to every ta
 | ord_order_line | doc_id, seq, item_id, uom_id, hsn_id, gst_rate (in force on the order date), qty, list_rate, disc_pct, rate, amount, CGST/SGST/IGST amounts, cost_price (hideable), description, remarks |
 | ord_stock_block | order_id, line_id (restrict: a fully moved split line is re-pointed, keeping its history), item_id, qty, status ACTIVE or RELEASED (check), remarks, released_at, released_by, release_reason. Clearance is held on ord_order (one clearance per order; a split child is cleared on its own), so no ord_clearance table yet. Godown comes with the Phase 3 stock ledger |
 | ord_plan | Not built: the planning dates are columns of ord_order (one plan per order) |
-| ord_invoice_clearance | order_id, requested_by, released_by, override (bool), override_reason |
+| ord_invoice_clearance | Built in 2d-1: order_id (unique: one request per order), status PENDING, RELEASED or OVERRIDDEN (check), requested_by, requested_at, production_completed_at (set by production.completed), released_by, released_at, override (bool; check: an override has a reason), override_reason, remarks. The order carries payment_status (PENDING, RECEIVED, CREDIT_OK; check), payment_status_by, payment_status_at, payment_status_remarks until Phase 4 receipts |
 | ord_status_log | order_id, from_status, to_status, user_id, at |
 
 ### Purchase (pur_)
@@ -168,7 +168,7 @@ Key columns only; the common and document-header columns above apply to every ta
 
 | Table | Key columns |
 |---|---|
-| dis_invoice, dis_invoice_line | invoice_type (gst_tax, gst_service, gst_ogs, free_replacement), party_id, ship_to_id, order_id, irn, ack_no, eway_no, transporter_id, vehicle_no, totals; lines: item_id, hsn, qty, rate, tax, serial_nos |
+| dis_invoice, dis_invoice_line | Built in 2d-1: branch_id, fy_code, gstin (the branch's, the series the number comes from), doc_no (given on issue; unique per tenant and GSTIN; check: at most 16 characters, and set when issued), doc_date, invoice_type (GST_TAX, GST_OGS, GST_SERVICE, FREE_REPLACEMENT; check), order_id, party_id (bill-to), bill_to_address, ship_to_id, ship_to_address, intra_state, po_no, po_date, transporter_name, transporter_gstin, transport_mode, vehicle_no, lr_no, lr_date, remarks, sub, discount, taxable, CGST, SGST, IGST and tax totals, grand_total, round_off, invoice_total, total_qty, irn, ack_no, eway_no (Phase 5), status DR, SB, AU (issued), RJ, CN (check), reason, entered_by, submitted_at, approval_step, approver_ids, auth_by, auth_at; lines: seq, order_line_id, item_id, uom_id, hsn_id, description, gst_rate (in force on the invoice date), qty (check > 0), list_rate, disc_pct, rate, amount, cgst, sgst and igst amounts, serial_nos (text until the serial register), remarks |
 | dis_challan, dis_challan_line | challan_type (against_order, sample, returnable, repair_return), order_id, transporter_id, eway_no |
 | dis_dispatch_serial | invoice_line_id, serial_id |
 | int_einvoice_log | invoice_id, request, response, status, at |

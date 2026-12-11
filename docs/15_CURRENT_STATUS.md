@@ -1,6 +1,6 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-11 (corrected against `docs/AUDIT_2026-12-11.md`). **Phase 1 is closed.** Slices 2a (quotation, proforma), 2b (Order Entry, Order Clearance, Order Stock Block) and 2c (part codes, BOM, order BOM, planning, production order) are merged to main. Phase 2 is not done: an order stops at production completed; nothing invoices it yet. Manual test guide: `docs/MANUAL_TEST_GUIDE.md` (`npm run seed:demo`), merged in PR #11.
+Last updated 2026-12-11 (corrected against `docs/AUDIT_2026-12-11.md`). **Phase 1 is closed.** Slices 2a (quotation, proforma), 2b (Order Entry, Order Clearance, Order Stock Block) and 2c (part codes, BOM, order BOM, planning, production order) are merged to main. Slice 2d-1 (Invoice Clearance and Invoice Entry) has its API, unit and e2e tests on branch `feat/phase2d1-invoice`; its web pages and Playwright step are next. Phase 2 is not done. Manual test guide: `docs/MANUAL_TEST_GUIDE.md` (`npm run seed:demo`), merged in PR #11.
 
 ## Summary
 
@@ -8,7 +8,7 @@ Last updated 2026-12-11 (corrected against `docs/AUDIT_2026-12-11.md`). **Phase 
 |---|---|
 | 0 | Done. Build and tests run locally and on GitHub Actions on every push (`.github/workflows/ci.yml`: build, unit, e2e, and the Playwright path) |
 | 1 | **Closed 2026-12-10.** Every Phase 1 "done when" in `14_BUILD_PLAN.md` holds: masters are created, approved (maker-checker) and imported; permissions hide screens and the server refuses the rest. Phase-end checks pass: unit and API tests, the Playwright path, the Swagger export `docs/openapi.json`, the demo guide `docs/DEMO_PHASE1.md`. Carried on: Sales' own-party scope (Phase 2), godown storage locations (Phase 3) |
-| 2 | In progress. Slice 2a built and tested: Quotation and Proforma (numbering, GST rate by date, totals, maker-checker approval, statuses with reasons, revisions, quotation.accepted), Sales own-party scope, My work (first version). Slice 2b built and tested: Order Entry, Order Clearance (gate 1), Order Stock Block (partly: stock reads zero until Phase 3), split, revisions, {B} in default patterns. Slice 2c built and tested: order edit path (hold, edit, approve again), part codes, master BOM, order BOM, planning dates, production order. Next: Invoice Clearance |
+| 2 | In progress. Slice 2a built and tested: Quotation and Proforma (numbering, GST rate by date, totals, maker-checker approval, statuses with reasons, revisions, quotation.accepted), Sales own-party scope, My work (first version). Slice 2b built and tested: Order Entry, Order Clearance (gate 1), Order Stock Block (partly: stock reads zero until Phase 3), split, revisions, {B} in default patterns. Slice 2c built and tested: order edit path (hold, edit, approve again), part codes, master BOM, order BOM, planning dates, production order. Slice 2d-1 API built and tested: payment status, Invoice Clearance (gate 2) with override log, Invoice Entry. Next: the 2d-1 web pages and Playwright step |
 | 3 to 6 | Not started |
 
 ## What is built
@@ -34,7 +34,7 @@ Last updated 2026-12-11 (corrected against `docs/AUDIT_2026-12-11.md`). **Phase 
 - On a 409 the form offers a reload, which drops the user's unsaved edits.
 - Role Master and the user form load roles with one page of 100; a company with more roles than that would need paging there.
 - Approval rules and limits are tested on ApprovalService and through the approve endpoints of quotation, proforma, order, BOM and production order.
-- No web unit tests yet for the sales, orders, production and My work pages; `order.confirmed` and `production.completed` are raised with no listener.
+- No web unit tests yet for the sales, orders, production and My work pages. `invoice.cleared` and `invoice.issued` are raised with no listener yet (Invoice Entry reads the release directly; Phase 4 posts the receivable).
 - Number Series: a change of pattern in Settings starts new series only; a series already used keeps its own pattern (gap-free). The page lists only active branches.
 - Not built yet from 13_UX_GUIDELINES: the 5-open-items strip, column chooser, group by, print, bulk approve, record timeline, document search in Ctrl+K (pages only for now). Saved filters and export are built on master lists.
 - The per-address sign-in limit is in memory per API instance and sees the proxy's address unless the API is told to trust the proxy (set when deploying behind one).
@@ -44,6 +44,19 @@ Last updated 2026-12-11 (corrected against `docs/AUDIT_2026-12-11.md`). **Phase 
 **Local dev database** (invented data, not in the repo or the seed; safe to delete). Each tenant has one branch, HO, and every user works there (migration branch_and_fy). Tenants DEMO, TESTB and UI<hex> (browser checks); in DEMO, role Clerk, users clerk1 / clerk<digits>, parties SMOKE1 / SMK<digits>, items SMOKE-I1 / IMP<digits>A.
 
 **Repository.** `origin` is github.com/SanjayP2210/I2I-System, branch `main`. `.env` is ignored and untracked; the only env file tracked is `.env.example`, which holds no secrets.
+
+## In progress: Phase 2 slice 2d-1, Invoice Clearance and Invoice Entry (branch `feat/phase2d1-invoice`, 2026-12-11)
+
+Done (API, migration `phase2d1_invoice`, tests):
+1. Payment status on the order (`payment_status` PENDING, RECEIVED, CREDIT_OK; who, when, remarks), set by `PUT /orders/:id/payment-status` with the new key `ord.payment_status.edit`. **Until Phase 4 brings receipts, Invoice Clearance takes payment status from this field** (noted in 04).
+2. Invoice Clearance (gate 2): `ord_invoice_clearance`, one request per order, opened by `order.confirmed` (orders cleared earlier: by the migration); `production.completed` marks production complete once no production order of the order is open. Release (`ord.invoice_clearance.approve`, another user than the order's maker) is a hard stop: advance client paid (RECEIVED), credit client's terms met (CREDIT_OK or RECEIVED), none for free-replacement orders; the order authorised or part executed and cleared at gate 1. Override (`ord.invoice_clearance.override`, Admin) passes the payment stop with a reason, written to `sys_override_log`, audited OVERRIDE, listed by `GET /audit/overrides`. Both raise `invoice.cleared` after the commit; a re-authorised order needs the release again.
+3. Invoice Entry (`dis_invoice`, `dis_invoice_line`, DispatchModule): GST Tax, GST OGS, GST Service and Free Replacement invoices from a released order; lines within the quantity left; GST rate on the invoice date; CGST and SGST or IGST by the bill-to party's state against the branch's; totals with round-off to the rupee (new setting `invoiceRoundOff`, on by default); ship-to and transporter fields. Draft, submit, approve (ApprovalService, maker-checker, Approval Rules), reject and cancel with a reason. Numbered on the last approval from the GSTIN's INV, SINV or FOC series (no branch code, 16 characters at most), so drafts leave no gaps. Order A to PE on the first invoice, PE to E when all is invoiced (allowed transitions only, audited); `invoice.issued` after the commit. Branch, year and Sales scope, rowVersion, approved masters only, tenant isolation as before; an invoiced order can no longer be edited. My work lists submitted invoices.
+4. New permission keys `ord.payment_status.view`, `.edit`: granted to every Admin role (and the seeded Accounts role) by the migration; the every-key test covers them.
+5. Tests: API unit +41 (`dispatch/invoices.spec`: tax totals, rounding, clearance rules, invoice types, statuses, order transitions, keys); e2e new `invoices` (clearance request, hard stop, payment status rights, maker-checker, credit client, override and override log, GST rate by date, IGST, round-off, quantity and type checks, stale rowVersion, A to PE to E, reject and cancel reasons, per-GSTIN numbering across two branches on one GSTIN and a third on another, My work, tenant isolation, branch and Sales scope). `docs/openapi.json` regenerated (174 paths). Locally: shared build, API type check, the e2e file type check and the unit tests passed; the e2e suite was not run locally (Docker Desktop was not running): CI runs it.
+
+Known limits: an issued invoice of an executed order is reversed only by a credit note (Phase 4). E-invoice, e-way bill, challan and dispatch serials are slice 2d-2.
+
+Next (start a fresh session): web pages `/orders/invoice-clearance` (worklist, payment status, Release, Override with reason), `/dispatch/invoices` (list, new from an order, form, record view with actions), the override log on the Audit page, the sidebar entries; extend the Playwright path with clearance and invoice; then update the manual test guide steps (h).
 
 ## Done: manual test guide and demo seed (branch `feat/manual-test-guide`, 2026-12-10)
 
