@@ -110,6 +110,25 @@ describe('Orders (e2e)', () => {
       expect((await api(admin).get(`/orders/${res.body.id}`)).body.lines[0]).toMatchObject({ costPrice: '600', margin: 400 });
     });
 
+    it('01 #38: the seeded Support role books and edits orders, Sales only views them, and approval needs another user', async () => {
+      const booked = await newOrder(control);
+      const edited = await api(control).put(`/orders/${booked.id}`, { ...order({ notes: 'by support' }), rowVersion: booked.rowVersion });
+      expect(edited.status).toBe(200);
+      expect((await act(control, edited.body, 'approve')).status).toBe(403);
+      expect((await act(approver, edited.body, 'approve')).body.status).toBe('A');
+      const salesUser = await makeUser(t.prisma, co.id, [co.roles.sales], 'viewonly');
+      const sales = (await signIn(t, co.code, salesUser)).accessToken;
+      await t.prisma.party.update({ where: { id: party }, data: { marketingUserId: salesUser.id } });
+      try {
+        expect((await api(sales).get(`/orders/${booked.id}`)).status).toBe(200);
+        expect((await api(sales).post('/orders', order())).status).toBe(403);
+        const fresh = await newOrder(control);
+        expect((await api(sales).put(`/orders/${fresh.id}`, { ...order(), rowVersion: fresh.rowVersion })).status).toBe(403);
+      } finally {
+        await t.prisma.party.update({ where: { id: party }, data: { marketingUserId: null } });
+      }
+    });
+
     it('maker-checker: the maker cannot approve; another user approves within their limit; My work lists it for the approver', async () => {
       const o = await newOrder();
       const mine = await act(admin, o, 'approve');
@@ -306,11 +325,13 @@ describe('Orders (e2e)', () => {
       await t.prisma.user.update({ where: { id: rep.id }, data: { reportsToId: head.id } });
       const pRep = await t.prisma.party.create({ data: { tenantId: co.id, code: 'O-REP', name: 'Sample Rep Order Buyer', type: 'CUSTOMER', stateId: gujarat, marketingUserId: rep.id } });
       const [hTok, rTok, sTok] = await Promise.all([head, rep, stranger].map(async (u) => (await signIn(t, co.code, u)).accessToken));
-      const mine = await newOrder(rTok, { partyId: pRep.id, paymentTermId: undefined });
+      // Support books it (01 #38: Sales views orders only).
+      const mine = await newOrder(control, { partyId: pRep.id, paymentTermId: undefined });
+      expect((await api(rTok).get(`/orders/${mine.id}`)).status).toBe(200);
       expect((await api(hTok).get('/orders')).body.items.map((x: Doc) => x.id)).toContain(mine.id);
       expect((await api(sTok).get(`/orders/${mine.id}`)).status).toBe(404);
       expect((await api(sTok).get('/orders')).body.items.map((x: Doc) => x.id)).not.toContain(mine.id);
-      expect((await api(sTok).post('/orders', order({ partyId: pRep.id }))).status).toBe(404);
+      expect((await api(sTok).post('/orders', order({ partyId: pRep.id }))).status).toBe(403);
     });
   });
 });

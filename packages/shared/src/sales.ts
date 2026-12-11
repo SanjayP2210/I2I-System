@@ -116,3 +116,14 @@ export function docTotals(lines: LineInput[], intraState: boolean): DocTotals {
 
 /** Days a document has waited, from when it was submitted (My work). */
 export const ageInDays = (since: Date | string, now = new Date()) => Math.max(0, Math.floor((now.getTime() - new Date(since).getTime()) / 86_400_000));
+
+/**
+ * Why a proforma cannot be raised from this order, or null (01 #39). Only an order of an advance-payment customer
+ * gets one: a customer with no credit days, or a payment term that asks for an advance. The order must be live:
+ * booked, authorised or part executed (not held, cancelled, executed or closed).
+ */
+export function proformaFromOrderRefusal(o: { status: string; creditDays: number; advancePct: number }): { code: string; message: string } | null {
+  if (!['B', 'A', 'PE'].includes(o.status)) return { code: 'ORDER_NOT_LIVE', message: 'A proforma is raised only from a booked, authorised or part-executed order' };
+  if (o.creditDays > 0 && !(o.advancePct > 0)) return { code: 'NOT_ADVANCE_CUSTOMER', message: 'A proforma from an order is for advance-payment customers: this order is on credit with no advance' };
+  return null;
+}

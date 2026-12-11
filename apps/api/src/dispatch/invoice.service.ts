@@ -3,7 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import {
   DEFAULT_SETTINGS, GST_INVOICE_NO_MAX, INVOICE_DOC, INVOICE_TYPES, InvoiceAction, invoiceActionRefusal, invoiceCancelRefusal, invoiceablePending, invoiceQtyRefusal,
-  InvoiceStatus, invoiceTotals, InvoiceType, invoiceTypeRefusal, lineTotals, ORDER_DOC, ORDER_STATUSES, orderStatusAfterInvoice, OrderStatus, round, TenantSettings,
+  InvoiceStatus, invoiceTotals, effectiveTaxCategory, categoryGstRate, TaxCategory, InvoiceType, invoiceTypeRefusal, lineTotals, ORDER_DOC, ORDER_STATUSES, orderStatusAfterInvoice, OrderStatus, round, TenantSettings,
 } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
@@ -107,7 +107,7 @@ export class InvoiceService {
       where: { id: orderId, tenantId: u.tenantId, branchId: ctx.branchId, ...(await this.scope(this.prisma, u)).order },
       include: {
         party: { select: { id: true, code: true, name: true } }, invoiceTo: { select: { id: true, code: true, name: true } }, invoiceClearance: { select: { status: true } },
-        lines: { include: { item: { select: { code: true, name: true } }, uom: { select: { code: true } }, hsn: { select: { code: true } } }, orderBy: { seq: 'asc' } },
+        lines: { include: { item: { select: { code: true, name: true, taxCategory: true } }, uom: { select: { code: true } }, hsn: { select: { code: true, taxCategory: true } } }, orderBy: { seq: 'asc' } },
       },
     });
     if (!order) throw new NotFoundException('Order not found');
@@ -117,7 +117,8 @@ export class InvoiceService {
       invoiceAddress: order.invoiceAddress, deliveryAddress: order.deliveryAddress, released: ['RELEASED', 'OVERRIDDEN'].includes(order.invoiceClearance?.status ?? ''),
       suggestedType: order.orderType === 'PR_FR' || order.orderType === 'PR_WEB_FR' ? 'FREE_REPLACEMENT' : order.orderType === 'BUS_SUP' ? 'GST_SERVICE' : order.intraState ? 'GST_TAX' : 'GST_OGS',
       lines: order.lines.map((l) => ({
-        id: l.id, seq: l.seq, item: l.item, uom: l.uom, hsn: l.hsn, qty: l.qty, listRate: l.listRate, discPct: l.discPct, rate: l.rate,
+        id: l.id, seq: l.seq, item: { code: l.item.code, name: l.item.name }, uom: l.uom, hsn: { code: l.hsn.code }, qty: l.qty, listRate: l.listRate, discPct: l.discPct, rate: l.rate,
+        taxCategory: effectiveTaxCategory(l.hsn.taxCategory, l.item.taxCategory),
         invoiced: held.get(l.id) ?? 0, pending: invoiceablePending(num(l.qty), held.get(l.id) ?? 0),
       })),
     };
@@ -190,15 +191,21 @@ export class InvoiceService {
       if (why) throw fail('QTY_ABOVE_PENDING', `Order line ${ol.seq}: ${why}`);
       await this.masters.assertUsable(tx, 'item', tenantId, ol.itemId);
       const { tax } = await hsnRateOn(tx, tenantId, ol.hsnId, docDate);
-      const input = { qty: l.qty, listRate: num(ol.listRate), discPct: num(ol.discPct), gstRate: num(tax.rate) };
+      // 01 #41: the item's tax category overrides its HSN code's; a line that is not Taxable carries 0% GST.
+      const [hsn, item] = await Promise.all([
+        tx.hsn.findFirstOrThrow({ where: { id: ol.hsnId, tenantId }, select: { taxCategory: true } }),
+        tx.item.findFirstOrThrow({ where: { id: ol.itemId, tenantId }, select: { taxCategory: true } }),
+      ]);
+      const taxCategory = effectiveTaxCategory(hsn.taxCategory, item.taxCategory);
+      const input = { qty: l.qty, listRate: num(ol.listRate), discPct: num(ol.discPct), gstRate: categoryGstRate(taxCategory, num(tax.rate)) };
       const t = lineTotals(input, intraState);
       out.push({
         tenantId, seq: i + 1, orderLineId: ol.id, itemId: ol.itemId, uomId: ol.uomId, hsnId: ol.hsnId, description: l.description ?? ol.description ?? null,
-        serialNos: l.serialNos?.trim() || null, remarks: l.remarks ?? null, ...input, rate: t.rate, amount: t.amount, cgstAmount: t.cgstAmount, sgstAmount: t.sgstAmount, igstAmount: t.igstAmount,
+        serialNos: l.serialNos?.trim() || null, remarks: l.remarks ?? null, taxCategory, ...input, rate: t.rate, amount: t.amount, cgstAmount: t.cgstAmount, sgstAmount: t.sgstAmount, igstAmount: t.igstAmount,
         createdBy: u.userId, updatedBy: u.userId,
       });
     }
-    const { roundOff, invoiceTotal, ...totals } = invoiceTotals(out.map((l) => ({ qty: l.qty as number, listRate: l.listRate as number, discPct: l.discPct as number, gstRate: l.gstRate as number })), intraState, (await this.settings(tx, tenantId)).invoiceRoundOff);
+    const { roundOff, invoiceTotal, ...totals } = invoiceTotals(out.map((l) => ({ qty: l.qty as number, listRate: l.listRate as number, discPct: l.discPct as number, gstRate: l.gstRate as number, taxCategory: l.taxCategory as TaxCategory })), intraState, (await this.settings(tx, tenantId)).invoiceRoundOff);
     const data = {
       orderId: order.id, invoiceType: dto.invoiceType, docDate: day(docDate), partyId, gstin: branch.gstin.toUpperCase(), intraState,
       billToAddress: dto.billToAddress ?? order.invoiceAddress ?? null, shipToId: dto.shipToId ?? null, shipToAddress: dto.shipToAddress ?? order.deliveryAddress ?? null,

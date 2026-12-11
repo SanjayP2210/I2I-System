@@ -15,3 +15,4 @@ export const HIDEABLE_FIELDS = ['purchase_rate', 'cost_price', 'margin', 'bank_d
 export * from './orders';
 export * from './production';
 export * from './invoices';
+export * from './tax-category';

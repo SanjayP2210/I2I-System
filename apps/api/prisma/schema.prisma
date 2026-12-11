@@ -452,6 +452,8 @@ model Item {
   itemGroup String? @map("item_group") // {G} of the part code rule
   itemType  String? @map("item_type") // {T} of the part code rule
   source    String? // ITEM_SOURCES: MFG_INHOUSE, MFG_OUTSOURCE, BOUGHT_OUT (check constraint)
+  // Overrides the HSN code's tax category for this item (01 #41); null = the HSN code's. TAX_CATEGORIES (check constraint)
+  taxCategory String? @map("tax_category")
 
   quotationLines   QuotationLine[]
   proformaLines    ProformaLine[]
@@ -666,6 +668,8 @@ model Hsn {
   code        String // HSN (goods, 4 to 8 digits) or SAC (services, 6 digits starting 99)
   description String
   isService   Boolean   @default(false) @map("is_service")
+  // TAXABLE, NIL_RATED, EXEMPT, NON_GST, ZERO_RATED (01 #41, check constraint); an item may override it
+  taxCategory String    @default("TAXABLE") @map("tax_category")
   taxId       String    @map("tax_id") @db.Uuid
   tax         Tax       @relation(fields: [taxId], references: [id])
   isActive    Boolean   @default(true) @map("is_active")
@@ -870,8 +874,11 @@ model Proforma {
   deliveryTerms String?        @map("delivery_terms")
   terms         Json           @default("[]") // business terms: [{ term, text }]
   notes         String?
-  quotationId   String         @map("quotation_id") @db.Uuid
-  quotation     Quotation      @relation(fields: [quotationId], references: [id])
+  // The source (01 #39): an accepted quotation, or an order of an advance-payment customer; one of the two (check constraint)
+  quotationId   String?        @map("quotation_id") @db.Uuid
+  quotation     Quotation?     @relation(fields: [quotationId], references: [id])
+  orderId       String?        @map("order_id") @db.Uuid
+  order         Order?         @relation(fields: [orderId], references: [id])
   poNo          String?        @map("po_no")
   poDate        DateTime?      @map("po_date") @db.Date
   lines         ProformaLine[]
@@ -906,6 +913,7 @@ model Proforma {
   @@index([partyId])
   @@index([paymentTermId])
   @@index([quotationId])
+  @@index([orderId])
   @@map("sal_proforma")
 }
 
@@ -1027,6 +1035,7 @@ model Order {
   orderBom              OrderBom?
   prodOrders            ProdOrder[]
   invoices              Invoice[]
+  proformas             Proforma[]
   invoiceClearance      InvoiceClearance?
   // Payment status until Phase 4 receipts: set by an authorised user (ord.payment_status.edit)
   paymentStatus         String            @default("PENDING") @map("payment_status") // PAYMENT_STATUSES (check)
@@ -1398,6 +1407,7 @@ model Invoice {
   taxTotal         Decimal       @default(0) @map("tax_total") @db.Decimal(18, 2)
   grandTotal       Decimal       @default(0) @map("grand_total") @db.Decimal(18, 2)
   roundOff         Decimal       @default(0) @map("round_off") @db.Decimal(18, 2)
+  nonTaxableTotal  Decimal       @default(0) @map("non_taxable_total") @db.Decimal(18, 2) // nil rated, exempt, non-GST and zero-rated value
   invoiceTotal     Decimal       @default(0) @map("invoice_total") @db.Decimal(18, 2)
   totalQty         Decimal       @default(0) @map("total_qty") @db.Decimal(18, 4)
   irn              String? // e-invoice (Phase 5)
@@ -1443,7 +1453,8 @@ model InvoiceLine {
   uom         Uom       @relation(fields: [uomId], references: [id])
   hsnId       String    @map("hsn_id") @db.Uuid
   hsn         Hsn       @relation(fields: [hsnId], references: [id])
-  gstRate     Decimal   @map("gst_rate") @db.Decimal(18, 4) // in force on the invoice date
+  gstRate     Decimal   @map("gst_rate") @db.Decimal(18, 4) // in force on the invoice date; 0 unless the line is TAXABLE
+  taxCategory String    @default("TAXABLE") @map("tax_category") // the item's override, else the HSN code's, on the save (01 #41)
   qty         Decimal   @db.Decimal(18, 4)
   listRate    Decimal   @map("list_rate") @db.Decimal(18, 4)
   discPct     Decimal   @default(0) @map("disc_pct") @db.Decimal(18, 4)

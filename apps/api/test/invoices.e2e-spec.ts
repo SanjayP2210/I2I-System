@@ -149,6 +149,23 @@ describe('Invoice Clearance and Invoice Entry (e2e)', () => {
       expect((await api(releaser).post(`/orders/invoice-clearance/${r.id}/release`, { rowVersion: r.rowVersion })).body.status).toBe('RELEASED');
     });
 
+    it('01 #40: the payment-received marker on the order is what Invoice Clearance reads until Phase 4', async () => {
+      const o = await confirmed();
+      const row = () => api(control).get('/orders/invoice-clearance').then((r) => r.body.items.find((x: Doc) => x.orderId === o.id));
+      expect((await row()).stop.code).toBe('PAYMENT_NOT_RECEIVED');
+      // Only ord.payment_status.edit marks it: Support (order control) and Billing cannot.
+      const before = await t.prisma.order.findUniqueOrThrow({ where: { id: o.id } });
+      expect((await api(control).put(`/orders/${o.id}/payment-status`, { rowVersion: before.rowVersion, paymentStatus: 'RECEIVED' })).status).toBe(403);
+      expect((await api(accounts).put(`/orders/${o.id}/payment-status`, { rowVersion: before.rowVersion, paymentStatus: 'PAID' })).status).toBe(400);
+      await pay(o, 'RECEIVED');
+      const after = await t.prisma.order.findUniqueOrThrow({ where: { id: o.id } });
+      expect(after.paymentStatus).toBe('RECEIVED');
+      expect((await row()).stop).toBeNull();
+      // Back to pending, the stop returns.
+      await pay(o, 'PENDING');
+      expect((await row()).stop.code).toBe('PAYMENT_NOT_RECEIVED');
+    });
+
     it('only ord.invoice_clearance.override passes the stop, with a reason, logged in sys_override_log and the Audit view', async () => {
       const o = await confirmed();
       const r = await requestOf(o.id);
@@ -196,6 +213,32 @@ describe('Invoice Clearance and Invoice Entry (e2e)', () => {
       const res = await api(billing).post('/dispatch/invoices', invoiceBody(order, { docDate: '2026-10-05', lines: [{ orderLineId: order.lines[1].id, qty: 1 }] }));
       expect(res.body.lines[0].gstRate).toBe('28');
       expect(res.body).toMatchObject({ taxableTotal: '250', taxTotal: '70', invoiceTotal: '320' });
+      expect((await act(admin, res.body, 'cancel', { reason: 'Sample: test only' })).body.status).toBe('CN');
+    });
+
+    it('01 #41: the tax category sits on the HSN code with an item override; non-taxable lines get 0% GST and are totalled apart', async () => {
+      const tax18 = await t.prisma.tax.findFirstOrThrow({ where: { tenantId: co.id, rate: 18 } });
+      expect((await api(admin).post('/masters/hsn', { code: '84819091', description: 'Sample bad category', taxId: tax18.id, taxCategory: 'BOGUS' })).status).toBe(400);
+      const exemptHsn = await api(admin).post('/masters/hsn', { code: '84819090', description: 'Sample exempt parts', taxId: tax18.id, taxCategory: 'EXEMPT' });
+      expect(exemptHsn.status).toBe(201);
+      expect(exemptHsn.body.taxCategory).toBe('EXEMPT');
+      const exempt = await api(admin).post('/masters/items', { code: 'INV-EXEMPT', name: 'Sample Exempt Part', uomId: co.uomId, hsnId: exemptHsn.body.id, salesRate: 500 });
+      expect(exempt.status).toBe(201);
+      expect(exempt.body.taxCategory).toBeNull();
+      // On a taxable HSN code, the item's own category wins.
+      const pumpHsn = (await t.prisma.item.findUniqueOrThrow({ where: { id: pump } })).hsnId;
+      const nil = await api(admin).post('/masters/items', { code: 'INV-NIL', name: 'Sample Nil Rated Part', uomId: co.uomId, hsnId: pumpHsn, salesRate: 100, taxCategory: 'NIL_RATED' });
+      expect(nil.body.taxCategory).toBe('NIL_RATED');
+      expect((await api(admin).post('/masters/items', { code: 'INV-BAD', name: 'X', uomId: co.uomId, taxCategory: 'BOGUS' })).status).toBe(400);
+
+      const order = await released({ lines: [{ itemId: pump, qty: 1, listRate: 1000 }, { itemId: exempt.body.id, qty: 1, listRate: 500 }, { itemId: nil.body.id, qty: 2, listRate: 100 }] });
+      const from = (await api(billing).get(`/dispatch/invoices/from-order/${order.id}`)).body;
+      expect(from.lines.map((l: Doc) => l.taxCategory)).toEqual(['TAXABLE', 'EXEMPT', 'NIL_RATED']);
+      const res = await api(billing).post('/dispatch/invoices', invoiceBody(order));
+      expect(res.status).toBe(201);
+      expect(res.body.lines.map((l: Doc) => [l.taxCategory, l.gstRate])).toEqual([['TAXABLE', '18'], ['EXEMPT', '0'], ['NIL_RATED', '0']]);
+      // 1000 taxable at 18% = 180 tax; 500 + 200 = 700 reported apart; total 1880.
+      expect(res.body).toMatchObject({ taxableTotal: '1000', nonTaxableTotal: '700', taxTotal: '180', grandTotal: '1880', invoiceTotal: '1880' });
       expect((await act(admin, res.body, 'cancel', { reason: 'Sample: test only' })).body.status).toBe('CN');
     });
 

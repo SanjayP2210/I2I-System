@@ -1,7 +1,7 @@
 import {
   ALL_PERMISSIONS, canMoveOrder, DEFAULT_SERIES, DEFAULT_SETTINGS, defaultRolePermissions, GST_INVOICE_NO_MAX, INVOICE_ACTIONS, INVOICE_STATUSES, INVOICE_TYPES, InvoiceClearanceInput,
   invoiceActionRefusal, invoiceablePending, invoiceCancelRefusal, invoiceClearanceRefusal, invoiceQtyRefusal, invoiceTotals, invoiceTypeRefusal, longestDocNo,
-  orderStatusAfterInvoice, OrderStatus,
+  orderStatusAfterInvoice, OrderStatus, effectiveTaxCategory, categoryGstRate, TAX_CATEGORY_CODES, proformaFromOrderRefusal,
 } from '@erp/shared';
 
 describe('invoice totals and rounding', () => {
@@ -152,5 +152,47 @@ describe('permission keys of slice 2d-1', () => {
     expect(defaultRolePermissions('accounts')).toEqual(expect.arrayContaining(['ord.payment_status.view', 'ord.payment_status.edit']));
     // Nobody but Admin starts with override (05).
     expect(defaultRolePermissions('order_control')).not.toContain('ord.invoice_clearance.override');
+  });
+});
+
+describe('slice 2d-1 addendum (01 #38 to #41)', () => {
+  it('#41 tax category: the item override wins over the HSN code; unknown values fall back to Taxable', () => {
+    expect(effectiveTaxCategory('EXEMPT', null)).toBe('EXEMPT');
+    expect(effectiveTaxCategory('TAXABLE', 'NIL_RATED')).toBe('NIL_RATED');
+    expect(effectiveTaxCategory('EXEMPT', 'TAXABLE')).toBe('TAXABLE');
+    expect(effectiveTaxCategory(undefined, undefined)).toBe('TAXABLE');
+    expect(effectiveTaxCategory('BOGUS', 'ALSO_BOGUS')).toBe('TAXABLE');
+    expect(TAX_CATEGORY_CODES).toEqual(['TAXABLE', 'NIL_RATED', 'EXEMPT', 'NON_GST', 'ZERO_RATED']);
+    for (const c of TAX_CATEGORY_CODES) expect(categoryGstRate(c, 18)).toBe(c === 'TAXABLE' ? 18 : 0);
+  });
+
+  it('#41 invoice totals: non-taxable lines carry 0% GST and are totalled apart from the taxable value', () => {
+    const t = invoiceTotals([
+      { qty: 1, listRate: 1000, gstRate: 18 },
+      { qty: 1, listRate: 500, gstRate: 18, taxCategory: 'EXEMPT' },
+      { qty: 2, listRate: 100, gstRate: 5, taxCategory: 'ZERO_RATED' },
+    ], false, true);
+    expect(t).toMatchObject({ taxableTotal: 1000, nonTaxableTotal: 700, igstTotal: 180, taxTotal: 180, grandTotal: 1880, invoiceTotal: 1880, discountTotal: 0 });
+    expect(invoiceTotals([{ qty: 1, listRate: 100, gstRate: 18 }], true, false).nonTaxableTotal).toBe(0);
+  });
+
+  it('#39 proforma from an order: only for an advance-payment customer and a live order', () => {
+    expect(proformaFromOrderRefusal({ status: 'A', creditDays: 0, advancePct: 0 })).toBeNull();
+    expect(proformaFromOrderRefusal({ status: 'B', creditDays: 45, advancePct: 30 })).toBeNull();
+    expect(proformaFromOrderRefusal({ status: 'A', creditDays: 30, advancePct: 0 })?.code).toBe('NOT_ADVANCE_CUSTOMER');
+    for (const s of ['H', 'E', 'F', 'X']) expect(proformaFromOrderRefusal({ status: s, creditDays: 0, advancePct: 0 })?.code).toBe('ORDER_NOT_LIVE');
+  });
+
+  it('#40 payment-received marker: RECEIVED passes the stop for an advance client, PENDING does not', () => {
+    const base: InvoiceClearanceInput = { orderStatus: 'A', orderType: 'PR_STD', orderCleared: true, creditDays: 0, paymentStatus: 'PENDING' };
+    expect(invoiceClearanceRefusal(base)?.code).toBe('PAYMENT_NOT_RECEIVED');
+    expect(invoiceClearanceRefusal({ ...base, paymentStatus: 'RECEIVED' })).toBeNull();
+    expect(invoiceClearanceRefusal({ ...base, paymentStatus: 'CREDIT_OK' })?.code).toBe('PAYMENT_NOT_RECEIVED');
+  });
+
+  it('#38 Support books and edits orders, Sales views them; nobody but Admin starts with order approval', () => {
+    expect(defaultRolePermissions('order_control')).toEqual(expect.arrayContaining(['ord.order.create', 'ord.order.edit']));
+    expect(defaultRolePermissions('sales').filter((k) => k.startsWith('ord.order.'))).toEqual(['ord.order.view']);
+    for (const r of ['sales', 'order_control'] as const) expect(defaultRolePermissions(r)).not.toContain('ord.order.approve');
   });
 });

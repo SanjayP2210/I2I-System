@@ -4,7 +4,7 @@ import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min,
 } from 'class-validator';
-import { HOME_CURRENCY, PAYMENT_TRIGGERS, splitGst } from '@erp/shared';
+import { HOME_CURRENCY, PAYMENT_TRIGGERS, splitGst, TAX_CATEGORY_CODES } from '@erp/shared';
 import { ListQuery } from '../common/list';
 import { MasterConfig, masterController, masterProvider } from './master-crud';
 import { checkStandardSlab, saveHsnRate } from './gst-rates';
@@ -86,6 +86,8 @@ class HsnDto {
   @Transform(trim) @IsString() @Matches(/^[0-9]{4}([0-9]{2}){0,2}$/, { message: 'code is 4, 6 or 8 digits' }) code: string;
   @Transform(trim) @IsString() @MaxLength(300) description: string;
   @IsOptional() @IsBoolean() isService?: boolean;
+  /** TAXABLE (default), NIL_RATED, EXEMPT, NON_GST or ZERO_RATED (01 #41); an item may override it. */
+  @IsOptional() @IsIn(TAX_CATEGORY_CODES) taxCategory?: string;
   @IsUUID() taxId: string;
   /** The date taxId applies from: required when the rate changes; on a new code, by default the start of GST. */
   @IsOptional() @Transform(blankToNull) @IsDateString() rateFrom?: string | null;

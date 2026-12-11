@@ -201,6 +201,31 @@ describe('Quotation and proforma (e2e)', () => {
       expect((await api(admin).get(`/quotations/${accepted.id}`)).body.proformas).toEqual([expect.objectContaining({ id: res.body.id })]);
     });
 
+    it('01 #39: is also raised from an order of an advance-payment customer, with the same PRO numbering and approval', async () => {
+      const newOrder = async (over: Record<string, unknown> = {}) => {
+        const r = await t.http().post('/api/v1/orders').set(H(admin)).send({
+          docDate: '2026-07-01', deliveryDate: '2026-08-15', partyId: localParty, poNo: 'PO-PRO-1', poDate: '2026-06-28', orderType: 'PR_STD',
+          lines: [{ itemId: item, qty: 2, discPct: 10 }], ...over,
+        });
+        expect(r.status).toBe(201);
+        return r.body;
+      };
+      const advance = await newOrder();
+      const res = await api(admin).post(`/proformas/from-order/${advance.id}`, { docDate: '2026-07-02' });
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({ status: 'DR', orderId: advance.id, quotationId: null, partyId: localParty, poNo: 'PO-PRO-1', grandTotal: advance.grandTotal });
+      expect(res.body.docNo).toMatch(new RegExp(`^${co.code}/HO/PRO/\\d{4}/2627$`));
+      expect(res.body.order.docNo).toBe(advance.docNo);
+      let p = (await act(admin, 'proformas', res.body, 'submit')).body;
+      expect((await act(admin, 'proformas', p, 'approve')).body.code).toBe('MAKER_CHECKER');
+      p = (await act(approver, 'proformas', p, 'approve')).body;
+      expect(p.status).toBe('AU');
+      // A credit customer with no advance gets no proforma; an unknown or other-branch order is not found.
+      const credit = await newOrder({ creditDays: 30 });
+      expect((await api(admin).post(`/proformas/from-order/${credit.id}`, {})).body.code).toBe('NOT_ADVANCE_CUSTOMER');
+      expect((await api(admin, 'WK').post(`/proformas/from-order/${advance.id}`, {})).status).toBe(404);
+    });
+
     it('goes through its own maker-checker approval', async () => {
       let p = (await api(admin).post(`/proformas/from-quotation/${accepted.id}`, {})).body;
       p = (await act(admin, 'proformas', p, 'submit')).body;

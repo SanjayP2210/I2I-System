@@ -4,7 +4,8 @@
  * order moves from Part Execute to Executed (06_FLOWS steps 9 and 10, 08 Invoice Clearance and Invoice Entry).
  */
 import { canMoveOrder, OrderStatus } from './statuses';
-import { docTotals, DocTotals, LineInput, round } from './sales';
+import { docTotals, DocTotals, LineInput, lineTotals, round } from './sales';
+import { categoryGstRate, TaxCategory } from './tax-category';
 
 /**
  * Invoice types (12 Sales reference 6B "Invoice types seen"). GST_TAX is a goods invoice within the state (CGST and
@@ -41,21 +42,29 @@ export function invoiceTypeRefusal(type: InvoiceType, o: { orderType: string; in
 // ---------------------------------------------------------------- money
 
 export interface InvoiceTotals extends DocTotals {
+  /** Value of the nil-rated, exempt, non-GST and zero-rated lines (0% GST), reported apart from taxableTotal. */
+  nonTaxableTotal: number;
   /** Added to the total to reach the rounded invoice total (between -0.50 and +0.50); 0 when rounding is off. */
   roundOff: number;
   /** Grand total plus round-off: what the customer pays. */
   invoiceTotal: number;
 }
 
+/** An invoice line: its tax category (01 #41) decides whether the GST rate applies. Absent means Taxable. */
+export interface InvoiceLineInput extends LineInput { taxCategory?: TaxCategory }
+
 /**
  * Invoice totals: the order's line and tax math (docTotals: CGST and SGST at half the rate each, SGST takes the odd
  * paisa; IGST at the full rate across states), then the round-off to the nearest rupee when the company rounds
- * invoice totals (setting invoiceRoundOff). Half a rupee rounds up.
+ * invoice totals (setting invoiceRoundOff). Half a rupee rounds up. A line whose tax category is not Taxable is
+ * taxed at 0% and its value goes to nonTaxableTotal, not taxableTotal; the grand total includes both.
  */
-export function invoiceTotals(lines: LineInput[], intraState: boolean, roundToRupee: boolean): InvoiceTotals {
-  const t = docTotals(lines, intraState);
+export function invoiceTotals(lines: InvoiceLineInput[], intraState: boolean, roundToRupee: boolean): InvoiceTotals {
+  const taxed = lines.map((l) => ({ ...l, gstRate: categoryGstRate(l.taxCategory ?? 'TAXABLE', l.gstRate) }));
+  const t = docTotals(taxed, intraState);
+  const nonTaxableTotal = round(taxed.filter((l) => (l.taxCategory ?? 'TAXABLE') !== 'TAXABLE').reduce((s, l) => s + lineTotals(l, intraState).amount, 0), 2);
   const invoiceTotal = roundToRupee ? Math.floor(t.grandTotal + 0.5 + 1e-9) : t.grandTotal;
-  return { ...t, roundOff: round(invoiceTotal - t.grandTotal, 2), invoiceTotal: round(invoiceTotal, 2) };
+  return { ...t, taxableTotal: round(t.taxableTotal - nonTaxableTotal, 2), nonTaxableTotal, roundOff: round(invoiceTotal - t.grandTotal, 2), invoiceTotal: round(invoiceTotal, 2) };
 }
 
 // ---------------------------------------------------------------- Invoice Clearance (gate 2)
