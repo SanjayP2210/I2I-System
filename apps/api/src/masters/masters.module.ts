@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Injectabl
 import { ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { Prisma } from '@prisma/client';
-import { ITEM_SOURCES, LEDGER_GROUPS, MASTER_APPROVAL_STATUSES, MasterApprovalStatus, nextPartCode, PARTY_TYPES, partCodePrefix } from '@erp/shared';
+import { TAX_CATEGORY_CODES, ITEM_SOURCES, LEDGER_GROUPS, MASTER_APPROVAL_STATUSES, MasterApprovalStatus, nextPartCode, PARTY_TYPES, partCodePrefix } from '@erp/shared';
 import { tenantSettings } from '../common/password';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
@@ -43,6 +43,8 @@ class ItemDto {
   @IsOptional() @IsString() @MaxLength(10) itemType?: string | null;
   /** MFG_INHOUSE, MFG_OUTSOURCE or BOUGHT_OUT (12 Stores reference, Item Master): make or buy. */
   @IsOptional() @IsIn([...Object.keys(ITEM_SOURCES), null]) source?: string | null;
+  /** Overrides the HSN code's tax category for this item (01 #41); null = the HSN code's. */
+  @IsOptional() @IsIn([...TAX_CATEGORY_CODES, null]) taxCategory?: string | null;
   /** Unit (UOM master). */
   @IsUUID() uomId: string;
   /** HSN or SAC code (HSN master); the item's GST rate is this code's rate. */
@@ -183,7 +185,7 @@ export class MastersService {
 
   private readonly itemInclude = {
     uom: { select: { id: true, code: true, name: true } },
-    hsn: { select: { id: true, code: true, description: true, isService: true, tax: { select: { id: true, code: true, rate: true, cgstRate: true, sgstRate: true, igstRate: true } } } },
+    hsn: { select: { id: true, code: true, description: true, isService: true, taxCategory: true, tax: { select: { id: true, code: true, rate: true, cgstRate: true, sgstRate: true, igstRate: true } } } },
   } as const;
 
   /** An item's unit and HSN code must be the company's own. */

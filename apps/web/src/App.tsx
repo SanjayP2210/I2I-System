@@ -54,6 +54,10 @@ const OrderBomList = lazy(() => import('@/pages/production/OrderBomList'));
 const OrderBomPage = lazy(() => import('@/pages/production/OrderBomPage'));
 const ProdOrderList = lazy(() => import('@/pages/production/ProdOrderList'));
 const ProdOrderPage = lazy(() => import('@/pages/production/ProdOrderPage'));
+const InvoiceClearanceList = lazy(() => import('@/pages/orders/InvoiceClearance').then((m) => ({ default: m.InvoiceClearanceList })));
+const InvoiceClearancePage = lazy(() => import('@/pages/orders/InvoiceClearance').then((m) => ({ default: m.InvoiceClearancePage })));
+const InvoiceList = lazy(() => import('@/pages/dispatch/InvoiceList'));
+const InvoicePage = lazy(() => import('@/pages/dispatch/InvoicePage'));
 
 /** Route permissions match docs/07_PAGES_AND_ROUTES.md and lib/nav.ts. The server checks the same keys on every call. */
 const guard = (permission: string | readonly string[], page: ReactNode) => <RequirePerm permission={permission}>{page}</RequirePerm>;
@@ -95,6 +99,8 @@ export default function App() {
         <Route path="orders/clearance" element={guard('ord.clearance.view', <ClearanceList />)} />
         <Route path="orders/stock-block" element={guard('ord.stock_block.view', <StockBlockList />)} />
         <Route path="orders/planning" element={guard('ord.plan.view', <PlanningList />)} />
+        <Route path="orders/invoice-clearance" element={guard('ord.invoice_clearance.view', <InvoiceClearanceList />)} />
+        <Route path="orders/invoice-clearance/:id" element={guard('ord.invoice_clearance.view', <InvoiceClearancePage />)} />
         <Route path="orders/:id" element={guard('ord.order.view', <OrderPage />)} />
         <Route path="production/boms" element={guard('prd.bom.view', <BomList />)} />
         <Route path="production/boms/:id" element={guard('prd.bom.view', <BomPage />)} />
@@ -102,6 +108,8 @@ export default function App() {
         <Route path="production/order-boms/:id" element={guard('prd.order_bom.view', <OrderBomPage />)} />
         <Route path="production/orders" element={guard('prd.order.view', <ProdOrderList />)} />
         <Route path="production/orders/:id" element={guard('prd.order.view', <ProdOrderPage />)} />
+        <Route path="dispatch/invoices" element={guard('dis.invoice.view', <InvoiceList />)} />
+        <Route path="dispatch/invoices/:id" element={guard('dis.invoice.view', <InvoicePage />)} />
         <Route path="masters/geography" element={<Navigate to="/masters/geography/states" replace />} />
         {REFERENCE.flatMap(([k, route, perm]) => [
           <Route key={k} path={`masters/${route}`} element={guard(`${perm}.view`, <RefList k={k} />)} />,

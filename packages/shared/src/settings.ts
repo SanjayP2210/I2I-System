@@ -21,6 +21,8 @@ export interface TenantSettings {
   loginMaxFailures: number;
   /** How long a locked username must wait, in minutes. */
   loginLockMinutes: number;
+  /** Invoice totals are rounded to the nearest rupee, the difference shown as round-off (Invoice Entry). */
+  invoiceRoundOff: boolean;
 }
 
 export const DEFAULT_SETTINGS: TenantSettings = {
@@ -34,4 +36,5 @@ export const DEFAULT_SETTINGS: TenantSettings = {
   passwordMinLength: 8,
   loginMaxFailures: 5,
   loginLockMinutes: 15,
+  invoiceRoundOff: true,
 };

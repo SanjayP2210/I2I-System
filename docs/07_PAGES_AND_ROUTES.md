@@ -35,7 +35,7 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Sales Activity | /sales/activity | SalesModule | sales | 5 |
 | Customer Quotation Entry | /sales/quotations | SalesModule | sales | 2 |
 | Proforma Invoice | /sales/proformas | SalesModule | sales | 2 |
-| Order Entry (built 2b: list, form and record view at /orders/:id) | /orders | OrdersModule | sales | 2 |
+| Order Entry (built 2b: list, form and record view at /orders/:id) | /orders | OrdersModule | order_control (books, 01 #38), sales (view) | 2 |
 | Customer Setup | /sales/customer-setup | SalesModule | sales | 5 |
 
 ### B. Order control
@@ -45,7 +45,7 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Order Clearance (built 2b: worklist; clearing on the order record) | /orders/clearance and the order record | OrdersModule | order_control | 2 |
 | Order Stock Block (built 2b: list; blocking on the order record) | /orders/stock-block | OrdersModule | order_control | 2 |
 | Production Planning (built 2c: board; dates on the order record) | /orders/planning | OrdersModule | order_control | 2 |
-| Invoice Clearance | /orders/invoice-clearance | OrdersModule | order_control, admin (override) | 2 |
+| Invoice Clearance (built 2d-1: worklist and record view) | /orders/invoice-clearance | OrdersModule | order_control, admin (override) | 2 |
 | Order Report | /reports/orders | ReportsModule | order_control, owner | 6 |
 
 ### C. Purchase
@@ -83,7 +83,7 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 | Page | Route | Module | Role | Phase |
 |---|---|---|---|---|
-| Invoice Entry | /dispatch/invoices | DispatchModule | billing | 2 |
+| Invoice Entry (built 2d-1) | /dispatch/invoices | DispatchModule | billing | 2 |
 | Dispatch Serial Numbers | /dispatch/serials | DispatchModule | stores, billing | 2 |
 | Dispatch Challan | /dispatch/challans | DispatchModule | billing, stores | 2 |
 | Invoice Report | /reports/invoices | ReportsModule | billing, owner | 6 |
@@ -143,6 +143,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 
 ## What is built
+
+Phase 2d-1 (built 2026-12-11): Invoice Clearance `/orders/invoice-clearance` (worklist of requests with basis, payment, invoiced amount and the stop that holds each; filter Pending, Released, Overridden) and `/orders/invoice-clearance/:id` (record view: Release for invoicing, Override with a reason, and the payment-received marker for ord.payment_status.edit); Invoices `/dispatch/invoices` (list with status and type filters), `/dispatch/invoices/new?orderId=` and `/dispatch/invoices/:id` (the form while draft or rejected: released order, type, date, addresses, transport, quantity per order line with its tax category; otherwise the record view with Submit, Approve and issue, Reject, Cancel with a reason, the number once issued, lines and totals with the non-taxable value apart); the Overrides tab on the Audit page `/admin/audit?view=overrides`. Sidebar: Invoice Clearance under Orders, a new Dispatch group with Invoices. Addendum (01 #38 to #41): the order record offers Raise proforma for an advance-payment customer, the proforma record links its order, the HSN and Item forms have Tax category.
 
 Phase 2c (built 2026-12-10): Bill of Material `/production/boms`, `/production/boms/new`, `/production/boms/:id` (the form while draft or rejected, otherwise the record view with Submit, Approve, Reject, Revise); Order BOMs `/production/order-boms` and `/production/order-boms/:orderId` (key prd.order_bom, new); Production Orders `/production/orders`, `/production/orders/new?orderId=`, `/production/orders/:id` (progress entered on the record); Production Planning `/orders/planning`. The order record shows the planning dates, BOM status and its production orders; the order list has a BOM column. Sidebar group Production (after Orders); Production Planning is in Orders.
 

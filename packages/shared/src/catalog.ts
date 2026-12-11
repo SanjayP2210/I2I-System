@@ -67,6 +67,8 @@ export const MODULES: readonly CatalogModule[] = [
     res('plan', 'Production Planning', ['view', 'edit', 'export', 'print']),
     // Approve releases an order for invoicing; override passes the hard stop with a logged reason (Admin by default).
     res('invoice_clearance', 'Invoice Clearance', ['view', 'create', 'approve', 'override', 'export', 'print']),
+    // Payment received or credit terms met, set on the order by an authorised user until Phase 4 brings receipts.
+    res('payment_status', 'Order Payment Status', ['view', 'edit']),
   ] },
   { key: 'pur', label: 'Purchase', resources: [
     res('shortage', 'Material Shortage List', REPORT),

@@ -16,7 +16,7 @@ describe('permission catalog', () => {
       expect(new Set(keys).size).toBe(keys.length);
       for (const r of m.resources) {
         expect(r.key).toMatch(/^[a-z]+(_[a-z]+)*$/);
-        expect(r.key).not.toMatch(/[^s]s$/); // plural ("users"), but "gate_pass" is fine
+        expect(r.key.replace(/status$/, '')).not.toMatch(/[^s]s$/); // plural ("users"), but "gate_pass" and "payment_status" are fine
         expect(r.actions.length).toBeGreaterThan(0);
         for (const a of r.actions) expect(ACTIONS).toContain(a);
       }
@@ -84,7 +84,13 @@ describe('seeded roles', () => {
   it('gives each role the screens 07_PAGES_AND_ROUTES assigns it, and staff expenses to everyone', () => {
     const has = (role: (typeof ROLE_KEYS)[number], key: string) => defaultRolePermissions(role).includes(key);
     expect(has('sales', 'sal.quotation.create')).toBe(true);
-    expect(has('sales', 'ord.order.create')).toBe(true);
+    // 01 #38: Support books orders, Sales views them, approval needs another user's ord.order.approve.
+    expect(has('sales', 'ord.order.create')).toBe(false);
+    expect(has('sales', 'ord.order.edit')).toBe(false);
+    expect(has('sales', 'ord.order.view')).toBe(true);
+    expect(has('order_control', 'ord.order.create')).toBe(true);
+    expect(has('order_control', 'ord.order.edit')).toBe(true);
+    expect(has('order_control', 'ord.order.approve')).toBe(false);
     expect(has('order_control', 'ord.invoice_clearance.create')).toBe(true);
     expect(has('order_control', 'ord.invoice_clearance.override')).toBe(false);
     expect(has('billing', 'dis.invoice.create')).toBe(true);

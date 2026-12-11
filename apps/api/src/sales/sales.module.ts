@@ -54,6 +54,9 @@ export class ProformasController {
   /** A draft proforma from an accepted quotation. */
   @Post('from-quotation/:quotationId') @RequirePerm('sal.proforma.create')
   fromQuotation(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('quotationId', ParseUUIDPipe) id: string, @Body() d: FromQuotationDto) { return this.svc.proformaFromQuotation(u, ctx, id, d.docDate); }
+  /** A draft proforma from an order of an advance-payment customer (01 #39). */
+  @Post('from-order/:orderId') @RequirePerm('sal.proforma.create')
+  fromOrder(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('orderId', ParseUUIDPipe) id: string, @Body() d: FromQuotationDto) { return this.svc.proformaFromOrder(u, ctx, id, d.docDate); }
 
   @Get() @RequirePerm('sal.proforma.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: SalesListQuery) { return this.svc.list(u, ctx, 'proforma', q); }
   @Get(':id') @RequirePerm('sal.proforma.view') get(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string) { return this.svc.get(u, ctx, 'proforma', id); }

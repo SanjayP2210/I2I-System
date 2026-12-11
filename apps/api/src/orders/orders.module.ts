@@ -4,7 +4,11 @@ import { AuditService } from '../common/audit.service';
 import { AuthUser, Context, CurrentUser, RequirePerm, WorkContext } from '../common/auth';
 import { ExportColumn, exportList, SavedFilterDto, SavedFiltersService } from '../common/list-tools';
 import { MastersModule } from '../masters/masters.module';
-import { ClearanceDto, OrderActDto, OrderDto, OrderListQuery, PlanDatesDto, ReleaseBlockDto, SplitDto, StockBlockDto, StockBlockListQuery, UpdateOrderDto } from './orders.dto';
+import {
+  ClearanceDto, InvoiceClearanceActDto, InvoiceClearanceListQuery, OrderActDto, OrderDto, OrderListQuery, PaymentStatusDto, PlanDatesDto, ReleaseBlockDto, SplitDto, StockBlockDto,
+  StockBlockListQuery, UpdateOrderDto,
+} from './orders.dto';
+import { InvoiceClearanceListener, InvoiceClearanceService } from './invoice-clearance.service';
 import { OrdersService, QuotationHandoff } from './orders.service';
 import { StockService } from './stock.service';
 
@@ -21,7 +25,7 @@ const EXPORT: ExportColumn[] = [
 @ApiTags('orders')
 @Controller('orders')
 export class OrdersController {
-  constructor(private svc: OrdersService, private filters: SavedFiltersService, private audit: AuditService) {}
+  constructor(private svc: OrdersService, private filters: SavedFiltersService, private audit: AuditService, private invClear: InvoiceClearanceService) {}
 
   @Get('export') @RequirePerm('ord.order.export')
   export(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: OrderListQuery) { return exportList(this.audit, u, 'orders', EXPORT, (take) => this.svc.rows(u, ctx, q, take), q); }
@@ -41,6 +45,20 @@ export class OrdersController {
   @Post('stock-blocks/:blockId/release') @HttpCode(200) @RequirePerm('ord.stock_block.edit')
   releaseBlock(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('blockId', ParseUUIDPipe) id: string, @Body() d: ReleaseBlockDto) { return this.svc.releaseBlock(u, ctx, id, d); }
 
+  /** Invoice Clearance (gate 2) worklist: requests of the branch and year's orders, pending by default. */
+  @Get('invoice-clearance') @RequirePerm('ord.invoice_clearance.view')
+  invoiceClearance(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: InvoiceClearanceListQuery) { return this.invClear.list(u, ctx, { ...q, status: q.status ?? 'PENDING' }); }
+  @Get('invoice-clearance/:cid') @RequirePerm('ord.invoice_clearance.view')
+  invoiceClearanceGet(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('cid', ParseUUIDPipe) id: string) { return this.invClear.get(u, ctx, id); }
+  /** Releases the order for invoicing: refused (the hard stop) until the payment rule holds. */
+  @Post('invoice-clearance/:cid/release') @HttpCode(200) @RequirePerm('ord.invoice_clearance.approve')
+  invoiceClearanceRelease(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('cid', ParseUUIDPipe) id: string, @Body() d: InvoiceClearanceActDto) { return this.invClear.release(u, ctx, id, d); }
+  /** Passes the hard stop with a reason, written to sys_override_log. */
+  @Post('invoice-clearance/:cid/override') @HttpCode(200) @RequirePerm('ord.invoice_clearance.override')
+  invoiceClearanceOverride(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('cid', ParseUUIDPipe) id: string, @Body() d: InvoiceClearanceActDto) { return this.invClear.release(u, ctx, id, d, true); }
+  /** Payment received or credit terms met (until Phase 4 receipts). */
+  @Put(':id/payment-status') @RequirePerm('ord.payment_status.edit')
+  paymentStatus(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: PaymentStatusDto) { return this.invClear.setPaymentStatus(u, ctx, id, d); }
   @Get() @RequirePerm('ord.order.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: OrderListQuery) { return this.svc.list(u, ctx, q); }
   @Get(':id') @RequirePerm('ord.order.view') get(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string) { return this.svc.get(u, ctx, id); }
   /** Entered directly: booked at once, waiting for approval. */
@@ -64,8 +82,8 @@ export class OrdersController {
 
 @Module({
   imports: [MastersModule],
-  providers: [OrdersService, StockService, QuotationHandoff, SavedFiltersService],
+  providers: [OrdersService, StockService, QuotationHandoff, SavedFiltersService, InvoiceClearanceService, InvoiceClearanceListener],
   controllers: [OrdersController],
-  exports: [OrdersService, StockService],
+  exports: [OrdersService, StockService, InvoiceClearanceService],
 })
 export class OrdersModule {}

@@ -163,6 +163,7 @@ function RecordView({ kind, doc }: { kind: Kind; doc: SalesDoc }) {
         <Info label="Entered by">{doc.enteredByName ?? '—'}</Info>
         <Info label="Authorised by">{doc.authByName ? `${doc.authByName}, ${formatDateTime(doc.authAt)}` : '—'}</Info>
         {doc.reason && <Info label={doc.status === 'RJ' ? 'Rejected because' : doc.status === 'CN' ? 'Cancelled because' : 'Remarks'}>{doc.reason}</Info>}
+        {kind === 'proforma' && doc.order && <Info label="Order"><Link className="underline" to={`/orders/${doc.order.id}`}>{doc.order.docNo}</Link></Info>}
         {kind === 'proforma' && doc.quotation && <Info label="Quotation"><Link className="underline" to={`/sales/quotations/${doc.quotation.id}`}>{doc.quotation.docNo}</Link></Info>}
         {kind === 'quotation' && !!doc.proformas?.length && (
           <Info label="Proformas">{doc.proformas.map((p) => <Link key={p.id} className="mr-2 underline" to={`/sales/proformas/${p.id}`}>{p.docNo}</Link>)}</Info>

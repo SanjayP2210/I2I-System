@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { api, errorText, qs } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
-import { AuditRow, Page } from '@/lib/types';
+import { AuditRow, OverrideRow, Page } from '@/lib/types';
 import { Alert, Badge, Button, Field, Input, PageHeader, Select } from '@/components/ui';
 
 const PAGE_SIZE = 50;
@@ -16,7 +16,24 @@ const tone = (a: string) => (a === 'DELETE' || a === 'OVERRIDE' ? 'danger' : a =
 const dayStart = (d: string) => (d ? new Date(`${d}T00:00:00`).toISOString() : undefined);
 const dayEnd = (d: string) => (d ? new Date(`${d}T23:59:59.999`).toISOString() : undefined);
 
+/** /admin/audit: the audit log, and (?view=overrides) the override log: every rule passed by an override, with its reason. */
 export default function Audit() {
+  const [params, setParams] = useSearchParams();
+  const view = params.get('view') === 'overrides' ? 'overrides' : 'changes';
+  const tabs = (
+    <div role="tablist" aria-label="Audit views" className="mb-3 flex gap-1 border-b border-border">
+      {([['changes', 'All changes'], ['overrides', 'Overrides']] as const).map(([k, label]) => (
+        <button key={k} type="button" role="tab" aria-selected={view === k}
+          className={`-mb-px border-b-2 px-3 py-2 text-sm ${view === k ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+          onClick={() => setParams(k === 'overrides' ? { view: k } : {}, { replace: true })}>{label}</button>
+      ))}
+    </div>
+  );
+  if (view === 'overrides') return <><PageHeader title="Audit Log" description="Every hard stop passed by an override: who, when, which document and why." />{tabs}<Overrides /></>;
+  return <><Changes tabs={tabs} /></>;
+}
+
+function Changes({ tabs }: { tabs: React.ReactNode }) {
   const [params, setParams] = useSearchParams();
   const f = { entity: params.get('entity') ?? '', action: params.get('action') ?? '', from: params.get('from') ?? '', to: params.get('to') ?? '' };
   const page = Math.max(1, Number(params.get('page') ?? 1) || 1);
@@ -39,6 +56,7 @@ export default function Audit() {
   return (
     <>
       <PageHeader title="Audit Log" description="Who changed what, and when. Fields hidden from your role are left out." />
+      {tabs}
       <div className="mb-3 grid gap-3 sm:grid-cols-4">
         <Field label="Record type" htmlFor="entity">
           <Select id="entity" value={f.entity} onChange={(e) => set('entity', e.target.value)}>
@@ -99,6 +117,57 @@ export default function Audit() {
               <Button variant="ghost" size="sm" aria-label="Previous page" disabled={page <= 1} onClick={() => set('page', String(page - 1))}><ChevronLeft className="h-4 w-4" /></Button>
               <span>Page {page} of {pages}</span>
               <Button variant="ghost" size="sm" aria-label="Next page" disabled={page >= pages} onClick={() => set('page', String(page + 1))}><ChevronRight className="h-4 w-4" /></Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function Overrides() {
+  const [params, setParams] = useSearchParams();
+  const page = Math.max(1, Number(params.get('page') ?? 1) || 1);
+  const [q, setQ] = useState(params.get('q') ?? '');
+  const log = useQuery({
+    queryKey: ['audit', 'overrides', params.get('q') ?? '', page],
+    queryFn: () => api<Page<OverrideRow>>('/audit/overrides' + qs({ q: params.get('q') ?? undefined, page, pageSize: PAGE_SIZE })),
+    placeholderData: keepPreviousData,
+  });
+  const go = (next: Record<string, string>) => setParams({ view: 'overrides', ...next }, { replace: true });
+  const total = log.data?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  return (
+    <>
+      <form className="mb-3 flex max-w-md gap-2" onSubmit={(e) => { e.preventDefault(); go(q.trim() ? { q: q.trim() } : {}); }}>
+        <Input aria-label="Search document number or reason" placeholder="Search document number or reason" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Button type="submit" variant="secondary">Search</Button>
+      </form>
+      {log.error ? <Alert>{errorText(log.error)}</Alert> : (
+        <div className="overflow-hidden rounded-lg border border-border bg-background">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
+              <tr><th className="px-3 py-2">When</th><th className="px-3 py-2">By</th><th className="px-3 py-2">Rule</th><th className="px-3 py-2">Document</th><th className="px-3 py-2">Reason</th></tr>
+            </thead>
+            <tbody>
+              {log.data?.items.map((r) => (
+                <tr key={r.id} className="border-t border-border">
+                  <td className="whitespace-nowrap px-3 py-2 tabular-nums">{formatDateTime(r.at)}</td>
+                  <td className="px-3 py-2">{r.approver ?? '—'}</td>
+                  <td className="px-3 py-2"><Badge tone="danger">{r.rule.replace(/_/g, ' ')}</Badge></td>
+                  <td className="px-3 py-2 font-mono text-xs">{r.docNo ?? r.entityId.slice(0, 8)}</td>
+                  <td className="px-3 py-2">{r.reason}</td>
+                </tr>
+              ))}
+              {!log.data?.items.length && <tr><td colSpan={5} className="px-3 py-8 text-center text-muted-foreground">{log.isLoading ? 'Loading…' : 'No overrides.'}</td></tr>}
+            </tbody>
+          </table>
+          <div className="flex items-center justify-between border-t border-border px-3 py-2 text-sm text-muted-foreground">
+            <span>{total} overrides</span>
+            <div className="flex items-center gap-1">
+              <Button variant="ghost" size="sm" aria-label="Previous page" disabled={page <= 1} onClick={() => go({ ...(params.get('q') ? { q: params.get('q')! } : {}), page: String(page - 1) })}><ChevronLeft className="h-4 w-4" /></Button>
+              <span>Page {page} of {pages}</span>
+              <Button variant="ghost" size="sm" aria-label="Next page" disabled={page >= pages} onClick={() => go({ ...(params.get('q') ? { q: params.get('q')! } : {}), page: String(page + 1) })}><ChevronRight className="h-4 w-4" /></Button>
             </div>
           </div>
         </div>

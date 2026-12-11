@@ -34,6 +34,14 @@ describe('navigation', () => {
     expect(icons.every(Boolean)).toBe(true);
     expect(new Set(icons).size).toBe(icons.length);
   });
+  it('slice 2d-1: Invoice Clearance under Orders and Invoices under Dispatch, each behind its own view right', () => {
+    const billing = { isAdmin: false, permissions: ['dis.invoice.view', 'dis.invoice.create'], hiddenFields: [] };
+    expect(visibleNav(billing).map((g) => [g.label, g.items.map((i) => i.path)])).toEqual([['Dispatch', ['/dispatch/invoices']]]);
+    const control = { isAdmin: false, permissions: ['ord.invoice_clearance.view'], hiddenFields: [] };
+    expect(visibleNav(control).map((g) => [g.label, g.items.map((i) => i.path)])).toEqual([['Orders', ['/orders/invoice-clearance']]]);
+    expect(navItemFor('/orders/invoice-clearance/abc')?.label).toBe('Invoice Clearance');
+    expect(navItemFor('/dispatch/invoices/new')?.label).toBe('Invoices');
+  });
   it('shows only permitted pages and drops empty groups', () => {
     const groups = visibleNav(clerk);
     expect(groups.map((g) => g.label)).toEqual(['Masters']);
@@ -43,7 +51,7 @@ describe('navigation', () => {
     const order = NAV.map((g) => CLUSTERS.indexOf(g.label));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(NAV.map((g) => g.label)).toEqual(['Sales', 'Orders', 'Production', 'Accounts', 'Masters', 'System']);
+    expect(NAV.map((g) => g.label)).toEqual(['Sales', 'Orders', 'Production', 'Dispatch', 'Accounts', 'Masters', 'System']);
     expect(NAV.find((g) => g.label === 'Accounts')!.items.map((i) => i.path)).toEqual(['/masters/ledgers', '/masters/currencies', '/masters/payment-terms']);
     expect(NAV.find((g) => g.label === 'Production')!.items.map((i) => i.path)).toEqual(['/production/boms', '/production/order-boms', '/production/orders']);
   });

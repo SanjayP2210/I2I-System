@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import {
-  docTotals, lineTotals, SALES_DOCS, SalesAction, salesActionRefusal, SalesDocKind, SalesDocStatus, withRevision,
+  docTotals, lineTotals, proformaFromOrderRefusal, SALES_DOCS, SalesAction, salesActionRefusal, SalesDocKind, SalesDocStatus, withRevision,
 } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
@@ -101,7 +101,7 @@ export class SalesDocsService {
         lines: { include: LINE_INCLUDE, orderBy: { seq: 'asc' } },
         ...(kind === 'quotation'
           ? { quoteBy: { select: { id: true, fullName: true } }, proformas: { select: { id: true, docNo: true, status: true }, orderBy: { docNo: 'asc' } } }
-          : { quotation: { select: { id: true, docNo: true, revision: true } } }),
+          : { quotation: { select: { id: true, docNo: true, revision: true } }, order: { select: { id: true, docNo: true, status: true } } }),
       },
     });
     const ids = [row.enteredBy, row.authBy].filter(Boolean) as string[];
@@ -186,7 +186,7 @@ export class SalesDocsService {
     return this.prisma.$transaction(async (tx) => {
       const before = await this.load(tx, u, ctx, kind, id);
       this.refuseUnless(kind, before, 'edit');
-      if (kind === 'proforma' && dto.partyId !== before.partyId) throw fail('PARTY_FIXED', 'A proforma keeps the party of its quotation');
+      if (kind === 'proforma' && dto.partyId !== before.partyId) throw fail('PARTY_FIXED', 'A proforma keeps the party of its quotation or order');
       const { data, lines: ls } = await this.prepare(tx, u, ctx, kind, dto);
       const res = await header(tx, kind).updateMany({
         where: { id, tenantId: u.tenantId, rowVersion, status: before.status },
@@ -291,5 +291,29 @@ export class SalesDocsService {
     const costs = await this.prisma.quotationLine.findMany({ where: { docId: quotationId }, orderBy: { seq: 'asc' }, select: { costPrice: true } });
     dto.lines.forEach((l, i) => (l.costPrice = num(costs[i]?.costPrice)));
     return this.create(u, ctx, 'proforma', dto, { quotationId });
+  }
+
+  /**
+   * A proforma from an order of an advance-payment customer (01 #39), so the customer can pay before invoicing: a
+   * draft with the same PRO numbering and approval as one from a quotation. It copies the order's party, terms, PO and
+   * lines (quantities, rates, discounts); the GST rate is the one in force on the proforma's date. The order must be
+   * in the request's branch and the user's Sales scope.
+   */
+  async proformaFromOrder(u: AuthUser, ctx: WorkContext, orderId: string, docDate?: string) {
+    const scope = await scopeUserIds(this.prisma, u);
+    const o = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId: u.tenantId, branchId: ctx.branchId, ...(scope ? { party: { marketingUserId: { in: scope } } } : {}) },
+      include: { lines: { orderBy: { seq: 'asc' } } },
+    });
+    if (!o) throw new NotFoundException('Order not found');
+    const why = proformaFromOrderRefusal({ status: o.status, creditDays: o.creditDays, advancePct: num(o.advancePct) });
+    if (why) throw fail(why.code, why.message);
+    const dto: SalesDocDto = {
+      docDate: docDate ?? new Date().toISOString().slice(0, 10), partyId: o.partyId,
+      paymentTermId: o.paymentTermId ?? undefined, terms: o.terms as unknown as SalesDocDto['terms'], notes: o.notes ?? undefined,
+      poNo: o.poNo ?? undefined, poDate: o.poDate ? o.poDate.toISOString().slice(0, 10) : undefined,
+      lines: o.lines.map((l) => ({ itemId: l.itemId, qty: num(l.qty), listRate: num(l.listRate), discPct: num(l.discPct), description: l.description ?? undefined, costPrice: num(l.costPrice) })),
+    };
+    return this.create(u, ctx, 'proforma', dto, { orderId });
   }
 }

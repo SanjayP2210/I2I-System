@@ -121,19 +121,23 @@ Use a private browser window for each extra user you sign in as at the same time
 
 ## (f) Orders, clearance, stock block, hold and cancel
 
+Support (order control, ctrl1) books and edits orders; Sales only views them; the Owner approves them (01 #38).
+
 | # | Sign in as | Page / route | Do | Expected | State |
 |---|---|---|---|---|---|
-| f1 | sales1 | Orders `/orders` | Open the draft order from e10 | Customer, lines and terms copied from the quotation | Built |
-| f2 | sales1 | The order | Enter customer PO `PO-SAMPLE-01` and a delivery date; Book order | Number `DMO/HO/OP/00001/<FY>`, status Booked | Built |
-| f3 | ctrl1 | My work | Approve the order | Authorised | Built |
-| f4 | sales1 | Orders, New | Direct entry: C-PINK, PMP-5HP qty 4, PO and delivery date; Save and send for approval | Booked; ctrl1 approves it | Built |
-| f5 | sales1 | f4's order | Split order: move 2 of 4 to a child | Child order `<parent>-1` with the same customer, PO and terms | Built |
+| f0 | sales1 | Orders `/orders` | Open the list, then look for New | Orders of sales1's parties are listed; no New button, and the order record has no Save or Book | Built |
+| f1 | ctrl1 | Orders `/orders` | Open the draft order from e10 | Customer, lines and terms copied from the quotation | Built |
+| f2 | ctrl1 | The order | Enter customer PO `PO-SAMPLE-01` and a delivery date; Book order | Number `DMO/HO/OP/00001/<FY>`, status Booked | Built |
+| f3 | owner1 | My work | Approve the order | Authorised (ctrl1 booked it, so ctrl1 cannot approve it) | Built |
+| f4 | ctrl1 | Orders, New | Direct entry: C-PINK, PMP-5HP qty 4, PO and delivery date; Save and send for approval | Booked; owner1 approves it | Built |
+| f5 | ctrl1 | f4's order | Split order: move 2 of 4 to a child | Child order `<parent>-1` with the same customer, PO and terms | Built |
 | f6 | ctrl1 | Order Clearance `/orders/clearance` | Open f1's order, Clear order with advance received below the ADV30 advance | Refused: the advance received must cover the order advance | Built |
 | f7 | ctrl1 | Same | Enter the full advance; Clear order | Cleared with amount, user and time; Split is no longer offered | Built |
 | f8 | ctrl1 | The order, Stock block `/orders/stock-block` | Block stock on a line | Refused: no free stock. Stock is zero until the Phase 3 stock ledger exists | Partly |
-| f9 | sales1 | f4's child order | Put on hold with reason "Customer asked to wait" | Status Hold; Release hold brings it back | Built |
+| f9 | ctrl1 | f4's child order | Put on hold with reason "Customer asked to wait" | Status Hold; Release hold brings it back | Built |
 | f10 | ctrl1 | f4's child order | Cancel order with reason "Customer dropped the extra pumps" | Status Cancelled; a cancel without a reason is refused | Built |
 | f11 | ctrl1 | f1's order | Move to planning | Allowed only after clearance (f7) | Built |
+| f12 | sales1 | f4's order (advance customer C-PINK) | Raise proforma | Draft proforma `DMO/HO/PRO/<n>/<FY>` with the order's lines and PO; same approval as one from a quotation (01 #39). Not offered for a credit order with no advance | Built |
 
 ## (g) BOM, planning and production
 
@@ -153,11 +157,16 @@ Merged to `main` (PR #9). Run `npm run db:migrate` before the seed so the two ma
 
 | # | Sign in as | Page / route | Do | Expected | State |
 |---|---|---|---|---|---|
-| h1 | ctrl1 | Invoice Clearance `/orders/invoice-clearance` | Release f1's order | | Not built yet |
-| h2 | admin | Invoice Clearance | Override the hard stop with a reason | Override log entry | Not built yet |
-| h3 | billing1 | Invoice Entry `/dispatch/invoices` | Invoice the order from HO, then from WK | Both from the one INV series of 24AAACD1111A1Z5 | Not built yet |
-| h4 | billing1 | Dispatch Challan `/dispatch/challans` | Challan before invoice | | Not built yet |
-| h5 | billing1 | Invoice | E-invoice job status | | Not built yet |
+| h1 | ctrl1 | Invoice Clearance `/orders/invoice-clearance` | Open f1's order; Release for invoicing | Refused while the payment is pending: "Advance client: the payment is not confirmed as received" | Built |
+| h2 | accts1 | The same record | Mark payment: Payment received, remarks "Sample cheque 000123"; Save | Payment status Payment received, with time and remarks (01 #40: the source until Phase 4 receipts) | Built |
+| h3 | ctrl1 | The same record | Release for invoicing | Released | Built |
+| h4 | admin | Invoice Clearance, f4's order | Override with reason "Owner approved against a cheque" | Released by override; listed under Audit Log, Overrides | Built |
+| h5 | billing1 | Invoices `/dispatch/invoices`, New | Pick f1's order; type GST Tax Invoice; Save draft; Submit for approval | Draft without a number, then Submitted; lines show the tax category | Built |
+| h6 | owner1 | The invoice | Approve and issue | Number `INV/<FY>/0001` from the GSTIN's series; order Part Execute or Executed | Built |
+| h7 | billing1 | Invoices, New, from WK | Invoice f4's order | Next number of the same INV series (HO and WK share 24AAACD1111A1Z5) | Built |
+| h8 | admin | HSN `/masters/hsn` and Item Master | Set an HSN code to Exempt, or an item's tax category to Nil rated; invoice it | The line carries 0% GST and its value shows apart from the taxable value (01 #41) | Built |
+| h9 | billing1 | Dispatch Challan `/dispatch/challans` | Challan before invoice | | Not built yet |
+| h10 | billing1 | Invoice | E-invoice job status | | Not built yet |
 
 ## (i) Work lists, audit, filters and export
 
@@ -165,7 +174,7 @@ Merged to `main` (PR #9). Run `npm run db:migrate` before the seed so the two ma
 |---|---|---|---|---|---|
 | i1 | ctrl1 | My work `/my-work` | Open | Waiting items grouped by type, oldest first, with age | Partly (no escalation) |
 | i2 | owner1 | Pending Approvals `/masters/approvals` | Open | Only the master lists owner1 may approve | Built |
-| i3 | admin | Audit Log `/admin/audit` | Filter by user sales1, then by entity order | Creates, edits, submits, approvals, refused status changes (STATUS_REFUSED), with who and when | Partly (no override log, no reason column) |
+| i3 | admin | Audit Log `/admin/audit` | Filter by user sales1, then by entity order | Creates, edits, submits, approvals, refused status changes (STATUS_REFUSED), with who and when | Partly (override log under the Overrides tab; no reason column) |
 | i4 | admin | Party Master | Filter Type Customer, Active; Save filter "Active customers"; clear; pick it from Saved filters | The filter comes back | Built |
 | i5 | admin | Orders `/orders` | Filter status Authorised; Export | .xlsx of the filtered orders | Built |
 

@@ -2,7 +2,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsPositive, IsString, IsUUID, Max, MaxLength, Min, ValidateNested,
 } from 'class-validator';
-import { BUSINESS_TERM_TYPES, ORDER_STATUSES, ORDER_TYPE_CODES } from '@erp/shared';
+import { BUSINESS_TERM_TYPES, ORDER_STATUSES, ORDER_TYPE_CODES, PAYMENT_STATUS_CODES, PaymentStatus } from '@erp/shared';
 import { ListQuery } from '../common/list';
 
 export class OrderLineDto {
@@ -110,4 +110,23 @@ export class PlanDatesDto {
 export class StockBlockListQuery extends ListQuery {
   @IsOptional() @IsIn(['ACTIVE', 'RELEASED']) status?: string;
   @IsOptional() @IsUUID() orderId?: string;
+}
+
+/** Payment status of an order (until Phase 4 receipts), set by a user with ord.payment_status.edit. */
+export class PaymentStatusDto {
+  @IsInt() rowVersion: number;
+  @IsIn(PAYMENT_STATUS_CODES) paymentStatus: PaymentStatus;
+  @IsOptional() @IsString() @MaxLength(500) remarks?: string;
+}
+
+/** Release or override of an Invoice Clearance request; the override needs a reason. */
+export class InvoiceClearanceActDto {
+  @IsInt() rowVersion: number;
+  @IsOptional() @IsString() @MaxLength(500) reason?: string;
+  @IsOptional() @IsString() @MaxLength(500) remarks?: string;
+}
+
+export class InvoiceClearanceListQuery extends ListQuery {
+  /** PENDING (default on the worklist), RELEASED (released or overridden) or OVERRIDDEN. */
+  @IsOptional() @IsIn(['PENDING', 'RELEASED', 'OVERRIDDEN']) status?: 'PENDING' | 'RELEASED' | 'OVERRIDDEN';
 }

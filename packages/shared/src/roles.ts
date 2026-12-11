@@ -14,8 +14,8 @@ export const ADMIN_ROLE: RoleKey = 'admin';
 export const SEEDED_ROLES: Readonly<Record<RoleKey, { name: string; description: string }>> = {
   admin: { name: 'Admin', description: 'Company, users, roles, masters and audit' },
   owner: { name: 'Owner / Management', description: 'Reports, dashboard and high-value approvals' },
-  sales: { name: 'Sales', description: 'Inquiries, quotations, order entry and party view' },
-  order_control: { name: 'Order control and planning', description: 'Order clearance, stock block, planning and invoice clearance' },
+  sales: { name: 'Sales', description: 'Inquiries, quotations, proformas, order view and party view' },
+  order_control: { name: 'Order control and planning', description: 'Order booking, order clearance, stock block, planning and invoice clearance' },
   design: { name: 'Design and BOM', description: 'Part codes and bills of material' },
   production: { name: 'Production', description: 'Production orders, indents for customised parts, inspection' },
   purchase: { name: 'Purchase', description: 'Shortage, indents and purchase orders' },
@@ -49,11 +49,13 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'sal.visit': ['sales'],
   'sal.quotation': ['sales'],
   'sal.proforma': ['sales'],
-  'ord.order': ['sales', 'order_control'],
+  // Support (order control) books and edits orders; Sales views them (01 #38). Approval stays with another user.
+  'ord.order': ['order_control'],
   'ord.clearance': ['order_control'],
   'ord.stock_block': ['order_control'],
   'ord.plan': ['order_control'],
   'ord.invoice_clearance': ['order_control'],
+  'ord.payment_status': ['accounts'],
   'pur.shortage': ['purchase'],
   'pur.indent': ['purchase', 'production'],
   'pur.po': ['purchase'],
@@ -90,6 +92,7 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
  * HSN codes, a Party form the cities and payment terms, a Godown pick list the godowns.
  */
 const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
+  'ord.order': ['sales'],
   'mst.geography': ['sales', 'accounts', 'purchase'],
   'mst.currency': ['sales', 'purchase'],
   'mst.payment_term': ['sales', 'purchase'],

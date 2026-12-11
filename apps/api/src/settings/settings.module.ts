@@ -29,6 +29,8 @@ class SettingsDto {
   @IsOptional() @IsInt() @Min(8) @Max(64) passwordMinLength?: number;
   @IsOptional() @IsInt() @Min(3) @Max(20) loginMaxFailures?: number;
   @IsOptional() @IsInt() @Min(1) @Max(1440) loginLockMinutes?: number;
+  /** Round invoice totals to the nearest rupee (round-off shown on the invoice). */
+  @IsOptional() @IsBoolean() invoiceRoundOff?: boolean;
   /** The rowVersion the client loaded; a mismatch means someone else saved first (409). */
   @IsInt() rowVersion: number;
 }
