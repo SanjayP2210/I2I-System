@@ -2,7 +2,7 @@
 
 A step-by-step walk through every screen built so far, in the order of the business flow. It uses only the invented data loaded by `npm run seed:demo`. Do not test on a client's data.
 
-**Build state** (from `15_CURRENT_STATUS.md`, 2026-12-10): **Built** = works as described; **Partly** = the page exists but a listed part is missing; **Not built** = skip the step. Slice 2c (BOM, planning, production order) is merged. Slice 2d (invoice clearance, invoice, challan, e-invoice) is not built.
+**Build state** (from `15_CURRENT_STATUS.md`, 2026-12-11, Phase 2 close-out): **Built** = works as described; **Partly** = the page exists but a listed part is missing; **Not built** = skip the step. All of Phase 2 is built: quotation to invoice, with challan, dispatch serials, e-invoice through the test GSP (FAKE; no real GSP yet), global search and Ctrl+K. The demo of the whole path on this data is `DEMO_PHASE2.md`.
 
 ## 0. Set up
 
@@ -161,12 +161,18 @@ Merged to `main` (PR #9). Run `npm run db:migrate` before the seed so the two ma
 | h2 | accts1 | The same record | Mark payment: Payment received, remarks "Sample cheque 000123"; Save | Payment status Payment received, with time and remarks (01 #40: the source until Phase 4 receipts) | Built |
 | h3 | ctrl1 | The same record | Release for invoicing | Released | Built |
 | h4 | admin | Invoice Clearance, f4's order | Override with reason "Owner approved against a cheque" | Released by override; listed under Audit Log, Overrides | Built |
-| h5 | billing1 | Invoices `/dispatch/invoices`, New | Pick f1's order; type GST Tax Invoice; Save draft; Submit for approval | Draft without a number, then Submitted; lines show the tax category | Built |
-| h6 | owner1 | The invoice | Approve and issue | Number `INV/<FY>/0001` from the GSTIN's series; order Part Execute or Executed | Built |
+| h5 | billing1 | Invoices `/dispatch/invoices`, New | Pick f1's order; type GST Tax Invoice; quantity 1 of the 2 PMP-5HP (the other goes on the challan at h11); Save draft; Submit for approval | Draft without a number, then Submitted; lines show the tax category | Built |
+| h6 | owner1 | The invoice | Approve and issue | Number `INV/<FY>/0001` from the GSTIN's series; order stays Part Execute (one pump left) | Built |
 | h7 | billing1 | Invoices, New, from WK | Invoice f4's order | Next number of the same INV series (HO and WK share 24AAACD1111A1Z5) | Built |
 | h8 | admin | HSN `/masters/hsn` and Item Master | Set an HSN code to Exempt, or an item's tax category to Nil rated; invoice it | The line carries 0% GST and its value shows apart from the taxable value (01 #41) | Built |
-| h9 | billing1 | Dispatch Challan `/dispatch/challans` | Challan before invoice | | Not built yet |
-| h10 | billing1 | Invoice | E-invoice job status | | Not built yet |
+| h9 | admin | Settings `/admin/settings` | Tick "Delivery challan required before invoice"; GSP provider FAKE (test), GSP username `sample-gsp-user`, tick "Generate e-invoices through the GSP"; Save settings. Then GSP password `Sample-Gsp-Pass-1`, Save credentials | Settings saved; the password field empties and shows "Saved (hidden)"; the password is never shown or written to the audit log | Built |
+| h10 | billing1 | Invoices, New | Pick f1's order (one pump left) without a challan; Save draft | Refused: a challan is required before the invoice (the setting at h9) | Built |
+| h11 | billing1 | Dispatch Challans `/dispatch/challans` | In "Ready to dispatch", Make challan for f1's order | A draft challan with everything not yet invoiced or on a live challan; no number yet | Built |
+| h12 | billing1 | The challan | Serial numbers for line 1: `DMO-SN-0001`; Save serial numbers; Submit for approval | The serial shows in capitals; the same serial on another live challan of the same item is refused; status Submitted | Built |
+| h13 | owner1 | The challan | Approve and issue; then Make invoice | Number `DMO/DC/00001/<FY>`; one click makes the draft invoice with the challan's lines and serials | Built |
+| h14 | billing1, then owner1 | The invoice | Submit; owner1 Approve and issue | `INV/<FY>/<n>`; the E-invoice panel shows the job, then "IRN generated" with IRN, acknowledgement and e-way bill (FAKE provider; no Redis needed: the job runs in-process); the order is Executed once every line is invoiced | Built (test GSP only) |
+| h15 | admin | Settings, then a new invoice | GSP provider FAKE_FAIL; issue an invoice | The job retries, then fails; the invoice stays issued and is listed in Pending IRN `/dispatch/einvoice/pending`, with Retry | Built |
+| h16 | billing1 | Dispatch Serial Numbers `/dispatch/serials` | Search `DMO-SN` | The serial with its challan and invoice; cancelling the challan before its invoice releases it | Built |
 
 ## (i) Work lists, audit, filters and export
 
@@ -177,6 +183,10 @@ Merged to `main` (PR #9). Run `npm run db:migrate` before the seed so the two ma
 | i3 | admin | Audit Log `/admin/audit` | Filter by user sales1, then by entity order | Creates, edits, submits, approvals, refused status changes (STATUS_REFUSED), with who and when | Partly (override log under the Overrides tab; no reason column) |
 | i4 | admin | Party Master | Filter Type Customer, Active; Save filter "Active customers"; clear; pick it from Saved filters | The filter comes back | Built |
 | i5 | admin | Orders `/orders` | Filter status Authorised; Export | .xlsx of the filtered orders | Built |
+| i6 | admin, branch HO | Any page: Ctrl+K | Type `C-AGRO`, then the invoice number from h14 | Pages first, then records: the party, its quotations, orders, challans and invoices of HO and this year (3 per type); Enter on a record opens it; the last row "See all results" opens `/search` | Built |
+| i7 | admin | Search `/search?q=Agro` | Read the groups; then change the branch to WK (sidebar footer) and search again | Grouped by type with number, party, date and status; HO documents are not listed under WK (branch and year scope) | Built |
+| i8 | sales2 | Search `/search?q=C-AGRO` | | Nothing: C-AGRO is sales1's party (Sales scope). `/search?q=C-CITY` lists C-CITY and its documents | Built |
+| i9 | qc1 | Ctrl+K, type a DMO order number | | No record: QC has no view right on orders; only pages it may open | Built |
 
 ## Tenant isolation
 
@@ -185,6 +195,7 @@ Merged to `main` (PR #9). Run `npm run db:migrate` before the seed so the two ma
 | t1 | `admin` of company `DMO2` | Open Party Master, Item Master, Users, Orders | Only OTHER-C1 and the DMO2 admin; none of DMO's parties, items, users or documents | Built |
 | t2 | `admin` of `DMO` | Search parties for OTHER-C1 | Not found | Built |
 | t3 | `admin` of `DMO2` | Open a DMO order by pasting its address `/orders/<id>` | Not found | Built |
+| t4 | `admin` of `DMO2` | Search `/search?q=C-AGRO` and a DMO invoice number | Nothing found | Built |
 
 ## Permission checks
 
@@ -231,8 +242,10 @@ Merged to `main` (PR #9). Run `npm run db:migrate` before the seed so the two ma
 | f8 | Stock block | Partly | | |
 | f9, f10 | Hold and cancel with reason | Built | | |
 | g1 to g7 | BOM, order BOM, planning, production order | Built | | |
-| h1 to h5 | Invoice clearance, invoice, challan, e-invoice | Not built | | |
+| h1 to h8 | Invoice clearance, override, invoice, tax category | Built | | |
+| h9 to h16 | Challan, serials, e-invoice (test GSP), Pending IRN | Built (no real GSP) | | |
 | i1 to i5 | My work, Pending Approvals, Audit Log, saved filters, export | Built / Partly | | |
-| t1 to t3 | Tenant isolation | Built | | |
+| i6 to i9 | Ctrl+K and global search, scoped | Built | | |
+| t1 to t4 | Tenant isolation | Built | | |
 | p1 to p4 | Permission checks | Built | | |
 | hf1 to hf4 | Hidden fields | Built | | |
