@@ -159,7 +159,9 @@ export const DEMO_GRANTS: Partial<Record<RoleKey, { key: string; limit?: number 
   order_control: [
     { key: 'sal.quotation.view' }, { key: 'sal.quotation.approve', limit: DEMO_CONTROL_LIMIT },
     { key: 'sal.proforma.view' }, { key: 'sal.proforma.approve', limit: DEMO_CONTROL_LIMIT },
-    { key: 'ord.order.view' }, { key: 'ord.order.approve', limit: DEMO_CONTROL_LIMIT }, { key: 'ord.order.cancel' },
+    // 01 #38: order control books orders, so it does not approve them (the Owner does); it cancels them and releases
+    // them at Invoice Clearance (gate 2).
+    { key: 'ord.order.cancel' }, { key: 'ord.invoice_clearance.approve' },
     { key: 'prd.order.view' }, { key: 'prd.order.approve', limit: 2000000 },
   ],
   owner: [
@@ -169,6 +171,7 @@ export const DEMO_GRANTS: Partial<Record<RoleKey, { key: string; limit?: number 
     { key: 'mst.party.view' }, { key: 'mst.party.approve', limit: null },
     { key: 'mst.item.view' }, { key: 'mst.item.approve', limit: null },
     { key: 'mst.ledger.view' }, { key: 'mst.ledger.approve', limit: null },
+    { key: 'dis.invoice.view' }, { key: 'dis.invoice.approve', limit: null },
   ],
 };
 
@@ -178,8 +181,8 @@ export const DEMO_APPROVAL_RULES: readonly { docType: string; step: number; min:
   { docType: 'sal.quotation', step: 1, min: DEMO_CONTROL_LIMIT + 0.01, max: null, role: 'owner' },
   { docType: 'sal.proforma', step: 1, min: 0, max: DEMO_CONTROL_LIMIT, role: 'order_control' },
   { docType: 'sal.proforma', step: 1, min: DEMO_CONTROL_LIMIT + 0.01, max: null, role: 'owner' },
-  { docType: 'ord.order', step: 1, min: 0, max: DEMO_CONTROL_LIMIT, role: 'order_control' },
-  { docType: 'ord.order', step: 1, min: DEMO_CONTROL_LIMIT + 0.01, max: null, role: 'owner' },
+  { docType: 'ord.order', step: 1, min: 0, max: null, role: 'owner' },
+  { docType: 'dis.invoice', step: 1, min: 0, max: null, role: 'owner' },
   { docType: 'mst.party', step: 1, min: 0, max: null, role: 'owner' },
   { docType: 'mst.item', step: 1, min: 0, max: null, role: 'owner' },
   { docType: 'mst.ledger', step: 1, min: 0, max: null, role: 'owner' },

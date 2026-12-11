@@ -147,19 +147,19 @@ Which Master pages (Email Bulk, SMS, Suggestion Box, Screen Marquee) are still u
 #### 7.5 Suggested next step
 
 
-## Assumed by the build, owner to confirm
+## Assumed by the build, accepted for now (01 #42)
 
-The code already answers these open questions (audit of 2026-12-11, code on main at PR #9). Each answer is an assumption until the owner confirms it; a different answer means a code change.
+The code already answers these open questions (audit of 2026-12-11, code on main at PR #9). The owner accepted them for now on 2026-12-11 (01 #42); a different answer later means a code change. Two rows were replaced by owner decisions: who books orders (01 #38) and when a proforma is raised (01 #39).
 
 | Open question | Assumed answer in the build | Implemented in |
 |---|---|---|
-| Who moves an order from Booked to Authorised, and does Support or Sales do the booking? (6) | Whoever enters the order books it (ord.order.edit); an approver with ord.order.approve, never the maker, authorises it through ApprovalService and the Approval Rules | `apps/api/src/orders/orders.service.ts`, `packages/shared/src/orders.ts`, `apps/api/src/workflow/approval.service.ts` |
+| Who moves an order from Booked to Authorised, and does Support or Sales do the booking? (6) | **Resolved (01 #38):** Support books and edits orders, Sales views them; an approver with ord.order.approve, never the maker, authorises it through ApprovalService and the Approval Rules | `apps/api/src/orders/orders.service.ts`, `packages/shared/src/orders.ts`, `apps/api/src/workflow/approval.service.ts` |
 | When is Hold used, and who releases it? (6) | Hold an order to change it or stop it, with a reason; any user with ord.order.edit releases it; an order held before authorisation is authorised by approval instead | `packages/shared/src/orders.ts` (ORDER_REASON_ACTIONS, ORDER_ACTION_TARGET), `apps/api/src/orders/orders.service.ts` |
 | Does Order Clearance create the clearance for production or for invoicing? (6) | For production: planning and production orders are refused until the order is cleared (gate 1). Invoice clearance is a separate step, not built yet | `apps/api/src/orders/orders.service.ts`, `apps/api/src/production/prod-order.service.ts` (GATE_REFUSED) |
 | How is a split order handled when 10 items must become two orders? (6) | Split makes linked child orders numbered `<parent>-n`, each with the lines moved to it | `apps/api/src/orders/orders.service.ts` (split, `childOrderNo`) |
 | What do Finish and Cancel do to the production order? (6) | Cancel only before anything is produced (with a reason); after progress it is refused. Stock already issued: not built (no stock ledger until Phase 3) | `packages/shared/src/production.ts` (production order action rules) |
 | Which of the 14 order types are still used? (6) | All 14 are kept | `packages/shared/src/orders.ts` (ORDER_TYPES) |
-| When is Gen ProInvoice used? (6) | A proforma is raised only from a quotation the customer has accepted, for any order that needs one | `apps/api/src/sales/sales-docs.service.ts` (QUOTATION_NOT_ACCEPTED) |
+| When is Gen ProInvoice used? (6) | **Resolved (01 #39):** from an accepted quotation, or from an order of an advance-payment customer; same numbering and approval | `apps/api/src/sales/sales-docs.service.ts` (QUOTATION_NOT_ACCEPTED) |
 | Part code naming rule (group, type, year, serial?) (Still unconfirmed) | Default `{G}{T}{YY}{N:4}`, a company setting; an empty pattern means Design types every code | `packages/shared/src/production.ts` (DEFAULT_PART_CODE_PATTERN), `packages/shared/src/settings.ts` |
 | Are Design and Production separate people? (Still unconfirmed) | Two separate seeded roles, Design and BOM, and Production | `packages/shared/src/roles.ts` |
 | Order By and Order By 2 on the order (5.2 #9) | Both kept: Order By and a second sales or support person | `apps/api/prisma/schema.prisma` (`ord_order.order_by2_id`) |
@@ -177,9 +177,22 @@ The code already answers these open questions (audit of 2026-12-11, code on main
 
 - GST slabs seeded per company (0, 0.25, 3, 5, 18, 40; 12 and 28 inactive), who maintains them, and old documents keeping old rates: standard slabs vendor-maintained and locked, companies deactivate or add their own; dated HSN rates (01 #37).
 
+## Resolved on 2026-12-11 (recorded in 01_DECISIONS.md)
+
+- Who books orders: Support books and edits, Sales views, approval by another user (01 #38).
+- Proforma from an accepted quotation, or from an order of an advance-payment customer, same numbering and approval (01 #39).
+- Invoice Clearance reads the payment status marked on the order until Phase 4 receipts (01 #40).
+- Tax category: on the HSN code with an item override, used by the invoice (0% GST, reported apart), shown on the forms (01 #41).
+- The "Assumed by the build" answers are accepted for now (01 #42).
+
+## Later work (owner, 2026-12-11)
+
+- Discount limits per role, with an approval step when a line's discount is above the role's limit (order-entry review 5.2 #6). Not built; the limits will be role settings, never hardcoded.
+- Question for the owners: which report do they read each week? (also asked in the flow and pre-sales reviews above). It decides what the Phase 6 owner dashboard shows first.
+
 ## Still open on GST (Phase 2)
 
-- Tax category on the item or HSN code (nil rated, exempt, non-GST, zero-rated): decided in principle (01 #37); where it sits (item, HSN code or both) and how it maps to GSTR-1 and GSTR-3B are settled when Phase 2 invoicing starts.
+- How the tax categories map to the GSTR-1 and GSTR-3B tables (01 #41 stores them per invoice line; the returns are Phase 5 and 6).
 - Reverse charge (RCM) on SAC codes for purchase bills, and whether any client needs compensation cess (tobacco only since 22 September 2025): to confirm with a client's CA.
 
 ## Resolved on 2026-12-09 (recorded in 01_DECISIONS.md)

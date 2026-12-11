@@ -255,3 +255,69 @@ test('Phase 2c: part code, master BOM approved, order BOM copied, production ord
     await expect(page.getByText('Part Execute', { exact: true }).first()).toBeVisible();
   });
 });
+
+/**
+ * Phase 2d-1 step: the order from Phase 2c waits at Invoice Clearance (gate 2) because the advance is not marked as
+ * received. A second administrator overrides the stop with a reason, which shows in the Audit page's override list;
+ * accounts (here the admin) marks the payment received. The admin raises the invoice from the released order and
+ * submits it; the second user approves it, which numbers it from the GSTIN's INV series and executes the order.
+ */
+test('Phase 2d-1: invoice clearance override, payment marker, invoice issued', async ({ page }) => {
+  let order = '';
+  let invoiceUrl = '';
+  await test.step('the order is stopped at Invoice Clearance', async () => {
+    await signIn(page, 'admin', process.env.UI_ADMIN_PASSWORD!);
+    await page.goto('/orders/invoice-clearance');
+    const row = page.getByRole('row').filter({ hasText: 'Sample Textiles' }).first();
+    await expect(row.getByText('the payment is not confirmed as received', { exact: false })).toBeVisible();
+    order = (await row.getByRole('cell').first().innerText()).trim();
+  });
+
+  await test.step('a second user overrides the stop with a reason; the Audit page lists it', async () => {
+    await signIn(page, 'checker', process.env.UI_CHECKER_PASSWORD!);
+    await page.goto('/orders/invoice-clearance');
+    await page.getByRole('row').filter({ hasText: order }).first().click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Invoice clearance ${order}`);
+    await page.getByRole('button', { name: 'Override', exact: true }).click();
+    await page.getByLabel('Reason to override (kept in the override log)').fill('Sample: owner approved despatch against a cheque');
+    await page.getByRole('button', { name: 'Override and release' }).click();
+    await expect(page.getByText('Released by override').first()).toBeVisible();
+    await page.goto('/admin/audit?view=overrides');
+    const logged = page.getByRole('row').filter({ hasText: order });
+    await expect(logged.getByText('Sample: owner approved despatch against a cheque')).toBeVisible();
+  });
+
+  await test.step('the payment is marked as received', async () => {
+    await signIn(page, 'admin', process.env.UI_ADMIN_PASSWORD!);
+    await page.goto('/orders/invoice-clearance?status=RELEASED');
+    await page.getByRole('row').filter({ hasText: order }).first().click();
+    await page.getByLabel('Mark payment').selectOption('RECEIVED');
+    await page.getByLabel('Remarks (receipt or cheque reference)').fill('Sample cheque 000123');
+    await Promise.all([page.waitForResponse((r) => r.url().endsWith('/payment-status') && r.ok()), page.getByRole('button', { name: 'Save payment status' }).click()]);
+    await expect(page.getByText('Sample cheque 000123').first()).toBeVisible();
+  });
+
+  await test.step('admin raises the invoice from the released order and submits it', async () => {
+    await page.goto('/dispatch/invoices/new');
+    await pick(page, '#orderId', order);
+    await expect(page.getByLabel('Quantity for line 1')).not.toHaveValue('');
+    await expect(page.locator('#invoiceType')).toHaveValue('GST_TAX');
+    await page.locator('#transporterName').fill('Sample Roadways');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page).toHaveURL(/\/dispatch\/invoices\/[0-9a-f-]{36}$/);
+    invoiceUrl = new URL(page.url()).pathname;
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Invoice (not issued yet)');
+    await page.getByRole('button', { name: 'Submit for approval' }).click();
+    await expect(page.getByText('Submitted', { exact: true }).first()).toBeVisible();
+  });
+
+  await test.step('a second user approves it: numbered from the INV series, the order executed', async () => {
+    await signIn(page, 'checker', process.env.UI_CHECKER_PASSWORD!);
+    await page.goto(invoiceUrl);
+    await page.getByRole('button', { name: 'Approve and issue' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Invoice INV\/2627\/\d{4}$/);
+    await expect(page.getByText('Issued', { exact: true }).first()).toBeVisible();
+    await page.getByRole('link', { name: order }).first().click();
+    await expect(page.getByText('Executed', { exact: true }).first()).toBeVisible();
+  });
+});

@@ -33,7 +33,8 @@ async function main() {
   // Phase 2a sample data: both branches in Gujarat, a pump with an HSN code and rate, a customer in Gujarat, and a
   // second administrator to approve what the first one enters (maker-checker).
   const gujarat = await db.state.findFirstOrThrow({ where: { tenantId: tenant.id, gstStateCode: '24' } });
-  await db.branch.updateMany({ where: { tenantId: tenant.id }, data: { stateId: gujarat.id } });
+  // One sample GSTIN for both branches (slice 2d-1: invoices need it; they share its INV series).
+  await db.branch.updateMany({ where: { tenantId: tenant.id }, data: { stateId: gujarat.id, gstin: '24AAACS1234F1Z5' } });
   const tax = await db.tax.findFirstOrThrow({ where: { tenantId: tenant.id, rate: 18 } });
   const hsn = await db.hsn.create({ data: { tenantId: tenant.id, code: '84137010', description: 'Sample centrifugal pumps', taxId: tax.id } });
   await db.hsnRate.create({ data: { tenantId: tenant.id, hsnId: hsn.id, taxId: tax.id, effectiveFrom: new Date('2017-07-01') } });

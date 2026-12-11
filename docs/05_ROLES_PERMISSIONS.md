@@ -8,8 +8,8 @@ Every company gets these 12 roles when it is created (`provisionTenantRoles` in 
 |---|---|---|
 | admin | Admin | Tenant, Users, Roles, Masters, Audit |
 | owner | Owner / Management | Reports, dashboard, high-value approvals |
-| sales | Sales | SalesModule, order entry, party view |
-| order_control | Order control and planning | OrdersModule, planning, reports |
+| sales | Sales | SalesModule, order view (01 #38), party view |
+| order_control | Order control and planning | OrdersModule: order booking and editing (01 #38), clearance, planning, invoice clearance, reports |
 | design | Design and BOM | ProductionModule (BOM), item master |
 | production | Production | ProductionModule, QualityModule (inspection) |
 | purchase | Purchase | PurchaseModule |
@@ -103,7 +103,7 @@ The owner described the client's roles in simpler words. Mapping:
 | Owner's word | Role key |
 |---|---|
 | Sales | sales |
-| Support (creates the order, checks payment, gives clearance) | order_control |
+| Support (creates the order, checks payment, gives clearance) | order_control. Books and edits orders (`ord.order.create`, `.edit`); Sales has `ord.order.view` only; another user approves (01 #38) |
 | Design (part codes and BOM) | design |
 | Production (stock check, requisitions, indents for customised parts, marks ready) | production |
 | Store (GRN, issue to production) | stores |

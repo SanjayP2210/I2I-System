@@ -3589,6 +3589,39 @@
         ]
       }
     },
+    "/api/v1/sales/proformas/from-order/{orderId}": {
+      "post": {
+        "operationId": "ProformasController_fromOrder",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FromQuotationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ]
+      }
+    },
     "/api/v1/sales/proformas": {
       "get": {
         "operationId": "ProformasController_list",
@@ -5193,6 +5226,20 @@
         },
         "responses": {
           "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/invoices/eligible": {
+      "get": {
+        "operationId": "InvoicesController_eligible",
+        "parameters": [],
+        "responses": {
+          "200": {
             "description": ""
           }
         },
