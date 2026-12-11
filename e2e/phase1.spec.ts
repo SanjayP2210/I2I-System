@@ -634,3 +634,43 @@ test('Phase 3c: vendor price, pending indents to purchase order, approved', asyn
     await expect(line.getByText('Authorised', { exact: true })).toBeVisible();
   });
 });
+
+/**
+ * Phase 3d step: PO to GRN. The admin raises a goods receipt note for the sample supplier, pulls the impeller line of
+ * the PO approved in 3c in through Pending PO items (4 still to receive), receives it into MAIN and submits it; the
+ * second user approves it. The goods are on QC hold, the PO is fully received and closed, and the GRN waits for QC in
+ * the GRN and Pending Views.
+ */
+test('Phase 3d: PO to GRN, received on QC hold, PO closed', async ({ page }) => {
+  let grnUrl = '';
+  await test.step('the admin raises a GRN from Pending PO items and submits it', async () => {
+    await signIn(page, 'admin', process.env.UI_ADMIN_PASSWORD!);
+    await page.goto('/stores/grn/new');
+    await pick(page, '#vendorId', 'Sample Castings Supplier');
+    await pick(page, '#godownId', 'MAIN');
+    await page.locator('#refNo').fill('SAMPLE-INV-1');
+    await page.getByRole('button', { name: 'Pending PO items' }).click();
+    const row = page.getByRole('row').filter({ hasText: /Sample Impeller/ });
+    await expect(row).toContainText('4');
+    await row.getByRole('button', { name: 'Add' }).click();
+    await expect(page.locator('#recv-0')).toHaveValue('4');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page).toHaveURL(/\/stores\/grn\/[0-9a-f-]{36}$/);
+    grnUrl = new URL(page.url()).pathname;
+    await expect(page.getByRole('heading', { name: new RegExp(`GRN ${process.env.UI_TENANT}/WK/GR/2627/\\d{5}`) })).toBeVisible();
+    await page.getByRole('button', { name: 'Submit for approval' }).click();
+    await expect(page.getByText('Pending authorisation', { exact: true }).first()).toBeVisible();
+  });
+
+  await test.step('the second user approves it: on QC hold, the PO closes, the GRN waits for QC', async () => {
+    await signIn(page, 'checker', process.env.UI_CHECKER_PASSWORD!);
+    await page.goto(grnUrl);
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await expect(page.getByText('Received (QC hold)', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('QC hold', { exact: true }).first()).toBeVisible();
+    await page.goto('/purchase/po-lines?pendingOnly=true');
+    await expect(page.getByRole('row').filter({ hasText: /Sample Impeller/ })).toHaveCount(0);
+    await page.goto('/stores/grn-pending?view=qc');
+    await expect(page.getByRole('row').filter({ hasText: /Sample Impeller/ })).toContainText('4');
+  });
+});

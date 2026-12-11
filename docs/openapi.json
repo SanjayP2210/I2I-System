@@ -5834,6 +5834,506 @@
         ]
       }
     },
+    "/api/v1/stores/gate-passes": {
+      "get": {
+        "operationId": "GatePassController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      },
+      "post": {
+        "operationId": "GatePassController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GatePassDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
+    "/api/v1/stores/gate-passes/{id}": {
+      "get": {
+        "operationId": "GatePassController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      },
+      "put": {
+        "operationId": "GatePassController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateGatePassDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
+    "/api/v1/stores/gate-passes/{id}/submit": {
+      "post": {
+        "operationId": "GatePassController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningStockActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
+    "/api/v1/stores/gate-passes/{id}/approve": {
+      "post": {
+        "operationId": "GatePassController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningStockActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
+    "/api/v1/stores/gate-passes/{id}/reject": {
+      "post": {
+        "operationId": "GatePassController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningStockActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
+    "/api/v1/stores/gate-passes/{id}/cancel": {
+      "post": {
+        "operationId": "GatePassController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningStockActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
+    "/api/v1/stores/grn": {
+      "get": {
+        "operationId": "GrnController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      },
+      "post": {
+        "operationId": "GrnController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrnDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
+    "/api/v1/stores/grn/pending-po": {
+      "get": {
+        "operationId": "GrnController_pendingPo",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
+    "/api/v1/stores/grn/pending-gate-pass": {
+      "get": {
+        "operationId": "GrnController_pendingGatePass",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
+    "/api/v1/stores/grn/{id}": {
+      "get": {
+        "operationId": "GrnController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      },
+      "put": {
+        "operationId": "GrnController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateGrnDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
+    "/api/v1/stores/grn/{id}/submit": {
+      "post": {
+        "operationId": "GrnController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningStockActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
+    "/api/v1/stores/grn/{id}/approve": {
+      "post": {
+        "operationId": "GrnController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningStockActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
+    "/api/v1/stores/grn/{id}/reject": {
+      "post": {
+        "operationId": "GrnController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningStockActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
+    "/api/v1/stores/grn/{id}/cancel": {
+      "post": {
+        "operationId": "GrnController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningStockActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
+    "/api/v1/stores/grn-pending": {
+      "get": {
+        "operationId": "GrnPendingController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
+    "/api/v1/stores/grn-pending/export": {
+      "get": {
+        "operationId": "GrnPendingController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
     "/api/v1/production/boms": {
       "get": {
         "operationId": "BomController_list",
@@ -8360,6 +8860,22 @@
         "properties": {}
       },
       "UpdateStockJournalDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "GatePassDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateGatePassDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "GrnDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateGrnDto": {
         "type": "object",
         "properties": {}
       },
