@@ -69,7 +69,7 @@ The catalog lives in `packages/shared/src/catalog.ts` (`MODULES`). Role Master r
 | qc | Quality | inward, inspection, rejection_memo |
 | prd | Production | bom, order |
 | dis | Dispatch | invoice, challan, eway_bill, serial |
-| acc | Accounts | vendor_bill, payment, receipt, journal, note |
+| acc | Accounts | vendor_bill, payment, receipt, journal, note, open_item (Receivables and Party Balance, report), ledger_entry (Ledger View, report), ledger_mapping (Ledger Mapping: view, edit) |
 | ser | After-sales | service_request, free_replacement, repair_jobcard, sales_return |
 | exp | Staff expenses | cash_voucher, petrol_bill, ta_bill, tour_advance |
 | rpt | Reports | order, invoice, management |
@@ -89,6 +89,8 @@ Approval limits are set per role per Approve permission in Role Master (`sys_rol
 Pending approvals appear in each person's My work list with age; overdue ones escalate to the reporting head.
 
 The only override is Invoice Clearance (`ord.invoice_clearance.override`, given to Admin by default). It needs a reason, writes sys_override_log and shows in a report.
+
+**Phase 4a keys** (migration `phase4a_receipts_openitems`): `acc.open_item.view/export/print`, `acc.ledger_entry.view/export/print`, `acc.ledger_mapping.view/edit`, granted to every Admin role; the seeded Accounts role starts with them. Receipts (`acc.receipt.*`) and journals (`acc.journal.*`) use the existing keys: Accounts works them (view, create, edit, export, print); approve and cancel are granted by an admin with limits. Approval Rules apply to doc types acc.receipt (amount: the receipt) and acc.journal (amount: total debit), with maker-checker (the approver differs from the entry user; also a database check). The manual payment marker (`ord.payment_status.edit`) stays as an audited fallback; posted receipts are the Invoice Clearance source. Hidden fields: `bank_details` hides a receipt's `bankDetails` (instrument number, date, bank); `opening_balance` hides the Ledger View's opening balance.
 
 ## Scope and hidden data
 

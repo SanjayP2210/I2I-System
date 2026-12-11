@@ -100,12 +100,13 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 |---|---|---|---|---|
 | Vendor Bill | /accounts/vendor-bills | AccountsModule | accounts | 4 |
 | Payment | /accounts/payments | AccountsModule | accounts | 4 |
-| Receipt | /accounts/receipts | AccountsModule | accounts | 4 |
-| Journal | /accounts/journals | AccountsModule | accounts | 4 |
+| Receipt (built 4a) | /accounts/receipts | AccountsModule | accounts | 4 |
+| Journal (built 4a) | /accounts/journals | AccountsModule | accounts | 4 |
 | Debit and Credit Notes | /accounts/notes | AccountsModule | accounts | 4 |
-| Ledger View | /accounts/ledger | AccountsModule | accounts | 4 |
-| Party Balance | /accounts/party-balance | AccountsModule | accounts, owner | 4 |
-| Receivables | /accounts/receivables | AccountsModule | accounts, owner | 4 |
+| Ledger View (built 4a) | /accounts/ledger | AccountsModule | accounts | 4 |
+| Ledger Mapping (built 4a) | /accounts/ledger-mapping | AccountsModule | accounts | 4 |
+| Party Balance (built 4a) | /accounts/party-balance | AccountsModule | accounts, owner | 4 |
+| Receivables (built 4a) | /accounts/receivables | AccountsModule | accounts, owner | 4 |
 | Ledger Master | /masters/ledgers | AccountsModule | accounts | 1 |
 | Currency Master | /masters/currencies | MastersModule | accounts | 1 |
 | Payment Terms | /masters/payment-terms | MastersModule | accounts | 1 |
@@ -152,6 +153,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 
 ## What is built
+
+Phase 4a (built 2026-12-11, receipts and open items; AccountsModule): Receipts `/accounts/receipts`, `/accounts/receipts/new`, `/accounts/receipts/:id` (party, bank or cash ledger, date, amount, mode, instrument details, optional order the advance is held for; the party's open bills with an amount to allocate on each, filled oldest first and changeable, the rest shown as advance; record view with allocations, postings, Submit, Approve, Reject, Cancel, and Allocate advance on a posted receipt). Journals `/accounts/journals`, `/accounts/journals/new`, `/accounts/journals/:id` (date, reference, narration, reason; debit and credit lines with live totals and difference; Submit, Approve, Reject, Cancel). Receivables `/accounts/receivables` (open bills by party with ageing buckets as on a date, totals, a party's bills, export). Party Balance `/accounts/party-balance` (each customer ledger's balance, open bills and advance; opens the Ledger View). Ledger View `/accounts/ledger?ledgerId=` (rows with running balance, date and voucher filters, export; no opening balance for a role hiding it). Ledger Mapping `/accounts/ledger-mapping` (posting ledgers, bank and cash ledgers, books lock date, Post pending invoices). Invoice Clearance's payment card shows what receipts cover of what the order needs and the basis of a release; the payment marker is labelled Manual marker (fallback).
 
 Phase 3a-2 (built 2026-12-11, godown and journal): Stock Journal `/stores/stock-journal`, `/stores/stock-journal/new`, `/stores/stock-journal/:id` (date, reason for the adjustment, lines by item, godown, location, stock type, Increase or Decrease, quantity and, for an increase, rate; the record view with Submit, Approve and post, Reject, Cancel), Item Ledger `/stores/item-ledger?itemId=` (opened from a Stock Statement row: date, voucher, document link, in, out, balance, type, godown, location, rate and value unless hidden; item, from and to dates, godown, stock type and voucher type filters; opening, in, out and closing totals; Export). Challan and invoice lines get a "From godown" picker (main godown by default, each godown and location with the item's usable stock); the record shows the godown. The Branch form gets Main godown.
 
