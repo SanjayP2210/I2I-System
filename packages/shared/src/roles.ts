@@ -59,6 +59,7 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'pur.shortage': ['purchase'],
   'pur.indent': ['purchase', 'production'],
   'pur.po': ['purchase'],
+  'mst.vendor_price': ['purchase'],
   'pur.stock_level': ['purchase', 'stores'],
   'sto.gate_pass': ['stores'],
   'sto.grn': ['stores'],
@@ -101,9 +102,14 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
  * HSN codes, a Party form the cities and payment terms, a Godown pick list the godowns.
  */
 const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
-  'ord.order': ['sales'],
+  // 3c: Purchase names the sales order a PO serves and picks the vendor from the parties.
+  'ord.order': ['sales', 'purchase'],
+  // 3d: Stores picks the vendor or party of a gate pass or GRN, the currency, and the PO it receives against; Quality sees GRNs waiting for QC.
+  'mst.party': ['purchase', 'stores'],
+  'pur.po': ['stores'],
+  'sto.grn': ['quality'],
   'mst.geography': ['sales', 'accounts', 'purchase'],
-  'mst.currency': ['sales', 'purchase'],
+  'mst.currency': ['sales', 'purchase', 'stores'],
   'mst.payment_term': ['sales', 'purchase'],
   'mst.uom': ['sales', 'production', 'billing', 'quality'],
   'mst.tax': ['design', 'stores', 'purchase', 'sales', 'billing'],

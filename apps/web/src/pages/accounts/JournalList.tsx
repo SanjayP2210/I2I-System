@@ -33,7 +33,7 @@ export default function JournalList() {
     <>
       <PageHeader title="Journals" description="Adjustments between ledgers: debits equal credits, with the reason; posted when a second user approves"
         actions={can(user, 'acc.journal.create') && <Link to="/accounts/journals/new"><Button><Plus className="h-4 w-4" /> New journal</Button></Link>} />
-      <ListTools list={list} filters={[STATUS]} savedFilters={false} searchPlaceholder="Search number, reference or narration" />
+      <ListTools list={list} filters={[STATUS]} savedFilters={false} exportPermission="acc.journal.export" searchPlaceholder="Search number, reference or narration" />
       <DataTable columns={columns} rows={list.query.data?.items ?? []} total={list.query.data?.total ?? 0} page={list.page} pageSize={list.pageSize}
         loading={list.query.isLoading} error={list.query.error} onPageChange={list.setPage} onRowClick={(r) => navigate(`/accounts/journals/${r.id}`)}
         empty="No journals in this branch and year." />

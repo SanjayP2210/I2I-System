@@ -78,7 +78,12 @@ export class LedgerMappingController {
 @ApiTags('accounts')
 @Controller('accounts/receipts')
 export class ReceiptsController {
-  constructor(private svc: ReceiptService) {}
+  constructor(private svc: ReceiptService, private audit: AuditService) {}
+  /** The list as .xlsx (same filters); instrument columns left out for a role hiding bank_details. Audited EXPORT. */
+  @Get('export') @RequirePerm('acc.receipt.export')
+  export(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: ReceiptListQuery) {
+    return exportList(this.audit, u, 'receipts', this.svc.exportColumns, (take) => this.svc.exportRows(u, ctx, q, take), q);
+  }
   @Get() @RequirePerm('acc.receipt.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: ReceiptListQuery) { return this.svc.list(u, ctx, q); }
   /** A party's open bills in the branch and the default (oldest first) allocation of ?amount. */
   @Get('open-items') @RequirePerm('acc.receipt.view') openItems(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: OpenItemsQuery) { return this.svc.openItemsFor(u, ctx, q); }
@@ -98,7 +103,12 @@ export class ReceiptsController {
 @ApiTags('accounts')
 @Controller('accounts/journals')
 export class JournalsController {
-  constructor(private svc: JournalService) {}
+  constructor(private svc: JournalService, private audit: AuditService) {}
+  /** The list as .xlsx (same filters). Audited EXPORT. */
+  @Get('export') @RequirePerm('acc.journal.export')
+  export(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: JournalListQuery) {
+    return exportList(this.audit, u, 'journals', this.svc.exportColumns, (take) => this.svc.exportRows(u, ctx, q, take), q);
+  }
   @Get() @RequirePerm('acc.journal.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: JournalListQuery) { return this.svc.list(u, ctx, q); }
   @Get(':id') @RequirePerm('acc.journal.view') get(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string) { return this.svc.get(u, ctx, id); }
   @Post() @RequirePerm('acc.journal.create') create(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Body() d: JournalDto) { return this.svc.create(u, ctx, d); }

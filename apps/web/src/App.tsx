@@ -73,6 +73,11 @@ const StockJournalList = lazy(() => import('@/pages/stores/StockJournalList'));
 const StockJournalPage = lazy(() => import('@/pages/stores/StockJournalPage'));
 const RequisitionList = lazy(() => import('@/pages/stores/RequisitionList'));
 const RequisitionPage = lazy(() => import('@/pages/stores/RequisitionPage'));
+const GatePassList = lazy(() => import('@/pages/stores/GatePassList'));
+const GatePassPage = lazy(() => import('@/pages/stores/GatePassPage'));
+const GrnList = lazy(() => import('@/pages/stores/GrnList'));
+const GrnPage = lazy(() => import('@/pages/stores/GrnPage'));
+const GrnPending = lazy(() => import('@/pages/stores/GrnPending'));
 const ShortageList = lazy(() => import('@/pages/purchase/ShortageList'));
 const IndentList = lazy(() => import('@/pages/purchase/IndentList'));
 const IndentPage = lazy(() => import('@/pages/purchase/IndentPage'));
@@ -85,6 +90,12 @@ const Receivables = lazy(() => import('@/pages/accounts/Receivables'));
 const PartyBalance = lazy(() => import('@/pages/accounts/PartyBalance'));
 const LedgerView = lazy(() => import('@/pages/accounts/LedgerView'));
 const LedgerMapping = lazy(() => import('@/pages/accounts/LedgerMapping'));
+const PoList = lazy(() => import('@/pages/purchase/PoList'));
+const PoPage = lazy(() => import('@/pages/purchase/PoPage'));
+const PendingIndents = lazy(() => import('@/pages/purchase/PendingIndents'));
+const PoLines = lazy(() => import('@/pages/purchase/PoLines'));
+const VendorPriceList = lazy(() => import('@/pages/masters/VendorPrices').then((m) => ({ default: m.VendorPriceList })));
+const VendorPricePage = lazy(() => import('@/pages/masters/VendorPrices').then((m) => ({ default: m.VendorPricePage })));
 
 /** Route permissions match docs/07_PAGES_AND_ROUTES.md and lib/nav.ts. The server checks the same keys on every call. */
 const guard = (permission: string | readonly string[], page: ReactNode) => <RequirePerm permission={permission}>{page}</RequirePerm>;
@@ -151,6 +162,11 @@ export default function App() {
         <Route path="stores/stock-journal/:id" element={guard('sto.stock_journal.view', <StockJournalPage />)} />
         <Route path="stores/requisitions" element={guard('sto.requisition.view', <RequisitionList />)} />
         <Route path="stores/requisitions/:id" element={guard('sto.requisition.view', <RequisitionPage />)} />
+        <Route path="stores/gate-passes" element={guard('sto.gate_pass.view', <GatePassList />)} />
+        <Route path="stores/gate-passes/:id" element={guard('sto.gate_pass.view', <GatePassPage />)} />
+        <Route path="stores/grn" element={guard('sto.grn.view', <GrnList />)} />
+        <Route path="stores/grn/:id" element={guard('sto.grn.view', <GrnPage />)} />
+        <Route path="stores/grn-pending" element={guard('sto.grn.view', <GrnPending />)} />
         <Route path="purchase/shortage" element={guard('pur.shortage.view', <ShortageList />)} />
         <Route path="purchase/indents" element={guard('pur.indent.view', <IndentList />)} />
         <Route path="purchase/indents/:id" element={guard('pur.indent.view', <IndentPage />)} />
@@ -163,6 +179,13 @@ export default function App() {
         <Route path="accounts/party-balance" element={guard('acc.open_item.view', <PartyBalance />)} />
         <Route path="accounts/ledger" element={guard('acc.ledger_entry.view', <LedgerView />)} />
         <Route path="accounts/ledger-mapping" element={guard('acc.ledger_mapping.view', <LedgerMapping />)} />
+        <Route path="purchase/orders" element={guard('pur.po.view', <PoList />)} />
+        <Route path="purchase/orders/pending" element={<Navigate to="/purchase/orders?status=SB" replace />} />
+        <Route path="purchase/orders/from-indents" element={guard('pur.po.create', <PendingIndents />)} />
+        <Route path="purchase/orders/:id" element={guard('pur.po.view', <PoPage />)} />
+        <Route path="purchase/po-lines" element={guard('pur.po.view', <PoLines />)} />
+        <Route path="masters/vendor-prices" element={guard('mst.vendor_price.view', <VendorPriceList />)} />
+        <Route path="masters/vendor-prices/:id" element={guard('mst.vendor_price.view', <VendorPricePage />)} />
         <Route path="masters/geography" element={<Navigate to="/masters/geography/states" replace />} />
         {REFERENCE.flatMap(([k, route, perm]) => [
           <Route key={k} path={`masters/${route}`} element={guard(`${perm}.view`, <RefList k={k} />)} />,

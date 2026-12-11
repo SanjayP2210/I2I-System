@@ -8,7 +8,7 @@ describe('formatDocNo', () => {
     expect(formatDocNo(DEFAULT_SERIES.QT, { tenant: 'RE', fy: '2627', no: 12, branch: 'HO' })).toBe('RE/HO/QT/00012/2627');
   });
   it('builds a GRN number with the FY before the serial', () => {
-    expect(formatDocNo(DEFAULT_SERIES.GR, { tenant: 'RE', fy: '2627', no: 7 })).toBe('RE/GR/2627/00007');
+    expect(formatDocNo(DEFAULT_SERIES.GR, { tenant: 'RE', fy: '2627', no: 7, branch: 'HO' })).toBe('RE/HO/GR/2627/00007');
   });
   it('does not truncate numbers longer than the pad width', () => {
     expect(formatDocNo(DEFAULT_SERIES.VR, { tenant: 'RE', fy: '2627', no: 123456 })).toBe('RE/VR/123456/2627');
@@ -21,8 +21,8 @@ describe('order, PO and repair job card series (06_FLOWS)', () => {
     expect(DEFAULT_SERIES.OB).toBeUndefined();
     expect(Object.values(DEFAULT_SERIES).some((p) => p.includes('/OB/'))).toBe(false);
   });
-  it('numbers purchase orders {T}/G/POI/{FY}/nnnn', () => {
-    expect(formatDocNo(DEFAULT_SERIES.POI, { tenant: 'RE', fy: '2627', no: 7 })).toBe('RE/G/POI/2627/0007');
+  it('numbers purchase orders {T}/{B}/G/POI/{FY}/nnnn (per branch, 3c)', () => {
+    expect(formatDocNo(DEFAULT_SERIES.POI, { tenant: 'RE', fy: '2627', no: 7, branch: 'HO' })).toBe('RE/HO/G/POI/2627/0007');
   });
   it('numbers repair job cards {T}/RJC/nnnnn/{FY}', () => {
     expect(formatDocNo(DEFAULT_SERIES.RJC, { tenant: 'RE', fy: '2627', no: 3 })).toBe('RE/RJC/00003/2627');

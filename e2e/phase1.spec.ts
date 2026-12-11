@@ -555,6 +555,126 @@ test('Phase 3b: minimum stock level, shortage list to indent, approved', async (
   });
 });
 
+/** Picks the option of a select whose text matches `re` (when a plain text would also match another option). */
+async function pickMatch(page: Page, selector: string, re: RegExp) {
+  const option = page.locator(`${selector} option`).filter({ hasText: re }).first();
+  await expect(option).toBeAttached();
+  await page.locator(selector).selectOption((await option.getAttribute('value'))!);
+}
+
+/**
+ * Phase 3c step: indent to purchase order. The admin gives the impeller its HSN code (GST on the PO comes from it) and
+ * a vendor price for the sample supplier; the second user approves the price (maker-checker). Pending indents then
+ * suggests that supplier for the impeller indented in 3b; the admin orders part of it (4 of 10) as a draft PO numbered
+ * from the branch's PO series, and submits it; the second user approves it. The rest stays pending, and the Purchase
+ * Lines View shows the 4 as still to receive.
+ */
+test('Phase 3c: vendor price, pending indents to purchase order, approved', async ({ page }) => {
+  let priceUrl = '';
+  let poUrl = '';
+  await test.step('the admin gives the impeller its HSN code and a vendor price', async () => {
+    await signIn(page, 'admin', process.env.UI_ADMIN_PASSWORD!);
+    await page.goto('/masters/items');
+    await page.getByRole('cell', { name: /Sample Impeller$/ }).first().click();
+    await pick(page, '#hsnId', '84137010');
+    await Promise.all([
+      page.waitForResponse((r) => r.request().method() === 'PUT' && /\/masters\/items\/[0-9a-f-]{36}$/.test(r.url()) && r.status() === 200),
+      page.getByRole('button', { name: 'Save' }).click(),
+    ]);
+    await page.goto('/masters/vendor-prices/new');
+    await pick(page, '#vendorId', 'Sample Castings Supplier');
+    await pickMatch(page, '#itemId', /· Sample Impeller$/);
+    await page.locator('#rate').fill('850');
+    await page.getByRole('button', { name: 'Save and submit for approval' }).click();
+    await expect(page).toHaveURL(/\/masters\/vendor-prices\/[0-9a-f-]{36}$/);
+    priceUrl = new URL(page.url()).pathname;
+    await expect(page.getByText('Waiting for approval', { exact: true }).first()).toBeVisible();
+  });
+
+  await test.step('the second user approves the price', async () => {
+    await signIn(page, 'checker', process.env.UI_CHECKER_PASSWORD!);
+    await page.goto(priceUrl);
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await expect(page).toHaveURL(/\/masters\/vendor-prices$/);
+    await expect(page.getByRole('row').filter({ hasText: 'Sample Castings Supplier' }).getByText('Approved', { exact: true })).toBeVisible();
+  });
+
+  await test.step('Pending indents suggests the supplier; part of the line becomes a numbered draft PO, submitted', async () => {
+    await signIn(page, 'admin', process.env.UI_ADMIN_PASSWORD!);
+    await page.goto('/purchase/orders/from-indents');
+    const row = page.getByRole('row').filter({ hasText: /Sample Impeller/ });
+    await expect(row).toHaveCount(1);
+    await expect(row.getByText('Sample Castings Supplier')).toBeVisible();
+    await row.getByRole('checkbox').check();
+    await row.getByRole('spinbutton').fill('4');
+    await page.getByRole('button', { name: /^Make draft POs/ }).click();
+    const link = page.getByRole('link', { name: new RegExp(`^${process.env.UI_TENANT}/WK/G/POI/2627/\\d{4}$`) });
+    await expect(link).toBeVisible();
+    await link.click();
+    await expect(page).toHaveURL(/\/purchase\/orders\/[0-9a-f-]{36}$/);
+    poUrl = new URL(page.url()).pathname;
+    await expect(page.getByText('Draft', { exact: true }).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Submit for approval' }).click();
+    await expect(page.getByText('Pending authorisation', { exact: true }).first()).toBeVisible();
+    await expect(page.getByLabel('PO totals')).toContainText('4,012'); // 4 x 850 + 18 % GST
+  });
+
+  await test.step('the second user approves the PO; the rest of the indent stays pending; the line waits to be received', async () => {
+    await signIn(page, 'checker', process.env.UI_CHECKER_PASSWORD!);
+    await page.goto('/purchase/orders/pending');
+    await expect(page).toHaveURL(/status=SB/);
+    await page.goto(poUrl);
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await expect(page.getByText('Authorised', { exact: true }).first()).toBeVisible();
+    await page.goto('/purchase/orders/from-indents');
+    await expect(page.getByRole('row').filter({ hasText: /Sample Impeller/ })).toContainText('6 NOS');
+    await page.goto('/purchase/po-lines?pendingOnly=true');
+    const line = page.getByRole('row').filter({ hasText: /Sample Impeller/ });
+    await expect(line).toHaveCount(1);
+    await expect(line.getByText('Authorised', { exact: true })).toBeVisible();
+  });
+});
+
+/**
+ * Phase 3d step: PO to GRN. The admin raises a goods receipt note for the sample supplier, pulls the impeller line of
+ * the PO approved in 3c in through Pending PO items (4 still to receive), receives it into MAIN and submits it; the
+ * second user approves it. The goods are on QC hold, the PO is fully received and closed, and the GRN waits for QC in
+ * the GRN and Pending Views.
+ */
+test('Phase 3d: PO to GRN, received on QC hold, PO closed', async ({ page }) => {
+  let grnUrl = '';
+  await test.step('the admin raises a GRN from Pending PO items and submits it', async () => {
+    await signIn(page, 'admin', process.env.UI_ADMIN_PASSWORD!);
+    await page.goto('/stores/grn/new');
+    await pick(page, '#vendorId', 'Sample Castings Supplier');
+    await pick(page, '#godownId', 'MAIN');
+    await page.locator('#refNo').fill('SAMPLE-INV-1');
+    await page.getByRole('button', { name: 'Pending PO items' }).click();
+    const row = page.getByRole('row').filter({ hasText: /Sample Impeller/ });
+    await expect(row).toContainText('4');
+    await row.getByRole('button', { name: 'Add' }).click();
+    await expect(page.locator('#recv-0')).toHaveValue('4');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page).toHaveURL(/\/stores\/grn\/[0-9a-f-]{36}$/);
+    grnUrl = new URL(page.url()).pathname;
+    await expect(page.getByRole('heading', { name: new RegExp(`GRN ${process.env.UI_TENANT}/WK/GR/2627/\\d{5}`) })).toBeVisible();
+    await page.getByRole('button', { name: 'Submit for approval' }).click();
+    await expect(page.getByText('Pending authorisation', { exact: true }).first()).toBeVisible();
+  });
+
+  await test.step('the second user approves it: on QC hold, the PO closes, the GRN waits for QC', async () => {
+    await signIn(page, 'checker', process.env.UI_CHECKER_PASSWORD!);
+    await page.goto(grnUrl);
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await expect(page.getByText('Received (QC hold)', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('QC hold', { exact: true }).first()).toBeVisible();
+    await page.goto('/purchase/po-lines?pendingOnly=true');
+    await expect(page.getByRole('row').filter({ hasText: /Sample Impeller/ })).toHaveCount(0);
+    await page.goto('/stores/grn-pending?view=qc');
+    await expect(page.getByRole('row').filter({ hasText: /Sample Impeller/ })).toContainText('4');
+  });
+});
+
 /**
  * Phase 4a step: the invoices issued in 2d-1 and 2d-2 were posted on issue and left open bills of the customer, so
  * Receivables lists it. Accounts (here the admin) enters a receipt from it into the BANK ledger (the Ledger Mapping's

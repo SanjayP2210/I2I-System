@@ -2,13 +2,14 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import {
-  ACC_VOUCHER, AccDocAction, accDocActionRefusal, AccDocStatus, allocateOldestFirst, allocationRefusal, RECEIPT_ALLOCATED, RECEIPT_DOC, receiptSplit,
+  ACC_DOC_STATUS_LABEL, ACC_VOUCHER, AccDocAction, accDocActionRefusal, AccDocStatus, allocateOldestFirst, allocationRefusal, RECEIPT_ALLOCATED, RECEIPT_DOC, receiptSplit,
 } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, WorkContext } from '../common/auth';
 import { assertVersionMatched, versionBump } from '../common/versioning';
 import { listPage, paging } from '../common/list';
+import { ExportColumn } from '../common/list-tools';
 import { NumberingService } from '../numbering/numbering.service';
 import { ApprovalService } from '../workflow/approval.service';
 import { MasterApprovalService } from '../masters/master-approval';
@@ -53,13 +54,33 @@ export class ReceiptService {
     party: { select: { id: true, code: true, name: true } }, ledger: { select: { id: true, code: true, name: true } }, order: { select: { id: true, docNo: true } },
   } as const;
 
-  async list(u: AuthUser, ctx: WorkContext, q: ReceiptListQuery) {
-    const p = paging(q);
+  private listWhere(u: AuthUser, ctx: WorkContext, q: ReceiptListQuery) {
     const text = q.q?.trim();
-    const where = this.where(u, ctx, {
+    return this.where(u, ctx, {
       ...(q.status ? { status: q.status } : {}), ...(q.partyId ? { partyId: q.partyId } : {}),
       ...(text ? { OR: [{ docNo: { contains: text, mode: 'insensitive' } }, { party: { name: { contains: text, mode: 'insensitive' } } }, { party: { code: { contains: text, mode: 'insensitive' } } }] } : {}),
     });
+  }
+
+  /** The list's rows for an export (same filters), newest first. */
+  async exportRows(u: AuthUser, ctx: WorkContext, q: ReceiptListQuery, take: number) {
+    const rows = await this.prisma.receipt.findMany({ where: this.listWhere(u, ctx, q), include: this.listInclude, orderBy: [{ docDate: 'desc' }, { createdAt: 'desc' }], take });
+    return rows.map((r) => this.shape(r));
+  }
+
+  /** Export columns; the instrument columns read bankDetails, so a role hiding bank_details gets none of them. */
+  readonly exportColumns: ExportColumn<ReturnType<ReceiptService['shape']> & Record<string, any>>[] = [
+    { header: 'Number', field: 'docNo' }, { header: 'Date', field: 'docDate' }, { header: 'Status', field: 'status', value: (r) => ACC_DOC_STATUS_LABEL[r.status as AccDocStatus] ?? r.status },
+    { header: 'Party code', field: 'party', value: (r) => r.party?.code }, { header: 'Party', field: 'partyName', value: (r) => r.party?.name },
+    { header: 'Bank or cash', field: 'ledger', value: (r) => r.ledger?.name }, { header: 'Order', field: 'order', value: (r) => r.order?.docNo ?? '' },
+    { header: 'Mode', field: 'mode' }, { header: 'Instrument number', field: 'bankDetails', value: (r) => r.bankDetails?.instrumentNo ?? '' },
+    { header: 'Bank', field: 'bankDetails', value: (r) => r.bankDetails?.bankName ?? '' },
+    { header: 'Amount', field: 'amount' }, { header: 'Allocated', field: 'allocatedAmount' }, { header: 'Advance', field: 'advance' },
+  ];
+
+  async list(u: AuthUser, ctx: WorkContext, q: ReceiptListQuery) {
+    const p = paging(q);
+    const where = this.listWhere(u, ctx, q);
     const [items, total, sum] = await Promise.all([
       this.prisma.receipt.findMany({ where, include: this.listInclude, orderBy: [{ docDate: 'desc' }, { createdAt: 'desc' }], take: p.take, skip: p.skip }),
       this.prisma.receipt.count({ where }),

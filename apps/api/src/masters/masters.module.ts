@@ -10,9 +10,10 @@ import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
 import { listPage, ListQuery, paging } from '../common/list';
 import { assertVersionMatched, versionBump } from '../common/versioning';
 import { MasterApprovalService } from './master-approval';
-import { PartyLedgerService } from './party-ledger';
+import { LEDGER_PARTY_TYPES, PartyLedgerService } from './party-ledger';
 import { ExportColumn, exportList, SavedFilterDto, SavedFiltersService } from '../common/list-tools';
 import { partyScope, scopeUserIds } from '../common/sales-scope';
+import { VendorPriceController, VendorPriceService } from './vendor-price';
 
 export const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
@@ -71,6 +72,8 @@ class MasterListQuery extends ListQuery {
   @IsOptional() @IsIn(['true', 'false']) usable?: string;
   /** Parties: CUSTOMER, VENDOR or BOTH. */
   @IsOptional() @IsIn(PARTY_TYPES) type?: string;
+  /** Parties: 'true' lists customers only (CUSTOMER or BOTH), as receipts take (4a). */
+  @IsOptional() @IsIn(['true', 'false']) customer?: string;
   /** Ledgers: ASSET, LIABILITY, INCOME or EXPENSE. */
   @IsOptional() @IsIn(LEDGER_GROUPS) group?: string;
 }
@@ -103,7 +106,7 @@ export class MastersService {
 
   /** Party filters, inside the user's Sales scope (05): only parties they or their reports market, when limited. */
   async partyWhere(u: AuthUser, q: MasterListQuery) {
-    return { tenantId: u.tenantId, ...partyScope(await scopeUserIds(this.prisma, u)), ...this.filters(q), ...(q.type ? { type: q.type } : {}), ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' as const } }, { code: { contains: q.q, mode: 'insensitive' as const } }, { gstin: { contains: q.q, mode: 'insensitive' as const } }] } : {}) };
+    return { tenantId: u.tenantId, ...partyScope(await scopeUserIds(this.prisma, u)), ...this.filters(q), ...(q.type ? { type: q.type } : q.customer === 'true' ? { type: { in: [...LEDGER_PARTY_TYPES] } } : {}), ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' as const } }, { code: { contains: q.q, mode: 'insensitive' as const } }, { gstin: { contains: q.q, mode: 'insensitive' as const } }] } : {}) };
   }
 
   /** Rows for an export: the list's filters, no paging. */
@@ -403,5 +406,5 @@ export class MastersController {
   @Post('ledgers/:id/reject') @HttpCode(200) @RequirePerm('mst.ledger.approve') rejectledger(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: RejectDto) { return this.approval.reject(u, 'ledger', id, d.rowVersion, d.reason); }
 }
 
-@Module({ providers: [MastersService, MasterApprovalService, PartyLedgerService, SavedFiltersService], controllers: [MastersController], exports: [MasterApprovalService, MastersService, PartyLedgerService] })
+@Module({ providers: [MastersService, MasterApprovalService, PartyLedgerService, SavedFiltersService, VendorPriceService], controllers: [MastersController, VendorPriceController], exports: [MasterApprovalService, MastersService, PartyLedgerService, VendorPriceService] })
 export class MastersModule {}

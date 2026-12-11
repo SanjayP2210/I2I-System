@@ -1,3 +1,4 @@
+import * as ExcelJS from 'exceljs';
 import { allowDispatchWithoutStock, bearer, createTestApp, makeRole, makeTenant, makeUser, signIn, TestApp, TestTenant } from './helpers';
 
 /**
@@ -441,6 +442,37 @@ describe('Accounts: vouchers, open items, receipts and clearance (e2e)', () => {
       expect((await api(o).post('/accounts/receipts', receiptBody(buyer, 10, { ledgerId: theirBank, allocations: [] }))).status).toBe(404);
       const journal = await t.prisma.accVoucher.findFirstOrThrow({ where: { tenantId: co.id, sourceType: null } });
       expect((await api(o).get(`/accounts/journals/${journal.id}`)).status).toBe(404);
+    });
+
+    it('receipts and journals export with the Export key; a role hiding bank_details gets no instrument columns', async () => {
+      const header = async (path: string, token: string) => {
+        const res = await api(token).get(path).buffer(true).parse((r, cb) => { const c: Buffer[] = []; r.on('data', (x: Buffer) => c.push(x)); r.on('end', () => cb(null, Buffer.concat(c))); });
+        expect(res.status).toBe(200);
+        const wb = new ExcelJS.Workbook();
+        await wb.xlsx.load(res.body);
+        return { cols: (wb.worksheets[0].getRow(1).values as string[]).filter(Boolean), rows: wb.worksheets[0].rowCount - 1 };
+      };
+      const r = await header('/accounts/receipts/export?status=AU', accounts);
+      expect(r.cols).toEqual(expect.arrayContaining(['Number', 'Party', 'Amount', 'Advance', 'Instrument number', 'Bank']));
+      expect(r.rows).toBeGreaterThan(0);
+      expect((await header('/accounts/journals/export', accounts)).cols).toEqual(expect.arrayContaining(['Number', 'Reason', 'Debit', 'Credit']));
+      const noBank = await makeRole(t.prisma, co.id, ['acc.receipt.view', 'acc.receipt.export'], { name: 'No bank details', hidden: ['bank_details'] });
+      const nb = (await signIn(t, co.code, await makeUser(t.prisma, co.id, [noBank], 'nobank'))).accessToken;
+      const hidden = await header('/accounts/receipts/export', nb);
+      expect(hidden.cols).not.toContain('Instrument number');
+      expect(hidden.cols).not.toContain('Bank');
+      const viewOnly = await makeRole(t.prisma, co.id, ['acc.receipt.view', 'acc.journal.view'], { name: 'View only' });
+      const vo = (await signIn(t, co.code, await makeUser(t.prisma, co.id, [viewOnly], 'viewonly'))).accessToken;
+      expect((await api(vo).get('/accounts/receipts/export')).status).toBe(403);
+      expect((await api(vo).get('/accounts/journals/export')).status).toBe(403);
+      expect(await t.prisma.auditLog.count({ where: { tenantId: co.id, action: 'EXPORT', entity: 'receipts' } })).toBe(2);
+    });
+
+    it('the receipt party picker lists customers only', async () => {
+      const list = (await api(admin).get('/masters/parties?usable=true&customer=true&pageSize=100')).body.items as Doc[];
+      expect(list.length).toBeGreaterThan(0);
+      expect(list.every((p) => p.type === 'CUSTOMER' || p.type === 'BOTH')).toBe(true);
+      expect(list.some((p) => p.code === 'V-1')).toBe(false);
     });
 
     it('receipts follow the branch and year', async () => {

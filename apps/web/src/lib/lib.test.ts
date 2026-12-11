@@ -52,8 +52,10 @@ describe('navigation', () => {
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(NAV.map((g) => g.label)).toEqual(['Sales', 'Orders', 'Purchase', 'Stores', 'Production', 'Dispatch', 'Accounts', 'Masters', 'System']);
-    expect(NAV.find((g) => g.label === 'Purchase')!.items.map((i) => i.path)).toEqual(['/purchase/shortage', '/purchase/indents', '/purchase/stock-levels']);
-    expect(NAV.find((g) => g.label === 'Stores')!.items.map((i) => i.path)).toEqual(['/stores/stock-statement', '/stores/item-ledger', '/stores/stock-journal', '/stores/opening-stock', '/stores/requisitions']);
+    expect(NAV.find((g) => g.label === 'Purchase')!.items.map((i) => i.path)).toEqual([
+      '/purchase/shortage', '/purchase/indents', '/purchase/stock-levels', '/purchase/orders', '/purchase/orders/pending', '/purchase/orders/from-indents', '/purchase/po-lines',
+    ]);
+    expect(NAV.find((g) => g.label === 'Stores')!.items.map((i) => i.path)).toEqual(['/stores/stock-statement', '/stores/item-ledger', '/stores/stock-journal', '/stores/opening-stock', '/stores/gate-passes', '/stores/grn', '/stores/grn-pending', '/stores/requisitions']);
     expect(NAV.find((g) => g.label === 'Accounts')!.items.map((i) => i.path)).toEqual([
       '/accounts/receipts', '/accounts/journals', '/accounts/receivables', '/accounts/party-balance', '/accounts/ledger', '/accounts/ledger-mapping',
       '/masters/ledgers', '/masters/currencies', '/masters/payment-terms',

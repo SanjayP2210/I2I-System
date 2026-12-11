@@ -27,6 +27,8 @@ export interface TenantSettings {
   loginLockMinutes: number;
   /** Invoice totals are rounded to the nearest rupee, the difference shown as round-off (Invoice Entry). */
   invoiceRoundOff: boolean;
+  /** GRN over-receipt tolerance: % above a PO line's quantity a GRN may receive in all (0 = none; Phase 3d). */
+  grnOverReceiptPct: number;
 }
 
 export const DEFAULT_SETTINGS: TenantSettings = {
@@ -42,4 +44,5 @@ export const DEFAULT_SETTINGS: TenantSettings = {
   loginMaxFailures: 5,
   loginLockMinutes: 15,
   invoiceRoundOff: true,
+  grnOverReceiptPct: 0,
 };

@@ -1,4 +1,4 @@
-import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale, PackageSearch, ClipboardPen, Gauge, HandHelping, Wallet, NotebookPen, CalendarClock, Landmark, BookText, Workflow } from 'lucide-react';
+import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale, PackageSearch, ClipboardPen, Gauge, HandHelping, ShoppingBag, Stamp, ListPlus, TableProperties, BadgeIndianRupee, DoorOpen, PackageCheck, Hourglass, Wallet, NotebookPen, CalendarClock, Landmark, BookText, Workflow } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
 /** One sidebar entry. `permission` is what the route needs (a list: any one of them); the sidebar, Ctrl+K and route guard all read it. */
@@ -55,6 +55,10 @@ export const NAV: NavGroup[] = [
       { label: 'Material Shortage List', path: '/purchase/shortage', permission: 'pur.shortage.view', icon: PackageSearch, keywords: 'shortage short bom required stock on order indent raise purchase need' },
       { label: 'Indents', path: '/purchase/indents', permission: 'pur.indent.view', icon: ClipboardPen, keywords: 'indent ind purchase request customised part manual approve' },
       { label: 'Minimum Stock Levels', path: '/purchase/stock-levels', permission: 'pur.stock_level.view', icon: Gauge, keywords: 'minimum maximum min max reorder level batch stock' },
+      { label: 'Purchase Orders', path: '/purchase/orders', permission: 'pur.po.view', icon: ShoppingBag, keywords: 'purchase order po poi vendor supplier buy' },
+      { label: 'PO Pending Authorisation', path: '/purchase/orders/pending', permission: 'pur.po.view', icon: Stamp, keywords: 'purchase order approve authorise pending submitted limit' },
+      { label: 'Pending Indents', path: '/purchase/orders/from-indents', permission: 'pur.po.create', icon: ListPlus, keywords: 'pending indent approved draft po vendor group partial' },
+      { label: 'Purchase Lines View', path: '/purchase/po-lines', permission: 'pur.po.view', icon: TableProperties, keywords: 'po lines pending received ordered delivery overdue follow up vendor' },
     ],
   },
   {
@@ -65,6 +69,9 @@ export const NAV: NavGroup[] = [
       { label: 'Item Ledger', path: '/stores/item-ledger', permission: 'sto.stock.view', icon: ScrollText, keywords: 'item ledger stock movement in out balance drill down history' },
       { label: 'Stock Journal', path: '/stores/stock-journal', permission: 'sto.stock_journal.view', icon: Scale, keywords: 'stock journal adjustment increase decrease count difference damage write off ad' },
       { label: 'Opening Stock', path: '/stores/opening-stock', permission: 'sto.opening_stock.view', icon: PackagePlus, keywords: 'opening stock year start go live os import excel' },
+      { label: 'Gate Pass', path: '/stores/gate-passes', permission: 'sto.gate_pass.view', icon: DoorOpen, keywords: 'gate pass rgp ngp returnable non returnable job work repair outward' },
+      { label: 'Goods Receipt Note', path: '/stores/grn', permission: 'sto.grn.view', icon: PackageCheck, keywords: 'grn goods receipt inward receive po pending qc hold vendor' },
+      { label: 'GRN and Pending Views', path: '/stores/grn-pending', permission: 'sto.grn.view', icon: Hourglass, keywords: 'pending po items qc waiting gam not billed grn report' },
       { label: 'Requisitions', path: '/stores/requisitions', permission: 'sto.requisition.view', icon: HandHelping, keywords: 'requisition material request production issue indent job card req' },
     ],
   },
@@ -108,6 +115,7 @@ export const NAV: NavGroup[] = [
       { label: 'Pending Approvals', path: '/masters/approvals', permission: MASTER_APPROVER_KEYS, icon: ListChecks, keywords: 'approve reject maker checker pending masters' },
       { label: 'Party Master', path: '/masters/parties', permission: 'mst.party.view', icon: Handshake, keywords: 'customer vendor supplier gstin' },
       { label: 'Item Master', path: '/masters/items', permission: 'mst.item.view', icon: Package, keywords: 'product hsn rate' },
+      { label: 'Vendor Price Master', path: '/masters/vendor-prices', permission: 'mst.vendor_price.view', icon: BadgeIndianRupee, keywords: 'vendor price rate supplier purchase minimum quantity validity' },
       { label: 'Geography', path: '/masters/geography/states', permission: 'mst.geography.view', icon: Globe, keywords: 'country state city gst state code' },
       { label: 'Units of Measure', path: '/masters/uoms', permission: 'mst.uom.view', icon: Ruler, keywords: 'uom uqc unit' },
       { label: 'HSN and SAC Codes', path: '/masters/hsn', permission: 'mst.hsn.view', icon: Barcode, keywords: 'hsn sac gst code' },

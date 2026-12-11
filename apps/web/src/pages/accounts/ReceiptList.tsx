@@ -37,7 +37,7 @@ export default function ReceiptList() {
     <>
       <PageHeader title="Receipts" description="Money received from customers: allocated to their open bills, oldest first unless chosen; what is left stays as an advance"
         actions={can(user, 'acc.receipt.create') && <Link to="/accounts/receipts/new"><Button><Plus className="h-4 w-4" /> New receipt</Button></Link>} />
-      <ListTools list={list} filters={[STATUS]} savedFilters={false} searchPlaceholder="Search number or party" />
+      <ListTools list={list} filters={[STATUS]} savedFilters={false} exportPermission="acc.receipt.export" searchPlaceholder="Search number or party" />
       {data?.summary && (
         <div role="group" aria-label="Totals"><Card className="mb-3 flex flex-wrap gap-6 text-sm">
           <span>Received <strong>{formatINR(data.summary.amount)}</strong></span>

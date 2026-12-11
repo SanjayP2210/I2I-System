@@ -1,11 +1,12 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { ACC_VOUCHER, AccDocAction, accDocActionRefusal, AccDocStatus, JOURNAL_DOC, voucherRefusal, voucherTotals } from '@erp/shared';
+import { ACC_DOC_STATUS_LABEL, ACC_VOUCHER, AccDocAction, accDocActionRefusal, AccDocStatus, JOURNAL_DOC, voucherRefusal, voucherTotals } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, WorkContext } from '../common/auth';
 import { assertVersionMatched, versionBump } from '../common/versioning';
 import { listPage, paging } from '../common/list';
+import { ExportColumn } from '../common/list-tools';
 import { NumberingService } from '../numbering/numbering.service';
 import { ApprovalService } from '../workflow/approval.service';
 import { MasterApprovalService } from '../masters/master-approval';
@@ -36,13 +37,28 @@ export class JournalService {
     return { tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, sourceType: null, voucherTypeId: vt?.id ?? '00000000-0000-0000-0000-000000000000', ...extra };
   }
 
-  async list(u: AuthUser, ctx: WorkContext, q: JournalListQuery) {
-    const p = paging(q);
+  private listWhere(u: AuthUser, ctx: WorkContext, q: JournalListQuery) {
     const text = q.q?.trim();
-    const where = await this.where(this.prisma, u, ctx, {
+    return this.where(this.prisma, u, ctx, {
       ...(q.status ? { status: q.status } : {}),
       ...(text ? { OR: [{ docNo: { contains: text, mode: 'insensitive' } }, { adjustReason: { contains: text, mode: 'insensitive' } }, { narration: { contains: text, mode: 'insensitive' } }, { refNo: { contains: text, mode: 'insensitive' } }] } : {}),
     });
+  }
+
+  /** The list's rows for an export (same filters), newest first. */
+  async exportRows(u: AuthUser, ctx: WorkContext, q: JournalListQuery, take: number) {
+    return this.prisma.accVoucher.findMany({ where: await this.listWhere(u, ctx, q), orderBy: [{ docDate: 'desc' }, { createdAt: 'desc' }], take });
+  }
+
+  readonly exportColumns: ExportColumn<{ status: string } & Record<string, any>>[] = [
+    { header: 'Number', field: 'docNo' }, { header: 'Date', field: 'docDate' }, { header: 'Status', field: 'status', value: (r) => ACC_DOC_STATUS_LABEL[r.status as AccDocStatus] ?? r.status },
+    { header: 'Reference', field: 'refNo' }, { header: 'Reason', field: 'adjustReason' }, { header: 'Narration', field: 'narration' },
+    { header: 'Debit', field: 'totalDebit' }, { header: 'Credit', field: 'totalCredit' },
+  ];
+
+  async list(u: AuthUser, ctx: WorkContext, q: JournalListQuery) {
+    const p = paging(q);
+    const where = await this.listWhere(u, ctx, q);
     const [items, total] = await Promise.all([
       this.prisma.accVoucher.findMany({ where, orderBy: [{ docDate: 'desc' }, { createdAt: 'desc' }], take: p.take, skip: p.skip, include: { _count: { select: { lines: true } } } }),
       this.prisma.accVoucher.count({ where }),

@@ -88,7 +88,7 @@ export default function ReceiptPage() {
           <Card className="grid gap-3 sm:grid-cols-3">
             <Field label="Date" htmlFor="docDate"><Input id="docDate" type="date" value={form.docDate} onChange={(e) => set('docDate', e.target.value)} /></Field>
             <Field label="Party (customer)" htmlFor="partyId">
-              <RefSelect<AccRef & { isActive?: boolean }> id="partyId" endpoint="/masters/parties" filter={{ usable: 'true' }} searchable value={form.partyId}
+              <RefSelect<AccRef & { isActive?: boolean }> id="partyId" endpoint="/masters/parties" filter={{ usable: 'true', customer: 'true' }} searchable value={form.partyId}
                 label={(p) => `${p.code} · ${p.name}`} current={d?.party ?? null}
                 onChange={(v) => { setForm((f) => ({ ...f, partyId: v ?? '', orderId: '' })); setDraft({}); setRefill((n) => n + 1); }} />
             </Field>
