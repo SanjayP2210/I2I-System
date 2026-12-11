@@ -4,6 +4,11 @@ import { runDatabaseName, urlFor } from './e2e-db';
 // Runs in every test file before any app module is imported: point Prisma at this run's own database and use a
 // throwaway signing secret, so nothing from apps/api/.env (dev database, dev secret) is used by the suite.
 process.env.DATABASE_URL = urlFor(runDatabaseName());
+// GSP jobs (slice 2d-2): a throwaway credentials key, short back-off, and this run's own BullMQ key prefix when
+// REDIS_URL is set (CI), so runs never share a queue. Without REDIS_URL the jobs run in-process.
+process.env.GSP_CREDENTIALS_KEY = randomBytes(32).toString('hex');
+process.env.GSP_RETRY_DELAY_MS = '20';
+process.env.QUEUE_PREFIX = runDatabaseName();
 process.env.JWT_SECRET = randomBytes(32).toString('hex');
 process.env.ACCESS_TOKEN_TTL = '15m';
 process.env.REFRESH_TOKEN_DAYS = '30';

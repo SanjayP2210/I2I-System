@@ -73,6 +73,7 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'dis.challan': ['billing', 'stores'],
   'dis.eway_bill': ['billing'],
   'dis.serial': ['stores', 'billing'],
+  'dis.einvoice': ['billing'],
   'acc.vendor_bill': ['accounts'],
   'acc.payment': ['accounts'],
   'acc.receipt': ['accounts'],

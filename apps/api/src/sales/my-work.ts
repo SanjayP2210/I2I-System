@@ -1,7 +1,7 @@
 import { Controller, Get, Injectable } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
-import { ageInDays, BOM_DOC, INVOICE_DOC, ORDER_DOC, PROD_ORDER_DOC, SALES_DOCS, withRevision } from '@erp/shared';
+import { ageInDays, BOM_DOC, CHALLAN_DOC, INVOICE_DOC, ORDER_DOC, PROD_ORDER_DOC, SALES_DOCS, withRevision } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuthUser, CurrentUser } from '../common/auth';
 import { partyScope, scopeUserIds } from '../common/sales-scope';
@@ -118,7 +118,22 @@ export class MyWorkService {
         }));
       },
     };
-    return [...docs, orders, boms, prodOrders, invoices, ...masters];
+    // Challans: submitted for issue, in the user's branches and party scope; the amount is the challan value.
+    const challans: Source = {
+      docType: CHALLAN_DOC.docType, label: 'Dispatch challans',
+      load: async (u, scope) => {
+        const rows = await this.prisma.challan.findMany({
+          where: { tenantId: u.tenantId, status: 'SB', isActive: true, branchId: { in: u.branches.map((b) => b.id) }, ...(scope ? { party: partyScope(scope) } : {}) },
+          include: { party: { select: { name: true } }, branch: { select: { code: true } }, order: { select: { docNo: true } } },
+          orderBy: { submittedAt: 'asc' }, take: 500,
+        });
+        return rows.map((r) => ({
+          id: r.id, number: r.order ? `Draft for ${r.order.docNo}` : 'Draft challan', party: r.party.name, branch: r.branch.code, amount: r.totalValue, since: r.submittedAt ?? r.updatedAt,
+          enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/dispatch/challans/${r.id}`,
+        }));
+      },
+    };
+    return [...docs, orders, boms, prodOrders, invoices, challans, ...masters];
   }
 
   async list(u: AuthUser): Promise<{ groups: MyWorkGroup[]; total: number }> {

@@ -1,0 +1,295 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import {
+  CHALLAN_DOC, ChallanAction, challanActionRefusal, ChallanStatus, challanToInvoiceRefusal, ChallanType, invoiceablePending, invoiceQtyRefusal, round,
+} from '@erp/shared';
+import { PrismaService } from '../prisma.service';
+import { AuditService } from '../common/audit.service';
+import { AuthUser, WorkContext } from '../common/auth';
+import { assertVersionMatched, versionBump } from '../common/versioning';
+import { listPage, paging } from '../common/list';
+import { partyScope, scopeUserIds } from '../common/sales-scope';
+import { NumberingService } from '../numbering/numbering.service';
+import { ApprovalService } from '../workflow/approval.service';
+import { MasterApprovalService } from '../masters/master-approval';
+import { dispatchFail as fail, releasedOrder } from './order-gate';
+import { SerialService } from './serial.service';
+import type { ChallanDto, ChallanListQuery, InvoiceActDto, SerialsDto } from './dispatch.dto';
+
+type Tx = Prisma.TransactionClient;
+type Db = Tx | PrismaService;
+export type ChallanStatusAction = Exclude<ChallanAction, 'edit'>;
+
+const num = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
+const day = (d: string) => new Date(d.slice(0, 10));
+const ymd = (d: Date) => d.toISOString().slice(0, 10);
+const LIVE_INVOICE: Prisma.InvoiceWhereInput = { status: { not: 'CN' } };
+const lineKey = (l: { orderLineId: string | null; itemId: string }) => l.orderLineId ?? `item:${l.itemId}`;
+
+/**
+ * Dispatch Challan (08, 10 Dispatch Challan; 01 #8 and #14): the delivery document for goods that leave before the
+ * invoice (against an order released by Invoice Clearance) or without a sale (sample, returnable, repair return).
+ * A challan against an order takes order lines within the quantity not on another live challan; one click makes it
+ * from a released order and one click makes its invoice. The DC number is given on the last approval
+ * (ApprovalService, doc type dis.challan, maker-checker), so drafts leave no gap. Cancel needs a reason and releases
+ * its serials; a challan with a live invoice is not cancelled. Branch, year and Sales scope; rowVersion on every
+ * change; audited in the same transaction.
+ */
+@Injectable()
+export class ChallanService {
+  constructor(
+    private prisma: PrismaService, private audit: AuditService, private numbering: NumberingService, private approvals: ApprovalService,
+    private masters: MasterApprovalService, private serials: SerialService,
+  ) {}
+
+  private async scopeIds(db: Db, u: AuthUser) { return scopeUserIds(db, u); }
+
+  private async where(db: Db, u: AuthUser, ctx: WorkContext, extra: Prisma.ChallanWhereInput = {}): Promise<Prisma.ChallanWhereInput> {
+    const ids = await this.scopeIds(db, u);
+    return { tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, ...(ids ? { party: partyScope(ids) } : {}), ...extra };
+  }
+
+  async list(u: AuthUser, ctx: WorkContext, q: ChallanListQuery) {
+    const p = paging(q);
+    const where = await this.where(this.prisma, u, ctx, {
+      ...(q.status ? { status: q.status } : {}), ...(q.challanType ? { challanType: q.challanType } : {}), ...(q.orderId ? { orderId: q.orderId } : {}),
+      ...(q.q ? { OR: [{ docNo: { contains: q.q, mode: 'insensitive' } }, { order: { docNo: { contains: q.q, mode: 'insensitive' } } }, { party: { name: { contains: q.q, mode: 'insensitive' } } }, { vehicleNo: { contains: q.q, mode: 'insensitive' } }] } : {}),
+    });
+    const [items, total] = await Promise.all([
+      this.prisma.challan.findMany({
+        where, orderBy: [{ docDate: 'desc' }, { createdAt: 'desc' }], take: p.take, skip: p.skip,
+        include: { party: { select: { id: true, code: true, name: true } }, order: { select: { id: true, docNo: true } }, invoices: { where: LIVE_INVOICE, select: { id: true, docNo: true, status: true } } },
+      }),
+      this.prisma.challan.count({ where }),
+    ]);
+    return listPage(items, total, p);
+  }
+
+  async load(db: Db, u: AuthUser, ctx: WorkContext, id: string) {
+    const row = await db.challan.findFirst({ where: { id, ...(await this.where(db, u, ctx)) } });
+    if (!row) throw new NotFoundException('Challan not found');
+    return row;
+  }
+
+  async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
+    await this.load(db, u, ctx, id);
+    const row = await db.challan.findFirstOrThrow({
+      where: { id },
+      include: {
+        party: { select: { id: true, code: true, name: true, gstin: true } }, branch: { select: { id: true, code: true, name: true } },
+        order: { select: { id: true, docNo: true, status: true } }, invoices: { select: { id: true, docNo: true, status: true }, orderBy: { createdAt: 'desc' } },
+        lines: { include: { item: { select: { id: true, code: true, name: true } }, uom: { select: { code: true } }, orderLine: { select: { seq: true, qty: true } } }, orderBy: { seq: 'asc' } },
+      },
+    });
+    const serials = await this.serials.ofLines(db, 'challan', row.lines.map((l) => l.id));
+    const ids = [row.enteredBy, row.authBy].filter(Boolean) as string[];
+    const users = ids.length ? await db.user.findMany({ where: { tenantId: u.tenantId, id: { in: ids } }, select: { id: true, fullName: true } }) : [];
+    const name = (uid: string | null) => users.find((x) => x.id === uid)?.fullName ?? null;
+    return {
+      ...row, enteredByName: name(row.enteredBy), authByName: name(row.authBy),
+      lines: row.lines.map((l) => ({ ...l, serials: serials.get(l.id) ?? [] })),
+      liveInvoice: row.invoices.find((i) => i.status !== 'CN') ?? null,
+    };
+  }
+
+  /** Quantity of each order line on live challans (optionally without one challan, the one being changed). */
+  private async challanQty(db: Db, orderLineIds: string[], exceptId?: string) {
+    const rows = await db.challanLine.groupBy({
+      by: ['orderLineId'], _sum: { qty: true },
+      where: { orderLineId: { in: orderLineIds }, doc: { status: { not: 'CN' }, ...(exceptId ? { id: { not: exceptId } } : {}) } },
+    });
+    return new Map(rows.map((r) => [r.orderLineId as string, num(r._sum.qty)]));
+  }
+
+  /** A released order's lines and what is left to put on a challan: the new-challan form. */
+  async fromOrder(u: AuthUser, ctx: WorkContext, orderId: string) {
+    const ids = await this.scopeIds(this.prisma, u);
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId: u.tenantId, branchId: ctx.branchId, ...(ids ? { party: partyScope(ids) } : {}) },
+      include: { party: { select: { id: true, code: true, name: true } }, invoiceClearance: { select: { status: true } }, lines: { include: { item: { select: { code: true, name: true } }, uom: { select: { code: true } } }, orderBy: { seq: 'asc' } } },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    const held = await this.challanQty(this.prisma, order.lines.map((l) => l.id));
+    return {
+      id: order.id, docNo: order.docNo, status: order.status, party: order.party, deliveryAddress: order.deliveryAddress,
+      released: ['RELEASED', 'OVERRIDDEN'].includes(order.invoiceClearance?.status ?? ''),
+      lines: order.lines.map((l) => ({ id: l.id, seq: l.seq, item: l.item, uom: l.uom, qty: l.qty, rate: l.rate, onChallan: held.get(l.id) ?? 0, pending: invoiceablePending(num(l.qty), held.get(l.id) ?? 0) })),
+    };
+  }
+
+  /** Released orders of the branch with quantity left to put on a challan: the order picker. */
+  async eligible(u: AuthUser, ctx: WorkContext) {
+    const ids = await this.scopeIds(this.prisma, u);
+    const orders = await this.prisma.order.findMany({
+      where: { tenantId: u.tenantId, branchId: ctx.branchId, status: { in: ['A', 'PE'] }, invoiceClearance: { status: { in: ['RELEASED', 'OVERRIDDEN'] } }, ...(ids ? { party: partyScope(ids) } : {}) },
+      select: { id: true, docNo: true, party: { select: { id: true, code: true, name: true } }, lines: { select: { id: true, qty: true } } },
+      orderBy: { docNo: 'asc' }, take: 500,
+    });
+    const held = await this.challanQty(this.prisma, orders.flatMap((o) => o.lines.map((l) => l.id)));
+    return orders.filter((o) => o.lines.some((l) => invoiceablePending(num(l.qty), held.get(l.id) ?? 0) > 0)).map(({ lines: _l, ...o }) => o);
+  }
+
+  /** Checks a challan and works out its lines: the order gate, approved masters, the date, the quantities. */
+  private async prepare(tx: Tx, u: AuthUser, ctx: WorkContext, dto: ChallanDto, exceptId?: string) {
+    const { tenantId } = u;
+    const type = dto.challanType as ChallanType;
+    const fy = await tx.financialYear.findFirst({ where: { tenantId, code: ctx.fyCode } });
+    const docDate = dto.docDate.slice(0, 10);
+    if (fy && (docDate < ymd(fy.startDate) || docDate > ymd(fy.endDate))) throw fail('DATE_OUTSIDE_YEAR', `The challan date must be in the financial year ${fy.code}`, 'docDate');
+    const out: Record<string, unknown>[] = [];
+    let partyId: string;
+    let orderId: string | null = null;
+    let shipTo: string | null = null;
+    if (type === 'AGAINST_ORDER') {
+      if (!dto.orderId) throw fail('ORDER_REQUIRED', 'A challan against an order needs the order', 'orderId');
+      const ids = await this.scopeIds(tx, u);
+      const order = await releasedOrder(tx, u, ctx, dto.orderId, ids ? { party: partyScope(ids) } : {});
+      if (docDate < ymd(order.docDate)) throw fail('DATE_BEFORE_ORDER', 'The challan date cannot be before the order date', 'docDate');
+      partyId = order.partyId;
+      orderId = order.id;
+      shipTo = order.deliveryAddress;
+      const orderLines = await tx.orderLine.findMany({ where: { docId: order.id } });
+      const held = await this.challanQty(tx, orderLines.map((l) => l.id), exceptId);
+      const seen = new Set<string>();
+      for (const [i, l] of dto.lines.entries()) {
+        const ol = orderLines.find((x) => x.id === l.orderLineId);
+        if (!ol) throw fail('LINE_NOT_ON_ORDER', `Line ${i + 1} is not a line of order ${order.docNo}`);
+        if (seen.has(ol.id)) throw fail('LINE_TWICE', `Order line ${ol.seq} appears twice: put it on one line`);
+        seen.add(ol.id);
+        const why = invoiceQtyRefusal(l.qty, invoiceablePending(num(ol.qty), held.get(ol.id) ?? 0));
+        if (why) throw fail('QTY_ABOVE_PENDING', `Order line ${ol.seq}: ${why.replace('invoice', 'dispatch')}`);
+        await this.masters.assertUsable(tx, 'item', tenantId, ol.itemId);
+        out.push({ tenantId, seq: i + 1, orderLineId: ol.id, itemId: ol.itemId, uomId: ol.uomId, qty: l.qty, rate: num(ol.rate), amount: round(l.qty * num(ol.rate), 2), description: l.description ?? ol.description ?? null, remarks: l.remarks ?? null, createdBy: u.userId, updatedBy: u.userId });
+      }
+    } else {
+      if (dto.orderId) throw fail('ORDER_NOT_ALLOWED', 'Only a challan against an order names an order', 'orderId');
+      if (!dto.partyId) throw fail('PARTY_REQUIRED', 'Choose the party the goods go to', 'partyId');
+      await this.masters.assertUsable(tx, 'party', tenantId, dto.partyId);
+      partyId = dto.partyId;
+      for (const [i, l] of dto.lines.entries()) {
+        if (!l.itemId || l.orderLineId) throw fail('ITEM_REQUIRED', `Line ${i + 1}: choose an item (no order line on this challan type)`);
+        await this.masters.assertUsable(tx, 'item', tenantId, l.itemId);
+        const item = await tx.item.findFirstOrThrow({ where: { id: l.itemId, tenantId }, select: { uomId: true, salesRate: true } });
+        const rate = l.rate ?? num(item.salesRate);
+        out.push({ tenantId, seq: i + 1, orderLineId: null, itemId: l.itemId, uomId: item.uomId, qty: l.qty, rate, amount: round(l.qty * rate, 2), description: l.description ?? null, remarks: l.remarks ?? null, createdBy: u.userId, updatedBy: u.userId });
+      }
+    }
+    const data = {
+      challanType: type, orderId, partyId, docDate: day(docDate), shipToAddress: dto.shipToAddress ?? shipTo, transporterName: dto.transporterName ?? null,
+      vehicleNo: dto.vehicleNo ?? null, lrNo: dto.lrNo ?? null, lrDate: dto.lrDate ? day(dto.lrDate) : null, ewayNo: dto.ewayNo ?? null, remarks: dto.remarks ?? null,
+      totalQty: round(dto.lines.reduce((s, l) => s + l.qty, 0), 4), totalValue: round(out.reduce((s, l) => s + (l.amount as number), 0), 2),
+    };
+    return { data, lines: out };
+  }
+
+  async create(u: AuthUser, ctx: WorkContext, dto: ChallanDto) {
+    return this.prisma.$transaction(async (tx) => {
+      const { data, lines } = await this.prepare(tx, u, ctx, dto);
+      const row = await tx.challan.create({ data: { ...data, tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, status: 'DR', enteredBy: u.userId, createdBy: u.userId, updatedBy: u.userId } });
+      await tx.challanLine.createMany({ data: lines.map((l) => ({ ...l, docId: row.id })) as Prisma.ChallanLineCreateManyInput[] });
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: CHALLAN_DOC.docType, entityId: row.id, after: { ...data, lines } }, tx);
+      return this.get(u, ctx, row.id, tx);
+    });
+  }
+
+  /** One click from a released order: a draft challan with every line's quantity still to dispatch, dated today. */
+  async createFromOrder(u: AuthUser, ctx: WorkContext, orderId: string) {
+    const src = await this.fromOrder(u, ctx, orderId);
+    const lines = src.lines.filter((l) => l.pending > 0).map((l) => ({ orderLineId: l.id, qty: l.pending }));
+    if (!lines.length) throw fail('NOTHING_TO_DISPATCH', `Every line of order ${src.docNo} is already on a challan`);
+    return this.create(u, ctx, { challanType: 'AGAINST_ORDER', orderId, docDate: new Date().toISOString().slice(0, 10), lines });
+  }
+
+  private async refuse(u: AuthUser, row: { id: string; status: string }, action: ChallanAction, hasLiveInvoice = false) {
+    const why = challanActionRefusal(row.status as ChallanStatus, action, hasLiveInvoice);
+    if (!why) return;
+    await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'STATUS_REFUSED', entity: CHALLAN_DOC.docType, entityId: row.id, before: { status: row.status }, after: { action }, reason: why });
+    throw fail('INVALID_STATUS', why);
+  }
+
+  /** Changes a draft or rejected challan (back to draft). Its type and order stay; its serials follow their lines. */
+  async update(u: AuthUser, ctx: WorkContext, id: string, { rowVersion, ...dto }: ChallanDto & { rowVersion: number }) {
+    return this.prisma.$transaction(async (tx) => {
+      const before = await this.load(tx, u, ctx, id);
+      await this.refuse(u, before, 'edit');
+      if (dto.challanType !== before.challanType || (dto.orderId ?? null) !== before.orderId) throw fail('ORDER_FIXED', 'A challan keeps its type and order: cancel it and make a new one', 'orderId');
+      const { data, lines } = await this.prepare(tx, u, ctx, dto, id);
+      const res = await tx.challan.updateMany({ where: { id, tenantId: u.tenantId, rowVersion, status: before.status }, data: { ...data, status: 'DR', approvalStep: null, approverIds: [], ...versionBump(u) } });
+      assertVersionMatched(res.count);
+      const reattach = await this.serials.holdForReplace(tx, u, { kind: 'challan', id, branchId: before.branchId, fyCode: before.fyCode, partyId: data.partyId }, lineKey);
+      await tx.challanLine.deleteMany({ where: { docId: id } });
+      await tx.challanLine.createMany({ data: lines.map((l) => ({ ...l, docId: id })) as Prisma.ChallanLineCreateManyInput[] });
+      await reattach(await tx.challanLine.findMany({ where: { docId: id } }));
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: CHALLAN_DOC.docType, entityId: id, before, after: { ...data, status: 'DR', lines } }, tx);
+      return this.get(u, ctx, id, tx);
+    });
+  }
+
+  /** Submit, approve (the last approval numbers and issues it), reject or cancel (both with a reason). */
+  async act(u: AuthUser, ctx: WorkContext, id: string, action: ChallanStatusAction, dto: InvoiceActDto) {
+    return this.prisma.$transaction(async (tx) => {
+      const before = await this.load(tx, u, ctx, id);
+      const liveInvoice = await tx.invoice.count({ where: { challanId: id, ...LIVE_INVOICE } });
+      await this.refuse(u, before, action, liveInvoice > 0);
+      const reason = dto.reason?.trim() || null;
+      if ((action === 'reject' || action === 'cancel') && !reason) {
+        throw new BadRequestException({ code: 'REASON_REQUIRED', message: `Give a reason to ${action} the challan`, fieldErrors: [{ field: 'reason', message: 'Required' }] });
+      }
+      const now = new Date();
+      let data: Prisma.ChallanUncheckedUpdateManyInput;
+      let auditAction = action.toUpperCase();
+      const recheck = async () => {
+        if (before.orderId) { const ids = await this.scopeIds(tx, u); await releasedOrder(tx, u, ctx, before.orderId, ids ? { party: partyScope(ids) } : {}); }
+      };
+      switch (action) {
+        case 'submit': {
+          await recheck();
+          const first = await this.approvals.nextApprover(u.tenantId, CHALLAN_DOC.docType, before.totalValue.toString());
+          data = { status: 'SB', enteredBy: u.userId, submittedAt: now, approvalStep: first?.step ?? null, approverIds: [], reason: null };
+          break;
+        }
+        case 'approve': {
+          const d = await this.approvals.approve(u, { docType: CHALLAN_DOC.docType, docId: id, amount: before.totalValue.toString(), entryUserId: before.enteredBy, atStep: before.approvalStep, approvedBy: before.approverIds }, tx);
+          const approverIds = [...before.approverIds, u.userId];
+          if (d.outcome !== 'APPROVED') { data = { approvalStep: d.nextStep, approverIds }; auditAction = 'NEXT_STEP'; break; }
+          await recheck();
+          const docNo = await this.numbering.next({ tenantId: u.tenantId, branchId: before.branchId, fyCode: before.fyCode }, CHALLAN_DOC.series, tx);
+          data = { status: 'AU', docNo, authBy: u.userId, authAt: now, approverIds, reason: null };
+          auditAction = 'ISSUE';
+          break;
+        }
+        case 'reject': data = { status: 'RJ', reason }; break;
+        case 'cancel': data = { status: 'CN', reason }; break;
+      }
+      const res = await tx.challan.updateMany({ where: { id, tenantId: u.tenantId, rowVersion: dto.rowVersion, status: before.status }, data: { ...data, ...versionBump(u) } });
+      assertVersionMatched(res.count);
+      if (action === 'cancel') await this.serials.release(tx, u, 'challan', id, `Challan cancelled: ${reason}`);
+      await this.audit.log({
+        tenantId: u.tenantId, userId: u.userId, action: auditAction, entity: CHALLAN_DOC.docType, entityId: id,
+        before: { status: before.status }, after: { status: data.status ?? before.status, ...(data.docNo ? { docNo: data.docNo } : {}), ...(data.approvalStep ? { approvalStep: data.approvalStep } : {}) }, reason: reason ?? undefined,
+      }, tx);
+      return this.get(u, ctx, id, tx);
+    });
+  }
+
+  /** Records the serial numbers of the challan's lines (dis.serial.create); any status but cancelled. */
+  async recordSerials(u: AuthUser, ctx: WorkContext, id: string, dto: SerialsDto) {
+    return this.prisma.$transaction(async (tx) => {
+      const c = await this.load(tx, u, ctx, id);
+      if (c.status === 'CN') throw fail('INVALID_STATUS', 'Challan is Cancelled: its serial numbers are released');
+      const res = await tx.challan.updateMany({ where: { id, tenantId: u.tenantId, rowVersion: dto.rowVersion }, data: versionBump(u) });
+      assertVersionMatched(res.count);
+      const lines = await tx.challanLine.findMany({ where: { docId: id } });
+      await this.serials.record(tx, u, { kind: 'challan', id, docLabel: `challan ${c.docNo ?? '(draft)'}`, branchId: c.branchId, fyCode: c.fyCode, partyId: c.partyId, lines }, dto.lines);
+      return this.get(u, ctx, id, tx);
+    });
+  }
+
+  /** What the invoice made from this challan needs, after the checks (one click: challan to invoice). */
+  async forInvoice(u: AuthUser, ctx: WorkContext, id: string) {
+    const c = await this.get(u, ctx, id);
+    const why = challanToInvoiceRefusal({ status: c.status as ChallanStatus, challanType: c.challanType as ChallanType, hasLiveInvoice: !!c.liveInvoice });
+    if (why) throw fail('CHALLAN_NOT_INVOICEABLE', why);
+    return c;
+  }
+}

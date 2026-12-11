@@ -29,11 +29,22 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      # Background jobs (e-invoice and e-way bill, slice 2d-2): same image and port as infra/docker-compose.yml.
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
     env:
       # Read by the Prisma schema; the e2e suite uses its own erp_e2e database and a random JWT secret (test/env-setup.ts).
       DATABASE_URL: postgresql://erp:erp@localhost:5433/erp
       E2E_DATABASE_URL: postgresql://erp:erp@localhost:5433/erp_e2e
+      # BullMQ queue for the GSP jobs; e2e runs use their own key prefix (test/env-setup.ts).
+      REDIS_URL: redis://localhost:6379
 
     steps:
       - uses: actions/checkout@v4

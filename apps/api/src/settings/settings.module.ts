@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Get, Injectable, Module, Put } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { gspSettingsOf } from '@erp/shared';
 import { Type } from 'class-transformer';
 import { CONFIGURABLE_SERIES, DEFAULT_SETTINGS, invalidSeriesPattern, isConfigurableSeries, partCodePatternRefusal, TenantSettings } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
@@ -12,6 +13,10 @@ class GspDto {
   @IsString() provider: string;
   @IsString() username: string;
   @IsBoolean() enabled: boolean;
+  /** Attempts per e-invoice job before it is marked failed (1 to 10). */
+  @IsOptional() @IsInt() @Min(1) @Max(10) maxAttempts?: number;
+  /** Hours after generation within which an IRN may be cancelled on the GST portal (1 to 72). */
+  @IsOptional() @IsInt() @Min(1) @Max(72) irnCancelHours?: number;
 }
 class SettingsDto {
   @IsOptional() @IsBoolean() challanRequiredBeforeInvoice?: boolean;
@@ -63,7 +68,9 @@ export class SettingsService {
 
   async get(tenantId: string): Promise<SettingsView> {
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId } });
-    return { ...DEFAULT_SETTINGS, ...(t.settings as object), rowVersion: t.rowVersion } as SettingsView;
+    const s = { ...DEFAULT_SETTINGS, ...(t.settings as object) } as TenantSettings;
+    // GSP credentials are not settings: they are stored encrypted apart (/settings/gsp-credentials) and never returned.
+    return { ...s, gsp: gspSettingsOf(s.gsp), rowVersion: t.rowVersion };
   }
 
   async update(u: AuthUser, { rowVersion, ...dto }: SettingsDto): Promise<SettingsView> {
@@ -77,6 +84,7 @@ export class SettingsService {
     const after: TenantSettings = {
       ...before, ...dto,
       numberPatterns: dto.numberPatterns ? cleanNumberPatterns(dto.numberPatterns, tenant.code) : before.numberPatterns,
+      gsp: dto.gsp ? gspSettingsOf({ ...before.gsp, ...dto.gsp }) : before.gsp,
     };
     await this.prisma.$transaction(async (tx) => {
       // Optimistic locking on the company row: a stale rowVersion changes nothing and gets 409.

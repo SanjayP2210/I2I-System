@@ -2,8 +2,8 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import {
-  DEFAULT_SETTINGS, GST_INVOICE_NO_MAX, INVOICE_DOC, INVOICE_TYPES, InvoiceAction, invoiceActionRefusal, invoiceCancelRefusal, invoiceablePending, invoiceQtyRefusal,
-  InvoiceStatus, invoiceTotals, effectiveTaxCategory, TaxCategory, InvoiceType, invoiceTypeRefusal, lineTax, ORDER_DOC, ORDER_STATUSES, orderStatusAfterInvoice, OrderStatus, round, TenantSettings,
+  DEFAULT_SETTINGS, EINVOICE_OPEN, GST_INVOICE_NO_MAX, invoiceChallanRefusal, INVOICE_DOC, INVOICE_TYPES, InvoiceAction, invoiceActionRefusal, invoiceCancelRefusal, invoiceablePending, invoiceQtyRefusal,
+  ChallanStatus, challanToInvoiceRefusal, ChallanType, InvoiceStatus, invoiceTotals, effectiveTaxCategory, TaxCategory, InvoiceType, invoiceTypeRefusal, lineTax, ORDER_DOC, orderStatusAfterInvoice, OrderStatus, round, TenantSettings,
 } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
@@ -15,7 +15,11 @@ import { NumberingService } from '../numbering/numbering.service';
 import { ApprovalService } from '../workflow/approval.service';
 import { MasterApprovalService } from '../masters/master-approval';
 import { hsnRateOn } from '../masters/gst-rates';
-import type { InvoiceActDto, InvoiceDto, InvoiceListQuery } from './dispatch.dto';
+import type { InvoiceActDto, InvoiceDto, InvoiceListQuery, SerialsDto } from './dispatch.dto';
+import { releasedOrder } from './order-gate';
+import { SerialService } from './serial.service';
+import { ChallanService } from './challan.service';
+import { EinvoiceService, QueuedJob } from '../integrations/einvoice.service';
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | PrismaService;
@@ -47,7 +51,8 @@ const LIVE: Prisma.InvoiceWhereInput = { status: { not: 'CN' } };
 export class InvoiceService {
   constructor(
     private prisma: PrismaService, private audit: AuditService, private numbering: NumberingService, private approvals: ApprovalService,
-    private masters: MasterApprovalService, private events: EventEmitter2,
+    private masters: MasterApprovalService, private events: EventEmitter2, private serials: SerialService, private challans: ChallanService,
+    private einvoice: EinvoiceService,
   ) {}
 
   // ---------------------------------------------------------------- reads
@@ -57,14 +62,16 @@ export class InvoiceService {
     return ids ? { order: { party: partyScope(ids) } } : {};
   }
 
-  private async where(db: Db, u: AuthUser, ctx: WorkContext, extra: Prisma.InvoiceWhereInput = {}): Promise<Prisma.InvoiceWhereInput> {
+  async where(db: Db, u: AuthUser, ctx: WorkContext, extra: Prisma.InvoiceWhereInput = {}): Promise<Prisma.InvoiceWhereInput> {
     return { tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, ...(await this.scope(db, u)), ...extra };
   }
 
-  async list(u: AuthUser, ctx: WorkContext, q: InvoiceListQuery) {
+  async list(u: AuthUser, ctx: WorkContext, q: InvoiceListQuery, extra: Prisma.InvoiceWhereInput = {}) {
     const p = paging(q);
     const where = await this.where(this.prisma, u, ctx, {
+      ...extra,
       ...(q.status ? { status: q.status } : {}), ...(q.invoiceType ? { invoiceType: q.invoiceType } : {}), ...(q.orderId ? { orderId: q.orderId } : {}),
+      ...(q.einvoiceStatus ? { einvoiceStatus: q.einvoiceStatus } : {}),
       ...(q.q ? { OR: [{ docNo: { contains: q.q, mode: 'insensitive' } }, { order: { docNo: { contains: q.q, mode: 'insensitive' } } }, { party: { name: { contains: q.q, mode: 'insensitive' } } }] } : {}),
     });
     const [items, total] = await Promise.all([
@@ -76,6 +83,9 @@ export class InvoiceService {
     ]);
     return listPage(items, total, p);
   }
+
+  /** 404 unless the invoice is in the user's branch, year and scope. */
+  visible(u: AuthUser, ctx: WorkContext, id: string) { return this.load(this.prisma, u, ctx, id); }
 
   private async load(db: Db, u: AuthUser, ctx: WorkContext, id: string) {
     const row = await db.invoice.findFirst({ where: { id, ...(await this.where(db, u, ctx)) } });
@@ -91,14 +101,21 @@ export class InvoiceService {
         party: { select: { id: true, code: true, name: true, gstin: true, state: { select: { name: true, gstStateCode: true } } } },
         shipTo: { select: { id: true, code: true, name: true, gstin: true } },
         branch: { select: { id: true, code: true, name: true, gstin: true } },
-        order: { select: { id: true, docNo: true, status: true, orderType: true, poNo: true } },
+        order: { select: { id: true, docNo: true, status: true, orderType: true, poNo: true } }, challan: { select: { id: true, docNo: true, status: true } },
         lines: { include: { item: { select: { id: true, code: true, name: true } }, uom: { select: { code: true } }, hsn: { select: { code: true } }, orderLine: { select: { seq: true, qty: true } } }, orderBy: { seq: 'asc' } },
       },
     });
     const ids = [row.enteredBy, row.authBy].filter(Boolean) as string[];
     const users = ids.length ? await db.user.findMany({ where: { tenantId: u.tenantId, id: { in: ids } }, select: { id: true, fullName: true } }) : [];
     const name = (uid: string | null) => users.find((x) => x.id === uid)?.fullName ?? null;
-    return { ...row, enteredByName: name(row.enteredBy), authByName: name(row.authBy) };
+    const serials = await this.serials.ofLines(db, 'invoice', row.lines.map((l) => l.id));
+    return { ...row, enteredByName: name(row.enteredBy), authByName: name(row.authBy), lines: row.lines.map((l) => ({ ...l, serials: serials.get(l.id) ?? [] })) };
+  }
+
+  /** Issued and cancelled invoices of the branch and year whose IRN (or its cancellation) is pending or failed: the pending-IRN list. */
+  async einvoicePending(u: AuthUser, ctx: WorkContext, q: InvoiceListQuery) {
+    const { einvoiceStatus, ...rest } = q;
+    return this.list(u, ctx, rest as InvoiceListQuery, { einvoiceStatus: einvoiceStatus ?? { in: [...EINVOICE_OPEN] } });
   }
 
   /** What an order may still be invoiced with: its lines and the quantity left, and whether it is released. For the new-invoice form. */
@@ -155,15 +172,8 @@ export class InvoiceService {
 
   /** The order an invoice is made from, locked for the save; the hard stop and the live-order check. */
   private async orderFor(tx: Tx, u: AuthUser, ctx: WorkContext, orderId: string) {
-    const order = await tx.order.findFirst({ where: { id: orderId, tenantId: u.tenantId, branchId: ctx.branchId, ...(await this.scope(tx, u)).order }, include: { invoiceClearance: true } });
-    if (!order) throw new NotFoundException('Order not found');
-    // One save at a time per order, so two invoices never take the same quantity.
-    await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${`inv:${order.id}`}))`;
-    if (order.status !== 'A' && order.status !== 'PE') throw fail('ORDER_NOT_LIVE', `Order is ${ORDER_STATUSES[order.status as OrderStatus]}: only an authorised or part-executed order is invoiced`);
-    if (!order.invoiceClearance || !['RELEASED', 'OVERRIDDEN'].includes(order.invoiceClearance.status)) {
-      throw fail('INVOICE_NOT_CLEARED', 'Invoice Clearance has not released this order: payment received (advance) or credit terms met first');
-    }
-    return order;
+    // One save at a time per order (challans and invoices share the lock), so two documents never take the same quantity.
+    return releasedOrder(tx, u, ctx, orderId, (await this.scope(tx, u)).order ?? {});
   }
 
   /**
@@ -185,6 +195,20 @@ export class InvoiceService {
     if (!branch.gstin) throw fail('GSTIN_REQUIRED', `Branch ${branch.code} has no GSTIN: add it in Branches before issuing invoices`);
     if (!party.stateId || !branch.stateId) throw fail('PARTY_STATE_REQUIRED', 'The bill-to party and the branch need a state: it decides CGST and SGST or IGST');
     const intraState = party.stateId === branch.stateId;
+    const settings = await this.settings(tx, tenantId);
+    const challanWhy = invoiceChallanRefusal(settings.challanRequiredBeforeInvoice, !!dto.challanId);
+    if (challanWhy) throw fail('CHALLAN_REQUIRED', challanWhy, 'challanId');
+    let challanLines: { id: string; orderLineId: string | null }[] = [];
+    if (dto.challanId) {
+      const ch = await tx.challan.findFirst({ where: { id: dto.challanId, tenantId, branchId: ctx.branchId }, include: { lines: true } });
+      if (!ch || ch.orderId !== order.id) throw fail('CHALLAN_NOT_ON_ORDER', `The challan is not a challan of order ${order.docNo}`, 'challanId');
+      const live = await tx.invoice.count({ where: { challanId: ch.id, ...LIVE, ...(exceptInvoiceId ? { id: { not: exceptInvoiceId } } : {}) } });
+      const why = challanToInvoiceRefusal({ status: ch.status as ChallanStatus, challanType: ch.challanType as ChallanType, hasLiveInvoice: live > 0 });
+      if (why) throw fail('CHALLAN_NOT_INVOICEABLE', why, 'challanId');
+      const same = ch.lines.length === dto.lines.length && ch.lines.every((cl) => dto.lines.some((l) => l.orderLineId === cl.orderLineId && Math.abs(l.qty - num(cl.qty)) < 1e-9));
+      if (!same) throw fail('CHALLAN_LINES_DIFFER', `An invoice made from challan ${ch.docNo} has exactly its lines and quantities`);
+      challanLines = ch.lines;
+    }
     const typeWhy = invoiceTypeRefusal(dto.invoiceType as InvoiceType, { orderType: order.orderType, intraState });
     if (typeWhy) throw fail('INVALID_INVOICE_TYPE', typeWhy, 'invoiceType');
     const docDate = dto.docDate.slice(0, 10);
@@ -214,13 +238,13 @@ export class InvoiceService {
       const input = { qty: l.qty, listRate: num(ol.listRate), discPct: num(ol.discPct), gstRate: t.gstRate };
       out.push({
         tenantId, seq: i + 1, orderLineId: ol.id, itemId: ol.itemId, uomId: ol.uomId, hsnId: ol.hsnId, description: l.description ?? ol.description ?? null,
-        serialNos: l.serialNos?.trim() || null, remarks: l.remarks ?? null, taxCategory, ...input, rate: t.rate, amount: t.amount, cgstAmount: t.cgstAmount, sgstAmount: t.sgstAmount, igstAmount: t.igstAmount,
+        serialNos: l.serialNos?.trim() || null, remarks: l.remarks ?? null, challanLineId: challanLines.find((c) => c.orderLineId === ol.id)?.id ?? null, taxCategory, ...input, rate: t.rate, amount: t.amount, cgstAmount: t.cgstAmount, sgstAmount: t.sgstAmount, igstAmount: t.igstAmount,
         createdBy: u.userId, updatedBy: u.userId,
       });
     }
-    const { roundOff, invoiceTotal, ...totals } = invoiceTotals(out.map((l) => ({ qty: l.qty as number, listRate: l.listRate as number, discPct: l.discPct as number, gstRate: l.gstRate as number, taxCategory: l.taxCategory as TaxCategory })), intraState, (await this.settings(tx, tenantId)).invoiceRoundOff);
+    const { roundOff, invoiceTotal, ...totals } = invoiceTotals(out.map((l) => ({ qty: l.qty as number, listRate: l.listRate as number, discPct: l.discPct as number, gstRate: l.gstRate as number, taxCategory: l.taxCategory as TaxCategory })), intraState, settings.invoiceRoundOff);
     const data = {
-      orderId: order.id, invoiceType: dto.invoiceType, docDate: day(docDate), partyId, gstin: branch.gstin.toUpperCase(), intraState,
+      orderId: order.id, challanId: dto.challanId ?? null, invoiceType: dto.invoiceType, docDate: day(docDate), partyId, gstin: branch.gstin.toUpperCase(), intraState,
       billToAddress: dto.billToAddress ?? order.invoiceAddress ?? null, shipToId: dto.shipToId ?? null, shipToAddress: dto.shipToAddress ?? order.deliveryAddress ?? null,
       poNo: order.poNo, poDate: order.poDate, transporterName: dto.transporterName ?? null, transporterGstin: dto.transporterGstin ?? null, transportMode: dto.transportMode ?? null,
       vehicleNo: dto.vehicleNo ?? null, lrNo: dto.lrNo ?? null, lrDate: dto.lrDate ? day(dto.lrDate) : null, remarks: dto.remarks ?? null,
@@ -234,6 +258,7 @@ export class InvoiceService {
       const { data, lines } = await this.prepare(tx, u, ctx, dto);
       const row = await tx.invoice.create({ data: { ...data, tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, status: 'DR', enteredBy: u.userId, createdBy: u.userId, updatedBy: u.userId } });
       await tx.invoiceLine.createMany({ data: lines.map((l) => ({ ...l, docId: row.id })) as Prisma.InvoiceLineCreateManyInput[] });
+      await this.serials.linkChallanSerials(tx, row.id);
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: INVOICE_DOC.docType, entityId: row.id, after: { ...data, lines } }, tx);
       return this.get(u, ctx, row.id, tx);
     });
@@ -255,8 +280,11 @@ export class InvoiceService {
       const { data, lines } = await this.prepare(tx, u, ctx, dto, id);
       const res = await tx.invoice.updateMany({ where: { id, tenantId: u.tenantId, rowVersion, status: before.status }, data: { ...data, status: 'DR', approvalStep: null, approverIds: [], ...versionBump(u) } });
       assertVersionMatched(res.count);
+      const reattach = await this.serials.holdForReplace(tx, u, { kind: 'invoice', id, branchId: before.branchId, fyCode: before.fyCode, partyId: data.partyId }, (l) => l.orderLineId as string);
       await tx.invoiceLine.deleteMany({ where: { docId: id } });
       await tx.invoiceLine.createMany({ data: lines.map((l) => ({ ...l, docId: id })) as Prisma.InvoiceLineCreateManyInput[] });
+      await reattach(await tx.invoiceLine.findMany({ where: { docId: id, challanLineId: null } }));
+      await this.serials.linkChallanSerials(tx, id);
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: INVOICE_DOC.docType, entityId: id, before, after: { ...data, status: 'DR', lines } }, tx);
       return this.get(u, ctx, id, tx);
     });
@@ -269,6 +297,7 @@ export class InvoiceService {
    */
   async act(u: AuthUser, ctx: WorkContext, id: string, action: InvoiceStatusAction, dto: InvoiceActDto) {
     let issued: InvoiceIssuedEvent | null = null;
+    let job: QueuedJob | null = null;
     const result = await this.prisma.$transaction(async (tx) => {
       const before = await this.load(tx, u, ctx, id);
       const order = await tx.order.findUniqueOrThrow({ where: { id: before.orderId }, select: { status: true } });
@@ -280,9 +309,14 @@ export class InvoiceService {
       const now = new Date();
       let data: Prisma.InvoiceUncheckedUpdateManyInput;
       let auditAction = action.toUpperCase();
+      const challanRule = async () => {
+        const why = invoiceChallanRefusal((await this.settings(tx, u.tenantId)).challanRequiredBeforeInvoice, !!before.challanId);
+        if (why) throw fail('CHALLAN_REQUIRED', why, 'challanId');
+      };
       switch (action) {
         case 'submit': {
           await this.orderFor(tx, u, ctx, before.orderId);
+          await challanRule();
           const first = await this.approvals.nextApprover(u.tenantId, INVOICE_DOC.docType, before.invoiceTotal.toString());
           data = { status: 'SB', enteredBy: u.userId, submittedAt: now, approvalStep: first?.step ?? null, approverIds: [], reason: null };
           break;
@@ -292,6 +326,7 @@ export class InvoiceService {
           const approverIds = [...before.approverIds, u.userId];
           if (d.outcome !== 'APPROVED') { data = { approvalStep: d.nextStep, approverIds }; auditAction = 'NEXT_STEP'; break; }
           await this.orderFor(tx, u, ctx, before.orderId); // the hard stop still holds at issue
+          await challanRule();
           const series = INVOICE_TYPES[before.invoiceType as InvoiceType].series;
           const docNo = await this.numbering.next({ tenantId: u.tenantId, branchId: before.branchId, fyCode: before.fyCode }, series, tx);
           if (docNo.length > GST_INVOICE_NO_MAX) throw fail('INVOICE_NO_TOO_LONG', `Invoice number ${docNo} is longer than ${GST_INVOICE_NO_MAX} characters: shorten the ${series} pattern in Settings`);
@@ -304,18 +339,53 @@ export class InvoiceService {
       }
       const res = await tx.invoice.updateMany({ where: { id, tenantId: u.tenantId, rowVersion: dto.rowVersion, status: before.status }, data: { ...data, ...versionBump(u) } });
       assertVersionMatched(res.count);
+      if (action === 'cancel') {
+        // An IRN is cancelled on the GST portal by a background job (refused after the portal's window); the serials go back.
+        job = await this.einvoice.onCancel(tx, u, before);
+        await this.serials.release(tx, u, 'invoice', id, `Invoice cancelled: ${reason}`);
+      }
       await this.audit.log({
         tenantId: u.tenantId, userId: u.userId, action: auditAction, entity: INVOICE_DOC.docType, entityId: id,
         before: { status: before.status }, after: { status: data.status ?? before.status, ...(data.docNo ? { docNo: data.docNo } : {}), ...(data.approvalStep ? { approvalStep: data.approvalStep } : {}) }, reason: reason ?? undefined,
       }, tx);
       if (data.status === 'AU') {
         await this.moveOrder(tx, u, before.orderId, data.docNo as string);
+        // E-invoice: queued in this transaction, sent to the GSP in the background after the commit.
+        job = await this.einvoice.onIssued(tx, u, id);
         issued = { tenantId: u.tenantId, invoiceId: id, docNo: data.docNo as string, orderId: before.orderId, branchId: before.branchId, gstin: before.gstin, invoiceTotal: before.invoiceTotal.toFixed(2), issuedBy: u.userId };
       }
       return this.get(u, ctx, id, tx);
     });
+    await this.einvoice.dispatch(job);
     if (issued) await this.events.emitAsync(INVOICE_ISSUED, issued);
-    return result;
+    return job ? this.get(u, ctx, id) : result;
+  }
+
+  /** One click from an issued challan: a draft invoice with the challan's lines, transport and suggested type. */
+  async createFromChallan(u: AuthUser, ctx: WorkContext, challanId: string) {
+    const c = await this.challans.forInvoice(u, ctx, challanId);
+    const src = await this.fromOrder(u, ctx, c.orderId as string);
+    const fy = await this.prisma.financialYear.findFirst({ where: { tenantId: u.tenantId, code: ctx.fyCode } });
+    const today = ymd(new Date());
+    const docDate = today < ymd(c.docDate) || (fy && today > ymd(fy.endDate)) ? ymd(c.docDate) : today;
+    const opt = (v: string | null) => v ?? undefined;
+    return this.create(u, ctx, {
+      orderId: c.orderId as string, challanId, invoiceType: src.suggestedType, docDate, shipToAddress: opt(c.shipToAddress), transporterName: opt(c.transporterName),
+      vehicleNo: opt(c.vehicleNo), lrNo: opt(c.lrNo), lrDate: c.lrDate ? ymd(c.lrDate) : undefined, lines: c.lines.map((l) => ({ orderLineId: l.orderLineId as string, qty: num(l.qty) })),
+    });
+  }
+
+  /** Records serial numbers on invoice lines not made from a challan (dis.serial.create); any status but cancelled. */
+  async recordSerials(u: AuthUser, ctx: WorkContext, id: string, dto: SerialsDto) {
+    return this.prisma.$transaction(async (tx) => {
+      const inv = await this.load(tx, u, ctx, id);
+      if (inv.status === 'CN') throw fail('INVALID_STATUS', 'Invoice is Cancelled: its serial numbers are released');
+      const res = await tx.invoice.updateMany({ where: { id, tenantId: u.tenantId, rowVersion: dto.rowVersion }, data: versionBump(u) });
+      assertVersionMatched(res.count);
+      const lines = await tx.invoiceLine.findMany({ where: { docId: id } });
+      await this.serials.record(tx, u, { kind: 'invoice', id, docLabel: `invoice ${inv.docNo ?? '(draft)'}`, branchId: inv.branchId, fyCode: inv.fyCode, partyId: inv.partyId, lines }, dto.lines);
+      return this.get(u, ctx, id, tx);
+    });
   }
 
   /** After an issue: the order moves A to PE, and PE to E when every line is fully invoiced (allowed transitions only). */
