@@ -43,8 +43,8 @@ export default function BomPage() {
   const [reason, setReason] = useState('');
 
   const done = async (r: Bom) => {
-    await qc.invalidateQueries({ queryKey: ['boms'], refetchType: 'all' });
     qc.setQueryData(['boms', r.id], r);
+    await qc.invalidateQueries({ queryKey: ['boms'], refetchType: 'all', predicate: (q) => q.queryKey[1] !== r.id || q.queryKey.length > 2 });
     if (isNew) navigate(`/production/boms/${r.id}`, { replace: true });
   };
   const save = useMutation({

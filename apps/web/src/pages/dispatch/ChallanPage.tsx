@@ -40,9 +40,10 @@ export default function ChallanPage() {
   });
   useEffect(() => { if (ch) setForm(formFromChallan(ch)); }, [ch]);
 
+  // The saved record first (its new rowVersion), so the next action never sends a stale one.
   const done = async (r: Challan) => {
-    await qc.invalidateQueries({ queryKey: ['challans'], refetchType: 'all' });
     qc.setQueryData(['challans', r.id], r);
+    await qc.invalidateQueries({ queryKey: ['challans'], refetchType: 'all', predicate: (q) => q.queryKey[1] !== r.id || q.queryKey.length > 2 });
     if (isNew) navigate(`/dispatch/challans/${r.id}`, { replace: true });
   };
   const save = useMutation({

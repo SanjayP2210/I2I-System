@@ -93,12 +93,24 @@ export class ChallanService {
   }
 
   /** Quantity of each order line on live challans (optionally without one challan, the one being changed). */
+  /**
+   * Quantity of each order line already sent: on live challans (optionally without one challan, the one being changed)
+   * plus on live invoices made without a challan (setting off), so goods are never dispatched twice.
+   */
   private async challanQty(db: Db, orderLineIds: string[], exceptId?: string) {
-    const rows = await db.challanLine.groupBy({
-      by: ['orderLineId'], _sum: { qty: true },
-      where: { orderLineId: { in: orderLineIds }, doc: { status: { not: 'CN' }, ...(exceptId ? { id: { not: exceptId } } : {}) } },
-    });
-    return new Map(rows.map((r) => [r.orderLineId as string, num(r._sum.qty)]));
+    const [onChallans, invoicedDirect] = await Promise.all([
+      db.challanLine.groupBy({
+        by: ['orderLineId'], _sum: { qty: true },
+        where: { orderLineId: { in: orderLineIds }, doc: { status: { not: 'CN' }, ...(exceptId ? { id: { not: exceptId } } : {}) } },
+      }),
+      db.invoiceLine.groupBy({
+        by: ['orderLineId'], _sum: { qty: true },
+        where: { orderLineId: { in: orderLineIds }, challanLineId: null, doc: { status: { not: 'CN' } } },
+      }),
+    ]);
+    const out = new Map<string, number>();
+    for (const r of [...onChallans, ...invoicedDirect]) out.set(r.orderLineId as string, (out.get(r.orderLineId as string) ?? 0) + num(r._sum.qty));
+    return out;
   }
 
   /** A released order's lines and what is left to put on a challan: the new-challan form. */

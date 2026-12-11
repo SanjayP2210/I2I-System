@@ -357,7 +357,7 @@ test('Phase 2d-2: challan, serial number and e-invoice', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Challan (not issued yet)');
     await page.getByLabel('Serial numbers for line 1').fill('smp-sn-0001');
     await Promise.all([page.waitForResponse((r) => r.url().endsWith('/serials') && r.ok()), page.getByRole('button', { name: 'Save serial numbers' }).click()]);
-    await expect(page.getByText('SMP-SN-0001').first()).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'SMP-SN-0001', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Submit for approval' }).click();
     await expect(page.getByText('Submitted', { exact: true }).first()).toBeVisible();
   });

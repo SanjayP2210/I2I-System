@@ -187,9 +187,13 @@ describe('Dispatch Challan, serials and e-invoice (e2e)', () => {
         await setSettings({ challanRequiredBeforeInvoice: false });
       }
       const order2 = await released();
-      const ok = await api(billing).post('/dispatch/invoices', { ...direct, orderId: order2.id, lines: [{ orderLineId: order2.lines[0].id, qty: 2 }] });
+      const ok = await api(billing).post('/dispatch/invoices', { ...direct, orderId: order2.id, lines: [{ orderLineId: order2.lines[0].id, qty: 1 }] });
       expect(ok.status).toBe(201);
       expect(ok.body.challanId).toBeNull();
+      // What is invoiced without a challan is not offered on a challan again.
+      const ch = await api(billing).post(`/dispatch/challans/from-order/${order2.id}`);
+      expect(ch.status).toBe(201);
+      expect(ch.body.lines.map((l: Doc) => Number(l.qty))).toEqual([1]);
     });
   });
 

@@ -43,8 +43,8 @@ export default function ProdOrderPage() {
   const product = (chosen?.products ?? (p?.product ? [p.product] : [])).find((x) => x.itemId === form.itemId);
 
   const done = async (r: ProdOrder) => {
-    await qc.invalidateQueries({ queryKey: ['prod-orders'], refetchType: 'all' });
     qc.setQueryData(['prod-orders', r.id], r);
+    await qc.invalidateQueries({ queryKey: ['prod-orders'], refetchType: 'all', predicate: (q) => q.queryKey[1] !== r.id || q.queryKey.length > 2 });
     if (isNew) navigate(`/production/orders/${r.id}`, { replace: true });
   };
   const save = useMutation({

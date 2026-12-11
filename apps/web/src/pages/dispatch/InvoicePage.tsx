@@ -53,8 +53,8 @@ export default function InvoicePage() {
   }, [source.data, isNew]);
 
   const done = async (r: Invoice) => {
-    await qc.invalidateQueries({ queryKey: ['invoices'], refetchType: 'all' });
     qc.setQueryData(['invoices', r.id], r);
+    await qc.invalidateQueries({ queryKey: ['invoices'], refetchType: 'all', predicate: (q) => q.queryKey[1] !== r.id || q.queryKey.length > 2 });
     if (isNew) navigate(`/dispatch/invoices/${r.id}`, { replace: true });
   };
   const lines = invoiceLines(form);
