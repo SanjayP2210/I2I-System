@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsPositive, IsString, IsUUID, MaxLength, Min, ValidateNested } from 'class-validator';
-import { OPENING_STOCK_STATUSES, STOCK_TYPE_CODES } from '@erp/shared';
+import { GATE_PASS_KIND_CODES, GATE_PASS_STATUSES, GRN_PENDING_VIEW_CODES, GRN_STATUSES, GRN_VOUCHER_CODES, OPENING_STOCK_STATUSES, STOCK_TYPE_CODES } from '@erp/shared';
 import { ListQuery } from '../common/list';
 
 /** One opening stock line: item, godown (of the branch), optional location, stock type, quantity and rate. */
@@ -86,4 +86,120 @@ export class ItemLedgerQuery extends ListQuery {
   @IsOptional() @IsUUID() voucherTypeId?: string;
   @IsOptional() @IsDateString() from?: string;
   @IsOptional() @IsDateString() to?: string;
+}
+
+// ---------------------------------------------------------------- gate pass (3d)
+
+/** One gate pass line: item (its unit and HSN code come from the item), quantity, the location it leaves from. */
+export class GatePassLineDto {
+  @IsUUID() itemId: string;
+  @IsOptional() @IsUUID() locationId?: string | null;
+  @IsNumber({ maxDecimalPlaces: 4 }) @IsPositive() qty: number;
+  @IsOptional() @IsString() @MaxLength(500) remarks?: string;
+}
+
+export class GatePassDto {
+  /** RGP (returnable) or NGP (non-returnable): the voucher type and number series. Fixed once saved. */
+  @IsIn(GATE_PASS_KIND_CODES) kind: string;
+  @IsDateString() docDate: string;
+  /** The vendor, job worker or other party the goods go to. */
+  @IsUUID() partyId: string;
+  @IsOptional() @IsString() @MaxLength(500) partyAddress?: string;
+  /** The godown (of the branch) the goods leave from. */
+  @IsUUID() godownId: string;
+  @IsOptional() @IsString() @MaxLength(200) purpose?: string;
+  /** Returnable passes: when the goods are expected back (on or after the pass date). */
+  @IsOptional() @IsDateString() expectedReturnDate?: string | null;
+  @IsOptional() @IsString() @MaxLength(30) vehicleNo?: string;
+  @IsOptional() @IsString() @MaxLength(1000) remarks?: string;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => GatePassLineDto) lines: GatePassLineDto[];
+}
+export class UpdateGatePassDto extends GatePassDto { @IsInt() rowVersion: number; }
+
+export class GatePassListQuery extends ListQuery {
+  @IsOptional() @IsIn(GATE_PASS_STATUSES) status?: string;
+  @IsOptional() @IsIn(GATE_PASS_KIND_CODES) kind?: string;
+  @IsOptional() @IsUUID() partyId?: string;
+  /** 'true': returnable passes with goods still out. */
+  @IsOptional() @IsIn(['true', 'false']) pendingReturn?: string;
+}
+
+// ---------------------------------------------------------------- goods receipt note (3d)
+
+export class GrnLineDto {
+  @IsUUID() itemId: string;
+  @IsOptional() @IsUUID() locationId?: string | null;
+  @IsOptional() @IsString() @MaxLength(60) pkgNos?: string;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 4 }) @Min(0) pkgQty?: number | null;
+  @IsNumber({ maxDecimalPlaces: 4 }) @IsPositive() receivedQty: number;
+  /** Refused at the gate; not taken in. */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 4 }) @Min(0) rejectedQty?: number;
+  /** In the GRN's currency. Left out (or a role hiding rates): the PO line's net rate, else the item's purchase rate. */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 4 }) @Min(0) rate?: number;
+  /** The authorised PO line received against (goods receipt voucher only). */
+  @IsOptional() @IsUUID() poLineId?: string | null;
+  /** The returnable gate pass line the goods come back on (return gate pass voucher only). */
+  @IsOptional() @IsUUID() gatePassLineId?: string | null;
+  @IsOptional() @IsString() @MaxLength(500) remarks?: string;
+}
+
+export class GrnDto {
+  @IsDateString() docDate: string;
+  /** GRN (goods receipt), REP (repairing material) or GRG (return gate pass). */
+  @IsIn(GRN_VOUCHER_CODES) voucher: string;
+  @IsUUID() vendorId: string;
+  @IsOptional() @IsString() @MaxLength(500) vendorAddress?: string;
+  /** Null or left out: INR (or the PO's currency when the lines come from a PO). */
+  @IsOptional() @IsUUID() currencyId?: string | null;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 4 }) @IsPositive() currencyRate?: number;
+  @IsOptional() @IsString() @MaxLength(60) refNo?: string;
+  @IsOptional() @IsDateString() refDate?: string | null;
+  @IsOptional() @IsString() @MaxLength(120) transporter?: string;
+  @IsOptional() @IsString() @MaxLength(60) gateEntryNo?: string;
+  @IsOptional() @IsString() @MaxLength(30) vehicleNo?: string;
+  @IsOptional() @IsString() @MaxLength(120) driverName?: string;
+  @IsOptional() @IsString() @MaxLength(60) lrNo?: string;
+  @IsOptional() @IsDateString() lrDate?: string | null;
+  /** The godown (of the branch) the goods are received into. */
+  @IsUUID() godownId: string;
+  @IsOptional() @IsString() @MaxLength(60) department?: string;
+  @IsOptional() @IsString() @MaxLength(60) challanNo?: string;
+  /** Why goods are received without a purchase order (goods receipt lines without a PO line). */
+  @IsOptional() @IsString() @MaxLength(500) noPoReason?: string;
+  @IsOptional() @IsString() @MaxLength(1000) remarks?: string;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => GrnLineDto) lines: GrnLineDto[];
+}
+export class UpdateGrnDto extends GrnDto { @IsInt() rowVersion: number; }
+
+export class GrnListQuery extends ListQuery {
+  @IsOptional() @IsIn(GRN_STATUSES) status?: string;
+  @IsOptional() @IsIn(GRN_VOUCHER_CODES) voucher?: string;
+  @IsOptional() @IsUUID() vendorId?: string;
+  @IsOptional() @IsUUID() poId?: string;
+}
+
+/** Pending PO items (GRN form): authorised PO lines of the branch still to receive, for a vendor. */
+export class PendingPoQuery extends ListQuery {
+  @IsOptional() @IsUUID() vendorId?: string;
+  @IsOptional() @IsUUID() poId?: string;
+  @IsOptional() @IsUUID() itemId?: string;
+  /** The GRN being edited: its own lines do not count as received elsewhere. */
+  @IsOptional() @IsUUID() grnId?: string;
+}
+
+/** Pending gate pass (return gate pass GRN): authorised returnable pass lines with goods still out, for a party. */
+export class PendingGatePassQuery extends ListQuery {
+  @IsOptional() @IsUUID() partyId?: string;
+  @IsOptional() @IsUUID() grnId?: string;
+}
+
+/** GRN and Pending Views (/stores/grn-pending): po (pending PO items by vendor), qc (waiting for QC), bill (not yet billed). */
+export class GrnPendingQuery extends ListQuery {
+  @IsIn(GRN_PENDING_VIEW_CODES) view: string;
+  @IsOptional() @IsUUID() vendorId?: string;
+  @IsOptional() @IsUUID() itemId?: string;
+  @IsOptional() @IsDateString() from?: string;
+  @IsOptional() @IsDateString() to?: string;
+  /** Pending PO items: only lines past their delivery date. */
+  @IsOptional() @IsIn(['true', 'false']) overdue?: string;
 }

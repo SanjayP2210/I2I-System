@@ -92,6 +92,9 @@ export default function Settings() {
                 <option value="FIFO">FIFO (first in, first out)</option>
               </Select>
             </Field>
+            <Field label="GRN over-receipt tolerance (%)" htmlFor="grnOverReceiptPct" hint="How much more than a PO line's quantity a GRN may receive, as a % of the line (0 to 100). 0: never more than ordered.">
+              <Input id="grnOverReceiptPct" type="number" min={0} max={100} step="0.01" className="max-w-xs" {...register('grnOverReceiptPct', { valueAsNumber: true })} />
+            </Field>
           </Card>
 
           <Card className="space-y-4">

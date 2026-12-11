@@ -47,6 +47,8 @@ model Branch {
   stockLedger     StockLedger[]
   indents         Indent[]
   purchaseOrders  PurchaseOrder[]
+  gatePasses      GatePass[]
+  grns            Grn[]
   requisitions    Requisition[]
   issues          Issue[]
   createdAt       DateTime        @default(now()) @map("created_at")
@@ -427,6 +429,8 @@ model Party {
   dispatchSerials DispatchSerial[]
   vendorPrices    VendorPrice[]    @relation("VendorPriceVendor")
   purchaseOrders  PurchaseOrder[]  @relation("PurchaseOrderVendor")
+  gatePasses      GatePass[]       @relation("GatePassParty")
+  grns            Grn[]            @relation("GrnVendor")
 
   @@unique([tenantId, code])
   @@index([tenantId, name])
@@ -492,6 +496,8 @@ model Item {
   issueLines        IssueLine[]
   vendorPrices      VendorPrice[]
   poLines           PurchaseOrderLine[]
+  gatePassLines     GatePassLine[]
+  grnLines          GrnLine[]
 
   @@unique([tenantId, code])
   @@index([tenantId, name])
@@ -609,6 +615,7 @@ model Currency {
 
   vendorPrices   VendorPrice[]
   purchaseOrders PurchaseOrder[]
+  grns           Grn[]
 
   @@unique([tenantId, code])
   @@map("mst_currency")
@@ -667,6 +674,8 @@ model Uom {
   issueLines     IssueLine[]
   vendorPrices   VendorPrice[]
   poLines        PurchaseOrderLine[]
+  gatePassLines  GatePassLine[]
+  grnLines       GrnLine[]
 
   @@unique([tenantId, code])
   @@map("mst_uom")
@@ -722,8 +731,9 @@ model Hsn {
   proformaLines  ProformaLine[]
   orderLines     OrderLine[]
 
-  invoiceLines InvoiceLine[]
-  poLines      PurchaseOrderLine[]
+  invoiceLines  InvoiceLine[]
+  poLines       PurchaseOrderLine[]
+  gatePassLines GatePassLine[]
 
   @@unique([tenantId, code])
   @@index([taxId])
@@ -772,6 +782,8 @@ model Godown {
   stockLevels       ItemStockLevel[]
   requisitions      Requisition[]
   issues            Issue[]
+  gatePasses        GatePass[]
+  grns              Grn[]
   isActive          Boolean            @default(true) @map("is_active")
   createdAt         DateTime           @default(now()) @map("created_at")
   createdBy         String?            @map("created_by") @db.Uuid
@@ -1768,6 +1780,8 @@ model VoucherType {
 
   openingStocks OpeningStock[]
   stockJournals StockJournal[]
+  gatePasses    GatePass[]
+  grns          Grn[]
   stockLedger   StockLedger[]
 
   @@unique([tenantId, code])
@@ -1817,6 +1831,8 @@ model Location {
 
   openingStockLines OpeningStockLine[]
   stockJournalLines StockJournalLine[]
+  gatePassLines     GatePassLine[]
+  grnLines          GrnLine[]
   challanLines      ChallanLine[]
   invoiceLines      InvoiceLine[]
   stockLedger       StockLedger[]
@@ -2385,6 +2401,7 @@ model PurchaseOrder {
   rowVersion      Int          @default(1) @map("row_version")
 
   lines PurchaseOrderLine[]
+  grns  Grn[]
 
   @@unique([tenantId, branchId, docNo])
   @@index([tenantId, branchId, fyCode, status])
@@ -2414,6 +2431,8 @@ model PurchaseOrderLine {
   // The vendor price the rate came from, when it did.
   vendorPriceId String?       @map("vendor_price_id") @db.Uuid
   vendorPrice   VendorPrice?  @relation(fields: [vendorPriceId], references: [id], onDelete: SetNull)
+  // GRN lines that received against this line (3d); grn_qty is what authorised GRNs took in.
+  grnLines      GrnLine[]
   qty           Decimal       @db.Decimal(18, 4)
   // Received by GRN (GRN slice); what is left is pending.
   grnQty        Decimal       @default(0) @map("grn_qty") @db.Decimal(18, 4)
@@ -2445,4 +2464,226 @@ model PurchaseOrderLine {
   @@index([indentLineId])
   @@index([vendorPriceId])
   @@map("pur_po_line")
+}
+
+/// Gate pass (3d): goods leaving the premises without a sale. Returnable (RGP: job work, repair, trial; the goods come
+/// back on a return gate pass GRN) or non-returnable (NGP). Each kind is its voucher type (stock effect -1) with its own
+/// number series. Posted to the stock ledger when authorised.
+model GatePass {
+  id                 String      @id @default(uuid()) @db.Uuid
+  tenantId           String      @map("tenant_id") @db.Uuid
+  branchId           String      @map("branch_id") @db.Uuid
+  branch             Branch      @relation(fields: [branchId], references: [id])
+  fyCode             String      @map("fy_code")
+  docNo              String      @map("doc_no")
+  docDate            DateTime    @map("doc_date") @db.Date
+  kind               String // RGP, NGP (check): the voucher type code
+  voucherTypeId      String      @map("voucher_type_id") @db.Uuid
+  voucherType        VoucherType @relation(fields: [voucherTypeId], references: [id])
+  // The vendor, job worker or other party the goods go to.
+  partyId            String      @map("party_id") @db.Uuid
+  party              Party       @relation("GatePassParty", fields: [partyId], references: [id])
+  partyAddress       String?     @map("party_address")
+  // The godown the goods leave from (a godown of the branch).
+  godownId           String      @map("godown_id") @db.Uuid
+  godown             Godown      @relation(fields: [godownId], references: [id])
+  purpose            String?
+  expectedReturnDate DateTime?   @map("expected_return_date") @db.Date
+  vehicleNo          String?     @map("vehicle_no")
+  remarks            String?
+  totalQty           Decimal     @default(0) @map("total_qty") @db.Decimal(18, 4)
+  // Value at purchase rates: the amount the Approval Rules see (hideable purchase_rate).
+  totalValue         Decimal     @default(0) @map("total_value") @db.Decimal(18, 2)
+  status             String      @default("DR") // GATE_PASS_STATUSES (check)
+  reason             String?
+  cancelledBy        String?     @map("cancelled_by") @db.Uuid
+  cancelledAt        DateTime?   @map("cancelled_at")
+  enteredBy          String?     @map("entered_by") @db.Uuid
+  submittedAt        DateTime?   @map("submitted_at")
+  approvalStep       Int?        @map("approval_step")
+  approverIds        String[]    @default([]) @map("approver_ids") @db.Uuid
+  authBy             String?     @map("auth_by") @db.Uuid
+  authAt             DateTime?   @map("auth_at")
+  isActive           Boolean     @default(true) @map("is_active")
+  createdAt          DateTime    @default(now()) @map("created_at")
+  createdBy          String?     @map("created_by") @db.Uuid
+  updatedAt          DateTime    @default(now()) @updatedAt @map("updated_at")
+  updatedBy          String?     @map("updated_by") @db.Uuid
+  rowVersion         Int         @default(1) @map("row_version")
+
+  lines GatePassLine[]
+
+  @@unique([tenantId, branchId, docNo])
+  @@index([tenantId, branchId, fyCode, status])
+  @@index([branchId])
+  @@index([voucherTypeId])
+  @@index([partyId])
+  @@index([godownId])
+  @@map("sto_gate_pass")
+}
+
+model GatePassLine {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  docId       String    @map("doc_id") @db.Uuid
+  doc         GatePass  @relation(fields: [docId], references: [id], onDelete: Cascade)
+  seq         Int
+  itemId      String    @map("item_id") @db.Uuid
+  item        Item      @relation(fields: [itemId], references: [id])
+  uomId       String    @map("uom_id") @db.Uuid
+  uom         Uom       @relation(fields: [uomId], references: [id])
+  hsnId       String?   @map("hsn_id") @db.Uuid
+  hsn         Hsn?      @relation(fields: [hsnId], references: [id])
+  locationId  String?   @map("location_id") @db.Uuid
+  location    Location? @relation(fields: [locationId], references: [id])
+  qty         Decimal   @db.Decimal(18, 4)
+  // Returnable passes: what came back on authorised return gate pass GRNs.
+  returnedQty Decimal   @default(0) @map("returned_qty") @db.Decimal(18, 4)
+  rate        Decimal   @default(0) @db.Decimal(18, 4) // the item's purchase rate (hideable purchase_rate)
+  value       Decimal   @default(0) @db.Decimal(18, 2)
+  remarks     String?
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  rowVersion  Int       @default(1) @map("row_version")
+
+  grnLines GrnLine[]
+
+  @@unique([docId, seq])
+  @@index([tenantId, itemId])
+  @@index([itemId])
+  @@index([uomId])
+  @@index([hsnId])
+  @@index([locationId])
+  @@map("sto_gate_pass_line")
+}
+
+/// Goods receipt note (3d): only Stores raises it ({T}/{B}/GR/{FY}/nnnnn). Voucher type GRN (goods receipt, against PO
+/// lines or without a PO with a reason), REP (repairing material) or GRG (goods back on a returnable gate pass). The
+/// last approval posts the goods to the stock ledger on QC hold, updates the PO's received quantity (closing a fully
+/// received PO) or the gate pass's returned quantity, and raises grn.posted after the commit.
+model Grn {
+  id            String         @id @default(uuid()) @db.Uuid
+  tenantId      String         @map("tenant_id") @db.Uuid
+  branchId      String         @map("branch_id") @db.Uuid
+  branch        Branch         @relation(fields: [branchId], references: [id])
+  fyCode        String         @map("fy_code")
+  docNo         String         @map("doc_no")
+  docDate       DateTime       @map("doc_date") @db.Date
+  voucherTypeId String         @map("voucher_type_id") @db.Uuid
+  voucherType   VoucherType    @relation(fields: [voucherTypeId], references: [id])
+  vendorId      String         @map("vendor_id") @db.Uuid
+  vendor        Party          @relation("GrnVendor", fields: [vendorId], references: [id])
+  vendorAddress String?        @map("vendor_address")
+  // Null: the company's currency (INR), rate 1. A GRN against a PO takes the PO's currency.
+  currencyId    String?        @map("currency_id") @db.Uuid
+  currency      Currency?      @relation(fields: [currencyId], references: [id])
+  currencyRate  Decimal        @default(1) @map("currency_rate") @db.Decimal(18, 4)
+  // The vendor's invoice or challan.
+  refNo         String?        @map("ref_no")
+  refDate       DateTime?      @map("ref_date") @db.Date
+  transporter   String?
+  gateEntryNo   String?        @map("gate_entry_no")
+  vehicleNo     String?        @map("vehicle_no")
+  driverName    String?        @map("driver_name")
+  lrNo          String?        @map("lr_no")
+  lrDate        DateTime?      @map("lr_date") @db.Date
+  // The godown the goods are received into (a godown of the branch); each line may name a location in it.
+  godownId      String         @map("godown_id") @db.Uuid
+  godown        Godown         @relation(fields: [godownId], references: [id])
+  department    String?
+  challanNo     String?        @map("challan_no")
+  // The PO of the GRN when all its lines come from one PO (the lines carry their own PO line).
+  poId          String?        @map("po_id") @db.Uuid
+  po            PurchaseOrder? @relation(fields: [poId], references: [id])
+  // Why goods are received without a purchase order (GRN voucher lines without a PO line).
+  noPoReason    String?        @map("no_po_reason")
+  remarks       String?
+  totalReceived Decimal        @default(0) @map("total_received") @db.Decimal(18, 4)
+  totalRejected Decimal        @default(0) @map("total_rejected") @db.Decimal(18, 4)
+  totalQty      Decimal        @default(0) @map("total_qty") @db.Decimal(18, 4)
+  totalAmount   Decimal        @default(0) @map("total_amount") @db.Decimal(18, 2)
+  // The amount in the company's currency: what the Approval Rules see.
+  baseTotal     Decimal        @default(0) @map("base_total") @db.Decimal(18, 2)
+  status        String         @default("DR") // GRN_STATUSES (check)
+  reason        String?
+  cancelledBy   String?        @map("cancelled_by") @db.Uuid
+  cancelledAt   DateTime?      @map("cancelled_at")
+  enteredBy     String?        @map("entered_by") @db.Uuid
+  submittedAt   DateTime?      @map("submitted_at")
+  approvalStep  Int?           @map("approval_step")
+  approverIds   String[]       @default([]) @map("approver_ids") @db.Uuid
+  authBy        String?        @map("auth_by") @db.Uuid
+  authAt        DateTime?      @map("auth_at")
+  isActive      Boolean        @default(true) @map("is_active")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  createdBy     String?        @map("created_by") @db.Uuid
+  updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?        @map("updated_by") @db.Uuid
+  rowVersion    Int            @default(1) @map("row_version")
+
+  lines GrnLine[]
+
+  @@unique([tenantId, branchId, docNo])
+  @@index([tenantId, branchId, fyCode, status])
+  @@index([branchId])
+  @@index([voucherTypeId])
+  @@index([vendorId])
+  @@index([currencyId])
+  @@index([godownId])
+  @@index([poId])
+  @@map("sto_grn")
+}
+
+model GrnLine {
+  id             String             @id @default(uuid()) @db.Uuid
+  tenantId       String             @map("tenant_id") @db.Uuid
+  docId          String             @map("doc_id") @db.Uuid
+  doc            Grn                @relation(fields: [docId], references: [id], onDelete: Cascade)
+  seq            Int
+  itemId         String             @map("item_id") @db.Uuid
+  item           Item               @relation(fields: [itemId], references: [id])
+  uomId          String             @map("uom_id") @db.Uuid
+  uom            Uom                @relation(fields: [uomId], references: [id])
+  locationId     String?            @map("location_id") @db.Uuid
+  location       Location?          @relation(fields: [locationId], references: [id])
+  // Always QC_HOLD (check): received goods are never usable until QC accepts them (06 rule 1).
+  stockType      String             @default("QC_HOLD") @map("stock_type")
+  pkgNos         String?            @map("pkg_nos")
+  pkgQty         Decimal?           @map("pkg_qty") @db.Decimal(18, 4)
+  receivedQty    Decimal            @map("received_qty") @db.Decimal(18, 4)
+  // Refused at the gate: not taken in.
+  rejectedQty    Decimal            @default(0) @map("rejected_qty") @db.Decimal(18, 4)
+  // Taken in on QC hold: received less rejected.
+  qty            Decimal            @db.Decimal(18, 4)
+  // The PO line's quantity still to receive after this line, as on saving.
+  pendingQty     Decimal            @default(0) @map("pending_qty") @db.Decimal(18, 4)
+  rate           Decimal            @default(0) @db.Decimal(18, 4) // in the GRN's currency (hideable purchase_rate)
+  amount         Decimal            @default(0) @db.Decimal(18, 2)
+  poLineId       String?            @map("po_line_id") @db.Uuid
+  poLine         PurchaseOrderLine? @relation(fields: [poLineId], references: [id], onDelete: Restrict)
+  gatePassLineId String?            @map("gate_pass_line_id") @db.Uuid
+  gatePassLine   GatePassLine?      @relation(fields: [gatePassLineId], references: [id], onDelete: Restrict)
+  // Filled by QC (next slice) and the vendor bill (Phase 4); a GRN with any of them cannot be cancelled.
+  qcAcceptedQty  Decimal            @default(0) @map("qc_accepted_qty") @db.Decimal(18, 4)
+  qcRejectedQty  Decimal            @default(0) @map("qc_rejected_qty") @db.Decimal(18, 4)
+  billedQty      Decimal            @default(0) @map("billed_qty") @db.Decimal(18, 4)
+  remarks        String?
+  isActive       Boolean            @default(true) @map("is_active")
+  createdAt      DateTime           @default(now()) @map("created_at")
+  createdBy      String?            @map("created_by") @db.Uuid
+  updatedAt      DateTime           @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?            @map("updated_by") @db.Uuid
+  rowVersion     Int                @default(1) @map("row_version")
+
+  @@unique([docId, seq])
+  @@index([tenantId, itemId])
+  @@index([itemId])
+  @@index([uomId])
+  @@index([locationId])
+  @@index([poLineId])
+  @@index([gatePassLineId])
+  @@map("sto_grn_line")
 }

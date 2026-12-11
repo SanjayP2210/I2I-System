@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Get, Injectable, Module, Put } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { gspSettingsOf } from '@erp/shared';
 import { Type } from 'class-transformer';
 import { CONFIGURABLE_SERIES, DEFAULT_SETTINGS, invalidSeriesPattern, isConfigurableSeries, partCodePatternRefusal, TenantSettings } from '@erp/shared';
@@ -38,6 +38,8 @@ class SettingsDto {
   @IsOptional() @IsInt() @Min(1) @Max(1440) loginLockMinutes?: number;
   /** Round invoice totals to the nearest rupee (round-off shown on the invoice). */
   @IsOptional() @IsBoolean() invoiceRoundOff?: boolean;
+  /** GRN over-receipt tolerance, % of a PO line (0 to 100; 0 = no over-receipt). */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(100) grnOverReceiptPct?: number;
   /** The rowVersion the client loaded; a mismatch means someone else saved first (409). */
   @IsInt() rowVersion: number;
 }

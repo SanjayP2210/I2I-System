@@ -23,7 +23,9 @@ const EXPECTED: Record<string, string[]> = {
   'shortage.calculated': ['IndentService.onShortageCalculated'], // draft indents for a confirmed order's short lines
   'indent.approved': [], // draft POs are made by Purchase from Pending indents (3c: POST /purchase/orders/from-indents)
   // Phase 3c events.
-  'po.approved': [], // StoresModule GRN from the PO (GRN slice)
+  'po.approved': [], // Stores pulls the PO's lines into a GRN through Pending PO items (3d: GET /stores/grn/pending-po)
+  // Phase 3d events.
+  'grn.posted': [], // QualityModule QC inbox (QC slice): GRN lines on QC hold are read from the GRN directly
 };
 
 type Cls = new (...a: never[]) => object;
