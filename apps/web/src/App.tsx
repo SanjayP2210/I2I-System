@@ -77,6 +77,14 @@ const ShortageList = lazy(() => import('@/pages/purchase/ShortageList'));
 const IndentList = lazy(() => import('@/pages/purchase/IndentList'));
 const IndentPage = lazy(() => import('@/pages/purchase/IndentPage'));
 const StockLevels = lazy(() => import('@/pages/purchase/StockLevels'));
+const ReceiptList = lazy(() => import('@/pages/accounts/ReceiptList'));
+const ReceiptPage = lazy(() => import('@/pages/accounts/ReceiptPage'));
+const JournalList = lazy(() => import('@/pages/accounts/JournalList'));
+const JournalPage = lazy(() => import('@/pages/accounts/JournalPage'));
+const Receivables = lazy(() => import('@/pages/accounts/Receivables'));
+const PartyBalance = lazy(() => import('@/pages/accounts/PartyBalance'));
+const LedgerView = lazy(() => import('@/pages/accounts/LedgerView'));
+const LedgerMapping = lazy(() => import('@/pages/accounts/LedgerMapping'));
 
 /** Route permissions match docs/07_PAGES_AND_ROUTES.md and lib/nav.ts. The server checks the same keys on every call. */
 const guard = (permission: string | readonly string[], page: ReactNode) => <RequirePerm permission={permission}>{page}</RequirePerm>;
@@ -147,6 +155,14 @@ export default function App() {
         <Route path="purchase/indents" element={guard('pur.indent.view', <IndentList />)} />
         <Route path="purchase/indents/:id" element={guard('pur.indent.view', <IndentPage />)} />
         <Route path="purchase/stock-levels" element={guard('pur.stock_level.view', <StockLevels />)} />
+        <Route path="accounts/receipts" element={guard('acc.receipt.view', <ReceiptList />)} />
+        <Route path="accounts/receipts/:id" element={guard('acc.receipt.view', <ReceiptPage />)} />
+        <Route path="accounts/journals" element={guard('acc.journal.view', <JournalList />)} />
+        <Route path="accounts/journals/:id" element={guard('acc.journal.view', <JournalPage />)} />
+        <Route path="accounts/receivables" element={guard('acc.open_item.view', <Receivables />)} />
+        <Route path="accounts/party-balance" element={guard('acc.open_item.view', <PartyBalance />)} />
+        <Route path="accounts/ledger" element={guard('acc.ledger_entry.view', <LedgerView />)} />
+        <Route path="accounts/ledger-mapping" element={guard('acc.ledger_mapping.view', <LedgerMapping />)} />
         <Route path="masters/geography" element={<Navigate to="/masters/geography/states" replace />} />
         {REFERENCE.flatMap(([k, route, perm]) => [
           <Route key={k} path={`masters/${route}`} element={guard(`${perm}.view`, <RefList k={k} />)} />,
