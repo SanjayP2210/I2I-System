@@ -4,7 +4,8 @@
  * (06_FLOWS, 08 Order Entry, 12 Sales reference Part 1).
  */
 import { canMoveOrder, ORDER_STATUSES, OrderStatus } from './statuses';
-import { LineInput, lineTotals, round } from './sales';
+import { round } from './sales';
+import { lineTax, TaxedLineInput } from './line-tax';
 
 /** The 14 order types of the legacy form (12 Sales reference, section 4), with their group. */
 export const ORDER_TYPES = {
@@ -135,7 +136,7 @@ export interface TaxRow { title: string; rate: number; amount: number }
  * The tax panel: one row per tax and rate, worked out from the lines (one source of tax, 12 Sales reference 5.2 #7).
  * Within the state CGST and SGST at half the rate each; across states IGST at the full rate.
  */
-export function taxPanel(lines: LineInput[], intraState: boolean): TaxRow[] {
+export function taxPanel(lines: TaxedLineInput[], intraState: boolean): TaxRow[] {
   const rows = new Map<string, TaxRow>();
   const add = (title: string, rate: number, amount: number) => {
     if (!amount) return;
@@ -145,8 +146,8 @@ export function taxPanel(lines: LineInput[], intraState: boolean): TaxRow[] {
     rows.set(key, r);
   };
   for (const l of lines) {
-    const t = lineTotals(l, intraState);
-    if (intraState) { add('CGST', l.gstRate / 2, t.cgstAmount); add('SGST', l.gstRate / 2, t.sgstAmount); } else add('IGST', l.gstRate, t.igstAmount);
+    const t = lineTax(l, intraState);
+    if (intraState) { add('CGST', t.gstRate / 2, t.cgstAmount); add('SGST', t.gstRate / 2, t.sgstAmount); } else add('IGST', t.gstRate, t.igstAmount);
   }
   const order = ['CGST', 'SGST', 'IGST'];
   return [...rows.values()].sort((a, b) => order.indexOf(a.title) - order.indexOf(b.title) || a.rate - b.rate);

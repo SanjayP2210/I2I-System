@@ -1,6 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
-import { GST_START_DATE } from '@erp/shared';
+import { effectiveTaxCategory, GST_START_DATE } from '@erp/shared';
 import { AuthUser } from '../common/auth';
 
 type Tx = Prisma.TransactionClient;
@@ -74,4 +74,10 @@ export async function hsnRateOn(db: Db, tenantId: string, hsnId: string, on: str
   });
   if (!r) throw fail('NO_RATE_ON_DATE', `This code has no GST rate on ${on.slice(0, 10)}`);
   return { hsnId, on: on.slice(0, 10), effectiveFrom: day(r.effectiveFrom), tax: r.tax };
+}
+
+/** The tax category a document line takes (01 #41): the item's override when set, else its HSN/SAC code's, else Taxable. */
+export async function lineTaxCategory(db: Db, tenantId: string, hsnId: string, itemTaxCategory: string | null | undefined) {
+  const hsn = await db.hsn.findFirst({ where: { id: hsnId, tenantId }, select: { taxCategory: true } });
+  return effectiveTaxCategory(hsn?.taxCategory, itemTaxCategory);
 }

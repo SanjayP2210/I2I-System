@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import {
-  advanceAmount, BUSINESS_TERM_TYPES, PLAN_DATE_FIELDS, PlanDateField, DEFAULT_ORDER_TERMS, docTotals, ORDER_REASON_ACTIONS, ORDER_TYPES, OrderAction, orderActionRefusal, OrderType, proformaFromOrderRefusal,
+  advanceAmount, BUSINESS_TERM_TYPES, PLAN_DATE_FIELDS, PlanDateField, DEFAULT_ORDER_TERMS, effectiveTaxCategory, lineTaxTotals, ORDER_REASON_ACTIONS, ORDER_TYPES, OrderAction, orderActionRefusal, OrderType, proformaFromOrderRefusal,
 } from '@erp/shared';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -15,8 +15,9 @@ import { SaveError } from '@/components/form';
 import { Alert, Button, Card, Field, Input, Loading, PageHeader, Select, Textarea } from '@/components/ui';
 import { OrderStatusBadge, orderTypeName } from './ordersUi';
 import { OrderBomBadge, ProdStatusBadge } from '../production/productionUi';
+import { TaxCategoryText } from '../dispatch/dispatchUi';
 
-interface LineForm { itemId: string | null; item?: Pick<Item, 'id' | 'code' | 'name'> & { gst?: number; unit?: string }; qty: string; listRate: string; discPct: string; description: string; remarks: string; costPrice: string }
+interface LineForm { itemId: string | null; item?: Pick<Item, 'id' | 'code' | 'name'> & { gst?: number; unit?: string; taxCategory?: string | null }; qty: string; listRate: string; discPct: string; description: string; remarks: string; costPrice: string }
 interface OrderForm {
   docDate: string; deliveryDate: string; partyId: string | null; invoiceToId: string | null; deliveryAddress: string; invoiceAddress: string;
   poNo: string; poDate: string; orderType: string; dispatchRemarks: string; paymentTermId: string | null; advancePct: string; creditDays: string;
@@ -34,7 +35,7 @@ const fromOrder = (o: Order): OrderForm => ({
   docDate: d10(o.docDate), deliveryDate: d10(o.deliveryDate), partyId: o.partyId, invoiceToId: o.invoiceToId, deliveryAddress: o.deliveryAddress ?? '', invoiceAddress: o.invoiceAddress ?? '',
   poNo: o.poNo ?? '', poDate: d10(o.poDate), orderType: o.orderType, dispatchRemarks: o.dispatchRemarks ?? '', paymentTermId: o.paymentTermId,
   advancePct: String(Number(o.advancePct)), creditDays: String(o.creditDays), notes: o.notes ?? '', terms: o.terms,
-  lines: o.lines.map((l) => ({ itemId: l.itemId, item: { ...l.item, gst: Number(l.gstRate), unit: l.uom.code }, qty: String(Number(l.qty)), listRate: String(Number(l.listRate)), discPct: String(Number(l.discPct)), description: l.description ?? '', remarks: l.remarks ?? '', costPrice: l.costPrice !== undefined ? String(Number(l.costPrice)) : '' })),
+  lines: o.lines.map((l) => ({ itemId: l.itemId, item: { ...l.item, gst: Number(l.gstRate), unit: l.uom.code, taxCategory: l.taxCategory }, qty: String(Number(l.qty)), listRate: String(Number(l.listRate)), discPct: String(Number(l.discPct)), description: l.description ?? '', remarks: l.remarks ?? '', costPrice: l.costPrice !== undefined ? String(Number(l.costPrice)) : '' })),
 });
 const n = (s: string) => (s.trim() === '' ? undefined : Number(s));
 const opt = (s: string) => s.trim() || undefined;
@@ -181,7 +182,7 @@ function RecordView({ order: o, onDone }: { order: Order; onDone: (r: Order) => 
       <Card className="overflow-x-auto p-0">
         <table className="w-full text-sm">
           <thead className="bg-muted/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
-            <tr><th className="px-3 py-2">#</th><th className="px-3 py-2">Item</th><th className="px-3 py-2">HSN</th><th className="px-3 py-2 text-right">Qty</th><th className="px-3 py-2 text-right">List rate</th><th className="px-3 py-2 text-right">Disc %</th><th className="px-3 py-2 text-right">Rate</th><th className="px-3 py-2 text-right">GST %</th><th className="px-3 py-2 text-right">Amount</th><th className="px-3 py-2 text-right">Blocked</th>{showCost && <th className="px-3 py-2 text-right">Cost</th>}{showMargin && <th className="px-3 py-2 text-right">Margin</th>}</tr>
+            <tr><th className="px-3 py-2">#</th><th className="px-3 py-2">Item</th><th className="px-3 py-2">HSN</th><th className="px-3 py-2">Tax category</th><th className="px-3 py-2 text-right">Qty</th><th className="px-3 py-2 text-right">List rate</th><th className="px-3 py-2 text-right">Disc %</th><th className="px-3 py-2 text-right">Rate</th><th className="px-3 py-2 text-right">GST %</th><th className="px-3 py-2 text-right">Amount</th><th className="px-3 py-2 text-right">Blocked</th>{showCost && <th className="px-3 py-2 text-right">Cost</th>}{showMargin && <th className="px-3 py-2 text-right">Margin</th>}</tr>
           </thead>
           <tbody>
             {o.lines.map((l) => (
@@ -189,6 +190,7 @@ function RecordView({ order: o, onDone }: { order: Order; onDone: (r: Order) => 
                 <td className="px-3 py-2">{l.seq}</td>
                 <td className="px-3 py-2"><div className="font-medium">{l.item.name}</div><div className="font-mono text-xs text-muted-foreground">{l.item.code}{l.description ? ` · ${l.description}` : ''}{l.remarks ? ` · ${l.remarks}` : ''}</div></td>
                 <td className="px-3 py-2 font-mono text-xs">{l.hsn.code}</td>
+                <td className="px-3 py-2"><TaxCategoryText category={l.taxCategory} /></td>
                 <td className="px-3 py-2 text-right tabular-nums">{formatNumber(l.qty)} {l.uom.code}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{formatINR(l.listRate)}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{formatNumber(l.discPct)}</td>
@@ -241,14 +243,14 @@ function TaxPanel({ order }: { order: Order }) {
   );
 }
 
-function Totals({ order }: { order: Pick<Order, 'subTotal' | 'discountTotal' | 'taxableTotal' | 'taxTotal' | 'grandTotal' | 'totalQty'> }) {
+function Totals({ order }: { order: Pick<Order, 'subTotal' | 'discountTotal' | 'taxableTotal' | 'nonTaxableTotal' | 'taxTotal' | 'grandTotal' | 'totalQty'> }) {
   const row = (label: string, v: string | number, strong = false) => (
     <div className={`flex justify-between ${strong ? 'border-t border-border pt-2 text-base font-semibold' : ''}`}><span>{label}</span><span className="tabular-nums">{formatINR(v)}</span></div>
   );
   return (
     <Card className="space-y-1 text-sm">
       <div className="flex justify-between"><span>Total quantity</span><span className="tabular-nums">{formatNumber(order.totalQty)}</span></div>
-      {row('Sub total', order.subTotal)}{row('Discount', order.discountTotal)}{row('Taxable', order.taxableTotal)}{row('Tax', order.taxTotal)}{row('Total', order.grandTotal, true)}
+      {row('Sub total', order.subTotal)}{row('Discount', order.discountTotal)}{row('Taxable', order.taxableTotal)}{Number(order.nonTaxableTotal) !== 0 && row('Nil rated, exempt, non-GST and zero-rated', order.nonTaxableTotal)}{row('Tax', order.taxTotal)}{row('Total', order.grandTotal, true)}
     </Card>
   );
 }
@@ -390,7 +392,7 @@ function EditForm({ form, setForm, order, showCost, saving, error, onSave }: {
   const set = <K extends keyof OrderForm>(k: K, v: OrderForm[K]) => setForm((f) => ({ ...f, [k]: v }));
   const setLine = (i: number, patch: Partial<LineForm>) => setForm((f) => ({ ...f, lines: f.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) }));
   // Preview only: the server works out the final figures (GST rate on the date, CGST/SGST or IGST by state).
-  const preview = useMemo(() => docTotals(form.lines.filter((l) => l.itemId && Number(l.qty) > 0).map((l) => ({ qty: Number(l.qty), listRate: Number(l.listRate) || 0, discPct: Number(l.discPct) || 0, gstRate: l.item?.gst ?? 0 })), true), [form.lines]);
+  const preview = useMemo(() => lineTaxTotals(form.lines.filter((l) => l.itemId && Number(l.qty) > 0).map((l) => ({ qty: Number(l.qty), listRate: Number(l.listRate) || 0, discPct: Number(l.discPct) || 0, gstRate: l.item?.gst ?? 0, taxCategory: l.item?.taxCategory })), true), [form.lines]);
   const ready = form.partyId && form.poNo.trim() && form.poDate && form.deliveryDate && form.lines.some((l) => l.itemId && Number(l.qty) > 0);
 
   return (
@@ -436,7 +438,7 @@ function EditForm({ form, setForm, order, showCost, saving, error, onSave }: {
                 current={l.item ?? null} label={(x: { code: string; name: string }) => `${x.code}: ${x.name}`}
                 onChange={(v, row) => {
                   const it = row as Item | undefined;
-                  setLine(i, { itemId: v, item: it ? { id: it.id, code: it.code, name: it.name, gst: it.hsn ? Number(it.hsn.tax.rate) : 0, unit: it.uom.code } : undefined, listRate: it ? String(Number(it.salesRate)) : l.listRate });
+                  setLine(i, { itemId: v, item: it ? { id: it.id, code: it.code, name: it.name, gst: it.hsn ? Number(it.hsn.tax.rate) : 0, unit: it.uom.code, taxCategory: effectiveTaxCategory(it.hsn?.taxCategory, it.taxCategory) } : undefined, listRate: it ? String(Number(it.salesRate)) : l.listRate });
                 }} />
             </Field>
             <Field label={`Qty${l.item?.unit ? ` (${l.item.unit})` : ''}`} htmlFor={`qty-${i}`} className="sm:col-span-1"><Input id={`qty-${i}`} type="number" min={0} step="0.0001" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} /></Field>
@@ -470,7 +472,7 @@ function EditForm({ form, setForm, order, showCost, saving, error, onSave }: {
           <Field label="Notes" htmlFor="notes"><Textarea id="notes" rows={3} maxLength={2000} value={form.notes} onChange={(e) => set('notes', e.target.value)} /></Field>
         </Card>
         <Card className="space-y-1 text-sm">
-          {[['Sub total', preview.subTotal], ['Discount', preview.discountTotal], ['Taxable', preview.taxableTotal], ['GST', preview.taxTotal]].map(([k, v]) => (
+          {[['Sub total', preview.subTotal], ['Discount', preview.discountTotal], ['Taxable', preview.taxableTotal], ...(preview.nonTaxableTotal ? [['Nil rated, exempt, non-GST and zero-rated', preview.nonTaxableTotal]] : []), ['GST', preview.taxTotal]].map(([k, v]) => (
             <div key={k as string} className="flex justify-between"><span>{k}</span><span className="tabular-nums">{formatINR(v)}</span></div>
           ))}
           <div className="flex justify-between border-t border-border pt-2 text-base font-semibold"><span>Total</span><span className="tabular-nums">{formatINR(preview.grandTotal)}</span></div>

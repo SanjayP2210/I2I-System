@@ -16,3 +16,4 @@ export * from './orders';
 export * from './production';
 export * from './invoices';
 export * from './tax-category';
+export * from './line-tax';

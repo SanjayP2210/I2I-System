@@ -130,6 +130,8 @@ export interface SalesLine {
   item: { id: string; code: string; name: string }; uom: { id: string; code: string }; hsn: { id: string; code: string };
   gstRate: string; qty: string; listRate: string; discPct: string; rate: string; amount: string;
   cgstAmount: string; sgstAmount: string; igstAmount: string; costPrice?: string; margin?: number | null;
+  /** The category the line was saved with (01 #41): not Taxable means 0% GST. */
+  taxCategory: TaxCategoryCode;
 }
 
 /** Quotation or proforma (Phase 2a). Status codes: DR, SB, AU, RJ, CL, CN. */
@@ -140,7 +142,7 @@ export interface SalesDoc {
   contactName: string | null; contactPhone: string | null; contactEmail: string | null;
   paymentTermId: string | null; paymentTerm: { id: string; code: string; name: string } | null;
   deliveryTerms: string | null; terms: { term: string; text: string }[]; notes: string | null;
-  intraState: boolean; subTotal: string; discountTotal: string; taxableTotal: string; cgstTotal: string; sgstTotal: string; igstTotal: string; taxTotal: string; grandTotal: string;
+  intraState: boolean; subTotal: string; discountTotal: string; taxableTotal: string; nonTaxableTotal: string; cgstTotal: string; sgstTotal: string; igstTotal: string; taxTotal: string; grandTotal: string;
   enteredByName: string | null; authByName: string | null; authAt: string | null; submittedAt: string | null; approvalStep: number | null;
   lines: SalesLine[];
   // quotation
@@ -183,7 +185,7 @@ export interface Order {
   orderById: string | null; orderBy: { id: string; fullName: string } | null; orderBy2Id: string | null; orderBy2: { id: string; fullName: string } | null;
   paymentTermId: string | null; paymentTerm: { id: string; code: string; name: string; advancePct: string; days: number } | null;
   advancePct: string; advanceAmount: string; creditDays: number; terms: { term: string; text: string }[]; notes: string | null;
-  intraState: boolean; subTotal: string; discountTotal: string; taxableTotal: string; cgstTotal: string; sgstTotal: string; igstTotal: string; taxTotal: string; grandTotal: string; totalQty: string;
+  intraState: boolean; subTotal: string; discountTotal: string; taxableTotal: string; nonTaxableTotal: string; cgstTotal: string; sgstTotal: string; igstTotal: string; taxTotal: string; grandTotal: string; totalQty: string;
   taxPanel: { title: string; rate: number; amount: number }[];
   revision: number; revisions: { revision: number; at: string; status: string; grandTotal: string | number }[];
   enteredByName: string | null; authByName: string | null; authAt: string | null; approvalStep: number | null; authBy: string | null;

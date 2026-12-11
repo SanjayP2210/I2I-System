@@ -5,7 +5,6 @@ import { createColumnHelper } from '@tanstack/react-table';
 import { INVOICE_CLEARANCE_STATUSES, PAYMENT_STATUS_CODES, PAYMENT_STATUSES } from '@erp/shared';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { can } from '@/lib/permissions';
 import { formatDate, formatDateTime, formatINR } from '@/lib/format';
 import { InvoiceClearanceRow, PaymentStatusCode } from '@/lib/types';
 import { DataTable, useServerList } from '@/components/DataTable';
@@ -14,10 +13,10 @@ import { SaveError } from '@/components/form';
 import { Alert, Badge, Button, Card, Field, Input, Loading, PageHeader, Select } from '@/components/ui';
 import { Info } from '../production/productionUi';
 import { OrderStatusBadge } from './ordersUi';
+import { clearanceBasisText, clearanceControls, paymentMarkerEditable } from './invoiceClearanceRules';
 
 const STATUS_TONE = { PENDING: 'warning', RELEASED: 'success', OVERRIDDEN: 'danger' } as const;
 const PAY_TONE = { PENDING: 'warning', RECEIVED: 'success', CREDIT_OK: 'success' } as const;
-const BASIS = { ADVANCE: 'Advance', CREDIT: 'Credit', FREE_REPLACEMENT: 'Free replacement' } as const;
 
 /** Status and payment as coloured badges with their words (13: never colour alone). */
 export const ClearanceBadge = ({ status }: { status: InvoiceClearanceRow['status'] }) => <Badge tone={STATUS_TONE[status]}>{INVOICE_CLEARANCE_STATUSES[status]}</Badge>;
@@ -28,7 +27,7 @@ const col = createColumnHelper<InvoiceClearanceRow>();
 const columns = [
   col.accessor((r) => r.order.docNo, { id: 'order', header: 'Order', cell: (c) => <span className="font-mono text-xs">{c.getValue()}</span> }),
   col.accessor((r) => r.order.party.name, { id: 'party', header: 'Party', cell: (c) => <span className="font-medium">{c.getValue()}</span> }),
-  col.accessor('basis', { header: 'Basis', cell: (c) => `${BASIS[c.getValue()]}${c.getValue() === 'CREDIT' ? ` (${c.row.original.order.creditDays} days)` : ''}` }),
+  col.accessor('basis', { header: 'Basis', cell: (c) => clearanceBasisText(c.row.original) }),
   col.accessor((r) => r.order.paymentStatus, { id: 'payment', header: 'Payment', cell: (c) => <PaymentBadge status={c.getValue()} /> }),
   col.accessor((r) => r.order.grandTotal, { id: 'total', header: 'Order total', cell: (c) => formatINR(c.getValue()), meta: { align: 'right' } }),
   col.accessor('invoicedTotal', { header: 'Invoiced', cell: (c) => formatINR(c.getValue()), meta: { align: 'right' } }),
@@ -73,17 +72,17 @@ export function InvoiceClearancePage() {
   if (doc.isLoading) return <Loading />;
   if (doc.error || !r) return <Alert>{errorText(doc.error)}</Alert>;
   const o = r.order;
-  const pending = r.status === 'PENDING';
+  const ctl = clearanceControls(user, r);
   return (
     <>
-      <PageHeader title={`Invoice clearance ${o.docNo}`} description={`${o.party.name} · ${BASIS[r.basis]}${r.basis === 'CREDIT' ? `, ${o.creditDays} days` : ''}`} actions={<ClearanceBadge status={r.status} />} />
+      <PageHeader title={`Invoice clearance ${o.docNo}`} description={`${o.party.name} · ${clearanceBasisText(r)}`} actions={<ClearanceBadge status={r.status} />} />
       <div className="max-w-5xl space-y-4">
-        {pending && (can(user, 'ord.invoice_clearance.approve') || can(user, 'ord.invoice_clearance.override')) && (
+        {ctl.show && (
           <Card className="space-y-3">
             {r.stop ? <Alert tone="danger">Stopped: {r.stop.message}</Alert> : <Alert tone="success">The rule holds: this order can be released for invoicing.</Alert>}
             <div className="flex flex-wrap items-center gap-2">
-              {can(user, 'ord.invoice_clearance.approve') && <Button size="sm" disabled={act.isPending || !!r.stop} onClick={() => act.mutate('release')}>Release for invoicing</Button>}
-              {can(user, 'ord.invoice_clearance.override') && r.stop && !overriding && <Button size="sm" variant="secondary" onClick={() => setOverriding(true)}>Override</Button>}
+              {ctl.release && <Button size="sm" disabled={act.isPending || !ctl.releaseEnabled} onClick={() => act.mutate('release')}>Release for invoicing</Button>}
+              {ctl.override && !overriding && <Button size="sm" variant="secondary" onClick={() => setOverriding(true)}>Override</Button>}
               <span className="text-xs text-muted-foreground">The user who entered the order cannot release it.</span>
             </div>
             {overriding && (
@@ -125,7 +124,7 @@ function PaymentMarker({ row: r, onDone }: { row: InvoiceClearanceRow; onDone: (
     mutationFn: () => api(`/orders/${o.id}/payment-status`, { method: 'PUT', json: { rowVersion: o.rowVersion, paymentStatus: status, remarks: remarks.trim() || undefined } }),
     onSuccess: onDone,
   });
-  const editable = can(user, 'ord.payment_status.edit') && (o.status === 'A' || o.status === 'PE');
+  const editable = paymentMarkerEditable(user, o.status);
   return (
     <Card className="space-y-3 text-sm">
       <h2 className="text-sm font-semibold">Payment</h2>

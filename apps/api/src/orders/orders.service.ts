@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundEx
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import {
-  advanceAmount, BLOCKING_STATUSES, blockablePending, BUSINESS_TERM_TYPES, childOrderNo, clearanceRefusal, docTotals, lineTotals,
+  advanceAmount, BLOCKING_STATUSES, blockablePending, BUSINESS_TERM_TYPES, childOrderNo, clearanceRefusal, lineTax, lineTaxTotals,
   ORDER_DOC, ORDER_STATUSES, OrderAction, orderActionRefusal, orderBomStatus, OrderStatus, PLAN_DATE_FIELDS, planDatesRefusal, round, splitRemainder, taxPanel,
 } from '@erp/shared';
 import { copyOrderBom } from '../production/order-bom-copy';
@@ -15,7 +15,7 @@ import { partyScope, scopeUserIds } from '../common/sales-scope';
 import { NumberingService } from '../numbering/numbering.service';
 import { ApprovalService } from '../workflow/approval.service';
 import { MasterApprovalService } from '../masters/master-approval';
-import { hsnRateOn } from '../masters/gst-rates';
+import { hsnRateOn, lineTaxCategory } from '../masters/gst-rates';
 import { QUOTATION_ACCEPTED, QuotationAcceptedEvent } from '../sales/sales-docs.service';
 import { StockService } from './stock.service';
 import { InvoiceClearanceService } from './invoice-clearance.service';
@@ -45,10 +45,10 @@ const LINE_INCLUDE = {
   hsn: { select: { id: true, code: true } },
 } as const;
 
-/** The money columns of a line from its quantity, rates and GST rate. */
-function lineMoney(l: { qty: number; listRate: number; discPct: number; gstRate: number }, intraState: boolean) {
-  const t = lineTotals(l, intraState);
-  return { rate: t.rate, amount: t.amount, cgstAmount: t.cgstAmount, sgstAmount: t.sgstAmount, igstAmount: t.igstAmount };
+/** The money columns of a line from its quantity, rates, GST rate and tax category (the shared line tax, 01 #41). */
+function lineMoney(l: { qty: number; listRate: number; discPct: number; gstRate: number; taxCategory?: string | null }, intraState: boolean) {
+  const t = lineTax(l, intraState);
+  return { gstRate: t.gstRate, taxCategory: t.taxCategory, rate: t.rate, amount: t.amount, cgstAmount: t.cgstAmount, sgstAmount: t.sgstAmount, igstAmount: t.igstAmount };
 }
 
 /** A quotation's term name as one of the 30 order term types; unknown names become General with the name kept. */
@@ -157,14 +157,14 @@ export class OrdersService {
         ...l, blocked, pendingToBlock: blockablePending(num(l.qty), blocked),
         available: await this.stock.available(u.tenantId, row.branchId, l.itemId, db),
         // margin is a hideable field like cost_price: HiddenFieldsInterceptor removes both for roles that hide them.
-        margin: lineTotals({ qty: num(l.qty), listRate: num(l.listRate), discPct: num(l.discPct), gstRate: num(l.gstRate), costPrice: num(l.costPrice) }, row.intraState).margin,
+        margin: lineTax({ qty: num(l.qty), listRate: num(l.listRate), discPct: num(l.discPct), gstRate: num(l.gstRate), costPrice: num(l.costPrice), taxCategory: l.taxCategory }, row.intraState).margin,
       };
     }));
     const { orderBom, ...rest } = row;
     return {
       ...rest, lines, orderBomId: orderBom?.id ?? null,
       bomStatus: orderBomStatus(row.lines.map((l) => l.itemId), orderBom?.lines.map((l) => l.productItemId) ?? []),
-      taxPanel: taxPanel(row.lines.map((l) => ({ qty: num(l.qty), listRate: num(l.listRate), discPct: num(l.discPct), gstRate: num(l.gstRate) })), row.intraState),
+      taxPanel: taxPanel(row.lines.map((l) => ({ qty: num(l.qty), listRate: num(l.listRate), discPct: num(l.discPct), gstRate: num(l.gstRate), taxCategory: l.taxCategory })), row.intraState),
       stockBlocks: row.stockBlocks.map((b) => ({ ...b, blockedByName: name(b.createdBy), releasedByName: name(b.releasedBy) })),
       enteredByName: name(row.enteredBy), authByName: name(row.authBy), clearedByName: name(row.clearedBy), planningReleasedByName: name(row.planningReleasedBy),
     };
@@ -205,16 +205,17 @@ export class OrdersService {
     const out: Record<string, unknown>[] = [];
     for (const [i, l] of dto.lines.entries()) {
       await this.masters.assertUsable(tx, 'item', tenantId, l.itemId);
-      const item = await tx.item.findFirstOrThrow({ where: { id: l.itemId }, select: { code: true, uomId: true, hsnId: true, salesRate: true, purchaseRate: true } });
+      const item = await tx.item.findFirstOrThrow({ where: { id: l.itemId }, select: { code: true, uomId: true, hsnId: true, salesRate: true, purchaseRate: true, taxCategory: true } });
       if (!item.hsnId) throw fail('ITEM_HSN_REQUIRED', `Item ${item.code} has no HSN/SAC code, so its GST rate is unknown: add it in Item Master`);
       const { tax } = await hsnRateOn(tx, tenantId, item.hsnId, docDate);
-      const input = { qty: l.qty, listRate: l.listRate ?? num(item.salesRate), discPct: l.discPct ?? 0, gstRate: num(tax.rate) };
+      // 01 #41: the shared line tax: a line that is not Taxable carries 0% GST, as on the quotation and the invoice.
+      const input = { qty: l.qty, listRate: l.listRate ?? num(item.salesRate), discPct: l.discPct ?? 0, gstRate: num(tax.rate), taxCategory: await lineTaxCategory(tx, tenantId, item.hsnId, item.taxCategory) };
       out.push({
         tenantId, seq: i + 1, itemId: l.itemId, description: l.description ?? null, remarks: l.remarks ?? null, uomId: item.uomId, hsnId: item.hsnId,
         ...input, costPrice: l.costPrice ?? num(item.purchaseRate), ...lineMoney(input, intraState), createdBy: u.userId, updatedBy: u.userId,
       });
     }
-    const totals = docTotals(out.map((l) => ({ qty: l.qty as number, listRate: l.listRate as number, discPct: l.discPct as number, gstRate: l.gstRate as number })), intraState);
+    const totals = lineTaxTotals(out.map((l) => ({ qty: l.qty as number, listRate: l.listRate as number, discPct: l.discPct as number, gstRate: l.gstRate as number, taxCategory: l.taxCategory as string })), intraState);
     const advancePct = dto.advancePct ?? num(term?.advancePct);
     const data: Record<string, unknown> = {
       docDate: day(docDate), deliveryDate: dto.deliveryDate ? day(dto.deliveryDate) : null, partyId: dto.partyId, invoiceToId: dto.invoiceToId ?? null,
@@ -363,7 +364,7 @@ export class OrdersService {
   private async retotal(tx: Tx, orderId: string) {
     const o = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { intraState: true, advancePct: true } });
     const lines = await tx.orderLine.findMany({ where: { docId: orderId } });
-    const totals = docTotals(lines.map((l) => ({ qty: num(l.qty), listRate: num(l.listRate), discPct: num(l.discPct), gstRate: num(l.gstRate) })), o.intraState);
+    const totals = lineTaxTotals(lines.map((l) => ({ qty: num(l.qty), listRate: num(l.listRate), discPct: num(l.discPct), gstRate: num(l.gstRate), taxCategory: l.taxCategory })), o.intraState);
     await tx.order.update({
       where: { id: orderId },
       data: { ...totals, totalQty: round(lines.reduce((s, l) => s + num(l.qty), 0), 4), advanceAmount: advanceAmount(totals.grandTotal, num(o.advancePct)) },
@@ -401,7 +402,7 @@ export class OrdersService {
       });
       for (const [i, m] of dto.lines.entries()) {
         const src = lines.find((l) => l.id === m.lineId)!;
-        const money = (qty: number) => ({ qty, ...lineMoney({ qty, listRate: num(src.listRate), discPct: num(src.discPct), gstRate: num(src.gstRate) }, before.intraState) });
+        const money = (qty: number) => ({ qty, ...lineMoney({ qty, listRate: num(src.listRate), discPct: num(src.discPct), gstRate: num(src.gstRate), taxCategory: src.taxCategory }, before.intraState) });
         if (r.remaining[src.id] === 0) {
           // The whole line moves: re-pointed, so its block history stays with it.
           await tx.orderLine.update({ where: { id: src.id }, data: { docId: child.id, seq: i + 1, ...versionBump(u) } });
