@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
-import { DEFAULT_BUSINESS_TERMS, docTotals, REASON_ACTIONS, SalesAction, salesActionRefusal } from '@erp/shared';
+import { DEFAULT_BUSINESS_TERMS, effectiveTaxCategory, lineTaxTotals, REASON_ACTIONS, SalesAction, salesActionRefusal } from '@erp/shared';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { can, isHidden } from '@/lib/permissions';
@@ -12,9 +12,10 @@ import { RefSelect } from '@/components/RefSelect';
 import { SaveError } from '@/components/form';
 import { Alert, Button, Card, Field, Input, Loading, PageHeader, Textarea } from '@/components/ui';
 import { StatusBadge } from './salesUi';
+import { TaxCategoryText } from '../dispatch/dispatchUi';
 
 type Kind = 'quotation' | 'proforma';
-interface LineForm { itemId: string | null; item?: Pick<Item, 'id' | 'code' | 'name'> & { gst?: number; unit?: string }; qty: string; listRate: string; discPct: string; description: string; deliveryDays: string; costPrice: string }
+interface LineForm { itemId: string | null; item?: Pick<Item, 'id' | 'code' | 'name'> & { gst?: number; unit?: string; taxCategory?: string | null }; qty: string; listRate: string; discPct: string; description: string; deliveryDays: string; costPrice: string }
 interface DocForm {
   docDate: string; partyId: string | null; contactName: string; contactPhone: string; contactEmail: string; paymentTermId: string | null;
   deliveryTerms: string; validUntil: string; poNo: string; poDate: string; notes: string; terms: { term: string; text: string }[]; lines: LineForm[];
@@ -31,7 +32,7 @@ const fromDoc = (d: SalesDoc): DocForm => ({
   docDate: d.docDate.slice(0, 10), partyId: d.partyId, contactName: d.contactName ?? '', contactPhone: d.contactPhone ?? '', contactEmail: d.contactEmail ?? '',
   paymentTermId: d.paymentTermId, deliveryTerms: d.deliveryTerms ?? '', validUntil: d.validUntil?.slice(0, 10) ?? '', poNo: d.poNo ?? '', poDate: d.poDate?.slice(0, 10) ?? '',
   notes: d.notes ?? '', terms: d.terms,
-  lines: d.lines.map((l) => ({ itemId: l.itemId, item: { ...l.item, gst: Number(l.gstRate), unit: l.uom.code }, qty: String(Number(l.qty)), listRate: String(Number(l.listRate)), discPct: String(Number(l.discPct)), description: l.description ?? '', deliveryDays: l.deliveryDays?.toString() ?? '', costPrice: l.costPrice !== undefined ? String(Number(l.costPrice)) : '' })),
+  lines: d.lines.map((l) => ({ itemId: l.itemId, item: { ...l.item, gst: Number(l.gstRate), unit: l.uom.code, taxCategory: l.taxCategory }, qty: String(Number(l.qty)), listRate: String(Number(l.listRate)), discPct: String(Number(l.discPct)), description: l.description ?? '', deliveryDays: l.deliveryDays?.toString() ?? '', costPrice: l.costPrice !== undefined ? String(Number(l.costPrice)) : '' })),
 });
 const n = (s: string) => (s.trim() === '' ? undefined : Number(s));
 
@@ -172,7 +173,7 @@ function RecordView({ kind, doc }: { kind: Kind; doc: SalesDoc }) {
       <Card className="overflow-x-auto p-0">
         <table className="w-full text-sm">
           <thead className="bg-muted/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
-            <tr><th className="px-3 py-2">#</th><th className="px-3 py-2">Item</th><th className="px-3 py-2">HSN</th><th className="px-3 py-2 text-right">Qty</th><th className="px-3 py-2 text-right">List rate</th><th className="px-3 py-2 text-right">Disc %</th><th className="px-3 py-2 text-right">Rate</th><th className="px-3 py-2 text-right">GST %</th><th className="px-3 py-2 text-right">Amount</th>{showCost && <th className="px-3 py-2 text-right">Cost</th>}{showMargin && <th className="px-3 py-2 text-right">Margin</th>}</tr>
+            <tr><th className="px-3 py-2">#</th><th className="px-3 py-2">Item</th><th className="px-3 py-2">HSN</th><th className="px-3 py-2">Tax category</th><th className="px-3 py-2 text-right">Qty</th><th className="px-3 py-2 text-right">List rate</th><th className="px-3 py-2 text-right">Disc %</th><th className="px-3 py-2 text-right">Rate</th><th className="px-3 py-2 text-right">GST %</th><th className="px-3 py-2 text-right">Amount</th>{showCost && <th className="px-3 py-2 text-right">Cost</th>}{showMargin && <th className="px-3 py-2 text-right">Margin</th>}</tr>
           </thead>
           <tbody>
             {doc.lines.map((l) => (
@@ -180,6 +181,7 @@ function RecordView({ kind, doc }: { kind: Kind; doc: SalesDoc }) {
                 <td className="px-3 py-2">{l.seq}</td>
                 <td className="px-3 py-2"><div className="font-medium">{l.item.name}</div><div className="font-mono text-xs text-muted-foreground">{l.item.code}{l.description ? ` · ${l.description}` : ''}{l.deliveryDays != null ? ` · ${l.deliveryDays} days` : ''}</div></td>
                 <td className="px-3 py-2 font-mono text-xs">{l.hsn.code}</td>
+                <td className="px-3 py-2"><TaxCategoryText category={l.taxCategory} /></td>
                 <td className="px-3 py-2 text-right tabular-nums">{formatNumber(l.qty)} {l.uom.code}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{formatINR(l.listRate)}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{formatNumber(l.discPct)}</td>
@@ -210,7 +212,7 @@ const Info = ({ label, children }: { label: string; children: React.ReactNode })
   <div><div className="text-xs text-muted-foreground">{label}</div><div>{children}</div></div>
 );
 
-function Totals({ doc }: { doc: Pick<SalesDoc, 'subTotal' | 'discountTotal' | 'taxableTotal' | 'cgstTotal' | 'sgstTotal' | 'igstTotal' | 'taxTotal' | 'grandTotal' | 'intraState'> }) {
+function Totals({ doc }: { doc: Pick<SalesDoc, 'subTotal' | 'discountTotal' | 'taxableTotal' | 'nonTaxableTotal' | 'cgstTotal' | 'sgstTotal' | 'igstTotal' | 'taxTotal' | 'grandTotal' | 'intraState'> }) {
   const row = (label: string, v: string | number, strong = false) => (
     <div className={`flex justify-between ${strong ? 'border-t border-border pt-2 text-base font-semibold' : ''}`}><span>{label}</span><span className="tabular-nums">{formatINR(v)}</span></div>
   );
@@ -219,6 +221,7 @@ function Totals({ doc }: { doc: Pick<SalesDoc, 'subTotal' | 'discountTotal' | 't
       {row('Sub total', doc.subTotal)}
       {row('Discount', doc.discountTotal)}
       {row('Taxable', doc.taxableTotal)}
+      {Number(doc.nonTaxableTotal) !== 0 && row('Nil rated, exempt, non-GST and zero-rated', doc.nonTaxableTotal)}
       {doc.intraState ? <>{row('CGST', doc.cgstTotal)}{row('SGST', doc.sgstTotal)}</> : row('IGST', doc.igstTotal)}
       {row('Total', doc.grandTotal, true)}
     </Card>
@@ -233,7 +236,7 @@ function EditForm({ kind, form, setForm, doc, showCost, saving, error, onSave }:
   const set = <K extends keyof DocForm>(k: K, v: DocForm[K]) => setForm((f) => ({ ...f, [k]: v }));
   const setLine = (i: number, patch: Partial<LineForm>) => setForm((f) => ({ ...f, lines: f.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) }));
   // Preview: the server works out the final figures (GST rate in force on the date, CGST/SGST or IGST by state).
-  const preview = useMemo(() => docTotals(form.lines.filter((l) => l.itemId && Number(l.qty) > 0).map((l) => ({ qty: Number(l.qty), listRate: Number(l.listRate) || 0, discPct: Number(l.discPct) || 0, gstRate: l.item?.gst ?? 0 })), true), [form.lines]);
+  const preview = useMemo(() => lineTaxTotals(form.lines.filter((l) => l.itemId && Number(l.qty) > 0).map((l) => ({ qty: Number(l.qty), listRate: Number(l.listRate) || 0, discPct: Number(l.discPct) || 0, gstRate: l.item?.gst ?? 0, taxCategory: l.item?.taxCategory })), true), [form.lines]);
   const ready = form.partyId && form.lines.some((l) => l.itemId && Number(l.qty) > 0);
 
   return (
@@ -273,7 +276,7 @@ function EditForm({ kind, form, setForm, doc, showCost, saving, error, onSave }:
                 current={l.item ?? null} label={(x: { code: string; name: string }) => `${x.code}: ${x.name}`}
                 onChange={(v, row) => {
                   const it = row as Item | undefined;
-                  setLine(i, { itemId: v, item: it ? { id: it.id, code: it.code, name: it.name, gst: it.hsn ? Number(it.hsn.tax.rate) : 0, unit: it.uom.code } : undefined, listRate: it ? String(Number(it.salesRate)) : l.listRate });
+                  setLine(i, { itemId: v, item: it ? { id: it.id, code: it.code, name: it.name, gst: it.hsn ? Number(it.hsn.tax.rate) : 0, unit: it.uom.code, taxCategory: effectiveTaxCategory(it.hsn?.taxCategory, it.taxCategory) } : undefined, listRate: it ? String(Number(it.salesRate)) : l.listRate });
                 }} />
             </Field>
             <Field label={`Qty${l.item?.unit ? ` (${l.item.unit})` : ''}`} htmlFor={`qty-${i}`} className="sm:col-span-1"><Input id={`qty-${i}`} type="number" min={0} step="0.0001" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} /></Field>

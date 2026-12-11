@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { INVOICE_REASON_ACTIONS, INVOICE_TYPE_CODES, INVOICE_TYPES, InvoiceAction, invoiceActionRefusal } from '@erp/shared';
+import { INVOICE_REASON_ACTIONS, INVOICE_TYPE_CODES, INVOICE_TYPES, invoiceActionRefusal } from '@erp/shared';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { can } from '@/lib/permissions';
@@ -11,20 +11,7 @@ import { SaveError } from '@/components/form';
 import { Alert, Button, Card, Field, Input, Loading, PageHeader, Select, Textarea } from '@/components/ui';
 import { Info } from '../production/productionUi';
 import { InvoiceStatusBadge, invoiceTypeName, TaxCategoryText } from './dispatchUi';
-
-const today = () => new Date().toISOString().slice(0, 10);
-const d10 = (s: string | null | undefined) => s?.slice(0, 10) ?? '';
-interface Form {
-  orderId: string; invoiceType: string; docDate: string; billToAddress: string; shipToAddress: string; transporterName: string; transporterGstin: string;
-  transportMode: string; vehicleNo: string; lrNo: string; lrDate: string; remarks: string;
-  /** Quantity to invoice now, per order line id; blank leaves the line off the invoice. */
-  qty: Record<string, string>;
-}
-const EMPTY: Form = { orderId: '', invoiceType: '', docDate: today(), billToAddress: '', shipToAddress: '', transporterName: '', transporterGstin: '', transportMode: '', vehicleNo: '', lrNo: '', lrDate: '', remarks: '', qty: {} };
-
-type Act = Exclude<InvoiceAction, 'edit'>;
-const LABEL: Record<Act, string> = { submit: 'Submit for approval', approve: 'Approve and issue', reject: 'Reject', cancel: 'Cancel invoice' };
-const PERM: Record<Act, string> = { submit: 'dis.invoice.edit', approve: 'dis.invoice.approve', reject: 'dis.invoice.approve', cancel: 'dis.invoice.cancel' };
+import { emptyInvoiceForm, formFromInvoice, formFromOrder, INVOICE_ACT_LABEL, InvoiceAct, invoiceActions, invoiceBody, InvoiceForm, invoiceLines } from './invoiceForm';
 
 /**
  * /dispatch/invoices/new (?orderId=) and /dispatch/invoices/:id: the form while a draft or rejected; otherwise the
@@ -42,29 +29,21 @@ export default function InvoicePage() {
   const inv = doc.data;
   const editable = isNew ? can(user, 'dis.invoice.create') : !!inv && can(user, 'dis.invoice.edit') && !invoiceActionRefusal(inv.status, 'edit');
   const eligible = useQuery({ queryKey: ['invoices', 'eligible'], queryFn: () => api<InvoiceEligibleOrder[]>('/dispatch/invoices/eligible'), enabled: isNew && editable });
-  const [form, setForm] = useState<Form>({ ...EMPTY, orderId: params.get('orderId') ?? '' });
+  const [form, setForm] = useState<InvoiceForm>({ ...emptyInvoiceForm(), orderId: params.get('orderId') ?? '' });
   const source = useQuery({
     queryKey: ['invoices', 'from-order', form.orderId], queryFn: () => api<InvoiceFromOrder>(`/dispatch/invoices/from-order/${form.orderId}`),
     enabled: editable && !!form.orderId && can(user, 'dis.invoice.create'),
   });
-  const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const set = <K extends keyof InvoiceForm>(k: K, v: InvoiceForm[K]) => setForm((f) => ({ ...f, [k]: v }));
 
   useEffect(() => {
-    if (!inv) return;
-    setForm({
-      orderId: inv.orderId, invoiceType: inv.invoiceType, docDate: d10(inv.docDate), billToAddress: inv.billToAddress ?? '', shipToAddress: inv.shipToAddress ?? '',
-      transporterName: inv.transporterName ?? '', transporterGstin: inv.transporterGstin ?? '', transportMode: inv.transportMode ?? '', vehicleNo: inv.vehicleNo ?? '',
-      lrNo: inv.lrNo ?? '', lrDate: d10(inv.lrDate), remarks: inv.remarks ?? '', qty: Object.fromEntries(inv.lines.map((l) => [l.orderLineId, String(Number(l.qty))])),
-    });
+    if (inv) setForm(formFromInvoice(inv));
   }, [inv]);
   // A new invoice starts from the order: its suggested type, addresses and everything left to invoice.
   useEffect(() => {
     const s = source.data;
     if (!s || !isNew) return;
-    setForm((f) => ({
-      ...f, invoiceType: s.suggestedType, billToAddress: s.invoiceAddress ?? '', shipToAddress: s.deliveryAddress ?? '',
-      qty: Object.fromEntries(s.lines.filter((l) => l.pending > 0).map((l) => [l.id, String(l.pending)])),
-    }));
+    setForm((f) => formFromOrder(f, s));
   }, [source.data, isNew]);
 
   const done = async (r: Invoice) => {
@@ -72,19 +51,9 @@ export default function InvoicePage() {
     qc.setQueryData(['invoices', r.id], r);
     if (isNew) navigate(`/dispatch/invoices/${r.id}`, { replace: true });
   };
-  const lines = Object.entries(form.qty).filter(([, q]) => Number(q) > 0).map(([orderLineId, q]) => ({ orderLineId, qty: Number(q) }));
+  const lines = invoiceLines(form);
   const save = useMutation({
-    mutationFn: () => {
-      const opt = (v: string) => v.trim() || undefined;
-      return api<Invoice>(isNew ? '/dispatch/invoices' : `/dispatch/invoices/${id}`, {
-        method: isNew ? 'POST' : 'PUT',
-        json: {
-          orderId: form.orderId, invoiceType: form.invoiceType, docDate: form.docDate, billToAddress: opt(form.billToAddress), shipToAddress: opt(form.shipToAddress),
-          transporterName: opt(form.transporterName), transporterGstin: opt(form.transporterGstin.toUpperCase()), transportMode: opt(form.transportMode),
-          vehicleNo: opt(form.vehicleNo), lrNo: opt(form.lrNo), lrDate: opt(form.lrDate), remarks: opt(form.remarks), lines, ...(inv ? { rowVersion: inv.rowVersion } : {}),
-        },
-      });
-    },
+    mutationFn: () => api<Invoice>(isNew ? '/dispatch/invoices' : `/dispatch/invoices/${id}`, { method: isNew ? 'POST' : 'PUT', json: invoiceBody(form, inv?.rowVersion) }),
     onSuccess: done,
   });
 
@@ -103,7 +72,7 @@ export default function InvoicePage() {
           <Card className="grid gap-3 sm:grid-cols-3">
             <Field label="Order (released for invoicing)" htmlFor="orderId">
               {isNew ? (
-                <Select id="orderId" value={form.orderId} onChange={(e) => setForm({ ...EMPTY, docDate: form.docDate, orderId: e.target.value })}>
+                <Select id="orderId" value={form.orderId} onChange={(e) => setForm({ ...emptyInvoiceForm(form.docDate), orderId: e.target.value })}>
                   <option value="">Choose…</option>
                   {eligible.data?.map((o) => <option key={o.id} value={o.id}>{o.docNo} · {o.party.name}</option>)}
                 </Select>
@@ -175,24 +144,24 @@ export default function InvoicePage() {
 
 function Actions({ inv, onDone }: { inv: Invoice; onDone: (r: Invoice) => void }) {
   const { user } = useAuth();
-  const [asking, setAsking] = useState<Act | null>(null);
+  const [asking, setAsking] = useState<InvoiceAct | null>(null);
   const [reason, setReason] = useState('');
   const act = useMutation({
-    mutationFn: (a: Act) => api<Invoice>(`/dispatch/invoices/${inv.id}/${a}`, { method: 'POST', json: { rowVersion: inv.rowVersion, ...(reason.trim() ? { reason: reason.trim() } : {}) } }),
+    mutationFn: (a: InvoiceAct) => api<Invoice>(`/dispatch/invoices/${inv.id}/${a}`, { method: 'POST', json: { rowVersion: inv.rowVersion, ...(reason.trim() ? { reason: reason.trim() } : {}) } }),
     onSuccess: (r) => { setAsking(null); setReason(''); onDone(r); },
   });
-  const available = (Object.keys(LABEL) as Act[]).filter((a) => !invoiceActionRefusal(inv.status, a) && can(user, PERM[a]));
+  const available = invoiceActions(user, inv.status);
   if (!available.length) return null;
   return (
     <Card className="mb-4 space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        {available.map((a) => <Button key={a} size="sm" variant={a === 'cancel' || a === 'reject' ? 'secondary' : 'primary'} disabled={act.isPending} onClick={() => (INVOICE_REASON_ACTIONS.includes(a) ? setAsking(a) : act.mutate(a))}>{LABEL[a]}</Button>)}
+        {available.map((a) => <Button key={a} size="sm" variant={a === 'cancel' || a === 'reject' ? 'secondary' : 'primary'} disabled={act.isPending} onClick={() => (INVOICE_REASON_ACTIONS.includes(a) ? setAsking(a) : act.mutate(a))}>{INVOICE_ACT_LABEL[a]}</Button>)}
         {inv.status === 'SB' && <span className="text-xs text-muted-foreground">Waiting for approval{inv.approvalStep ? ` (step ${inv.approvalStep})` : ''}; the person who submitted it cannot approve it.</span>}
       </div>
       {asking && (
         <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); act.mutate(asking); }}>
           <Field label={`Reason to ${asking}`} htmlFor="reason" className="min-w-72 flex-1"><Input id="reason" autoFocus maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
-          <Button type="submit" size="sm" disabled={act.isPending || !reason.trim()}>{LABEL[asking]}</Button>
+          <Button type="submit" size="sm" disabled={act.isPending || !reason.trim()}>{INVOICE_ACT_LABEL[asking]}</Button>
           <Button type="button" size="sm" variant="ghost" onClick={() => setAsking(null)}>Back</Button>
         </form>
       )}
