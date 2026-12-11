@@ -132,6 +132,7 @@ export function landingPath(user: PermissionHolder | null, wanted: string | unde
 export function pageName(pathname: string): string | undefined {
   if (pathname === '/' || pathname === '') return 'Home';
   if (pathname === '/my-work') return 'My work';
+  if (pathname === '/search') return 'Search';
   return navItemFor(pathname)?.label;
 }
 
