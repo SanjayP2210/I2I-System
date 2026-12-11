@@ -1,0 +1,117 @@
+import 'reflect-metadata';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { EVENT_LISTENER_METADATA } from '@nestjs/event-emitter/dist/constants';
+import { AppModule } from '../app.module';
+import { QuotationHandoff } from '../orders/orders.service';
+import { InvoiceClearanceListener } from '../orders/invoice-clearance.service';
+
+/**
+ * Phase 2 close-out: every event Phase 2 raises (04 "Events between modules") has a handler, with a test here, or is
+ * documented in 04 as having none yet. The listener map is read from the app's own @OnEvent metadata, so a new
+ * listener (Phase 4 open items, Phase 5 warranty) fails this test until 04 and the table below are updated.
+ */
+const EXPECTED: Record<string, string[]> = {
+  'quotation.accepted': ['QuotationHandoff.onAccepted'],
+  'order.confirmed': ['InvoiceClearanceListener.onConfirmed'],
+  'production.completed': ['InvoiceClearanceListener.onProductionCompleted'],
+  'invoice.cleared': [], // DispatchModule: Invoice Entry reads the release directly (04)
+  'invoice.issued': [], // AccountsModule open item (Phase 4), ServiceModule warranty (Phase 5); e-invoice is queued in the approval transaction
+};
+
+type Cls = new (...a: never[]) => object;
+
+/** Every provider class reachable from AppModule (static and dynamic modules). */
+function providers(): Cls[] {
+  const seen = new Set<unknown>();
+  const out = new Set<Cls>();
+  const walk = (m: unknown) => {
+    if (!m || seen.has(m)) return;
+    seen.add(m);
+    const dyn = m as { module?: unknown; providers?: unknown[]; imports?: unknown[] };
+    const mod = typeof m === 'function' ? m : dyn.module;
+    const list = [...((mod && Reflect.getMetadata('providers', mod)) ?? []), ...(typeof m === 'function' ? [] : dyn.providers ?? [])];
+    for (const p of list) if (typeof p === 'function') out.add(p as Cls);
+    for (const i of [...((mod && Reflect.getMetadata('imports', mod)) ?? []), ...(typeof m === 'function' ? [] : dyn.imports ?? [])]) walk(i);
+  };
+  walk(AppModule);
+  return [...out];
+}
+
+function listeners(): Record<string, string[]> {
+  const map: Record<string, string[]> = {};
+  for (const cls of providers()) {
+    const proto = cls.prototype as Record<string, unknown>;
+    for (const name of Object.getOwnPropertyNames(proto)) {
+      const fn = proto[name];
+      if (typeof fn !== 'function') continue;
+      const meta: { event: string | string[] }[] = Reflect.getMetadata(EVENT_LISTENER_METADATA, fn) ?? [];
+      for (const { event } of meta) for (const e of [event].flat()) (map[e] ??= []).push(`${cls.name}.${name}`);
+    }
+  }
+  return map;
+}
+
+describe('Phase 2 events', () => {
+  it('each Phase 2 event has exactly the handlers 04 lists', () => {
+    const found = listeners();
+    for (const [event, handlers] of Object.entries(EXPECTED)) expect([event, (found[event] ?? []).sort()]).toEqual([event, handlers]);
+  });
+
+  it('04 documents the events without a listener as having none yet', () => {
+    const doc = readFileSync(join(__dirname, '../../../../docs/04_MODULES_AND_EVENTS.md'), 'utf8');
+    for (const [event, handlers] of Object.entries(EXPECTED)) {
+      const row = doc.split('\n').find((l) => l.startsWith(`| ${event} |`));
+      expect(row).toBeDefined();
+      if (!handlers.length) expect(row).toMatch(/no listener yet/i);
+    }
+  });
+
+  describe('quotation.accepted: QuotationHandoff', () => {
+    const event = { tenantId: 't1', quotationId: 'q1', docNo: 'QT/1', partyId: 'p1', grandTotal: '100', acceptedBy: 'u1' };
+    it('makes the draft order', async () => {
+      const orders = { draftFromQuotation: jest.fn().mockResolvedValue({}) };
+      const audit = { log: jest.fn() };
+      await new QuotationHandoff(orders as never, audit as never).onAccepted(event as never);
+      expect(orders.draftFromQuotation).toHaveBeenCalledWith(event);
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+    it('a failure is audited HANDOFF_FAILED and never thrown back to the acceptance', async () => {
+      const orders = { draftFromQuotation: jest.fn().mockRejectedValue({ response: { message: 'Party not approved' } }) };
+      const audit = { log: jest.fn().mockResolvedValue(undefined) };
+      await expect(new QuotationHandoff(orders as never, audit as never).onAccepted(event as never)).resolves.toBeUndefined();
+      expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 't1', userId: 'u1', action: 'HANDOFF_FAILED', entityId: 'q1', reason: 'From quotation QT/1: Party not approved' }));
+    });
+  });
+
+  describe('order.confirmed and production.completed: InvoiceClearanceListener', () => {
+    const make = (open: number, request = jest.fn().mockResolvedValue({ id: 'r1' })) => {
+      const prisma = { prodOrder: { count: jest.fn().mockResolvedValue(open) }, invoiceClearance: { update: jest.fn().mockResolvedValue({}) } };
+      return { listener: new InvoiceClearanceListener({ request } as never, prisma as never), request, prisma };
+    };
+    const completed = { tenantId: 't1', prodOrderId: 'po1', docNo: 'PROD/1', orderId: 'o1', orderNo: 'OP/1', completedBy: 'u2' };
+
+    it('order.confirmed opens the order\'s Invoice Clearance request', async () => {
+      const { listener, request } = make(0);
+      await listener.onConfirmed({ tenantId: 't1', orderId: 'o1', docNo: 'OP/1', clearedBy: 'u1' } as never);
+      expect(request).toHaveBeenCalledWith('t1', 'o1', 'u1');
+    });
+    it('a failure to open the request is logged, not thrown', async () => {
+      const { listener } = make(0, jest.fn().mockRejectedValue(new Error('gone')));
+      await expect(listener.onConfirmed({ tenantId: 't1', orderId: 'o1', docNo: 'OP/1', clearedBy: 'u1' } as never)).resolves.toBeUndefined();
+    });
+    it('production.completed marks production complete once no production order of the order is open', async () => {
+      const { listener, request, prisma } = make(0);
+      await listener.onProductionCompleted(completed as never);
+      expect(prisma.prodOrder.count).toHaveBeenCalledWith({ where: { tenantId: 't1', orderId: 'o1', status: { notIn: ['CL', 'CN'] } } });
+      expect(request).toHaveBeenCalledWith('t1', 'o1', 'u2');
+      expect(prisma.invoiceClearance.update).toHaveBeenCalledWith({ where: { id: 'r1' }, data: { productionCompletedAt: expect.any(Date) } });
+    });
+    it('production.completed leaves the request alone while another production order is open', async () => {
+      const { listener, request, prisma } = make(1);
+      await listener.onProductionCompleted(completed as never);
+      expect(request).not.toHaveBeenCalled();
+      expect(prisma.invoiceClearance.update).not.toHaveBeenCalled();
+    });
+  });
+});

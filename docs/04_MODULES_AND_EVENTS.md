@@ -39,18 +39,20 @@ One module per business area. The cluster letter matches the functional document
 
 ### Events between modules
 
+Phase 2 events are checked by `apps/api/src/common/phase2-events.spec.ts`: the handlers in the app's @OnEvent metadata must match this table, each handler has a unit test there (and e2e tests in sales-docs, orders, invoices), and an event without a listener must say "no listener yet" here.
+
 | Event | Raised by | Handled by |
 |---|---|---|
 | quotation.accepted | SalesModule (built: `POST /sales/quotations/:id/accept`, raised after the commit with tenantId, quotationId, docNo, partyId, grandTotal, acceptedBy; @nestjs/event-emitter) | OrdersModule (built 2b: `QuotationHandoff` creates a draft order; a failure is audited HANDOFF_FAILED and never undoes the acceptance) |
-| order.confirmed | OrdersModule (built 2b: raised after Order Clearance commits, with tenantId, orderId, docNo, branchId, confirmedAmount, clearedBy) | OrdersModule (built 2d-1: opens the Invoice Clearance request of the order), ProductionModule (BOM check), PurchaseModule (shortage), StoresModule (stock block) |
+| order.confirmed | OrdersModule (built 2b: raised after Order Clearance commits, with tenantId, orderId, docNo, branchId, confirmedAmount, clearedBy) | OrdersModule (built 2d-1: opens the Invoice Clearance request of the order). Later: PurchaseModule (shortage, Phase 3). The order BOM is copied when the order is approved and stock blocks are made by hand, not by this event |
 | shortage.calculated | PurchaseModule | PurchaseModule (draft indent) |
 | indent.approved | PurchaseModule | PurchaseModule (draft PO by vendor) |
 | grn.posted | StoresModule | QualityModule (QC hold item) |
 | qc.accepted | QualityModule | StoresModule (release stock) |
 | qc.rejected | QualityModule | AccountsModule (debit note draft) |
 | production.completed | ProductionModule (built 2c: raised after the progress entry that completes a production order commits, with tenantId, prodOrderId, docNo, orderId, orderNo, branchId, itemId, qty, completedBy) | OrdersModule (built 2d-1: when no production order of the order is still open, its Invoice Clearance request shows production complete) |
-| invoice.cleared | OrdersModule (built 2d-1: raised after Invoice Clearance releases or overrides an order and commits, with tenantId, orderId, docNo, branchId, override, releasedBy) | DispatchModule (invoice draft; for now Invoice Entry reads the release when an invoice is made) |
-| invoice.issued | DispatchModule (built 2d-1: raised after the last approval numbers an invoice and commits, with tenantId, invoiceId, docNo, orderId, branchId, gstin, invoiceTotal, issuedBy) | AccountsModule (open item), ServiceModule (warranty start); no listener yet |
+| invoice.cleared | OrdersModule (built 2d-1: raised after Invoice Clearance releases or overrides an order and commits, with tenantId, orderId, docNo, branchId, override, releasedBy) | No listener yet (planned: DispatchModule invoice draft). Invoice Entry and Dispatch Challan read the release directly when a document is made |
+| invoice.issued | DispatchModule (built 2d-1: raised after the last approval numbers an invoice and commits, with tenantId, invoiceId, docNo, orderId, branchId, gstin, invoiceTotal, issuedBy) | No listener yet (planned: AccountsModule open item in Phase 4, ServiceModule warranty start in Phase 5). The e-invoice job is queued inside the approval transaction, not by this event |
 | receipt.allocated | AccountsModule | OrdersModule (payment status) |
 
 
