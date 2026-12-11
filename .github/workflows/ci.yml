@@ -57,6 +57,17 @@ jobs:
       - name: Install
         run: npm ci
 
+      # Fails when schema.prisma and the migrations differ (a schema change without its migration, or the other way).
+      # Replays the migrations on a throwaway shadow database and compares; --exit-code returns 2 on any difference.
+      - name: Schema matches the migrations (no drift)
+        working-directory: apps/api
+        env:
+          PGPASSWORD: erp
+        run: |
+          psql -h localhost -p 5433 -U erp -d erp -c 'CREATE DATABASE erp_shadow'
+          npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma \
+            --shadow-database-url postgresql://erp:erp@localhost:5433/erp_shadow --exit-code --script
+
       - name: Build (shared, API with Prisma client, web)
         run: npm run build
 

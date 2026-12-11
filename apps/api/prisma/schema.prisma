@@ -884,9 +884,9 @@ model Proforma {
   notes           String?
   // The source (01 #39): an accepted quotation, or an order of an advance-payment customer; one of the two (check constraint)
   quotationId     String?        @map("quotation_id") @db.Uuid
-  quotation       Quotation?     @relation(fields: [quotationId], references: [id])
+  quotation       Quotation?     @relation(fields: [quotationId], references: [id], onDelete: Restrict)
   orderId         String?        @map("order_id") @db.Uuid
-  order           Order?         @relation(fields: [orderId], references: [id])
+  order           Order?         @relation(fields: [orderId], references: [id], onDelete: Restrict)
   poNo            String?        @map("po_no")
   poDate          DateTime?      @map("po_date") @db.Date
   lines           ProformaLine[]

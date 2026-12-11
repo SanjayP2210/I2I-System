@@ -56,6 +56,8 @@ Last updated 2026-12-11 (slice 2d-2 completed on branch `feat/phase2d2-dispatch-
 
 CI fix (PR #15): a challan now counts what was already invoiced without a challan, so it never offers goods twice (e2e added). The order, BOM, order BOM, production order, challan and invoice pages now keep the saved record (its new rowVersion) before they refetch, so an action right after a save no longer gets a 409; that race made the Playwright path fail now and then. Playwright passed twice locally (Edge, Redis).
 
+Schema drift fix: `sal_proforma.quotation_id` and `order_id` were SET NULL in schema.prisma but RESTRICT in the migrations (since the 2d-1 addendum); the schema now says `onDelete: Restrict`, so `prisma migrate diff` from the migrations to the schema is empty. CI has a new step, "Schema matches the migrations (no drift)", that fails on any difference.
+
 Known limits: no real GSP adapter yet (the interface and test provider are built; choose the GSP and add its adapter); stock does not leave on the challan until the Phase 3 ledger; a returnable challan has no return flow yet; the e-way bill is generated only with the IRN (no separate e-way bill for a challan); the serial register is per dispatch, not yet linked to production orders and warranty (`sto_serial`, Phase 3 and 5).
 
 ## Done: tax category on every sales document (branch `fix/tax-category-everywhere`, 2026-12-11)
