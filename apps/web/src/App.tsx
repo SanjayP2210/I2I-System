@@ -58,6 +58,10 @@ const InvoiceClearanceList = lazy(() => import('@/pages/orders/InvoiceClearance'
 const InvoiceClearancePage = lazy(() => import('@/pages/orders/InvoiceClearance').then((m) => ({ default: m.InvoiceClearancePage })));
 const InvoiceList = lazy(() => import('@/pages/dispatch/InvoiceList'));
 const InvoicePage = lazy(() => import('@/pages/dispatch/InvoicePage'));
+const ChallanList = lazy(() => import('@/pages/dispatch/ChallanList'));
+const ChallanPage = lazy(() => import('@/pages/dispatch/ChallanPage'));
+const SerialRegister = lazy(() => import('@/pages/dispatch/SerialRegister'));
+const PendingIrnList = lazy(() => import('@/pages/dispatch/PendingIrnList'));
 
 /** Route permissions match docs/07_PAGES_AND_ROUTES.md and lib/nav.ts. The server checks the same keys on every call. */
 const guard = (permission: string | readonly string[], page: ReactNode) => <RequirePerm permission={permission}>{page}</RequirePerm>;
@@ -110,6 +114,10 @@ export default function App() {
         <Route path="production/orders/:id" element={guard('prd.order.view', <ProdOrderPage />)} />
         <Route path="dispatch/invoices" element={guard('dis.invoice.view', <InvoiceList />)} />
         <Route path="dispatch/invoices/:id" element={guard('dis.invoice.view', <InvoicePage />)} />
+        <Route path="dispatch/challans" element={guard('dis.challan.view', <ChallanList />)} />
+        <Route path="dispatch/challans/:id" element={guard('dis.challan.view', <ChallanPage />)} />
+        <Route path="dispatch/serials" element={guard('dis.serial.view', <SerialRegister />)} />
+        <Route path="dispatch/einvoice/pending" element={guard('dis.einvoice.view', <PendingIrnList />)} />
         <Route path="masters/geography" element={<Navigate to="/masters/geography/states" replace />} />
         {REFERENCE.flatMap(([k, route, perm]) => [
           <Route key={k} path={`masters/${route}`} element={guard(`${perm}.view`, <RefList k={k} />)} />,

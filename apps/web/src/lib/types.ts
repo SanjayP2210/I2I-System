@@ -275,6 +275,10 @@ export interface InvoiceLine {
   id: string; seq: number; orderLineId: string; item: { id: string; code: string; name: string }; uom: { code: string }; hsn: { code: string };
   qty: string; listRate: string; discPct: string; rate: string; amount: string; gstRate: string; taxCategory: TaxCategoryCode;
   cgstAmount: string; sgstAmount: string; igstAmount: string; description: string | null; serialNos: string | null; remarks: string | null;
+  /** Set when the line comes from a challan line: its serials are recorded on the challan. */
+  challanLineId: string | null;
+  /** Dispatch serial numbers (register, slice 2d-2). */
+  serials: string[];
 }
 export interface Invoice extends InvoiceRow {
   orderId: string; gstin: string; intraState: boolean; reason: string | null; approvalStep: number | null;
@@ -285,6 +289,42 @@ export interface Invoice extends InvoiceRow {
   branch: { id: string; code: string; name: string; gstin: string | null };
   order: { id: string; docNo: string; status: Order['status']; orderType: string; poNo: string | null };
   lines: InvoiceLine[];
+  challanId: string | null; challan: { id: string; docNo: string | null; status: ChallanStatusCode } | null;
+  einvoiceStatus: EinvoiceStatusCode; irn: string | null; irnAt: string | null; ackNo: string | null; ackDate: string | null; signedQr: string | null;
+  ewayNo: string | null; ewayDate: string | null; ewayValidUntil: string | null; irnCancelledAt: string | null;
+}
+
+// ---------------------------------------------------------------- slice 2d-2: challan, serials, e-invoice
+
+export type EinvoiceStatusCode = 'NOT_REQUIRED' | 'PENDING' | 'GENERATED' | 'FAILED' | 'CANCEL_PENDING' | 'CANCELLED' | 'CANCEL_FAILED';
+export interface PendingIrnRow extends InvoiceRow { einvoiceStatus: EinvoiceStatusCode }
+export interface EinvoiceJob {
+  id: string; operation: 'GENERATE' | 'CANCEL'; provider: string; status: 'QUEUED' | 'RUNNING' | 'SUCCESS' | 'FAILED' | 'SKIPPED'; attempts: number; maxAttempts: number;
+  error: string | null; irn: string | null; ackNo: string | null; ewayNo: string | null; createdAt: string; finishedAt: string | null;
+}
+export interface GspCredentialsView { hasPassword: boolean; hasClientId: boolean; hasClientSecret: boolean; updatedAt: string | null; rowVersion: number }
+
+export type ChallanStatusCode = 'DR' | 'SB' | 'AU' | 'RJ' | 'CN';
+export type ChallanTypeCode = 'AGAINST_ORDER' | 'SAMPLE' | 'RETURNABLE' | 'REPAIR_RETURN';
+export interface ChallanRow {
+  id: string; docNo: string | null; docDate: string; challanType: ChallanTypeCode; status: ChallanStatusCode; totalQty: string; totalValue: string; vehicleNo: string | null; rowVersion: number;
+  party: { id: string; code: string; name: string }; order: { id: string; docNo: string } | null; invoices: { id: string; docNo: string | null; status: InvoiceStatusCode }[];
+}
+export interface ChallanLine {
+  id: string; seq: number; orderLineId: string | null; item: { id: string; code: string; name: string }; uom: { code: string }; qty: string; rate: string; amount: string;
+  description: string | null; remarks: string | null; serials: string[];
+}
+export interface Challan extends Omit<ChallanRow, 'invoices'> {
+  orderId: string | null; partyId: string; shipToAddress: string | null; transporterName: string | null; lrNo: string | null; lrDate: string | null; ewayNo: string | null;
+  remarks: string | null; reason: string | null; approvalStep: number | null; enteredByName: string | null; authByName: string | null; authAt: string | null;
+  branch: { id: string; code: string; name: string }; invoices: { id: string; docNo: string | null; status: InvoiceStatusCode }[];
+  liveInvoice: { id: string; docNo: string | null; status: InvoiceStatusCode } | null; lines: ChallanLine[];
+}
+export interface ChallanEligibleOrder { id: string; docNo: string; party: { id: string; code: string; name: string } }
+export interface SerialRow {
+  id: string; serialNo: string; status: 'LIVE' | 'RELEASED'; releasedReason: string | null; createdAt: string;
+  item: { id: string; code: string; name: string }; party: { id: string; name: string };
+  challan: { id: string; docNo: string | null; docDate: string } | null; invoice: { id: string; docNo: string | null; docDate: string } | null;
 }
 export interface InvoiceEligibleOrder { id: string; docNo: string; orderType: string; intraState: boolean; party: { id: string; code: string; name: string } }
 export interface InvoiceFromOrder {

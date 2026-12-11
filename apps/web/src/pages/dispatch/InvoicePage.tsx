@@ -6,11 +6,13 @@ import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { can } from '@/lib/permissions';
 import { formatDate, formatDateTime, formatINR, formatNumber } from '@/lib/format';
-import { Invoice, InvoiceEligibleOrder, InvoiceFromOrder } from '@/lib/types';
+import { EinvoiceJob, Invoice, InvoiceEligibleOrder, InvoiceFromOrder } from '@/lib/types';
 import { SaveError } from '@/components/form';
 import { Alert, Button, Card, Field, Input, Loading, PageHeader, Select, Textarea } from '@/components/ui';
 import { Info } from '../production/productionUi';
-import { InvoiceStatusBadge, invoiceTypeName, TaxCategoryText } from './dispatchUi';
+import { ChallanStatusBadge, EinvoiceBadge, InvoiceStatusBadge, invoiceTypeName, TaxCategoryText } from './dispatchUi';
+import { canRetryEinvoice } from './challanForm';
+import { SerialEditor } from './SerialEditor';
 import { emptyInvoiceForm, formFromInvoice, formFromOrder, INVOICE_ACT_LABEL, InvoiceAct, invoiceActions, invoiceBody, InvoiceForm, invoiceLines } from './invoiceForm';
 
 /**
@@ -25,7 +27,11 @@ export default function InvoicePage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const doc = useQuery({ queryKey: ['invoices', id], queryFn: () => api<Invoice>(`/dispatch/invoices/${id}`), enabled: !isNew });
+  // While the GSP job runs in the background, the record refreshes itself every few seconds.
+  const doc = useQuery({
+    queryKey: ['invoices', id], queryFn: () => api<Invoice>(`/dispatch/invoices/${id}`), enabled: !isNew,
+    refetchInterval: (q) => (['PENDING', 'CANCEL_PENDING'].includes(q.state.data?.einvoiceStatus ?? '') ? 3000 : false),
+  });
   const inv = doc.data;
   const editable = isNew ? can(user, 'dis.invoice.create') : !!inv && can(user, 'dis.invoice.edit') && !invoiceActionRefusal(inv.status, 'edit');
   const eligible = useQuery({ queryKey: ['invoices', 'eligible'], queryFn: () => api<InvoiceEligibleOrder[]>('/dispatch/invoices/eligible'), enabled: isNew && editable });
@@ -65,7 +71,7 @@ export default function InvoicePage() {
     <>
       <PageHeader title={isNew ? 'New invoice' : `Invoice ${inv!.docNo ?? '(not issued yet)'}`}
         description={inv ? `${invoiceTypeName(inv.invoiceType)} · ${inv.party.name} · order ${inv.order.docNo} · ${inv.branch.name}` : 'From an order released by Invoice Clearance; numbered when approved'}
-        actions={inv && <InvoiceStatusBadge status={inv.status} />} />
+        actions={inv && <div className="flex gap-2"><InvoiceStatusBadge status={inv.status} />{inv.einvoiceStatus !== 'NOT_REQUIRED' && <EinvoiceBadge status={inv.einvoiceStatus} />}</div>} />
       {inv && <Actions inv={inv} onDone={done} />}
       {editable ? (
         <form className="max-w-6xl space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
@@ -138,6 +144,8 @@ export default function InvoicePage() {
         </form>
       ) : null}
       {inv && <Record inv={inv} />}
+      {inv && inv.status !== 'CN' && <div className="mt-4 max-w-6xl"><SerialEditor key={inv.rowVersion} path={`/dispatch/invoices/${inv.id}`} doc={inv} lines={inv.lines} onSaved={done} /></div>}
+      {inv && inv.einvoiceStatus !== 'NOT_REQUIRED' && can(user, 'dis.einvoice.view') && <EinvoicePanel inv={inv} onDone={done} />}
     </>
   );
 }
@@ -178,6 +186,7 @@ function Record({ inv }: { inv: Invoice }) {
         <Info label="Invoice no">{inv.docNo ?? 'Given on approval'}</Info>
         <Info label="Date">{formatDate(inv.docDate)}</Info>
         <Info label="Order"><Link className="underline" to={`/orders/${inv.order.id}`}>{inv.order.docNo}</Link></Info>
+        {inv.challan && <Info label="Challan"><Link className="underline" to={`/dispatch/challans/${inv.challan.id}`}>{inv.challan.docNo ?? 'Draft'}</Link> <ChallanStatusBadge status={inv.challan.status} /></Info>}
         <Info label="Customer PO">{inv.poNo ?? '—'}{inv.poDate ? `, ${formatDate(inv.poDate)}` : ''}</Info>
         <Info label="Seller GSTIN">{inv.gstin}</Info>
         <Info label="Place of supply">{intra ? 'Within the state (CGST and SGST)' : 'Other state (IGST)'}</Info>
@@ -216,6 +225,45 @@ function Record({ inv }: { inv: Invoice }) {
         <div className="flex justify-between border-t border-border pt-1 font-semibold"><span>Invoice total</span><span>{formatINR(inv.invoiceTotal)}</span></div>
       </Card>
     </div>
+  );
+}
+
+/**
+ * E-invoice and e-way bill (01 #10): the IRN, acknowledgement and e-way bill once the background GSP job is done, its
+ * attempts and errors, and Retry for a failed job (dis.einvoice.create). The invoice stays usable meanwhile.
+ */
+function EinvoicePanel({ inv, onDone }: { inv: Invoice; onDone: (r: Invoice) => void }) {
+  const { user } = useAuth();
+  const jobs = useQuery({ queryKey: ['invoices', inv.id, 'einvoice', inv.einvoiceStatus], queryFn: () => api<EinvoiceJob[]>(`/dispatch/invoices/${inv.id}/einvoice`) });
+  const retry = useMutation({ mutationFn: () => api<Invoice>(`/dispatch/invoices/${inv.id}/einvoice/retry`, { method: 'POST', json: { rowVersion: inv.rowVersion } }), onSuccess: onDone });
+  return (
+    <Card className="mt-4 max-w-6xl space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-sm font-semibold">E-invoice and e-way bill</h2>
+        <EinvoiceBadge status={inv.einvoiceStatus} />
+        {canRetryEinvoice(user, inv.status, inv.einvoiceStatus) && <Button size="sm" disabled={retry.isPending} onClick={() => retry.mutate()}>{retry.isPending ? 'Queuing…' : 'Retry'}</Button>}
+      </div>
+      <div className="grid gap-3 text-sm sm:grid-cols-4">
+        <Info label="IRN"><span className="break-all font-mono text-xs" data-testid="irn">{inv.irn ?? '—'}</span></Info>
+        <Info label="Ack no">{inv.ackNo ? `${inv.ackNo}${inv.ackDate ? `, ${formatDateTime(inv.ackDate)}` : ''}` : '—'}</Info>
+        <Info label="E-way bill">{inv.ewayNo ? `${inv.ewayNo}${inv.ewayValidUntil ? `, valid until ${formatDateTime(inv.ewayValidUntil)}` : ''}` : '—'}</Info>
+        <Info label="Signed QR">{inv.signedQr ? 'Received' : '—'}</Info>
+      </div>
+      <SaveError error={retry.error} />
+      {!!jobs.data?.length && (
+        <table className="w-full text-xs">
+          <thead className="text-left uppercase tracking-wide text-muted-foreground"><tr><th className="py-1">Job</th><th>Provider</th><th>Status</th><th>Attempts</th><th>Queued</th><th>Error</th></tr></thead>
+          <tbody>
+            {jobs.data.map((j) => (
+              <tr key={j.id} className="border-t border-border">
+                <td className="py-1">{j.operation === 'GENERATE' ? 'Generate IRN' : 'Cancel IRN'}</td><td>{j.provider}</td><td>{j.status}</td>
+                <td>{j.attempts} of {j.maxAttempts}</td><td>{formatDateTime(j.createdAt)}</td><td className="text-danger">{j.error ?? ''}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Card>
   );
 }
 
