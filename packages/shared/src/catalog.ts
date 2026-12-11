@@ -76,6 +76,8 @@ export const MODULES: readonly CatalogModule[] = [
     res('shortage', 'Material Shortage List', REPORT),
     res('indent', 'Indent', DOCUMENT),
     res('po', 'Purchase Order', DOCUMENT),
+    // Minimum, maximum and batch quantity of an item in a godown (3b): items below the minimum join the shortage list.
+    res('stock_level', 'Minimum Stock Levels', RECORD),
   ] },
   { key: 'sto', label: 'Stores', resources: [
     res('gate_pass', 'Gate Pass', DOCUMENT),
@@ -87,6 +89,8 @@ export const MODULES: readonly CatalogModule[] = [
     res('opening_stock', 'Opening Stock', DOCUMENT),
     // Stock journal (3a-2): increases and decreases with a reason, through the "adjusts" voucher type.
     res('stock_journal', 'Stock Journal', DOCUMENT),
+    // Requisition (3b): Production asks Stores for material. No approval step; cancel needs a reason.
+    res('requisition', 'Requisition', ['view', 'create', 'edit', 'cancel', 'export', 'print']),
   ] },
   { key: 'qc', label: 'Quality', resources: [
     res('inward', 'QC Inward', DOCUMENT),

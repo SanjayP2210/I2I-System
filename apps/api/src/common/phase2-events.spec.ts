@@ -5,6 +5,7 @@ import { EVENT_LISTENER_METADATA } from '@nestjs/event-emitter/dist/constants';
 import { AppModule } from '../app.module';
 import { QuotationHandoff } from '../orders/orders.service';
 import { InvoiceClearanceListener } from '../orders/invoice-clearance.service';
+import { IndentService } from '../purchase/indent.service';
 
 /**
  * Phase 2 close-out: every event Phase 2 raises (04 "Events between modules") has a handler, with a test here, or is
@@ -13,10 +14,14 @@ import { InvoiceClearanceListener } from '../orders/invoice-clearance.service';
  */
 const EXPECTED: Record<string, string[]> = {
   'quotation.accepted': ['QuotationHandoff.onAccepted'],
-  'order.confirmed': ['InvoiceClearanceListener.onConfirmed'],
+  // 3b: IndentService works out the confirmed order's shortage and raises shortage.calculated.
+  'order.confirmed': ['IndentService.onOrderConfirmed', 'InvoiceClearanceListener.onConfirmed'],
   'production.completed': ['InvoiceClearanceListener.onProductionCompleted'],
   'invoice.cleared': [], // DispatchModule: Invoice Entry reads the release directly (04)
   'invoice.issued': [], // AccountsModule open item (Phase 4), ServiceModule warranty (Phase 5); e-invoice is queued in the approval transaction
+  // Phase 3b events.
+  'shortage.calculated': ['IndentService.onShortageCalculated'], // draft indents for a confirmed order's short lines
+  'indent.approved': [], // PurchaseModule draft POs by vendor (Phase 3c)
 };
 
 type Cls = new (...a: never[]) => object;
@@ -112,6 +117,43 @@ describe('Phase 2 events', () => {
       await listener.onProductionCompleted(completed as never);
       expect(request).not.toHaveBeenCalled();
       expect(prisma.invoiceClearance.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('order.confirmed and shortage.calculated: IndentService (3b)', () => {
+    const short = { key: 'b1', source: 'SHORTAGE', itemId: 'i1', orderId: 'o1', prodOrderId: null, required: 4, stock: 1, onOrder: 0, onIndent: 0, shortage: 3, status: 'SHORT' };
+    const make = (opts: { calculate?: jest.Mock; transaction?: jest.Mock } = {}) => {
+      const prisma = { order: { findFirst: jest.fn().mockResolvedValue({ fyCode: '2627' }) }, $transaction: opts.transaction ?? jest.fn().mockResolvedValue(undefined) };
+      const shortage = { calculate: opts.calculate ?? jest.fn().mockResolvedValue({ lines: [short, { ...short, key: 'b2', orderId: 'o9' }, { ...short, key: 'b3', shortage: 0 }] }) };
+      const events = { emitAsync: jest.fn().mockResolvedValue([]) };
+      const svc = new IndentService(prisma as never, {} as never, {} as never, {} as never, {} as never, {} as never, shortage as never, events as never);
+      return { svc, prisma, shortage, events };
+    };
+    const confirmed = { tenantId: 't1', orderId: 'o1', docNo: 'OP/1', branchId: 'b1', confirmedAmount: '100', clearedBy: 'u1' };
+
+    it('order.confirmed works out the order\'s shortage and raises shortage.calculated with its short lines only', async () => {
+      const { svc, shortage, events } = make();
+      await svc.onOrderConfirmed(confirmed);
+      expect(shortage.calculate).toHaveBeenCalledWith(expect.anything(), 't1', 'b1');
+      expect(events.emitAsync).toHaveBeenCalledWith('shortage.calculated', expect.objectContaining({ trigger: 'ORDER_CONFIRMED', orderId: 'o1', userId: 'u1', fyCode: '2627', short: [expect.objectContaining({ key: 'b1', shortage: 3 })] }));
+    });
+    it('a failure to work out the shortage is logged, not thrown back to the clearance', async () => {
+      const { svc, events } = make({ calculate: jest.fn().mockRejectedValue(new Error('down')) });
+      await expect(svc.onOrderConfirmed(confirmed)).resolves.toBeUndefined();
+      expect(events.emitAsync).not.toHaveBeenCalled();
+    });
+    it('shortage.calculated raises draft indents only for a confirmed order with short lines', async () => {
+      const { svc, prisma } = make();
+      const e = { tenantId: 't1', branchId: 'b1', fyCode: '2627', userId: 'u1', orderId: 'o1', short: [{ key: 'b1', source: 'SHORTAGE' as const, itemId: 'i1', orderId: 'o1', prodOrderId: null, shortage: 3 }] };
+      await svc.onShortageCalculated({ ...e, trigger: 'LIST' });
+      await svc.onShortageCalculated({ ...e, trigger: 'ORDER_CONFIRMED', short: [] });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      await svc.onShortageCalculated({ ...e, trigger: 'ORDER_CONFIRMED' });
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    });
+    it('a failure to raise the draft indent is logged, not thrown', async () => {
+      const { svc } = make({ transaction: jest.fn().mockRejectedValue(new Error('locked')) });
+      await expect(svc.onShortageCalculated({ tenantId: 't1', branchId: 'b1', fyCode: '2627', userId: 'u1', trigger: 'ORDER_CONFIRMED', orderId: 'o1', short: [{ key: 'b1', source: 'SHORTAGE', itemId: 'i1', orderId: 'o1', prodOrderId: null, shortage: 3 }] })).resolves.toBeUndefined();
     });
   });
 });

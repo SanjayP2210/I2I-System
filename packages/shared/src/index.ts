@@ -19,3 +19,4 @@ export * from './tax-category';
 export * from './line-tax';
 export * from './dispatch';
 export * from './stock';
+export * from './purchase';

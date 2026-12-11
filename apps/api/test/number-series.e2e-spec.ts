@@ -78,7 +78,7 @@ describe('Number Series page (e2e)', () => {
     const ok = await api().put(s.id, { ...body, restartRule: 'CONTINUE' });
     expect(ok.status).toBe(200);
     expect(ok.body).toMatchObject({ restartRule: 'CONTINUE', pattern: s.pattern, nextNo: 2 });
-    expect(await numbers.next(ctx(co.branchId), 'IND')).toBe(`${co.code}/IND/00002/2627`);
+    expect(await numbers.next(ctx(co.branchId), 'IND')).toBe(`${co.code}/HO/IND/00002/2627`);
   });
 
   it('a series that never restarts carries on into the next year, with its pattern', async () => {

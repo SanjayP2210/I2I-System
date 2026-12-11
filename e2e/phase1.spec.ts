@@ -502,3 +502,55 @@ test('Phase 3a-2: stock journal posted, item ledger from the stock statement', a
     await expect(page.getByLabel('Totals')).toContainText('Closing 5');
   });
 });
+
+/**
+ * Phase 3b step: Purchase (here the admin) keeps a minimum stock level for the impeller made in 2c, of which there is
+ * none in stock, so it joins the Material Shortage List as a minimum-stock line. Ticking it and pressing Raise indent
+ * makes a draft indent numbered from the IND series of the branch; the admin submits it and the second user approves
+ * it (maker-checker). The line then leaves the shortage list: the quantity is on an open indent.
+ */
+test('Phase 3b: minimum stock level, shortage list to indent, approved', async ({ page }) => {
+  let indentUrl = '';
+  await test.step('the admin sets a minimum stock level for the impeller', async () => {
+    await signIn(page, 'admin', process.env.UI_ADMIN_PASSWORD!);
+    await page.goto('/purchase/stock-levels');
+    await pick(page, '#itemId', 'Sample Impeller');
+    await pick(page, '#godownId', 'MAIN');
+    await page.locator('#minQty').fill('4');
+    await page.locator('#maxQty').fill('10');
+    await Promise.all([
+      page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/purchase/stock-levels') && r.status() === 201),
+      page.getByRole('button', { name: 'Add level' }).click(),
+    ]);
+    await expect(page.getByRole('row').filter({ hasText: 'Sample Impeller' })).toHaveCount(1);
+  });
+
+  await test.step('the shortage list shows it below its minimum; Raise indent makes a numbered draft indent', async () => {
+    await page.goto('/purchase/shortage');
+    await page.getByLabel('Need').selectOption('MIN_STOCK');
+    await expect(page).toHaveURL(/source=MIN_STOCK/);
+    const row = page.getByRole('row').filter({ hasText: 'Sample Impeller' });
+    await expect(row).toHaveCount(1);
+    await expect(row.getByText('Short', { exact: true })).toBeVisible();
+    await expect(row.getByText('Minimum stock')).toBeVisible();
+    await row.getByRole('checkbox').check();
+    await page.getByRole('button', { name: /^Raise indent/ }).click();
+    const link = page.getByRole('link', { name: new RegExp(`^${process.env.UI_TENANT}/WK/IND/\\d{5}/2627$`) });
+    await expect(link).toBeVisible();
+    await link.click();
+    await expect(page).toHaveURL(/\/purchase\/indents\/[0-9a-f-]{36}$/);
+    indentUrl = new URL(page.url()).pathname;
+    await expect(page.getByText('Minimum stock', { exact: true }).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Submit for approval' }).click();
+    await expect(page.getByText('Submitted', { exact: true }).first()).toBeVisible();
+  });
+
+  await test.step('the second user approves it; the line leaves the shortage list', async () => {
+    await signIn(page, 'checker', process.env.UI_CHECKER_PASSWORD!);
+    await page.goto(indentUrl);
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await expect(page.getByText('Authorised', { exact: true }).first()).toBeVisible();
+    await page.goto('/purchase/shortage?source=MIN_STOCK');
+    await expect(page.getByText('Nothing is short for these filters.')).toBeVisible();
+  });
+});

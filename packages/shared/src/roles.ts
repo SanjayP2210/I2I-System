@@ -59,6 +59,7 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'pur.shortage': ['purchase'],
   'pur.indent': ['purchase', 'production'],
   'pur.po': ['purchase'],
+  'pur.stock_level': ['purchase', 'stores'],
   'sto.gate_pass': ['stores'],
   'sto.grn': ['stores'],
   'sto.issue': ['stores'],
@@ -66,6 +67,7 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'sto.location': ['stores'],
   'sto.opening_stock': ['stores'],
   'sto.stock_journal': ['stores'],
+  'sto.requisition': ['production', 'stores'],
   'qc.inward': ['quality'],
   'qc.inspection': ['quality', 'production'],
   'qc.rejection_memo': ['quality'],
@@ -107,6 +109,12 @@ const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'mst.machine': ['order_control', 'production', 'billing'],
   'sys.voucher_type': ['stores', 'purchase', 'billing'],
   'sto.location': ['purchase', 'quality', 'production'],
+  // 3b: Production and Stores see the shortage list; Purchase sees requisitions, production orders and order BOMs it buys for.
+  'pur.shortage': ['production', 'stores'],
+  'pur.stock_level': ['production'],
+  'sto.requisition': ['purchase'],
+  'prd.order': ['purchase', 'stores'],
+  'prd.order_bom': ['purchase', 'production'],
 };
 
 /** Every user has staff expenses (05: base access), so every seeded role gets them. */
