@@ -22,7 +22,7 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Choose branch and year (after sign-in; switch from the sidebar) | /context | 1 |
 | Home (landing page after sign-in: welcome, the pages the user may open by sidebar group, Ctrl+K hint; built in `apps/web/src/pages/Home.tsx`) | / | 1 |
 | My work | /my-work | 2 |
-| Global search results | /search | 2 |
+| Global search results (built at the Phase 2 close-out: documents by number or party, parties and items by code, name or GSTIN; only types the user may view, documents in the chosen branch and year and Sales scope; `apps/web/src/pages/Search.tsx`, API `GET /search`) | /search | 2 |
 | Profile and password (own details, branches, roles; change own password, which signs out other sessions) | /profile | 1 |
 | Management View | /dashboard/management | 6 |
 

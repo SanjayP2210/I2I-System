@@ -139,7 +139,7 @@ export function Layout() {
               className="flex h-9 w-72 items-center gap-2 rounded-md border border-input px-3 text-sm text-muted-foreground hover:bg-accent"
               onClick={() => window.dispatchEvent(new Event('open-command-palette'))}
             >
-              <Search className="h-4 w-4" aria-hidden /> Go to page…
+              <Search className="h-4 w-4" aria-hidden /> Search pages, documents…
               <kbd className="ml-auto rounded border border-border px-1.5 text-xs">Ctrl K</kbd>
             </button>
           </div>

@@ -9,7 +9,7 @@ export default function Home() {
   const groups = visibleNav(user);
   return (
     <>
-      <PageHeader title={`Welcome, ${user?.fullName ?? ''}`} description={`${user?.tenantName} · press Ctrl+K to jump to any page`} />
+      <PageHeader title={`Welcome, ${user?.fullName ?? ''}`} description={`${user?.tenantName} · press Ctrl+K to jump to any page, document or party`} />
       {groups.length === 0 && <Card><p className="text-sm text-muted-foreground">Your role has no pages yet. Ask an administrator to grant access in Role Master.</p></Card>}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {groups.map((g) => (

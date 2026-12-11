@@ -43,6 +43,7 @@ const DeviceForm = lazy(() => import('@/pages/system/DeviceForm'));
 const SalesList = lazy(() => import('@/pages/sales/SalesList'));
 const SalesDocPage = lazy(() => import('@/pages/sales/SalesDocPage'));
 const MyWork = lazy(() => import('@/pages/MyWork'));
+const Search = lazy(() => import('@/pages/Search'));
 const OrdersList = lazy(() => import('@/pages/orders/OrdersList'));
 const OrderPage = lazy(() => import('@/pages/orders/OrderPage'));
 const ClearanceList = lazy(() => import('@/pages/orders/ClearanceList'));
@@ -95,6 +96,7 @@ export default function App() {
         <Route path="admin/audit" element={guard('sys.audit.view', <Audit />)} />
         <Route path="profile" element={<Profile />} />
         <Route path="my-work" element={<MyWork />} />
+        <Route path="search" element={<Search />} />
         <Route path="sales/quotations" element={guard('sal.quotation.view', <SalesList kind="quotation" />)} />
         <Route path="sales/quotations/:id" element={guard('sal.quotation.view', <SalesDocPage kind="quotation" />)} />
         <Route path="sales/proformas" element={guard('sal.proforma.view', <SalesList kind="proforma" />)} />

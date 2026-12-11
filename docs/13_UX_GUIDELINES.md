@@ -52,7 +52,7 @@ Comments, attachments and change history on every record; in-app help on every s
 ## Rules for the build
 
 - Left sidebar grouped by cluster (Sales, Orders, Purchase, Stores, Quality, Production, Dispatch, Accounts, After-sales, System). Collapsible. Built: cluster I (Admin and masters) shows as Masters and System, after After-sales; masters owned by Accounts (ledger, currency, payment terms) sit under Accounts (07 section G).
-- Ctrl+K global search: jump to a page or find a document by number or party.
+- Ctrl+K global search: jump to a page or find a document by number or party. Built: pages first, then up to 3 records per type from `GET /search`, then "See all results" to `/search`.
 - At most 5 open items at once; the oldest unpinned closes when a sixth opens.
 - Full-page forms. No pop-up forms for data entry (small confirmations only).
 - Record view: header with number and status, main details, side panel for related documents, and a timeline of who did what and when. Work happens from the record: the next-step button changes with the status.

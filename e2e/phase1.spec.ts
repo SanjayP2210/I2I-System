@@ -329,10 +329,13 @@ test('Phase 2d-1: invoice clearance override, payment marker, invoice issued', a
  * only as saved). The admin makes the challan for the rest of the order in one click and records the pump's serial
  * number; the second user approves it (DC number) and makes its invoice in one click; the admin approves the invoice,
  * whose IRN and e-way bill come back from the background job. The serial register shows the serial on both documents.
+ * Close-out: the order, now fully invoiced, is Executed; Ctrl+K jumps to the invoice by number and the Search page
+ * finds every document of the order's party, from the quotation to the invoice (14 Phase 2 "done when").
  */
 test('Phase 2d-2: challan, serial number and e-invoice', async ({ page }) => {
   let challanUrl = '';
   let invoiceUrl = '';
+  let invoiceNo = '';
   await test.step('Settings: challan before invoice, the test GSP on, credentials saved encrypted', async () => {
     await signIn(page, 'admin', process.env.UI_ADMIN_PASSWORD!);
     await page.goto('/admin/settings');
@@ -382,10 +385,26 @@ test('Phase 2d-2: challan, serial number and e-invoice', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Invoice INV\/2627\/\d{4}$/);
     await expect(page.getByText('IRN generated').first()).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('irn')).toHaveText(/^[0-9a-f]{64}$/);
-    const invoiceNo = (await page.getByRole('heading', { level: 1 }).innerText()).replace('Invoice ', '');
+    invoiceNo = (await page.getByRole('heading', { level: 1 }).innerText()).replace('Invoice ', '');
     await page.goto('/dispatch/serials?q=SMP-SN');
     const row = page.getByRole('row').filter({ hasText: 'SMP-SN-0001' });
     await expect(row.getByText(invoiceNo)).toBeVisible();
     await expect(row.getByText(`${process.env.UI_TENANT}/DC/00001/2627`)).toBeVisible();
+  });
+
+  await test.step('the whole order is invoiced (Executed); Ctrl+K and the Search page find its documents', async () => {
+    await page.goto('/');
+    await page.keyboard.press('Control+k');
+    await page.getByLabel('Go to page or record').fill(invoiceNo);
+    await page.getByRole('option').filter({ hasText: 'Invoices' }).filter({ hasText: invoiceNo }).click();
+    await expect(page).toHaveURL(new RegExp(`${invoiceUrl}$`));
+    await expect(page.getByText('IRN generated').first()).toBeVisible();
+    await page.goto('/search?q=Sample%20Textiles');
+    for (const label of ['Quotations', 'Proforma invoices', 'Orders', 'Production orders', 'Dispatch challans', 'Invoices', 'Parties']) {
+      await expect(page.getByRole('heading', { level: 2, name: new RegExp(`^${label} \\(`) })).toBeVisible();
+    }
+    const order = page.getByRole('row').filter({ hasText: `${process.env.UI_TENANT}/WK/OP/` }).first();
+    await expect(order.getByText('Executed', { exact: true })).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: invoiceNo }).getByText('Authorised', { exact: true })).toBeVisible();
   });
 });
