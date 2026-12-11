@@ -18,7 +18,8 @@ export const DEFAULT_SERIES: Readonly<Record<string, string>> = {
   REQ: '{T}/{B}/REQ/{N:5}/{FY}',
   // Purchase orders run per branch (3c), so they carry {B} like indents.
   POI: '{T}/{B}/G/POI/{FY}/{N:4}',
-  GR: '{T}/GR/{FY}/{N:5}',
+  // GRNs run per branch (3d), with the financial year before the serial as in the legacy system.
+  GR: '{T}/{B}/GR/{FY}/{N:5}',
   QC: '{T}/QC/{N:5}/{FY}',
   RJC: '{T}/RJC/{N:5}/{FY}',
   SR: '{T}/SR/{N:5}/{FY}',

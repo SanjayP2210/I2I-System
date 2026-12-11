@@ -55,7 +55,7 @@ describe('navigation', () => {
     expect(NAV.find((g) => g.label === 'Purchase')!.items.map((i) => i.path)).toEqual([
       '/purchase/shortage', '/purchase/indents', '/purchase/stock-levels', '/purchase/orders', '/purchase/orders/pending', '/purchase/orders/from-indents', '/purchase/po-lines',
     ]);
-    expect(NAV.find((g) => g.label === 'Stores')!.items.map((i) => i.path)).toEqual(['/stores/stock-statement', '/stores/item-ledger', '/stores/stock-journal', '/stores/opening-stock', '/stores/requisitions']);
+    expect(NAV.find((g) => g.label === 'Stores')!.items.map((i) => i.path)).toEqual(['/stores/stock-statement', '/stores/item-ledger', '/stores/stock-journal', '/stores/opening-stock', '/stores/gate-passes', '/stores/grn', '/stores/grn-pending', '/stores/requisitions']);
     expect(NAV.find((g) => g.label === 'Accounts')!.items.map((i) => i.path)).toEqual(['/masters/ledgers', '/masters/currencies', '/masters/payment-terms']);
     expect(NAV.find((g) => g.label === 'Production')!.items.map((i) => i.path)).toEqual(['/production/boms', '/production/order-boms', '/production/orders']);
   });

@@ -12,7 +12,12 @@ import { ExportColumn, exportList, SavedFilterDto, SavedFiltersService } from '.
 import { MastersModule } from '../masters/masters.module';
 import { StockLedgerService } from './stock-ledger.service';
 import { hidesCost, OpeningStockService } from './opening-stock.service';
-import { ItemLedgerQuery, OpeningStockActDto, OpeningStockDto, OpeningStockListQuery, StockJournalDto, StockJournalListQuery, StockStatementQuery, UpdateOpeningStockDto, UpdateStockJournalDto } from './stores.dto';
+import {
+  GatePassDto, GatePassListQuery, GrnDto, GrnListQuery, GrnPendingQuery, ItemLedgerQuery, OpeningStockActDto, OpeningStockDto, OpeningStockListQuery, PendingGatePassQuery, PendingPoQuery,
+  StockJournalDto, StockJournalListQuery, StockStatementQuery, UpdateGatePassDto, UpdateGrnDto, UpdateOpeningStockDto, UpdateStockJournalDto,
+} from './stores.dto';
+import { GatePassService } from './gate-pass.service';
+import { GrnService, PendingRow } from './grn.service';
 import { StockJournalService } from './stock-journal.service';
 import { ItemLedgerRow, ItemLedgerService } from './item-ledger.service';
 
@@ -169,15 +174,69 @@ export class ItemLedgerController {
   }
 }
 
+@ApiTags('stores')
+@Controller('stores/gate-passes')
+export class GatePassController {
+  constructor(private svc: GatePassService) {}
+
+  /** ?status=&kind=RGP|NGP&partyId=&pendingReturn=true&q= */
+  @Get() @RequirePerm('sto.gate_pass.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: GatePassListQuery) { return this.svc.list(u, ctx, q); }
+  @Get(':id') @RequirePerm('sto.gate_pass.view') get(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string) { return this.svc.get(u, ctx, id); }
+  @Post() @RequirePerm('sto.gate_pass.create') create(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Body() d: GatePassDto) { return this.svc.create(u, ctx, d); }
+  @Put(':id') @RequirePerm('sto.gate_pass.edit') update(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: UpdateGatePassDto) { return this.svc.update(u, ctx, id, d); }
+  @Post(':id/submit') @HttpCode(200) @RequirePerm('sto.gate_pass.edit') submit(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: OpeningStockActDto) { return this.svc.act(u, ctx, id, 'submit', d); }
+  /** Approves; the last approval posts the goods out of the godown through the RGP or NGP voucher type. */
+  @Post(':id/approve') @HttpCode(200) @RequirePerm('sto.gate_pass.approve') approve(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: OpeningStockActDto) { return this.svc.act(u, ctx, id, 'approve', d); }
+  @Post(':id/reject') @HttpCode(200) @RequirePerm('sto.gate_pass.approve') reject(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: OpeningStockActDto) { return this.svc.act(u, ctx, id, 'reject', d); }
+  /** Cancels with a reason; an authorised pass gets its stock back (refused once goods came back). */
+  @Post(':id/cancel') @HttpCode(200) @RequirePerm('sto.gate_pass.cancel') cancel(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: OpeningStockActDto) { return this.svc.act(u, ctx, id, 'cancel', d); }
+}
+
+@ApiTags('stores')
+@Controller('stores/grn')
+export class GrnController {
+  constructor(private svc: GrnService, private gatePasses: GatePassService) {}
+
+  /** ?status=&voucher=GRN|REP|GRG&vendorId=&poId=&q= */
+  @Get() @RequirePerm('sto.grn.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: GrnListQuery) { return this.svc.list(u, ctx, q); }
+  /** Pending PO items: authorised PO lines of the branch still to receive (?vendorId=&poId=&itemId=&grnId=). */
+  @Get('pending-po') @RequirePerm('sto.grn.view') pendingPo(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: PendingPoQuery) { return this.svc.pendingPo(u, ctx, q); }
+  /** Pending gate pass: returnable gate pass lines with goods still out (?partyId=&grnId=). */
+  @Get('pending-gate-pass') @RequirePerm('sto.grn.view') pendingGatePass(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: PendingGatePassQuery) { return this.gatePasses.pendingReturns(u, ctx, q); }
+  @Get(':id') @RequirePerm('sto.grn.view') get(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string) { return this.svc.get(u, ctx, id); }
+  @Post() @RequirePerm('sto.grn.create') create(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Body() d: GrnDto) { return this.svc.create(u, ctx, d); }
+  @Put(':id') @RequirePerm('sto.grn.edit') update(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: UpdateGrnDto) { return this.svc.update(u, ctx, id, d); }
+  @Post(':id/submit') @HttpCode(200) @RequirePerm('sto.grn.edit') submit(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: OpeningStockActDto) { return this.svc.act(u, ctx, id, 'submit', d); }
+  /** Approves; the last approval posts the goods on QC hold and updates the PO or gate pass; grn.posted after the commit. */
+  @Post(':id/approve') @HttpCode(200) @RequirePerm('sto.grn.approve') approve(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: OpeningStockActDto) { return this.svc.act(u, ctx, id, 'approve', d); }
+  @Post(':id/reject') @HttpCode(200) @RequirePerm('sto.grn.approve') reject(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: OpeningStockActDto) { return this.svc.act(u, ctx, id, 'reject', d); }
+  /** Cancels with a reason; refused once QC acted on any of it, it is billed, or its stock is used. */
+  @Post(':id/cancel') @HttpCode(200) @RequirePerm('sto.grn.cancel') cancel(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: OpeningStockActDto) { return this.svc.act(u, ctx, id, 'cancel', d); }
+}
+
+@ApiTags('stores')
+@Controller('stores/grn-pending')
+export class GrnPendingController {
+  constructor(private svc: GrnService) {}
+
+  /** ?view=po|qc|bill&vendorId=&itemId=&from=&to=&overdue=&q= */
+  @Get() @RequirePerm('sto.grn.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: GrnPendingQuery) { return this.svc.pending(u, ctx, q); }
+  @Get('export') @RequirePerm('sto.grn.export')
+  export(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: GrnPendingQuery) {
+    return exportList<PendingRow>(this.svc.audit, u, `grn-pending-${q.view}`, this.svc.pendingColumns(u, q.view), async (take) => this.svc.pendingRows(u, ctx, q, take), q);
+  }
+}
+
 /**
  * StoresModule (04, D): the stock ledger and its services (StockLedgerService, used by Orders and Dispatch and by the
- * later stores slices), Opening Stock, the Stock Journal (3a-2), the Stock Statement and its Item Ledger drill-down (3a-2). Voucher types and locations are masters
+ * later stores slices), Opening Stock, the Stock Journal (3a-2), the Stock Statement and its Item Ledger drill-down (3a-2),
+ * Gate Pass, Goods Receipt Note and the GRN and Pending Views (3d). Voucher types and locations are masters
  * (ReferenceMastersModule).
  */
 @Module({
   imports: [MastersModule],
-  providers: [StockLedgerService, OpeningStockService, StockJournalService, StockStatementService, ItemLedgerService, SavedFiltersService],
-  controllers: [OpeningStockController, StockJournalController, StockStatementController, ItemLedgerController],
-  exports: [StockLedgerService],
+  providers: [StockLedgerService, OpeningStockService, StockJournalService, StockStatementService, ItemLedgerService, SavedFiltersService, GatePassService, GrnService],
+  controllers: [OpeningStockController, StockJournalController, StockStatementController, ItemLedgerController, GatePassController, GrnController, GrnPendingController],
+  exports: [StockLedgerService, GatePassService, GrnService],
 })
 export class StoresModule {}

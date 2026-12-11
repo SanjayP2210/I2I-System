@@ -1,7 +1,7 @@
 import { Controller, Get, Injectable } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
-import { ageInDays, BOM_DOC, CHALLAN_DOC, INDENT_DOC, INVOICE_DOC, ORDER_DOC, PO_DOC, PROD_ORDER_DOC, SALES_DOCS, VENDOR_PRICE_DOC, withRevision } from '@erp/shared';
+import { ageInDays, BOM_DOC, CHALLAN_DOC, GATE_PASS_DOC, GRN_DOC, INDENT_DOC, INVOICE_DOC, ORDER_DOC, PO_DOC, PROD_ORDER_DOC, SALES_DOCS, VENDOR_PRICE_DOC, withRevision } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuthUser, CurrentUser } from '../common/auth';
 import { partyScope, scopeUserIds } from '../common/sales-scope';
@@ -176,7 +176,36 @@ export class MyWorkService {
         }));
       },
     };
-    return [...docs, orders, boms, prodOrders, invoices, challans, indents, pos, ...masters, prices];
+    // 3d: gate passes (amount: the value at purchase rates) and GRNs (amount: in INR) waiting for approval, in the user's branches.
+    const gatePasses: Source = {
+      docType: GATE_PASS_DOC.docType, label: 'Gate passes',
+      load: async (u) => {
+        const rows = await this.prisma.gatePass.findMany({
+          where: { tenantId: u.tenantId, status: 'SB', isActive: true, branchId: { in: u.branches.map((b) => b.id) } },
+          include: { party: { select: { name: true } }, branch: { select: { code: true } } },
+          orderBy: { submittedAt: 'asc' }, take: 500,
+        });
+        return rows.map((r) => ({
+          id: r.id, number: r.docNo, party: r.party.name, branch: r.branch.code, amount: r.totalValue, since: r.submittedAt ?? r.updatedAt,
+          enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/stores/gate-passes/${r.id}`,
+        }));
+      },
+    };
+    const grns: Source = {
+      docType: GRN_DOC.docType, label: 'Goods receipt notes',
+      load: async (u) => {
+        const rows = await this.prisma.grn.findMany({
+          where: { tenantId: u.tenantId, status: 'SB', isActive: true, branchId: { in: u.branches.map((b) => b.id) } },
+          include: { vendor: { select: { name: true } }, branch: { select: { code: true } } },
+          orderBy: { submittedAt: 'asc' }, take: 500,
+        });
+        return rows.map((r) => ({
+          id: r.id, number: r.docNo, party: r.vendor.name, branch: r.branch.code, amount: r.baseTotal, since: r.submittedAt ?? r.updatedAt,
+          enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/stores/grn/${r.id}`,
+        }));
+      },
+    };
+    return [...docs, orders, boms, prodOrders, invoices, challans, indents, pos, gatePasses, grns, ...masters, prices];
   }
 
   async list(u: AuthUser): Promise<{ groups: MyWorkGroup[]; total: number }> {

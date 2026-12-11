@@ -101,9 +101,12 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
 const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   // 3c: Purchase names the sales order a PO serves and picks the vendor from the parties.
   'ord.order': ['sales', 'purchase'],
-  'mst.party': ['purchase'],
+  // 3d: Stores picks the vendor or party of a gate pass or GRN, the currency, and the PO it receives against; Quality sees GRNs waiting for QC.
+  'mst.party': ['purchase', 'stores'],
+  'pur.po': ['stores'],
+  'sto.grn': ['quality'],
   'mst.geography': ['sales', 'accounts', 'purchase'],
-  'mst.currency': ['sales', 'purchase'],
+  'mst.currency': ['sales', 'purchase', 'stores'],
   'mst.payment_term': ['sales', 'purchase'],
   'mst.uom': ['sales', 'production', 'billing', 'quality'],
   'mst.tax': ['design', 'stores', 'purchase', 'sales', 'billing'],

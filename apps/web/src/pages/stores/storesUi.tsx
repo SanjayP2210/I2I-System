@@ -19,3 +19,7 @@ export interface OpeningStock {
   branch: Ref; voucherType: Ref; lines: OpeningStockLine[];
 }
 export type OpeningStockRow = Omit<OpeningStock, 'lines' | 'branch' | 'voucherType' | 'enteredByName' | 'authByName'> & { _count: { lines: number } };
+
+const DOC_TONE: Record<string, 'neutral' | 'warning' | 'success' | 'danger'> = { DR: 'neutral', SB: 'warning', AU: 'success', RJ: 'danger', CN: 'neutral', CL: 'neutral' };
+/** Gate pass or GRN status as a badge with its word (13: never colour alone). */
+export const DocStatusBadge = ({ status, labels }: { status: string; labels: Record<string, string> }) => <Badge tone={DOC_TONE[status] ?? 'neutral'}>{labels[status] ?? status}</Badge>;
