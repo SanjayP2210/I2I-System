@@ -7,7 +7,7 @@ Source: Technical Design phases, aligned with what the owner decided (Role Maste
 | 0 | Repository, Docker, CI, database, Prisma, login, tenant and branch, shared types | A user can log in and see an empty shell |
 | 1 | Roles and permissions, users, devices, numbering, audit; masters (party, geography, item, UOM, HSN and tax, currency, payment terms, godown, machine, ledger); Excel import tools | Masters can be created, approved and imported; permissions hide screens |
 | 2 | Quotation, proforma, order, order clearance, stock block, planning, BOM (master and order BOM), production order, invoice clearance, invoice with e-invoice and e-way bill, challan, dispatch serials, My work, global search | One order runs from quotation to invoice end to end (closed 2026-12-11) |
-| 3 | Shortage, indent, PO, gate pass, GRN, QC, stock ledger and stock reports | Shortage becomes a PO, goods are received, QC releases stock |
+| 3 | Shortage, indent, PO, gate pass, GRN, QC, stock ledger and stock reports (slice 3a, stock foundation, built) | Shortage becomes a PO, goods are received, QC releases stock |
 | 4 | Vendor bill with three-way match, payment, receipt with allocation, journal, debit and credit notes, ledgers, receivables | An invoice can be collected and a bill paid with allocation |
 | 5 | Service, free replacement, repair job card, sales return, sales activity, communication, staff expense | After-sales and support modules work |
 | 6 | Reports, Management View, ageing and escalation jobs | Owners see the five reports |
@@ -39,3 +39,11 @@ Phase 2 internal order: Quotation, Proforma (both built in slice 2a, with Sales 
 Phase-end checks: unit tests on the rules (including `phase2-events.spec`: every Phase 2 event has its handler with a test, or 04 says it has none yet); API tests on the flows (e2e, including `search`); the Playwright path; the Swagger export `docs/openapi.json` (193 paths); the demo `docs/DEMO_PHASE2.md`.
 
 Moved on, not part of the "done when": a real GSP adapter (the FAKE test provider stands in; production refuses it) is the next task; stock on hand, stock leaving on the challan and material availability come with the Phase 3 stock ledger; receipts replace the payment marker and `invoice.issued` posts the open item in Phase 4; returnable challan return flow and warranty from serials in Phase 5; print of documents, sub-BOMs, BOM import and the production order types Sub Production and Production Stock are open items in `15_CURRENT_STATUS.md`.
+
+## Phase 3 order of work
+
+Phase 3 is built in slices, each with its unit, e2e and Playwright tests:
+
+- **3a stock foundation (built 2026-12-11, branch `feat/phase3a-stock-foundation`)**: voucher types as data (`sys_voucher_type`, stock effect +1, 0, -1 or ADJ; seeded standard types), location types and the location tree in godowns (rejected-stock flag), Opening Stock (Approval Rules, OS series, Excel import with dry run), the append-only stock ledger with reversing rows, stock types FRESH, QC_HOLD and REJECTED (only fresh stock outside rejected locations is usable), valuation by the company setting (FIFO or WEIGHTED_AVG), `StockLedgerService` (post, reverse, usable, balances, allocate, dispatch), Order Stock Block against real stock, challan and invoice posting through their voucher type (refused beyond usable stock unless the setting `allowNegativeStock`), Stock Statement.
+- 3b next: shortage list and indent (manual and from shortage), with the minimum stock levels.
+- 3c: purchase order; 3d: gate pass and GRN (stock in on QC hold); 3e: QC inward (accept to fresh, reject to the rejected location), rejection memo and return gate pass; 3f: issue to production and returns, stock journal (ADJ), the other stock reports (WIP, consumption, min and max). Then the Phase 3 close-out against the "done when".

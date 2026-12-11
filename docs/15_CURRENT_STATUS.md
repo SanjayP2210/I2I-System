@@ -1,6 +1,6 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-11 (Phase 2 close-out on branch `feat/phase2-closeout`, waiting for review and merge). **Phase 1 is closed. Phase 2 is closed** (the "done when" holds; see Summary). Every Phase 2 slice (2a, 2b, 2c, 2d-1, 2d-2) is merged to main (PR #9 to #16). Manual test guide: `docs/MANUAL_TEST_GUIDE.md`; demos: `docs/DEMO_PHASE1.md`, `docs/DEMO_PHASE2.md` (`npm run seed:demo`).
+Last updated 2026-12-11 (Phase 3 slice 3a, stock foundation, on branch `feat/phase3a-stock-foundation`, waiting for review and merge). **Phase 1 is closed. Phase 2 is closed** (the "done when" holds; see Summary). Every Phase 2 slice (2a, 2b, 2c, 2d-1, 2d-2) is merged to main (PR #9 to #16). Manual test guide: `docs/MANUAL_TEST_GUIDE.md`; demos: `docs/DEMO_PHASE1.md`, `docs/DEMO_PHASE2.md` (`npm run seed:demo`).
 
 ## Summary
 
@@ -9,7 +9,8 @@ Last updated 2026-12-11 (Phase 2 close-out on branch `feat/phase2-closeout`, wai
 | 0 | Done. Build and tests run locally and on GitHub Actions on every push (`.github/workflows/ci.yml`: build, unit, e2e, and the Playwright path) |
 | 1 | **Closed 2026-12-10.** Every Phase 1 "done when" in `14_BUILD_PLAN.md` holds: masters are created, approved (maker-checker) and imported; permissions hide screens and the server refuses the rest. Phase-end checks pass: unit and API tests, the Playwright path, the Swagger export `docs/openapi.json`, the demo guide `docs/DEMO_PHASE1.md`. Carried on: Sales' own-party scope (Phase 2), godown storage locations (Phase 3) |
 | 2 | **Closed 2026-12-11** (branch `feat/phase2-closeout`). The "done when" in `14_BUILD_PLAN.md` holds: one order runs from quotation to invoice end to end, checked step by step against the code and run in the browser by `e2e/phase1.spec.ts` (one order: quotation, acceptance, draft order, booking, approval, gate 1, planning, BOM, production order, gate 2, challan with serials, invoice, IRN through the test GSP, order Executed; then Ctrl+K and Search find its documents). Phase-end checks: unit and API tests, the Playwright path, `docs/openapi.json` (193 paths), `docs/DEMO_PHASE2.md`. Not in the "done when", carried on: a real GSP adapter (next), stock (Phase 3), receipts and the open item (Phase 4). History: slice 2a built and tested: Quotation and Proforma (numbering, GST rate by date, totals, maker-checker approval, statuses with reasons, revisions, quotation.accepted), Sales own-party scope, My work (first version). Slice 2b built and tested: Order Entry, Order Clearance (gate 1), Order Stock Block (partly: stock reads zero until Phase 3), split, revisions, {B} in default patterns. Slice 2c built and tested: order edit path (hold, edit, approve again), part codes, master BOM, order BOM, planning dates, production order. Slice 2d-1 built and tested: payment status, Invoice Clearance (gate 2) with override log, Invoice Entry, their pages, and the addendum (Support books orders, proforma from an order, tax category). Slice 2d-2 built and tested: Dispatch Challan, dispatch serial register, e-invoice and e-way bill jobs through a GSP adapter (FAKE test provider), GSP credentials encrypted in Settings. Close-out: global search and Ctrl+K document search; every Phase 2 event checked |
-| 3 to 6 | Not started |
+| 3 | In progress. Slice 3a, stock foundation, built (branch `feat/phase3a-stock-foundation`): voucher types, locations, opening stock, append-only stock ledger with valuation, StockLedgerService, stock block and dispatch against real stock, Stock Statement |
+| 4 to 6 | Not started |
 
 ## What is built
 
@@ -44,6 +45,15 @@ Last updated 2026-12-11 (Phase 2 close-out on branch `feat/phase2-closeout`, wai
 **Local dev database** (invented data, not in the repo or the seed; safe to delete). Each tenant has one branch, HO, and every user works there (migration branch_and_fy). Tenants DEMO, TESTB and UI<hex> (browser checks); in DEMO, role Clerk, users clerk1 / clerk<digits>, parties SMOKE1 / SMK<digits>, items SMOKE-I1 / IMP<digits>A.
 
 **Repository.** `origin` is github.com/SanjayP2210/I2I-System, branch `main`. `.env` is ignored and untracked; the only env file tracked is `.env.example`, which holds no secrets.
+
+## Done: Phase 3 slice 3a, stock foundation (branch `feat/phase3a-stock-foundation`, 2026-12-11)
+
+- **Data** (migration `20261218090000_phase3a_stock_foundation`): sys_voucher_type, sto_location_type, sto_location, sto_opening_stock (+ line), sto_stock_ledger with an append-only trigger (UPDATE, DELETE, TRUNCATE refused), checks and a reverse-once index; standard voucher and location types seeded for every company; new keys `sys.voucher_type.*`, `sto.location.*`, `sto.opening_stock.*` granted to Admin, and to the seeded Stores role where they fit (no approve or cancel). New series OS, ISP, IR, PR, AD. Setting `allowNegativeStock` (off).
+- **API**: StockLedgerService (post, reverse, usable, balances, valuation FIFO or weighted average, allocate, dispatch), Opening Stock with Approval Rules, numbering and Excel import with dry run, Stock Statement with export and saved filters, voucher type and location masters. StockService now reads usable stock from the ledger. Challan and invoice issue post through their voucher type (DC, SI; SSI none) and are refused beyond usable stock (STOCK_NOT_AVAILABLE) unless negative stock is allowed; cancel reverses; the order's blocks are used up on dispatch.
+- **Web**: Voucher Types, Location Types, Godown Locations (tree on the godown form), Opening Stock (list, form and record, import), Stock Statement; Stores sidebar group.
+- **Tests**: API unit +17 (`stores/stock.spec`: valuation FIFO and weighted average, reversals, stock types, voucher data, posting and balances); e2e `stock.e2e-spec` (11: masters, maker-checker, stale rowVersion, append-only, stock block and dispatch against real stock, hidden purchase rate, import dry run, tenant isolation); the invoice and dispatch suites use `allowDispatchWithoutStock` (a godown per branch, negative stock allowed); web +4; Playwright step "Phase 3a" (opening stock posted by the second user, shown in the Stock Statement) before the dispatch steps, which now take the pumps from stock.
+- **Decisions taken in the build** (no owner answer needed, change if wrong): stock is valued per item and branch; a stock statement row's value is its quantity times the item's valuation rate; a dispatch without a godown on the document takes usable stock from the branch's godowns and locations in code order; cancelling a challan does not restore the order's used-up blocks; opening stock is a go-live balance (no automatic year-end carry forward, balances run across years).
+- **Not in 3a** (next slices): godown pick on challan and invoice, GRN, QC hold to fresh, issue and returns, stock journal (ADJ) screen, item ledger drill-down, valuation and ageing reports, the Swagger export (at the Phase 3 close-out).
 
 ## Done: Phase 2 close-out (branch `feat/phase2-closeout`, 2026-12-11)
 
@@ -303,7 +313,7 @@ Totals (75 distinct pages with Order BOMs, added in 2c; Home `/` not counted): b
 | A Sales | Order Entry | /orders | 2 | Built | List (status, type, draft filters, saved filters, export, BOM status: red when no BOM), form and record view (2b): customer, invoice-to, PO, 14 order types, business terms, lines with the GST rate of the order date, tax panel, totals; book, approve (maker-checker, Approval Rules), hold, release, cancel, split, revisions. 2c: an authorised order is held, edited (new revision, authorisation and clearance voided) and approved again; planning dates, BOM status and production orders on the record. Missing: timeline of the whole chain, print |
 | A Sales | Customer Setup | /sales/customer-setup | 5 | Not started | |
 | B Order control | Order Clearance | /orders/clearance | 2 | Built | Worklist (2b); clearing on the order record: payment terms confirmed, advance received, confirmed amount; another user than the maker; order.confirmed. Missing: several clearances per order (Confirm No), Make Invoice flag, production quantity |
-| B Order control | Order Stock Block | /orders/stock-block | 2 | Partly built | List of blocks (2b); blocking on the order record within free stock and the line need; released on hold, cancel, split or by hand. Missing: real stock; StockService returns zero until the Phase 3 ledger, so no block can be made with real data |
+| B Order control | Order Stock Block | /orders/stock-block | 2 | Built | List of blocks (2b); blocking on the order record within the line need and the usable stock of the branch from the stock ledger (3a), less other blocks; released on hold, cancel, split or by hand; used up when the order's goods are dispatched. Missing: block by godown |
 | B Order control | Production Planning | /orders/planning | 2 | Built | Board (2c) of orders in planning: delivery (red when overdue), design, purchase and production dates, BOM status, production orders; dates set on the order record (ord.plan.edit). Missing: clash warning against shortage (Phase 3), drag on a calendar |
 | B Order control | Invoice Clearance | /orders/invoice-clearance | 2 | Built | 2d-1: worklist with why each order is stopped, record view, Release (hard stop on payment, another user than the maker), Override with a reason (override log), payment marker until Phase 4 receipts, production-complete flag from production.completed |
 | B Order control | Order Report | /reports/orders | 6 | Not started | |
@@ -316,7 +326,10 @@ Totals (75 distinct pages with Order BOMs, added in 2c; Home `/` not counted): b
 | D Stores and QC | GRN and Pending Views | /stores/grn-pending | 3 | Not started | |
 | D Stores and QC | QC Inward | /quality/inward | 3 | Not started | |
 | D Stores and QC | Daily Inspection | /quality/inspection | 3 | Not started | |
-| D Stores and QC | Stock Statement | /stores/stock | 3 | Not started | |
+| D Stores and QC | Stock Statement | /stores/stock-statement | 3 | Built | 3a: by item, godown, location and stock type from the stock ledger, usable flag, quantity, rate and value (FIFO or weighted average), as-on date, filters, saved filters, export, totals; no rate or value for a role hiding the purchase rate. Missing: item ledger drill-down, valuation and ageing reports |
+| D Stores and QC | Opening Stock | /stores/opening-stock | 3 | Built | 3a: lines by item, godown, location, stock type, qty, rate; Approval Rules, OS number on posting; cancel reverses (refused when used); Excel import with preview. Missing: print |
+| I Admin and masters | Voucher Types | /masters/voucher-types | 3 | Built | 3a: code (fixed), name, number series, stock effect (+1, 0, -1, adjusts); standard types seeded. Missing: allow print, auto-print flags |
+| I Admin and masters | Godown Locations, Location Types | /masters/locations, /masters/location-types | 3 | Built | 3a: tree per godown, rejected-stock flag; the godown form shows the tree |
 | D Stores and QC | Stock in WIP | /stores/stock/wip | 3 | Not started | |
 | D Stores and QC | Item Consumption | /stores/stock/consumption | 3 | Not started | |
 | D Stores and QC | Min and Max Report | /stores/stock/min-max | 3 | Not started | |
@@ -366,7 +379,7 @@ Totals (75 distinct pages with Order BOMs, added in 2c; Home `/` not counted): b
 | I Admin and masters | Staff Expenses | /expenses | 5 | Not started | |
 
 ## Next
-1. Review and merge `feat/phase2-closeout` (CI runs unit, e2e and the Playwright path with the new close-out step).
+0. Review and merge `feat/phase3a-stock-foundation` (CI runs unit, e2e and the Playwright path with the new Phase 3a step). Then slice 3b: shortage list and indent (14_BUILD_PLAN "Phase 3 order of work").
 2. Owner: choose the GSP (01 #10 names none) and get sandbox credentials; then build its adapter behind `GspAdapter` and test it against the sandbox. Until then production cannot issue IRNs (FAKE is refused there).
 3. Phase 3 (stores): stock ledger, so Order Stock Block has real stock, stock leaves on the challan, production shows material availability, and the serial register links to production orders; shortage, indent, PO, gate pass, GRN, QC.
 4. Phase 2 items left open (not in its "done when"): print of quotation, proforma, order, challan and invoice; record timeline of the whole chain; My work escalation and home summary; web unit tests for the sales, orders and production pages; BOM import, sub-BOMs, production order types Sub Production and Production Stock; returnable challan return flow; a separate e-way bill for a challan.
