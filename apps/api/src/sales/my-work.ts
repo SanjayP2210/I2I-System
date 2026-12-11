@@ -1,7 +1,7 @@
 import { Controller, Get, Injectable } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
-import { ageInDays, BOM_DOC, ORDER_DOC, PROD_ORDER_DOC, SALES_DOCS, withRevision } from '@erp/shared';
+import { ageInDays, BOM_DOC, INVOICE_DOC, ORDER_DOC, PROD_ORDER_DOC, SALES_DOCS, withRevision } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuthUser, CurrentUser } from '../common/auth';
 import { partyScope, scopeUserIds } from '../common/sales-scope';
@@ -103,7 +103,22 @@ export class MyWorkService {
         }));
       },
     };
-    return [...docs, orders, boms, prodOrders, ...masters];
+    // Invoices: submitted for issue, in the user's branches and party scope; the amount is the invoice total.
+    const invoices: Source = {
+      docType: INVOICE_DOC.docType, label: 'Invoices',
+      load: async (u, scope) => {
+        const rows = await this.prisma.invoice.findMany({
+          where: { tenantId: u.tenantId, status: 'SB', isActive: true, branchId: { in: u.branches.map((b) => b.id) }, ...(scope ? { order: { party: partyScope(scope) } } : {}) },
+          include: { party: { select: { name: true } }, branch: { select: { code: true } }, order: { select: { docNo: true } } },
+          orderBy: { submittedAt: 'asc' }, take: 500,
+        });
+        return rows.map((r) => ({
+          id: r.id, number: `Draft for ${r.order.docNo}`, party: r.party.name, branch: r.branch.code, amount: r.invoiceTotal, since: r.submittedAt ?? r.updatedAt,
+          enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/dispatch/invoices/${r.id}`,
+        }));
+      },
+    };
+    return [...docs, orders, boms, prodOrders, invoices, ...masters];
   }
 
   async list(u: AuthUser): Promise<{ groups: MyWorkGroup[]; total: number }> {

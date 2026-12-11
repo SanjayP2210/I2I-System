@@ -36,6 +36,19 @@ export class AuditQueryService {
     const names = new Map(users.map((x) => [x.id, x.username]));
     return listPage(rows.map((r) => ({ ...r, username: r.userId ? names.get(r.userId) ?? null : null })), total, p);
   }
+
+  /** The override log (sys_override_log): every hard stop passed, with who, why and when (05: shown in the Audit view). */
+  async overrides(u: AuthUser, q: ListQuery) {
+    const p = paging(q, 50);
+    const where = { tenantId: u.tenantId, ...(q.q ? { OR: [{ docNo: { contains: q.q, mode: 'insensitive' as const } }, { reason: { contains: q.q, mode: 'insensitive' as const } }] } : {}) };
+    const [rows, total] = await Promise.all([
+      this.prisma.overrideLog.findMany({ where, orderBy: { at: 'desc' }, take: p.take, skip: p.skip }),
+      this.prisma.overrideLog.count({ where }),
+    ]);
+    const users = await this.prisma.user.findMany({ where: { tenantId: u.tenantId, id: { in: [...new Set(rows.map((r) => r.approverId))] } }, select: { id: true, username: true } });
+    const names = new Map(users.map((x) => [x.id, x.username]));
+    return listPage(rows.map((r) => ({ ...r, approver: names.get(r.approverId) ?? null })), total, p);
+  }
 }
 
 @ApiTags('audit')
@@ -43,6 +56,7 @@ export class AuditQueryService {
 export class AuditController {
   constructor(private svc: AuditQueryService) {}
   @Get() @RequirePerm('sys.audit.view') list(@CurrentUser() u: AuthUser, @Query() q: AuditQuery) { return this.svc.list(u, q); }
+  @Get('overrides') @RequirePerm('sys.audit.view') overrides(@CurrentUser() u: AuthUser, @Query() q: ListQuery) { return this.svc.overrides(u, q); }
 }
 
 @Module({ providers: [AuditQueryService], controllers: [AuditController] })

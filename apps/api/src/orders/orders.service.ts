@@ -18,15 +18,16 @@ import { MasterApprovalService } from '../masters/master-approval';
 import { hsnRateOn } from '../masters/gst-rates';
 import { QUOTATION_ACCEPTED, QuotationAcceptedEvent } from '../sales/sales-docs.service';
 import { StockService } from './stock.service';
+import { InvoiceClearanceService } from './invoice-clearance.service';
 import type { ClearanceDto, OrderActDto, OrderDto, OrderListQuery, PlanDatesDto, ReleaseBlockDto, SplitDto, StockBlockDto, StockBlockListQuery } from './orders.dto';
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | PrismaService;
 type Row = Record<string, any> & { id: string };
 
-/** Raised when Order Clearance confirms an order (04 Events); planning, BOM check and shortage will listen. */
-export const ORDER_CONFIRMED = 'order.confirmed';
-export interface OrderConfirmedEvent { tenantId: string; orderId: string; docNo: string; branchId: string; confirmedAmount: string; clearedBy: string }
+export { ORDER_CONFIRMED } from './order-events';
+import { ORDER_CONFIRMED, OrderConfirmedEvent } from './order-events';
+export type { OrderConfirmedEvent };
 
 /** Order input: a draft from the hand-off may lack the PO and delivery date; booking needs them. */
 export type OrderInput = Omit<OrderDto, 'poNo' | 'poDate' | 'deliveryDate'> & { poNo?: string; poDate?: string; deliveryDate?: string };
@@ -68,7 +69,7 @@ export function orderTerm(t: { term: string; text: string }): { term: string; te
 export class OrdersService {
   constructor(
     private prisma: PrismaService, private audit: AuditService, private numbering: NumberingService, private approvals: ApprovalService,
-    private masters: MasterApprovalService, private events: EventEmitter2, private stock: StockService,
+    private masters: MasterApprovalService, private events: EventEmitter2, private stock: StockService, private invoiceClearance: InvoiceClearanceService,
   ) {}
 
   // ---------------------------------------------------------------- reads
@@ -143,6 +144,8 @@ export class OrdersService {
         stockBlocks: { include: { item: { select: { code: true, name: true } }, line: { select: { seq: true } } }, orderBy: { createdAt: 'desc' } },
         orderBom: { select: { id: true, lines: { select: { productItemId: true } } } },
         prodOrders: { select: { id: true, docNo: true, status: true, qty: true, completedQty: true, item: { select: { code: true, name: true } } }, orderBy: { docNo: 'asc' } },
+        invoices: { select: { id: true, docNo: true, docDate: true, invoiceType: true, status: true, invoiceTotal: true }, orderBy: { createdAt: 'asc' } },
+        invoiceClearance: { select: { id: true, status: true, releasedAt: true, override: true, overrideReason: true, productionCompletedAt: true } },
       },
     });
     const ids = [row.enteredBy, row.authBy, row.clearedBy, row.planningReleasedBy, ...row.stockBlocks.map((b) => b.createdBy)].filter(Boolean) as string[];
@@ -266,6 +269,7 @@ export class OrdersService {
       await this.refuse(u, before, 'edit');
       if (before.parentId && dto.partyId !== before.partyId) throw fail('PARTY_FIXED', 'A split order keeps the customer of its parent', 'partyId');
       if (await tx.prodOrder.count({ where: { orderId: id, status: { not: 'CN' } } })) throw fail('PRODUCTION_STARTED', 'The order has production orders: cancel them before changing the order');
+      if (await tx.invoice.count({ where: { orderId: id } })) throw fail('INVOICED', 'The order has invoices: it can no longer be changed');
       const { data, lines } = await this.prepare(tx, u, ctx, dto);
       const old = await tx.orderLine.findMany({ where: { docId: id }, orderBy: { seq: 'asc' } });
       const first = before.draft ? null : await this.approvals.nextApprover(u.tenantId, ORDER_DOC.docType, String(data.grandTotal));
@@ -281,6 +285,8 @@ export class OrdersService {
         data: { ...(data as Prisma.OrderUncheckedUpdateManyInput), ...revise, ...reauthorise, ...(before.draft ? {} : { enteredBy: u.userId, submittedAt: new Date() }), approvalStep: first?.step ?? null, approverIds: [], ...versionBump(u) },
       });
       assertVersionMatched(res.count);
+      // A change voids the release for invoicing too (gate 2 is passed again after gate 1).
+      if (before.authBy) await this.invoiceClearance.reset(tx, u, id);
       await tx.orderLine.deleteMany({ where: { docId: id } });
       await tx.orderLine.createMany({ data: lines.map((l) => ({ ...l, docId: id })) as Prisma.OrderLineCreateManyInput[] });
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: ORDER_DOC.docType, entityId: id, before, after: { ...data, ...('revision' in revise ? { revision: revise.revision } : {}), ...(before.authBy ? { authorisationVoided: true, clearanceVoided: !!before.clearedAt } : {}), lines } }, tx);

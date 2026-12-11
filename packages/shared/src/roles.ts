@@ -54,6 +54,7 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'ord.stock_block': ['order_control'],
   'ord.plan': ['order_control'],
   'ord.invoice_clearance': ['order_control'],
+  'ord.payment_status': ['accounts'],
   'pur.shortage': ['purchase'],
   'pur.indent': ['purchase', 'production'],
   'pur.po': ['purchase'],
