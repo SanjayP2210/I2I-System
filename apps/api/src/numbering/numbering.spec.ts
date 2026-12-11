@@ -21,8 +21,8 @@ describe('order, PO and repair job card series (06_FLOWS)', () => {
     expect(DEFAULT_SERIES.OB).toBeUndefined();
     expect(Object.values(DEFAULT_SERIES).some((p) => p.includes('/OB/'))).toBe(false);
   });
-  it('numbers purchase orders {T}/G/POI/{FY}/nnnn', () => {
-    expect(formatDocNo(DEFAULT_SERIES.POI, { tenant: 'RE', fy: '2627', no: 7 })).toBe('RE/G/POI/2627/0007');
+  it('numbers purchase orders {T}/{B}/G/POI/{FY}/nnnn (per branch, 3c)', () => {
+    expect(formatDocNo(DEFAULT_SERIES.POI, { tenant: 'RE', fy: '2627', no: 7, branch: 'HO' })).toBe('RE/HO/G/POI/2627/0007');
   });
   it('numbers repair job cards {T}/RJC/nnnnn/{FY}', () => {
     expect(formatDocNo(DEFAULT_SERIES.RJC, { tenant: 'RE', fy: '2627', no: 3 })).toBe('RE/RJC/00003/2627');

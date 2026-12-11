@@ -16,7 +16,8 @@ export const DEFAULT_SERIES: Readonly<Record<string, string>> = {
   // Indents and requisitions run per branch (3b), so they carry {B} like production orders.
   IND: '{T}/{B}/IND/{N:5}/{FY}',
   REQ: '{T}/{B}/REQ/{N:5}/{FY}',
-  POI: '{T}/G/POI/{FY}/{N:4}',
+  // Purchase orders run per branch (3c), so they carry {B} like indents.
+  POI: '{T}/{B}/G/POI/{FY}/{N:4}',
   GR: '{T}/GR/{FY}/{N:5}',
   QC: '{T}/QC/{N:5}/{FY}',
   RJC: '{T}/RJC/{N:5}/{FY}',

@@ -1,8 +1,10 @@
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsPositive, IsString, IsUUID, MaxLength, Min, ValidateNested,
+  ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsPositive, IsString, IsUUID, Max, MaxLength, Min, ValidateNested,
 } from 'class-validator';
-import { INDENT_DEPARTMENT_CODES, INDENT_SOURCE_CODES, INDENT_STATUSES, REQUISITION_STATUSES, SHORTAGE_STATUSES } from '@erp/shared';
+import {
+  INDENT_DEPARTMENT_CODES, INDENT_SOURCE_CODES, INDENT_STATUSES, PO_STATUSES, PO_TAX_TYPE_CODES, PO_TYPE_CODES, QC_TYPE_CODES, REQUISITION_STATUSES, SHORTAGE_STATUSES,
+} from '@erp/shared';
 import { ListQuery } from '../common/list';
 
 // ---------------------------------------------------------------- shortage
@@ -118,4 +120,93 @@ export class RequisitionDto {
 export class UpdateRequisitionDto extends RequisitionDto { @IsInt() rowVersion: number; }
 export class RequisitionListQuery extends ListQuery {
   @IsOptional() @IsIn(REQUISITION_STATUSES) status?: string;
+}
+
+// ---------------------------------------------------------------- purchase order (3c)
+
+export class PoTermDto {
+  @IsString() @MaxLength(100) head: string;
+  @IsString() @MaxLength(1000) text: string;
+}
+
+export class PoLineDto {
+  @IsUUID() itemId: string;
+  /** The approved indent line this line orders (Pending indents); left out for a line added by hand. */
+  @IsOptional() @IsUUID() indentLineId?: string | null;
+  @IsNumber({ maxDecimalPlaces: 4 }) @IsPositive() qty: number;
+  /** In the PO's currency. Left out (or a role hiding rates): the vendor price master, else the item's purchase rate. */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 4 }) @Min(0) rate?: number;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(100) discPct?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(3650) deliveryDays?: number;
+  @IsOptional() @IsString() @MaxLength(500) remarks?: string;
+}
+
+export class PoDto {
+  @IsDateString() docDate: string;
+  @IsUUID() vendorId: string;
+  @IsOptional() @IsString() @MaxLength(500) vendorAddress?: string;
+  @IsOptional() @IsIn(PO_TYPE_CODES) poType?: string;
+  @IsOptional() @IsIn(PO_TAX_TYPE_CODES) taxType?: string;
+  @IsOptional() @IsString() @MaxLength(60) refNo?: string;
+  @IsOptional() @IsDateString() refDate?: string;
+  @IsOptional() @IsDateString() requiredDate?: string;
+  @IsOptional() @IsDateString() deliveryDate?: string;
+  @IsOptional() @IsIn(QC_TYPE_CODES) qcType?: string;
+  /** Null or left out: INR. */
+  @IsOptional() @IsUUID() currencyId?: string | null;
+  /** Rate of the currency to INR; default the Currency Master's. */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 4 }) @IsPositive() currencyRate?: number;
+  @IsOptional() @IsUUID() paymentTermId?: string | null;
+  /** The sales order the purchase serves. */
+  @IsOptional() @IsUUID() orderId?: string | null;
+  @IsOptional() @IsString() @MaxLength(500) machineDetails?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(30) @ValidateNested({ each: true }) @Type(() => PoTermDto) terms?: PoTermDto[];
+  @IsOptional() @IsString() @MaxLength(1000) remarks?: string;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => PoLineDto) lines: PoLineDto[];
+}
+export class UpdatePoDto extends PoDto { @IsInt() rowVersion: number; }
+
+export class PoListQuery extends ListQuery {
+  /** SB: Pending Authorisation (oldest first). */
+  @IsOptional() @IsIn(PO_STATUSES) status?: string;
+  @IsOptional() @IsUUID() vendorId?: string;
+  @IsOptional() @IsUUID() orderId?: string;
+}
+
+export class PendingIndentQuery extends ListQuery {
+  /** Also show this vendor's price on each line. */
+  @IsOptional() @IsUUID() vendorId?: string;
+  @IsOptional() @IsUUID() itemId?: string;
+  @IsOptional() @IsUUID() orderId?: string;
+  /** The date prices are read on (default today). */
+  @IsOptional() @IsDateString() on?: string;
+}
+
+export class FromIndentLineDto {
+  @IsUUID() indentLineId: string;
+  /** Default: what is left on the line; less makes a partial order. */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 4 }) @IsPositive() qty?: number;
+  /** Default: the vendor of the best approved price. */
+  @IsOptional() @IsUUID() vendorId?: string;
+}
+
+export class FromIndentsDto {
+  @IsOptional() @IsDateString() docDate?: string;
+  @IsOptional() @IsIn(QC_TYPE_CODES) qcType?: string;
+  @IsOptional() @IsIn(PO_TAX_TYPE_CODES) taxType?: string;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => FromIndentLineDto) lines: FromIndentLineDto[];
+}
+
+export class PoLinesQuery extends ListQuery {
+  @IsOptional() @IsUUID() vendorId?: string;
+  @IsOptional() @IsUUID() itemId?: string;
+  @IsOptional() @IsUUID() orderId?: string;
+  @IsOptional() @IsIn(PO_STATUSES) status?: string;
+  /** Only lines with quantity still to receive. */
+  @IsOptional() @IsIn(['true', 'false']) pendingOnly?: string;
+  /** Only authorised lines past their delivery date with quantity still to receive. */
+  @IsOptional() @IsIn(['true', 'false']) overdue?: string;
+  /** PO dated from / to. */
+  @IsOptional() @IsDateString() from?: string;
+  @IsOptional() @IsDateString() to?: string;
 }

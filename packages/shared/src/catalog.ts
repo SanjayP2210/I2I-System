@@ -55,6 +55,8 @@ export const MODULES: readonly CatalogModule[] = [
     res('hsn', 'HSN and SAC Codes', MASTER),
     res('godown', 'Godowns', MASTER),
     res('machine', 'Machines', MASTER),
+    // 3c: vendor, item, rate, minimum quantity and validity; approved prices are a PO line's default rate.
+    res('vendor_price', 'Vendor Price Master', MASTER),
   ] },
   { key: 'sal', label: 'Sales', resources: [
     res('inquiry', 'Inquiry', DOCUMENT),
