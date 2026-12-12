@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import {
-  ageInDays, billPending, GRN_DOC, GRN_POSTED, GRN_RECEIPT_STOCK_TYPE, GRN_STATUS_LABEL, GRN_VOUCHERS, GrnAction, grnActionRefusal, grnLineQtyRefusal, grnNetQty,
+  ageInDays, billableQty, billPending, poReceivedNetOfReopen, GRN_DOC, GRN_POSTED, GRN_RECEIPT_STOCK_TYPE, GRN_STATUS_LABEL, GRN_VOUCHERS, GrnAction, grnActionRefusal, grnLineQtyRefusal, grnNetQty,
   grnOverReceiptRefusal, grnReferenceRefusal, grnReturnRefusal, GrnStatus, grnTotals, GrnVoucher, LIVE_GRN_STATUSES, PO_DOC, poLinePendingReceipt, poStatusAfterReceipt,
   qcPending, returnPending, round,
 } from '@erp/shared';
@@ -131,7 +131,10 @@ export class GrnService {
     });
     const name = await this.names(db, u.tenantId, [row.enteredBy, row.authBy, row.cancelledBy]);
     const waitingFor = row.status === 'SB' ? (await this.approvals.chain(u.tenantId, DOC, row.baseTotal, db)).find((s) => s.step === row.approvalStep)?.roleName ?? null : null;
-    const lines = row.lines.map((l) => ({ ...l, qcPending: row.status === 'AU' ? qcPending(num(l.qty), num(l.qcAcceptedQty), num(l.qcRejectedQty)) : 0 }));
+    // 3e: accepted and rejected quantity per line (for the Phase 4 vendor bill and debit note) and what is still billable.
+    const lines = row.lines.map((l) => ({
+      ...l, qcPending: row.status === 'AU' ? qcPending(num(l.qty), num(l.qcAcceptedQty), num(l.qcRejectedQty)) : 0, billableQty: billableQty(num(l.qcAcceptedQty), num(l.billedQty)),
+    }));
     return this.shape(u, {
       ...row, lines, waitingFor, qcDone: row.lines.some((l) => num(l.qcAcceptedQty) + num(l.qcRejectedQty) > 0), billed: row.lines.some((l) => num(l.billedQty) > 0),
       enteredByName: name(row.enteredBy), authByName: name(row.authBy), cancelledByName: name(row.cancelledBy),
@@ -255,7 +258,7 @@ export class GrnService {
    * gate pass line may not pass what is still out (RETURN_ABOVE_PENDING). Each line keeps the PO quantity still pending
    * after it.
    */
-  private async checkReceipts(tx: Tx, u: AuthUser, ctx: WorkContext, lines: LineData[], poLines: Map<string, { qty: Prisma.Decimal; doc: { docNo: string } }>, grnId?: string) {
+  private async checkReceipts(tx: Tx, u: AuthUser, ctx: WorkContext, lines: LineData[], poLines: Map<string, { qty: Prisma.Decimal; reopenedQty: Prisma.Decimal; doc: { docNo: string } }>, grnId?: string) {
     if (!lines.some((l) => l.poLineId || l.gatePassLineId)) return;
     await this.lock(tx, u.tenantId, ctx.branchId);
     const tolerancePct = (await this.ledger.settings(tx, u.tenantId)).grnOverReceiptPct ?? 0;
@@ -265,7 +268,9 @@ export class GrnService {
     for (const l of lines) {
       const key = l.poLineId ?? l.gatePassLineId;
       if (!key) continue;
-      const before = seen.get(key) ?? (await others(l.poLineId ? 'poLineId' : 'gatePassLineId', key));
+      // 3e: quantity the buyer reopened after a QC rejection is open to receive again (the replacement).
+      const reopened = l.poLineId ? num(poLines.get(l.poLineId)!.reopenedQty) : 0;
+      const before = seen.get(key) ?? poReceivedNetOfReopen(await others(l.poLineId ? 'poLineId' : 'gatePassLineId', key), reopened);
       const requested = num(l.qty);
       if (l.poLineId) {
         const pl = poLines.get(l.poLineId)!;
@@ -328,17 +333,18 @@ export class GrnService {
   }
 
   /**
-   * Keeps PO lines in step with the GRNs that receive them, in the GRN's transaction: grn_qty = quantity on authorised
-   * GRN lines. An authorised PO whose every line is fully received closes (CL); a closed one whose GRN is cancelled
+   * Keeps PO lines in step with the GRNs that receive them, in the GRN's (or the reopen's) transaction: grn_qty =
+   * quantity on authorised GRN lines less what the buyer reopened after a QC rejection (3e). An authorised PO whose every line is fully received closes (CL); a closed one whose GRN is cancelled
    * opens again (AU). Each PO status change is audited.
    */
-  private async syncPos(tx: Tx, u: AuthUser, poLineIds: (string | null)[]) {
+  async syncPos(tx: Tx, u: AuthUser, poLineIds: (string | null)[], reason?: string) {
     const ids = [...new Set(poLineIds.filter(Boolean))] as string[];
     if (!ids.length) return;
     const poIds = new Set<string>();
     for (const id of ids) {
       const s = await tx.grnLine.aggregate({ where: { poLineId: id, doc: { status: 'AU' } }, _sum: { qty: true } });
-      const line = await tx.purchaseOrderLine.update({ where: { id }, data: { grnQty: num(s._sum.qty), updatedBy: u.userId }, select: { docId: true } });
+      const { reopenedQty } = await tx.purchaseOrderLine.findUniqueOrThrow({ where: { id }, select: { reopenedQty: true } });
+      const line = await tx.purchaseOrderLine.update({ where: { id }, data: { grnQty: poReceivedNetOfReopen(num(s._sum.qty), num(reopenedQty)), updatedBy: u.userId }, select: { docId: true } });
       poIds.add(line.docId);
     }
     for (const poId of poIds) {
@@ -346,7 +352,7 @@ export class GrnService {
       const to = poStatusAfterReceipt(po.status, po.lines.map((l) => ({ qty: num(l.qty), grnQty: num(l.grnQty) })));
       if (!to) continue;
       await tx.purchaseOrder.update({ where: { id: poId }, data: { status: to, rowVersion: { increment: 1 }, updatedBy: u.userId } });
-      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: to === 'CL' ? 'CLOSE' : 'REOPEN', entity: PO_DOC.docType, entityId: poId, before: { status: po.status }, after: { status: to }, reason: to === 'CL' ? 'fully received' : 'a GRN was cancelled' }, tx);
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: to === 'CL' ? 'CLOSE' : 'REOPEN', entity: PO_DOC.docType, entityId: poId, before: { status: po.status }, after: { status: to }, reason: to === 'CL' ? 'fully received' : reason ?? 'a GRN was cancelled' }, tx);
     }
   }
 
@@ -469,7 +475,7 @@ export class GrnService {
     const hide = hidesCost(u);
     const rows = lines
       .map((l) => {
-        const onGrns = round(l.grnLines.reduce((s, g) => s + num(g.qty), 0), 4);
+        const onGrns = poReceivedNetOfReopen(l.grnLines.reduce((s, g) => s + num(g.qty), 0), num(l.reopenedQty));
         return {
           poLineId: l.id, poId: l.doc.id, poNo: l.doc.docNo, poDate: ymd(l.doc.docDate), vendorId: l.doc.vendorId, vendorName: l.doc.vendor.name,
           currencyId: l.doc.currencyId, currencyCode: l.doc.currency?.code ?? 'INR', currencyRate: num(l.doc.currencyRate),

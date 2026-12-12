@@ -53,17 +53,22 @@ export class ShortageService {
 
   /**
    * Quantity on open purchase orders by item and order (3c): lines of authorised POs of the branch not yet fully
-   * received (qty - grn_qty), through the pure rule openPoSupply. A line from an indent is for the indent's order (a
+   * received (qty - grn_qty), plus what authorised GRNs took in against them that still waits for QC (3e: a QC
+   * rejection takes it off, so the order shows short again; a reopen puts it back on order), through openPoSupply. A line from an indent is for the indent's order (a
    * minimum-stock line for stock); a line added by hand is for the PO's order, or for stock.
    */
   async openPurchaseOrders(db: Db, tenantId: string, branchId: string, itemIds: string[]): Promise<ShortageSupply[]> {
     if (!itemIds.length) return [];
     const lines = await db.purchaseOrderLine.findMany({
-      where: { tenantId, itemId: { in: itemIds }, doc: { branchId, status: 'AU' } },
-      select: { itemId: true, qty: true, grnQty: true, doc: { select: { status: true, orderId: true } }, indentLine: { select: { source: true, doc: { select: { orderId: true } } } } },
+      where: { tenantId, itemId: { in: itemIds }, doc: { branchId, status: { in: ['AU', 'CL'] } } },
+      select: {
+        itemId: true, qty: true, grnQty: true, doc: { select: { status: true, orderId: true } }, indentLine: { select: { source: true, doc: { select: { orderId: true } } } },
+        grnLines: { where: { doc: { status: 'AU' } }, select: { qty: true, qcAcceptedQty: true, qcRejectedQty: true } },
+      },
     });
     return openPoSupply(lines.map((l) => ({
       itemId: l.itemId, qty: num(l.qty), grnQty: num(l.grnQty), status: l.doc.status,
+      qcPending: round(l.grnLines.reduce((s, g) => s + Math.max(0, num(g.qty) - num(g.qcAcceptedQty) - num(g.qcRejectedQty)), 0), 4),
       orderId: l.indentLine ? (l.indentLine.source === 'MIN_STOCK' ? null : l.indentLine.doc.orderId) : l.doc.orderId,
     })));
   }

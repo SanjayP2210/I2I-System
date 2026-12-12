@@ -78,6 +78,14 @@ const GatePassPage = lazy(() => import('@/pages/stores/GatePassPage'));
 const GrnList = lazy(() => import('@/pages/stores/GrnList'));
 const GrnPage = lazy(() => import('@/pages/stores/GrnPage'));
 const GrnPending = lazy(() => import('@/pages/stores/GrnPending'));
+const QcInwardList = lazy(() => import('@/pages/quality/QcInwardList'));
+const QcInwardPage = lazy(() => import('@/pages/quality/QcInwardPage'));
+const QcPending = lazy(() => import('@/pages/quality/QcPending'));
+const RejectionMemoList = lazy(() => import('@/pages/quality/RejectionMemoList'));
+const RejectionMemoPage = lazy(() => import('@/pages/quality/RejectionMemoPage'));
+const SupplierRejections = lazy(() => import('@/pages/quality/SupplierRejections'));
+const RejectionReasons = lazy(() => import('@/pages/quality/RejectionReasons'));
+const RejectionReasonForm = lazy(() => import('@/pages/quality/RejectionReasonForm'));
 const ShortageList = lazy(() => import('@/pages/purchase/ShortageList'));
 const IndentList = lazy(() => import('@/pages/purchase/IndentList'));
 const IndentPage = lazy(() => import('@/pages/purchase/IndentPage'));
@@ -167,6 +175,14 @@ export default function App() {
         <Route path="stores/grn" element={guard('sto.grn.view', <GrnList />)} />
         <Route path="stores/grn/:id" element={guard('sto.grn.view', <GrnPage />)} />
         <Route path="stores/grn-pending" element={guard('sto.grn.view', <GrnPending />)} />
+        <Route path="quality/inward" element={guard('qc.inward.view', <QcInwardList />)} />
+        <Route path="quality/inward/:id" element={guard('qc.inward.view', <QcInwardPage />)} />
+        <Route path="quality/pending" element={guard('qc.inward.view', <QcPending />)} />
+        <Route path="quality/rejection-memos" element={guard('qc.rejection_memo.view', <RejectionMemoList />)} />
+        <Route path="quality/rejection-memos/:id" element={guard('qc.rejection_memo.view', <RejectionMemoPage />)} />
+        <Route path="quality/supplier-rejections" element={guard('qc.rejection_memo.view', <SupplierRejections />)} />
+        <Route path="quality/rejection-reasons" element={guard('qc.rejection_reason.view', <RejectionReasons />)} />
+        <Route path="quality/rejection-reasons/:id" element={guard('qc.rejection_reason.view', <RejectionReasonForm />)} />
         <Route path="purchase/shortage" element={guard('pur.shortage.view', <ShortageList />)} />
         <Route path="purchase/indents" element={guard('pur.indent.view', <IndentList />)} />
         <Route path="purchase/indents/:id" element={guard('pur.indent.view', <IndentPage />)} />

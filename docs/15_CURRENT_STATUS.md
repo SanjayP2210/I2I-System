@@ -1,6 +1,6 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-11 (Phase 4 slice 4a, receipts and open items, on branch `feat/phase4a-receipts-openitems` with main merged in, waiting for review and merge; slices 3b, 3c and 3d are merged, PR #20, #21 and #22). **Phase 1 is closed. Phase 2 is closed** (the "done when" holds; see Summary). Every Phase 2 slice (2a, 2b, 2c, 2d-1, 2d-2) is merged to main (PR #9 to #16). Manual test guide: `docs/MANUAL_TEST_GUIDE.md`; demos: `docs/DEMO_PHASE1.md`, `docs/DEMO_PHASE2.md` (`npm run seed:demo`).
+Last updated 2026-12-12 (Phase 3 slice 3e, QC inward and rejection, on branch `feat/phase3e-qc-rejection` with main merged in, waiting for review and merge; slice 4a and slices 3b, 3c and 3d are merged, PR #23, #20, #21 and #22). **Phase 1 is closed. Phase 2 is closed** (the "done when" holds; see Summary). Every Phase 2 slice (2a, 2b, 2c, 2d-1, 2d-2) is merged to main (PR #9 to #16). Manual test guide: `docs/MANUAL_TEST_GUIDE.md`; demos: `docs/DEMO_PHASE1.md`, `docs/DEMO_PHASE2.md` (`npm run seed:demo`).
 
 ## Summary
 
@@ -9,7 +9,7 @@ Last updated 2026-12-11 (Phase 4 slice 4a, receipts and open items, on branch `f
 | 0 | Done. Build and tests run locally and on GitHub Actions on every push (`.github/workflows/ci.yml`: build, unit, e2e, and the Playwright path) |
 | 1 | **Closed 2026-12-10.** Every Phase 1 "done when" in `14_BUILD_PLAN.md` holds: masters are created, approved (maker-checker) and imported; permissions hide screens and the server refuses the rest. Phase-end checks pass: unit and API tests, the Playwright path, the Swagger export `docs/openapi.json`, the demo guide `docs/DEMO_PHASE1.md`. Carried on: Sales' own-party scope (Phase 2), godown storage locations (Phase 3) |
 | 2 | **Closed 2026-12-11** (branch `feat/phase2-closeout`). The "done when" in `14_BUILD_PLAN.md` holds: one order runs from quotation to invoice end to end, checked step by step against the code and run in the browser by `e2e/phase1.spec.ts` (one order: quotation, acceptance, draft order, booking, approval, gate 1, planning, BOM, production order, gate 2, challan with serials, invoice, IRN through the test GSP, order Executed; then Ctrl+K and Search find its documents). Phase-end checks: unit and API tests, the Playwright path, `docs/openapi.json` (193 paths), `docs/DEMO_PHASE2.md`. Not in the "done when", carried on: a real GSP adapter (next), stock (Phase 3), receipts and the open item (Phase 4). History: slice 2a built and tested: Quotation and Proforma (numbering, GST rate by date, totals, maker-checker approval, statuses with reasons, revisions, quotation.accepted), Sales own-party scope, My work (first version). Slice 2b built and tested: Order Entry, Order Clearance (gate 1), Order Stock Block (partly: stock reads zero until Phase 3), split, revisions, {B} in default patterns. Slice 2c built and tested: order edit path (hold, edit, approve again), part codes, master BOM, order BOM, planning dates, production order. Slice 2d-1 built and tested: payment status, Invoice Clearance (gate 2) with override log, Invoice Entry, their pages, and the addendum (Support books orders, proforma from an order, tax category). Slice 2d-2 built and tested: Dispatch Challan, dispatch serial register, e-invoice and e-way bill jobs through a GSP adapter (FAKE test provider), GSP credentials encrypted in Settings. Close-out: global search and Ctrl+K document search; every Phase 2 event checked |
-| 3 | In progress. Slices 3c (purchase order, PR #21) and 3d (gate pass and GRN, PR #22) merged; next QC inward. Slice 3b merged (PR #20): Material Shortage List, Raise indent, indents (manual, from shortage, from minimum stock, from a requisition, automatic on order confirmation), minimum stock levels, requisitions. Slice 3a-2 merged: godown and location on challan and invoice lines with the godown stock check, blocks restored on a cancelled dispatch, Stock Journal, Item Ledger. Slice 3a, stock foundation, merged: voucher types, locations, opening stock, append-only stock ledger with valuation, StockLedgerService, stock block and dispatch against real stock, Stock Statement |
+| 3 | In progress. Slice 3e built (branch `feat/phase3e-qc-rejection`): QC Inward (GAM), rejection reasons, rejection memos, return gate pass of rejected goods, reopen on PO, QC Pending, supplier rejection summary. Slices 3c (purchase order, PR #21) and 3d (gate pass and GRN, PR #22) merged; next Daily Inspection. Slice 3b merged (PR #20): Material Shortage List, Raise indent, indents (manual, from shortage, from minimum stock, from a requisition, automatic on order confirmation), minimum stock levels, requisitions. Slice 3a-2 merged: godown and location on challan and invoice lines with the godown stock check, blocks restored on a cancelled dispatch, Stock Journal, Item Ledger. Slice 3a, stock foundation, merged: voucher types, locations, opening stock, append-only stock ledger with valuation, StockLedgerService, stock block and dispatch against real stock, Stock Statement |
 | 4 | In progress. Slice 4a built (branch `feat/phase4a-receipts-openitems`): voucher engine with append-only balanced ledger, ledger mapping, party ledgers, open items from issued invoices, receipts with allocation and advances, journals, receivables, party balance, ledger view; Invoice Clearance reads posted receipts |
 | 5 to 6 | Not started |
 
@@ -46,6 +46,42 @@ Last updated 2026-12-11 (Phase 4 slice 4a, receipts and open items, on branch `f
 **Local dev database** (invented data, not in the repo or the seed; safe to delete). Each tenant has one branch, HO, and every user works there (migration branch_and_fy). Tenants DEMO, TESTB and UI<hex> (browser checks); in DEMO, role Clerk, users clerk1 / clerk<digits>, parties SMOKE1 / SMK<digits>, items SMOKE-I1 / IMP<digits>A.
 
 **Repository.** `origin` is github.com/SanjayP2210/I2I-System, branch `main`. `.env` is ignored and untracked; the only env file tracked is `.env.example`, which holds no secrets.
+
+## Done: Phase 3 slice 3e, QC inward and rejection (branch `feat/phase3e-qc-rejection`, 2026-12-12)
+
+Migration `20261224090000_phase3e_qc_rejection` (dated after 4a's `20261223090000`, which it shared a timestamp with before main was merged).
+
+- **QC Inward (GAM)** `/quality/inward`: list, form from a GRN waiting for QC, record. Numbered `{T}/{B}/QC/nnnnn/{FY}`. Header: date, branch, GRN, vendor, godown, ref, remarks, rejected-stock location. Lines: item, stock type, GRN quantity, accepted, rejected with a reason, location. Accepted + rejected = inspected; partial inspection leaves the rest on QC hold. QC By (the submitter) and Auth By must differ (Approval Rules, plus a check constraint). Reject and cancel with a reason.
+- **Stock on approval** (voucher type QC, adjusts): out of QC hold; accepted to fresh stock, rejected to rejected stock in a rejected-stock location, at the same cost. Rejected goods are never usable. GRN lines get `qc_accepted_qty` and `qc_rejected_qty`. `qc.accepted` and `qc.rejected` are raised after the commit.
+- **Rejection Reasons** `/quality/rejection-reasons`: new keys `qc.rejection_reason.*` for Admin and Quality. Five generic reasons are seeded.
+- **Rejection Memos** `/quality/rejection-memos`: one draft memo per rejected line, made by the GAM's approval (`{T}/{B}/RJM/nnnnn/{FY}`), with its own approval. A memo stays on record until the goods are returned. **Supplier Rejections** `/quality/supplier-rejections` shows counts and quantities by vendor, item and reason, with export.
+- **Return gate pass**: made from a memo (Stores). It is an NGP gate pass with the new voucher type RTV (NGP series). Its approval posts the rejected stock out and clears the balance; the memo closes (CL) when everything is back.
+- **Reopen on PO**: the buyer's decision only (`pur.po.edit`), with a reason, once per memo. It sets `pur_po_line.reopened_qty`; the PO opens again and the quantity shows on Pending PO items and as on order in the shortage list.
+- **Shortage list**: goods waiting for QC count as on order. A rejection that leaves an order short shows again.
+- **Phase 4 groundwork**: GRN lines expose `qcAcceptedQty`, `qcRejectedQty` and `billableQty`. **QC Pending** `/quality/pending` shrinks as QC is done.
+- **My work**: GAMs and rejection memos waiting for me.
+- **Grants**: migration `phase3e_qc_rejection` gives every qc key to Admin. Quality gets the working actions; Stores and Purchase can view GAMs and memos.
+- **Tests**: unit `apps/api/src/quality/quality.spec.ts` and `apps/web/src/pages/quality/qcForm.test.ts`; e2e `apps/api/test/quality.e2e-spec.ts`; Playwright step "Phase 3e" (GRN to QC).
+- **Docs**: 03, 04 (events and the QualityModule section), 07, `docs/openapi.json`.
+
+### Choices made in this slice (say if any should change)
+
+1. Goods waiting for QC count as on order in the shortage list, so they do not raise a second indent. A rejection takes them off.
+2. A rejected quantity needs a rejected-stock location (a location marked "rejected" in the GRN's godown), chosen once per GAM. The accepted quantity stays in the GRN line's location.
+3. Each rejected line gets its own rejection memo, made automatically as a draft. Only the reason and remarks can be changed on the memo. A memo is cancelled only with its GAM.
+4. An approved GAM cannot be cancelled once its rejected goods are on a return gate pass or reopened on the PO.
+5. Reopen is allowed once per memo, for all or part of the rejected quantity. The right used is `pur.po.edit`; no new key.
+6. A return gate pass is not edited: to change it, cancel it and make it again from the memo.
+
+### Checks run locally
+
+API and web type checks; unit tests for the changed areas (API quality, roles, numbering, stores, purchase, masters, events: pass; web quality, stores and nav: pass); OpenAPI export. The e2e spec typechecks. The migration, the e2e spec and Playwright were not run locally because Docker is not available here; CI runs them.
+
+### What remains
+
+- CI result for the migration, the e2e spec and the Playwright step.
+- Phase 4: debit note draft from `qc.rejected` for rejected goods already billed; the vendor bill filling `billed_qty` from `billableQty`.
+- Later: GAM and memo print (PDF), serial numbers on GAM lines (Sr. No. List tab), Daily Inspection `/quality/inspection`, ageing and escalation of QC pending.
 
 ## Done: Phase 4 slice 4a, receipts and open items (branch `feat/phase4a-receipts-openitems`, 2026-12-11)
 
@@ -427,7 +463,11 @@ Totals (84 pages, Home `/` not counted; recounted in 4a with Vendor Price Master
 | D Stores and QC | Gate Pass | /stores/gate-passes | 3 | Built | 3d: RGP and NGP with own series, stock out through the voucher type, returns tracked. Missing: print, list export |
 | D Stores and QC | Goods Receipt Note | /stores/grn | 3 | Built | 3d: against PO (tolerance, PO close) or returned gate pass, posted on QC hold. Missing: serials, print |
 | D Stores and QC | GRN and Pending Views | /stores/grn-pending | 3 | Built | 3d: pending PO items, GRNs waiting for QC, GRNs not billed; export |
-| D Stores and QC | QC Inward | /quality/inward | 3 | Not started | |
+| D Stores and QC | QC Inward | /quality/inward | 3 | Built | 3e: list, form from a GRN, record; QC By and Auth By differ; stock to fresh or rejected; memos. Missing: print, serial numbers |
+| D Stores and QC | QC Pending | /quality/pending | 3 | Built | 3e: GRN lines waiting for QC with age, export |
+| D Stores and QC | Rejection Memos | /quality/rejection-memos | 3 | Built | 3e: approval, return gate pass (RTV), reopen on PO. Missing: debit note (Phase 4), print |
+| D Stores and QC | Supplier Rejections | /quality/supplier-rejections | 3 | Built | 3e: by vendor, item and reason, export |
+| D Stores and QC | Rejection Reasons | /quality/rejection-reasons | 3 | Built | 3e |
 | D Stores and QC | Daily Inspection | /quality/inspection | 3 | Not started | |
 | D Stores and QC | Stock Statement | /stores/stock-statement | 3 | Built | 3a: by item, godown, location and stock type from the stock ledger, usable flag, quantity, rate and value (FIFO or weighted average), as-on date, filters, saved filters, export, totals; no rate or value for a role hiding the purchase rate. Missing: item ledger drill-down, valuation and ageing reports |
 | D Stores and QC | Requisition | /stores/requisitions | 3 | Built | 3b: list, form (production order, order or job card, godown, lines), record (asked, issued, free stock), Send to Stores, Issue (a draft issue), Indent (a draft indent for what stock lacks), Close, Cancel with a reason. Missing: the issue page and posting (3f), job card link |

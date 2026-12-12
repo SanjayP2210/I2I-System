@@ -138,18 +138,24 @@ export function poIndentQtyRefusal(i: { requested: number; indentQty: number; on
 }
 
 /** A PO line for the open-PO count: its item, the order it is for (null: for stock), quantities and the PO's status. */
-export interface PoSupplyLine { itemId: string; orderId: string | null; qty: number; grnQty: number; status: string }
+export interface PoSupplyLine {
+  itemId: string; orderId: string | null; qty: number; grnQty: number; status: string;
+  /** 3e: received on authorised GRNs but still waiting for QC (on its way to usable stock, so not short yet). */
+  qcPending?: number;
+}
 
 /**
  * Quantity on open purchase orders for the shortage list: authorised POs not yet received (ordered less received), by
  * item and order. Drafts, submitted and rejected POs are not ordered yet (their indent quantity still counts as on
- * indent); cancelled POs hold nothing; closed POs are received.
+ * indent); cancelled POs hold nothing; closed POs are received. 3e: plus what was received but still waits for QC.
  */
 export function openPoSupply(lines: readonly PoSupplyLine[]): ShortageSupply[] {
   const by = new Map<string, ShortageSupply>();
   for (const l of lines) {
-    if (l.status !== 'AU') continue;
-    const open = r4(l.qty - l.grnQty);
+    // 3e: goods waiting for QC still count (an authorised or a fully received PO); QC rejection takes them off, so a
+    // rejection that leaves an order short shows on the shortage list again, and a reopen puts the quantity back on order.
+    if (l.status !== 'AU' && l.status !== 'CL') continue;
+    const open = r4((l.status === 'AU' ? Math.max(0, l.qty - l.grnQty) : 0) + Math.max(0, l.qcPending ?? 0));
     if (!(open > 0)) continue;
     const k = `${l.itemId}|${l.orderId ?? ''}`;
     const s = by.get(k) ?? { itemId: l.itemId, orderId: l.orderId, qty: 0 };

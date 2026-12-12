@@ -29,7 +29,10 @@ const EXPECTED: Record<string, string[]> = {
   // Phase 3c events.
   'po.approved': [], // Stores pulls the PO's lines into a GRN through Pending PO items (3d: GET /stores/grn/pending-po)
   // Phase 3d events.
-  'grn.posted': [], // QualityModule QC inbox (QC slice): GRN lines on QC hold are read from the GRN directly
+  'grn.posted': [], // QualityModule QC inbox (3e): GRN lines on QC hold are read from the GRN directly (QC Pending, GAM from a GRN)
+  // Phase 3e events.
+  'qc.accepted': [], // StoresModule: the GAM's approval moves the stock in its own transaction; Phase 4 vendor bill reads qc_accepted_qty
+  'qc.rejected': [], // AccountsModule debit note draft (Phase 4); the rejection memo is made in the GAM's transaction
 };
 
 type Cls = new (...a: never[]) => object;

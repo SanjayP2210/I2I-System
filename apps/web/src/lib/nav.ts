@@ -1,4 +1,4 @@
-import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale, PackageSearch, ClipboardPen, Gauge, HandHelping, ShoppingBag, Stamp, ListPlus, TableProperties, BadgeIndianRupee, DoorOpen, PackageCheck, Hourglass, Wallet, NotebookPen, CalendarClock, Landmark, BookText, Workflow } from 'lucide-react';
+import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale, PackageSearch, ClipboardPen, Gauge, HandHelping, ShoppingBag, Stamp, ListPlus, TableProperties, BadgeIndianRupee, DoorOpen, PackageCheck, Hourglass, Microscope, TimerReset, MessageSquareWarning, FileX2, BarChart3, Wallet, NotebookPen, CalendarClock, Landmark, BookText, Workflow } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
 /** One sidebar entry. `permission` is what the route needs (a list: any one of them); the sidebar, Ctrl+K and route guard all read it. */
@@ -73,6 +73,17 @@ export const NAV: NavGroup[] = [
       { label: 'Goods Receipt Note', path: '/stores/grn', permission: 'sto.grn.view', icon: PackageCheck, keywords: 'grn goods receipt inward receive po pending qc hold vendor' },
       { label: 'GRN and Pending Views', path: '/stores/grn-pending', permission: 'sto.grn.view', icon: Hourglass, keywords: 'pending po items qc waiting gam not billed grn report' },
       { label: 'Requisitions', path: '/stores/requisitions', permission: 'sto.requisition.view', icon: HandHelping, keywords: 'requisition material request production issue indent job card req' },
+    ],
+  },
+  {
+    // 07 section D, quality (Phase 3e).
+    label: 'Quality',
+    items: [
+      { label: 'QC Inward', path: '/quality/inward', permission: 'qc.inward.view', icon: Microscope, keywords: 'qc inward gam goods acceptance memo inspect accept reject qc hold grn' },
+      { label: 'QC Pending', path: '/quality/pending', permission: 'qc.inward.view', icon: TimerReset, keywords: 'qc pending waiting inspection grn age gam pending' },
+      { label: 'Rejection Memos', path: '/quality/rejection-memos', permission: 'qc.rejection_memo.view', icon: FileX2, keywords: 'rejection memo rejected goods return vendor gate pass reopen po replacement' },
+      { label: 'Supplier Rejections', path: '/quality/supplier-rejections', permission: 'qc.rejection_memo.view', icon: BarChart3, keywords: 'supplier rejection summary vendor item reason report quality rating' },
+      { label: 'Rejection Reasons', path: '/quality/rejection-reasons', permission: 'qc.rejection_reason.view', icon: MessageSquareWarning, keywords: 'rejection reason master qc reject code' },
     ],
   },
   {

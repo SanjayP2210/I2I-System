@@ -23,3 +23,4 @@ export * from './purchase';
 export * from './accounts';
 export * from './purchase-order';
 export * from './grn';
+export * from './quality';
