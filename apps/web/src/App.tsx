@@ -78,6 +78,9 @@ const IssuePage = lazy(() => import('@/pages/stores/IssuePage'));
 const IssueReturnList = lazy(() => import('@/pages/stores/IssueReturnList'));
 const IssueReturnPage = lazy(() => import('@/pages/stores/IssueReturnPage'));
 const StockInWip = lazy(() => import('@/pages/stores/StockInWip'));
+const StockReport = lazy(() => import('@/pages/stores/StockReport'));
+const DailyInspectionList = lazy(() => import('@/pages/quality/DailyInspectionList'));
+const DailyInspectionPage = lazy(() => import('@/pages/quality/DailyInspectionPage'));
 const JobCardList = lazy(() => import('@/pages/production/JobCardList'));
 const JobCardPage = lazy(() => import('@/pages/production/JobCardPage'));
 const GatePassList = lazy(() => import('@/pages/stores/GatePassList'));
@@ -184,12 +187,20 @@ export default function App() {
         <Route path="stores/issue-returns" element={guard('sto.issue_return.view', <IssueReturnList />)} />
         <Route path="stores/issue-returns/:id" element={guard('sto.issue_return.view', <IssueReturnPage />)} />
         <Route path="stores/wip" element={guard('sto.stock.view', <StockInWip />)} />
+        <Route path="stores/stock/valuation" element={guard('sto.stock_report.view', <StockReport key="valuation" kind="valuation" />)} />
+        <Route path="stores/stock/ageing" element={guard('sto.stock_report.view', <StockReport key="ageing" kind="ageing" />)} />
+        <Route path="stores/stock/non-moving" element={guard('sto.stock_report.view', <StockReport key="non-moving" kind="non-moving" />)} />
+        <Route path="stores/stock/consumption" element={guard('sto.stock_report.view', <StockReport key="consumption" kind="consumption" />)} />
+        <Route path="stores/stock/min-max" element={guard('sto.stock_report.view', <StockReport key="min-max" kind="min-max" />)} />
         <Route path="stores/gate-passes" element={guard('sto.gate_pass.view', <GatePassList />)} />
         <Route path="stores/gate-passes/:id" element={guard('sto.gate_pass.view', <GatePassPage />)} />
         <Route path="stores/grn" element={guard('sto.grn.view', <GrnList />)} />
         <Route path="stores/grn/:id" element={guard('sto.grn.view', <GrnPage />)} />
         <Route path="stores/grn-pending" element={guard('sto.grn.view', <GrnPending />)} />
         <Route path="quality/inward" element={guard('qc.inward.view', <QcInwardList />)} />
+        <Route path="quality/daily-inspection" element={guard('qc.inspection.view', <DailyInspectionList />)} />
+        <Route path="quality/daily-inspection/new" element={guard('qc.inspection.create', <DailyInspectionPage key="new" />)} />
+        <Route path="quality/daily-inspection/:id" element={guard('qc.inspection.view', <DailyInspectionPage />)} />
         <Route path="quality/inward/:id" element={guard('qc.inward.view', <QcInwardPage />)} />
         <Route path="quality/pending" element={guard('qc.inward.view', <QcPending />)} />
         <Route path="quality/rejection-memos" element={guard('qc.rejection_memo.view', <RejectionMemoList />)} />

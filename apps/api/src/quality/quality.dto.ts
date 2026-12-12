@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsPositive, IsString, IsUUID, MaxLength, Min, ValidateNested } from 'class-validator';
-import { QC_INWARD_STATUSES, REJECTION_MEMO_STATUSES } from '@erp/shared';
+import { INSPECTION_RESULT_CODES, INSPECTION_SHIFT_CODES, INSPECTION_STATUSES, INSPECTION_SUBJECT_CODES, QC_INWARD_STATUSES, REJECTION_MEMO_STATUSES } from '@erp/shared';
 import { ListQuery } from '../common/list';
 
 // ---------------------------------------------------------------- rejection reasons
@@ -98,6 +98,50 @@ export class SupplierRejectionQuery extends ListQuery {
   @IsOptional() @IsUUID() vendorId?: string;
   @IsOptional() @IsUUID() itemId?: string;
   @IsOptional() @IsUUID() reasonId?: string;
+  @IsOptional() @IsDateString() from?: string;
+  @IsOptional() @IsDateString() to?: string;
+}
+
+// ---------------------------------------------------------------- daily inspection (3f-2)
+
+/** One parameter checked: name, specification, the value measured, pass or fail (a failure needs the value). */
+export class InspectionLineDto {
+  @IsString() @MaxLength(200) parameter: string;
+  @IsOptional() @IsString() @MaxLength(200) specification?: string;
+  @IsOptional() @IsString() @MaxLength(200) value?: string;
+  @IsIn(INSPECTION_RESULT_CODES) result: string;
+  @IsOptional() @IsString() @MaxLength(500) remarks?: string;
+}
+
+export class InspectionDto {
+  @IsDateString() docDate: string;
+  @IsIn(INSPECTION_SHIFT_CODES) shift: string;
+  /** ITEM (itemId), PROCESS (process) or MACHINE (machineId). */
+  @IsIn(INSPECTION_SUBJECT_CODES) subject: string;
+  @IsOptional() @IsUUID() itemId?: string | null;
+  @IsOptional() @IsString() @MaxLength(200) process?: string | null;
+  @IsOptional() @IsUUID() machineId?: string | null;
+  /** A job card or production order of the branch the inspection was made for. */
+  @IsOptional() @IsUUID() jobCardId?: string | null;
+  @IsOptional() @IsUUID() prodOrderId?: string | null;
+  /** The inspector (an active user of the company); default: the user entering it. */
+  @IsOptional() @IsUUID() inspectorId?: string;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 4 }) @Min(0) qty?: number;
+  @IsOptional() @IsString() @MaxLength(1000) remarks?: string;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => InspectionLineDto) lines: InspectionLineDto[];
+}
+export class UpdateInspectionDto extends InspectionDto { @IsInt() rowVersion: number; }
+
+export class InspectionListQuery extends ListQuery {
+  @IsOptional() @IsIn(INSPECTION_STATUSES) status?: string;
+  @IsOptional() @IsIn(INSPECTION_RESULT_CODES) result?: string;
+  @IsOptional() @IsIn(INSPECTION_SUBJECT_CODES) subject?: string;
+  @IsOptional() @IsIn(INSPECTION_SHIFT_CODES) shift?: string;
+  @IsOptional() @IsUUID() itemId?: string;
+  @IsOptional() @IsUUID() machineId?: string;
+  @IsOptional() @IsUUID() jobCardId?: string;
+  @IsOptional() @IsUUID() prodOrderId?: string;
+  @IsOptional() @IsUUID() inspectorId?: string;
   @IsOptional() @IsDateString() from?: string;
   @IsOptional() @IsDateString() to?: string;
 }

@@ -8980,6 +8980,30 @@
         ]
       }
     },
+    "/api/v1/stores/issue-returns/return-all": {
+      "post": {
+        "operationId": "IssueReturnController_returnAll",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnAllDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
     "/api/v1/stores/issue-returns/{id}": {
       "get": {
         "operationId": "IssueReturnController_get",
@@ -10744,6 +10768,382 @@
           "quality"
         ]
       }
+    },
+    "/api/v1/quality/daily-inspections": {
+      "get": {
+        "operationId": "InspectionController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      },
+      "post": {
+        "operationId": "InspectionController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InspectionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/daily-inspections/export": {
+      "get": {
+        "operationId": "InspectionController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/daily-inspections/{id}": {
+      "get": {
+        "operationId": "InspectionController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      },
+      "put": {
+        "operationId": "InspectionController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInspectionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/daily-inspections/{id}/submit": {
+      "post": {
+        "operationId": "InspectionController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QcActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/daily-inspections/{id}/approve": {
+      "post": {
+        "operationId": "InspectionController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QcActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/daily-inspections/{id}/reject": {
+      "post": {
+        "operationId": "InspectionController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QcActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/daily-inspections/{id}/cancel": {
+      "post": {
+        "operationId": "InspectionController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QcActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/stores/stock/valuation": {
+      "get": {
+        "operationId": "StockReportsController_valuation",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
+    "/api/v1/stores/stock/valuation/export": {
+      "get": {
+        "operationId": "StockReportsController_valuationExport",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
+    "/api/v1/stores/stock/ageing": {
+      "get": {
+        "operationId": "StockReportsController_ageing",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
+    "/api/v1/stores/stock/ageing/export": {
+      "get": {
+        "operationId": "StockReportsController_ageingExport",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
+    "/api/v1/stores/stock/non-moving": {
+      "get": {
+        "operationId": "StockReportsController_nonMoving",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
+    "/api/v1/stores/stock/non-moving/export": {
+      "get": {
+        "operationId": "StockReportsController_nonMovingExport",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
+    "/api/v1/stores/stock/consumption": {
+      "get": {
+        "operationId": "StockReportsController_consumption",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
+    "/api/v1/stores/stock/consumption/export": {
+      "get": {
+        "operationId": "StockReportsController_consumptionExport",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
+    "/api/v1/stores/stock/min-max": {
+      "get": {
+        "operationId": "StockReportsController_minMax",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
+    },
+    "/api/v1/stores/stock/min-max/export": {
+      "get": {
+        "operationId": "StockReportsController_minMaxExport",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "stores"
+        ]
+      }
     }
   },
   "info": {
@@ -11095,6 +11495,10 @@
         "type": "object",
         "properties": {}
       },
+      "ReturnAllDto": {
+        "type": "object",
+        "properties": {}
+      },
       "IssueReturnDto": {
         "type": "object",
         "properties": {}
@@ -11172,6 +11576,14 @@
         "properties": {}
       },
       "ReopenOnPoDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "InspectionDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateInspectionDto": {
         "type": "object",
         "properties": {}
       }

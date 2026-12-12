@@ -79,6 +79,11 @@ export default function JobCardPage() {
     mutationFn: () => api<{ id: string }>('/stores/issue-returns/produce', { method: 'POST', json: { jobCardId: d!.id, qty: Number(produceQty) } }),
     onSuccess: (r) => navigate(`/stores/issue-returns/${r.id}`),
   });
+  // Issue Return All (3f-2): draft issue returns for all the material still in WIP on this job card.
+  const returnAll = useMutation({
+    mutationFn: () => api<{ returns: { id: string; docNo: string }[] }>('/stores/issue-returns/return-all', { method: 'POST', json: { jobCardId: d!.id } }),
+    onSuccess: (r) => navigate(r.returns.length === 1 ? `/stores/issue-returns/${r.returns[0].id}` : `/stores/issue-returns?jobCardId=${d!.id}`),
+  });
 
   if (!isNew && doc.isLoading) return <Loading />;
   if (doc.error) return <Alert>{errorText(doc.error)}</Alert>;
@@ -103,7 +108,12 @@ export default function JobCardPage() {
               <Button type="submit" size="sm" disabled={produce.isPending || !(Number(produceQty) > 0)}>Produce item</Button>
             </form>
           )}
+          {can(user, 'sto.issue_return.create') && d.issues.some((x) => x.status === 'AU') && (
+            <Button size="sm" variant="secondary" disabled={returnAll.isPending} onClick={() => returnAll.mutate()}>Issue Return All</Button>
+          )}
+          {can(user, 'qc.inspection.create') && <Link to={`/quality/daily-inspection/new?jobCardId=${d.id}`}><Button size="sm" variant="secondary">New inspection</Button></Link>}
           <SaveError error={produce.error} />
+          <SaveError error={returnAll.error} />
         </Card>
       )}
       {editable && (
@@ -182,6 +192,16 @@ export default function JobCardPage() {
             {d.issues.length > 0 && <Info label="Issues">{d.issues.map((x) => <Link key={x.id} className="mr-2 underline" to={`/stores/issues/${x.id}`}>{x.docNo}</Link>)}</Info>}
             {d.returns.length > 0 && <Info label="Returns">{d.returns.map((x) => <Link key={x.id} className="mr-2 underline" to={`/stores/issue-returns/${x.id}`}>{x.docNo}</Link>)}</Info>}
           </Card>
+          {!!d.inspections?.length && (
+            <Alert>
+              <div className="font-medium">Failed inspections on this job card</div>
+              {d.inspections.map((x) => (
+                <div key={x.id} className="text-sm">
+                  <Link className="underline" to={`/quality/daily-inspection/${x.id}`}>{x.docNo}</Link> · {formatDate(x.docDate)} · {x.lines.map((l) => `${l.parameter} ${l.value ?? ''}${l.specification ? ` (spec ${l.specification})` : ''}`).join('; ')}
+                </div>
+              ))}
+            </Alert>
+          )}
           <Card className="overflow-x-auto p-0">
             <table className="w-full text-sm">
               <thead className="bg-muted/60 text-left text-xs uppercase tracking-wide text-muted-foreground">

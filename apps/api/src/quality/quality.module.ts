@@ -7,10 +7,11 @@ import { StoresModule } from '../stores/stores.module';
 import { GatePassService } from '../stores/gate-pass.service';
 import { GrnService, PendingRow } from '../stores/grn.service';
 import { QcInwardService } from './qc-inward.service';
+import { InspectionRow, InspectionService } from './inspection.service';
 import { RejectionMemoService, RejectionReasonService, SupplierRejectionRow } from './rejection-memo.service';
 import {
-  QcActDto, QcInwardDto, QcInwardListQuery, QcPendingQuery, RejectionMemoListQuery, RejectionReasonDto, RejectionReasonListQuery, ReopenOnPoDto, ReturnGatePassDto,
-  SupplierRejectionQuery, UpdateQcInwardDto, UpdateRejectionMemoDto, UpdateRejectionReasonDto,
+  InspectionDto, InspectionListQuery, QcActDto, QcInwardDto, QcInwardListQuery, QcPendingQuery, RejectionMemoListQuery, RejectionReasonDto, RejectionReasonListQuery, ReopenOnPoDto, ReturnGatePassDto,
+  SupplierRejectionQuery, UpdateInspectionDto, UpdateQcInwardDto, UpdateRejectionMemoDto, UpdateRejectionReasonDto,
 } from './quality.dto';
 
 @ApiTags('quality')
@@ -88,15 +89,36 @@ export class RejectionMemoController {
   @Post(':id/reopen-po') @HttpCode(200) @RequirePerm('pur.po.edit') reopen(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: ReopenOnPoDto) { return this.svc.reopen(u, ctx, id, d); }
 }
 
+@ApiTags('quality')
+@Controller('quality/daily-inspections')
+export class InspectionController {
+  constructor(private svc: InspectionService) {}
+
+  /** ?status=&result=PASS|FAIL&subject=&shift=&itemId=&machineId=&jobCardId=&prodOrderId=&inspectorId=&from=&to=&q= */
+  @Get() @RequirePerm('qc.inspection.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: InspectionListQuery) { return this.svc.list(u, ctx, q); }
+  @Get('export') @RequirePerm('qc.inspection.export')
+  export(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: InspectionListQuery) {
+    return exportList<InspectionRow>(this.svc.audit, u, 'daily-inspections', this.svc.columns(), async (take) => this.svc.exportRows(u, ctx, q, take), q);
+  }
+  @Get(':id') @RequirePerm('qc.inspection.view') get(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string) { return this.svc.get(u, ctx, id); }
+  @Post() @RequirePerm('qc.inspection.create') create(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Body() d: InspectionDto) { return this.svc.create(u, ctx, d); }
+  @Put(':id') @RequirePerm('qc.inspection.edit') update(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: UpdateInspectionDto) { return this.svc.update(u, ctx, id, d); }
+  @Post(':id/submit') @HttpCode(200) @RequirePerm('qc.inspection.edit') submit(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: QcActDto) { return this.svc.act(u, ctx, id, 'submit', d); }
+  /** Approval Rules on qc.inspection; the approver differs from the inspector and the entry user. */
+  @Post(':id/approve') @HttpCode(200) @RequirePerm('qc.inspection.approve') approve(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: QcActDto) { return this.svc.act(u, ctx, id, 'approve', d); }
+  @Post(':id/reject') @HttpCode(200) @RequirePerm('qc.inspection.approve') reject(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: QcActDto) { return this.svc.act(u, ctx, id, 'reject', d); }
+  @Post(':id/cancel') @HttpCode(200) @RequirePerm('qc.inspection.cancel') cancel(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: QcActDto) { return this.svc.act(u, ctx, id, 'cancel', d); }
+}
+
 /**
- * QualityModule (04, D; 3e): QC Inward (GAM), QC Pending, Rejection Reasons, Rejection Memos with the supplier rejection
+ * QualityModule (04, D; 3e; 3f-2 Daily Inspection): QC Inward (GAM), QC Pending, Rejection Reasons, Rejection Memos with the supplier rejection
  * summary, the return gate pass of rejected goods (made by StoresModule's gate pass service) and the buyer's reopen on
  * the PO. Stock moves go through StoresModule's stock ledger.
  */
 @Module({
   imports: [MastersModule, StoresModule],
-  providers: [QcInwardService, RejectionReasonService, RejectionMemoService],
-  controllers: [RejectionReasonController, QcInwardController, QcPendingController, RejectionMemoController],
+  providers: [QcInwardService, RejectionReasonService, RejectionMemoService, InspectionService],
+  controllers: [RejectionReasonController, QcInwardController, QcPendingController, RejectionMemoController, InspectionController],
   exports: [QcInwardService],
 })
 export class QualityModule {}

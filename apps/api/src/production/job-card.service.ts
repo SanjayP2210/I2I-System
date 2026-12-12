@@ -140,6 +140,11 @@ export class JobCardService {
         issues: { select: { id: true, docNo: true, status: true, docDate: true }, orderBy: { createdAt: 'asc' } },
         returns: { select: { id: true, docNo: true, kind: true, status: true, docDate: true }, orderBy: { createdAt: 'asc' } },
         requisitions: { select: { id: true, docNo: true, status: true }, orderBy: { createdAt: 'asc' } },
+        // 3f-2: failed daily inspections made for this job card (not cancelled), with the parameters that failed.
+        inspections: {
+          where: { result: 'FAIL', status: { not: 'CN' } }, orderBy: [{ docDate: 'desc' }, { docNo: 'desc' }],
+          select: { id: true, docNo: true, docDate: true, shift: true, subject: true, status: true, failedCount: true, remarks: true, lines: { where: { result: 'FAIL' }, orderBy: { seq: 'asc' }, select: { parameter: true, specification: true, value: true } } },
+        },
       },
     });
     const name = await this.names(db, u.tenantId, [row.enteredBy, row.authBy, row.cancelledBy]);

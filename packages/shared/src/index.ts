@@ -25,3 +25,4 @@ export * from './purchase-order';
 export * from './grn';
 export * from './quality';
 export * from './shop-floor';
+export * from './stock-reports';

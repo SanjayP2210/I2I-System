@@ -70,6 +70,7 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'sto.opening_stock': ['stores'],
   'sto.stock_journal': ['stores'],
   'sto.requisition': ['production', 'stores'],
+  'sto.stock_report': ['stores'],
   'qc.inward': ['quality'],
   'qc.inspection': ['quality', 'production'],
   'qc.rejection_memo': ['quality'],
@@ -133,6 +134,8 @@ const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   // 3f-1: Stores sees the job cards it issues to; Production sees the issues made for its job cards.
   'prd.jobcard': ['stores'],
   'sto.issue': ['production'],
+  // 3f-2: Purchase reads the Min/Max report it indents from, Production the consumption, Quality the stock it holds.
+  'sto.stock_report': ['purchase', 'production', 'quality'],
 };
 
 /** Every user has staff expenses (05: base access), so every seeded role gets them. */
