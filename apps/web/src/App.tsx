@@ -73,6 +73,13 @@ const StockJournalList = lazy(() => import('@/pages/stores/StockJournalList'));
 const StockJournalPage = lazy(() => import('@/pages/stores/StockJournalPage'));
 const RequisitionList = lazy(() => import('@/pages/stores/RequisitionList'));
 const RequisitionPage = lazy(() => import('@/pages/stores/RequisitionPage'));
+const IssueList = lazy(() => import('@/pages/stores/IssueList'));
+const IssuePage = lazy(() => import('@/pages/stores/IssuePage'));
+const IssueReturnList = lazy(() => import('@/pages/stores/IssueReturnList'));
+const IssueReturnPage = lazy(() => import('@/pages/stores/IssueReturnPage'));
+const StockInWip = lazy(() => import('@/pages/stores/StockInWip'));
+const JobCardList = lazy(() => import('@/pages/production/JobCardList'));
+const JobCardPage = lazy(() => import('@/pages/production/JobCardPage'));
 const GatePassList = lazy(() => import('@/pages/stores/GatePassList'));
 const GatePassPage = lazy(() => import('@/pages/stores/GatePassPage'));
 const GrnList = lazy(() => import('@/pages/stores/GrnList'));
@@ -155,6 +162,8 @@ export default function App() {
         <Route path="production/order-boms/:id" element={guard('prd.order_bom.view', <OrderBomPage />)} />
         <Route path="production/orders" element={guard('prd.order.view', <ProdOrderList />)} />
         <Route path="production/orders/:id" element={guard('prd.order.view', <ProdOrderPage />)} />
+        <Route path="production/job-cards" element={guard('prd.jobcard.view', <JobCardList />)} />
+        <Route path="production/job-cards/:id" element={guard('prd.jobcard.view', <JobCardPage />)} />
         <Route path="dispatch/invoices" element={guard('dis.invoice.view', <InvoiceList />)} />
         <Route path="dispatch/invoices/:id" element={guard('dis.invoice.view', <InvoicePage />)} />
         <Route path="dispatch/challans" element={guard('dis.challan.view', <ChallanList />)} />
@@ -170,6 +179,11 @@ export default function App() {
         <Route path="stores/stock-journal/:id" element={guard('sto.stock_journal.view', <StockJournalPage />)} />
         <Route path="stores/requisitions" element={guard('sto.requisition.view', <RequisitionList />)} />
         <Route path="stores/requisitions/:id" element={guard('sto.requisition.view', <RequisitionPage />)} />
+        <Route path="stores/issues" element={guard('sto.issue.view', <IssueList />)} />
+        <Route path="stores/issues/:id" element={guard('sto.issue.view', <IssuePage />)} />
+        <Route path="stores/issue-returns" element={guard('sto.issue_return.view', <IssueReturnList />)} />
+        <Route path="stores/issue-returns/:id" element={guard('sto.issue_return.view', <IssueReturnPage />)} />
+        <Route path="stores/wip" element={guard('sto.stock.view', <StockInWip />)} />
         <Route path="stores/gate-passes" element={guard('sto.gate_pass.view', <GatePassList />)} />
         <Route path="stores/gate-passes/:id" element={guard('sto.gate_pass.view', <GatePassPage />)} />
         <Route path="stores/grn" element={guard('sto.grn.view', <GrnList />)} />

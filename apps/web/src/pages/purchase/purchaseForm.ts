@@ -125,23 +125,23 @@ export interface RequisitionLine {
 }
 export interface Requisition {
   id: string; rowVersion: number; docNo: string; docDate: string; requiredDate: string | null; status: RequisitionStatus; department: string | null;
-  godownId: string | null; orderId: string | null; prodOrderId: string | null; jobCardNo: string | null; remarks: string | null; reason: string | null; enteredByName: string | null;
-  godown: Ref | null; order: DocRef | null; prodOrder: DocRef | null; lines: RequisitionLine[];
+  godownId: string | null; orderId: string | null; prodOrderId: string | null; jobCardId: string | null; jobCardNo: string | null; remarks: string | null; reason: string | null; enteredByName: string | null;
+  godown: Ref | null; order: DocRef | null; prodOrder: DocRef | null; jobCard: DocRef | null; lines: RequisitionLine[];
   indents: (DocRef & { status: IndentStatus })[]; issues: { id: string; docNo: string | null; status: string; createdAt: string }[];
 }
 export type RequisitionRow = Omit<Requisition, 'lines' | 'indents' | 'issues' | 'enteredByName' | 'godown'> & { godown: { code: string } | null; _count: { lines: number } };
 
 export interface RequisitionFormLine { itemId: string; qty: string; requiredDate: string; remarks: string }
 export interface RequisitionForm {
-  docDate: string; requiredDate: string; godownId: string; department: string; orderId: string; prodOrderId: string; jobCardNo: string; remarks: string; lines: RequisitionFormLine[];
+  docDate: string; requiredDate: string; godownId: string; department: string; orderId: string; prodOrderId: string; jobCardId: string; jobCardNo: string; remarks: string; lines: RequisitionFormLine[];
 }
 export const emptyRequisitionLine = (): RequisitionFormLine => ({ itemId: '', qty: '', requiredDate: '', remarks: '' });
 export const emptyRequisitionForm = (today = new Date().toISOString().slice(0, 10)): RequisitionForm => ({
-  docDate: today, requiredDate: '', godownId: '', department: 'Production', orderId: '', prodOrderId: '', jobCardNo: '', remarks: '', lines: [emptyRequisitionLine()],
+  docDate: today, requiredDate: '', godownId: '', department: 'Production', orderId: '', prodOrderId: '', jobCardId: '', jobCardNo: '', remarks: '', lines: [emptyRequisitionLine()],
 });
 export const formFromRequisition = (d: Requisition): RequisitionForm => ({
   docDate: d.docDate.slice(0, 10), requiredDate: d.requiredDate?.slice(0, 10) ?? '', godownId: d.godownId ?? '', department: d.department ?? '', orderId: d.orderId ?? '',
-  prodOrderId: d.prodOrderId ?? '', jobCardNo: d.jobCardNo ?? '', remarks: d.remarks ?? '',
+  prodOrderId: d.prodOrderId ?? '', jobCardId: d.jobCardId ?? '', jobCardNo: d.jobCardId ? '' : d.jobCardNo ?? '', remarks: d.remarks ?? '',
   lines: d.lines.map((l) => ({ itemId: l.itemId, qty: String(Number(l.qty)), requiredDate: l.requiredDate?.slice(0, 10) ?? '', remarks: l.remarks ?? '' })),
 });
 
@@ -149,7 +149,7 @@ export function requisitionBody(f: RequisitionForm, rowVersion?: number) {
   const opt = (k: string, v: string) => (v.trim() ? { [k]: v.trim() } : {});
   return {
     docDate: f.docDate, ...opt('requiredDate', f.requiredDate), godownId: f.godownId || null, ...opt('department', f.department),
-    orderId: f.orderId || null, prodOrderId: f.prodOrderId || null, ...opt('jobCardNo', f.jobCardNo), ...opt('remarks', f.remarks),
+    orderId: f.orderId || null, prodOrderId: f.prodOrderId || null, ...opt('jobCardId', f.jobCardId), ...(f.jobCardId ? {} : opt('jobCardNo', f.jobCardNo)), ...opt('remarks', f.remarks),
     lines: f.lines.filter((l) => l.itemId && Number(l.qty) > 0).map((l) => ({ itemId: l.itemId, qty: Number(l.qty), ...opt('requiredDate', l.requiredDate), ...opt('remarks', l.remarks) })),
     ...(rowVersion !== undefined ? { rowVersion } : {}),
   };
@@ -157,7 +157,7 @@ export function requisitionBody(f: RequisitionForm, rowVersion?: number) {
 
 export function requisitionFormProblem(f: RequisitionForm): string | null {
   if (!f.lines.some((l) => l.itemId && Number(l.qty) > 0)) return 'Add at least one line with an item and a quantity';
-  if (!f.orderId && !f.prodOrderId && !f.jobCardNo.trim()) return 'Say what the material is for: a production order, an order or a job card';
+  if (!f.orderId && !f.prodOrderId && !f.jobCardId && !f.jobCardNo.trim()) return 'Say what the material is for: a production order, an order or a job card';
   return null;
 }
 

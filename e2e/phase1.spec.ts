@@ -712,6 +712,52 @@ test('Phase 3e: GRN to QC, accepted to stock, rejected to a memo', async ({ page
     await expect(page.getByText('DIM · Dimension out of tolerance')).toBeVisible();
     await page.goto('/quality/pending');
     await expect(page.getByRole('row').filter({ hasText: /Sample Impeller/ })).toHaveCount(0);
+  });
+});
+
+/**
+ * Phase 3f-1 step: requisition to issue. The admin asks Stores for 2 of the impellers QC accepted in 3e, against the
+ * production order of 2c, and sends the requisition to Stores; its Issue button makes a draft issue numbered from the
+ * ISP series, from the main godown, that links back. The admin submits it and the second user approves it, which posts
+ * the impellers out of usable stock and closes the requisition.
+ */
+test('Phase 3f-1: requisition to issue, posted out of stock', async ({ page }) => {
+  let issueUrl = '';
+  await test.step('the admin raises a requisition, sends it to Stores and issues from it', async () => {
+    await signIn(page, 'admin', process.env.UI_ADMIN_PASSWORD!);
+    await page.goto('/stores/requisitions/new');
+    await pick(page, '#godownId', 'MAIN');
+    await pick(page, '#prodOrderId', '/WK/PROD/');
+    await pick(page, '#item-0', 'Sample Impeller');
+    await page.locator('#qty-0').fill('2');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page).toHaveURL(/\/stores\/requisitions\/[0-9a-f-]{36}$/);
+    await page.getByRole('button', { name: 'Send to Stores' }).click();
+    await expect(page.getByText('Open', { exact: true }).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Issue', exact: true }).click();
+    const issueLink = page.getByRole('link', { name: new RegExp(`${process.env.UI_TENANT}/WK/ISP/\\d{5}/2627`) });
+    await expect(issueLink).toBeVisible();
+    await issueLink.click();
+    await expect(page).toHaveURL(/\/stores\/issues\/[0-9a-f-]{36}$/);
+    issueUrl = new URL(page.url()).pathname;
+    await expect(page.locator('#qty-0')).toHaveValue('2');
+    await page.getByRole('button', { name: 'Submit for approval' }).click();
+    await expect(page.getByText('Submitted', { exact: true }).first()).toBeVisible();
+  });
+
+  await test.step('the second user approves it: posted out of stock, the requisition closes', async () => {
+    await signIn(page, 'checker', process.env.UI_CHECKER_PASSWORD!);
+    await page.goto(issueUrl);
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await expect(page.getByText('Posted', { exact: true }).first()).toBeVisible();
+    await page.getByRole('link', { name: new RegExp(`${process.env.UI_TENANT}/WK/REQ/`) }).click();
+    await expect(page.getByText('Closed', { exact: true }).first()).toBeVisible();
+    await page.goto('/stores/stock-statement?usableOnly=true');
+    await expect(page.getByRole('row').filter({ hasText: /Sample Impeller/ }).first()).toContainText('1');
+  });
+});
+
+/**
  * Phase 4a step: the invoices issued in 2d-1 and 2d-2 were posted on issue and left open bills of the customer, so
  * Receivables lists it. Accounts (here the admin) enters a receipt from it into the BANK ledger (the Ledger Mapping's
  * bank ledger), allocated oldest first, and submits it; the second user approves it, which numbers it from the RCT
