@@ -80,6 +80,7 @@ model Branch {
   payments        Payment[]
   notes           Note[]
   openingBalances OpeningBalance[]
+  tdsChallans     TdsChallan[]
 
   @@unique([tenantId, code])
   @@index([stateId])
@@ -592,6 +593,7 @@ model Ledger {
   mapOpeningSuspense LedgerMapping[]      @relation("MapOpeningSuspense")
   payments           Payment[]            @relation("PaymentLedger")
   openingLines       OpeningBalanceLine[]
+  vendorBillLines    VendorBillLine[]
 
   @@unique([tenantId, code])
   @@index([tenantId, approvalStatus])
@@ -1824,8 +1826,11 @@ model GspCredential {
 model EinvoiceLog {
   id             String    @id @default(uuid()) @db.Uuid
   tenantId       String    @map("tenant_id") @db.Uuid
-  invoiceId      String    @map("invoice_id") @db.Uuid
-  invoice        Invoice   @relation(fields: [invoiceId], references: [id])
+  // Exactly one of invoice and note (check): a sales invoice's IRN, or a credit note's (4c-1).
+  invoiceId      String?   @map("invoice_id") @db.Uuid
+  invoice        Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  noteId         String?   @map("note_id") @db.Uuid
+  note           Note?     @relation(fields: [noteId], references: [id], onDelete: Restrict)
   operation      String // EINVOICE_OPERATIONS (check constraint)
   provider       String
   status         String    @default("QUEUED") // EINVOICE_JOB_STATUSES (check constraint)
@@ -1853,6 +1858,7 @@ model EinvoiceLog {
 
   @@index([tenantId, status])
   @@index([invoiceId])
+  @@index([noteId])
   @@map("int_einvoice_log")
 }
 
@@ -3763,6 +3769,8 @@ model VendorBill {
   po              PurchaseOrder?   @relation(fields: [poId], references: [id])
   grnId           String?          @map("grn_id") @db.Uuid
   grn             Grn?             @relation(fields: [grnId], references: [id])
+  /// GOODS: any line is a GRN line; EXPENSE: expense or service lines only, no GRN (VENDOR_BILL_KINDS, check).
+  kind            String           @default("GOODS")
   /// The vendor's invoice number and date; unique per vendor and year among bills not cancelled (bill_no_key).
   billNo          String           @map("bill_no")
   billNoKey       String           @map("bill_no_key")
@@ -3828,14 +3836,19 @@ model VendorBillLine {
   billId          String             @map("bill_id") @db.Uuid
   bill            VendorBill         @relation(fields: [billId], references: [id], onDelete: Cascade)
   seq             Int
-  grnLineId       String             @map("grn_line_id") @db.Uuid
-  grnLine         GrnLine            @relation(fields: [grnLineId], references: [id], onDelete: Restrict)
+  /// GRN: a GRN line (item, three-way match); EXPENSE: an expense head (ledger) with a description, no item (check).
+  kind            String             @default("GRN")
+  grnLineId       String?            @map("grn_line_id") @db.Uuid
+  grnLine         GrnLine?           @relation(fields: [grnLineId], references: [id], onDelete: Restrict)
   poLineId        String?            @map("po_line_id") @db.Uuid
   poLine          PurchaseOrderLine? @relation(fields: [poLineId], references: [id], onDelete: Restrict)
-  itemId          String             @map("item_id") @db.Uuid
-  item            Item               @relation(fields: [itemId], references: [id])
-  uomId           String             @map("uom_id") @db.Uuid
-  uom             Uom                @relation(fields: [uomId], references: [id])
+  itemId          String?            @map("item_id") @db.Uuid
+  item            Item?              @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  uomId           String?            @map("uom_id") @db.Uuid
+  uom             Uom?               @relation(fields: [uomId], references: [id], onDelete: Restrict)
+  ledgerId        String?            @map("ledger_id") @db.Uuid
+  ledger          Ledger?            @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
+  description     String?
   hsnId           String?            @map("hsn_id") @db.Uuid
   hsn             Hsn?               @relation(fields: [hsnId], references: [id])
   qty             Decimal            @db.Decimal(18, 4)
@@ -3867,6 +3880,7 @@ model VendorBillLine {
   @@index([itemId])
   @@index([uomId])
   @@index([hsnId])
+  @@index([ledgerId])
   @@map("acc_vendor_bill_line")
 }
 
@@ -3968,6 +3982,15 @@ model Note {
   authAt         DateTime?       @map("auth_at")
   voucherId      String?         @unique @map("voucher_id") @db.Uuid
   voucher        AccVoucher?     @relation(fields: [voucherId], references: [id])
+  /// E-invoice of a credit note (4c-1): copied from int_einvoice_log when the GSP job succeeds (EINVOICE_STATUSES, check).
+  einvoiceStatus String          @default("NOT_REQUIRED") @map("einvoice_status")
+  irn            String?
+  irnAt          DateTime?       @map("irn_at")
+  ackNo          String?         @map("ack_no")
+  ackDate        DateTime?       @map("ack_date")
+  signedQr       String?         @map("signed_qr")
+  irnCancelledAt DateTime?       @map("irn_cancelled_at")
+  einvoiceLogs   EinvoiceLog[]
   lines          NoteLine[]
   allocations    Allocation[]
   rejectionMemos RejectionMemo[]
@@ -3981,6 +4004,7 @@ model Note {
   @@unique([tenantId, branchId, voucherTypeId, docNo])
   @@index([tenantId, branchId, fyCode, status])
   @@index([tenantId, sourceType, sourceId])
+  @@index([tenantId, einvoiceStatus])
   @@index([branchId])
   @@index([voucherTypeId])
   @@index([partyId])
@@ -4095,4 +4119,41 @@ model OpeningBalanceLine {
   @@index([ledgerId])
   @@index([partyId])
   @@map("acc_opening_balance_line")
+}
+
+// ---------------------------------------------------------------- Phase 4c-1: TDS challans
+
+/// A TDS challan as paid to the government (4c-1): the section and the deduction period it pays, the challan serial
+/// number and date, the bank branch's BSR code, the date paid and the amounts. Entered by hand (acc.tds_challan),
+/// audited, rowVersion; deactivated with a reason, never deleted. The TDS return matches deductions to it.
+model TdsChallan {
+  id             String   @id @default(uuid()) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  branchId       String   @map("branch_id") @db.Uuid
+  branch         Branch   @relation(fields: [branchId], references: [id])
+  fyCode         String   @map("fy_code")
+  sectionCode    String   @map("section_code")
+  periodFrom     DateTime @map("period_from") @db.Date
+  periodTo       DateTime @map("period_to") @db.Date
+  challanNo      String   @map("challan_no")
+  challanDate    DateTime @map("challan_date") @db.Date
+  bsrCode        String   @map("bsr_code")
+  paidOn         DateTime @map("paid_on") @db.Date
+  tdsAmount      Decimal  @map("tds_amount") @db.Decimal(18, 2)
+  interest       Decimal  @default(0) @db.Decimal(18, 2)
+  fee            Decimal  @default(0) @db.Decimal(18, 2)
+  total          Decimal  @db.Decimal(18, 2)
+  remarks        String?
+  inactiveReason String?  @map("inactive_reason")
+  enteredBy      String?  @map("entered_by") @db.Uuid
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  createdBy      String?  @map("created_by") @db.Uuid
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?  @map("updated_by") @db.Uuid
+  rowVersion     Int      @default(1) @map("row_version")
+
+  @@index([tenantId, branchId, fyCode, sectionCode])
+  @@index([branchId])
+  @@map("acc_tds_challan")
 }

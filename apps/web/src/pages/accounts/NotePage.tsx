@@ -5,15 +5,16 @@ import { accDocActionRefusal, NOTE_KINDS, NOTE_REASONS, NoteKind, NoteReason } f
 import { api, errorText, qs } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { can } from '@/lib/permissions';
-import { formatDate, formatINR } from '@/lib/format';
-import type { AccRef, Invoice, Note, NoteSource, NoteSourceDetail, VendorBill } from '@/lib/types';
+import { formatDate, formatDateTime, formatINR } from '@/lib/format';
+import type { AccRef, EinvoiceJob, Invoice, Note, NoteApplicable, NoteSource, NoteSourceDetail, VendorBill } from '@/lib/types';
 import { SaveError } from '@/components/form';
 import { RefSelect } from '@/components/RefSelect';
 import { Alert, Button, Card, Field, Input, Loading, PageHeader, Select, Textarea } from '@/components/ui';
 import { Info } from '../production/productionUi';
-import { amountOf } from './accountsForm';
+import { AllocationDraft, allocationLines, amountOf } from './accountsForm';
 import { AccActions, AccStatusBadge, PostingsTable } from './accountsUi';
-import { emptyNoteForm, formFromNote, noteBasic, noteBody, NoteForm, NoteFormLine, noteLinesFromSource, noteProblem } from './payablesForm';
+import { canRetryNoteEinvoice, emptyNoteForm, formFromNote, noteApplyProblem, noteBasic, noteBody, NoteForm, NoteFormLine, noteLinesFromSource, noteProblem } from './payablesForm';
+import { EinvoiceBadge } from '../dispatch/dispatchUi';
 import { GridCard, Td } from './payablesUi';
 
 const PATH = '/accounts/notes';
@@ -27,7 +28,7 @@ function useSourceLabels(kind: NoteKind, sourceId: string) {
     queryKey: ['note-source-labels', kind, sourceId],
     queryFn: async () => {
       const lines = kind === 'DEBIT' ? (await api<VendorBill>(`/accounts/vendor-bills/${sourceId}`)).lines : (await api<Invoice>(`/dispatch/invoices/${sourceId}`)).lines;
-      return Object.fromEntries(lines.map((l) => [l.id, `${l.item.code} · ${l.item.name}`])) as Record<string, string>;
+      return Object.fromEntries(lines.map((l) => [l.id, l.item ? `${l.item.code} · ${l.item.name}` : ''])) as Record<string, string>;
     },
     enabled: allowed && !!sourceId,
     staleTime: 60_000,
@@ -48,7 +49,11 @@ export default function NotePage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const doc = useQuery({ queryKey: ['note', id], queryFn: () => api<Note>(`${PATH}/${id}`), enabled: !isNew });
+  // While a credit note's IRN job runs in the background, the record refreshes itself every few seconds.
+  const doc = useQuery({
+    queryKey: ['note', id], queryFn: () => api<Note>(`${PATH}/${id}`), enabled: !isNew,
+    refetchInterval: (q) => (['PENDING', 'CANCEL_PENDING'].includes(q.state.data?.einvoiceStatus ?? '') ? 3000 : false),
+  });
   const d = doc.data;
   const editable = isNew ? can(user, 'acc.note.create') : !!d && can(user, 'acc.note.edit') && !accDocActionRefusal('Note', d.status, 'edit');
   const [form, setForm] = useState<NoteForm>(emptyNoteForm());
@@ -89,7 +94,7 @@ export default function NotePage() {
     <>
       <PageHeader title={isNew ? 'New debit or credit note' : `${NOTE_KINDS[d!.kind]} ${d!.docNo ?? '(not posted yet)'}`}
         description={d ? `${d.party.name} · against ${d.sourceNo ?? '—'} · ${formatINR(d.total)}` : 'A debit note against a posted vendor bill, or a credit note against an issued sales invoice'}
-        actions={d && <AccStatusBadge status={d.status} />} />
+        actions={d && <div className="flex gap-2"><AccStatusBadge status={d.status} />{d.einvoiceStatus !== 'NOT_REQUIRED' && <EinvoiceBadge status={d.einvoiceStatus} />}</div>} />
       {d && <AccActions<Note> path={PATH} resource="acc.note" label="Note" d={d} onDone={done} />}
       {editable && (
         <form className="max-w-6xl space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
@@ -178,6 +183,8 @@ export default function NotePage() {
         </form>
       )}
       {d && <Record d={d} />}
+      {d && <ApplyLeftover d={d} onDone={done} />}
+      {d && d.kind === 'CREDIT' && d.einvoiceStatus !== 'NOT_REQUIRED' && can(user, 'acc.note_einvoice.view') && <NoteEinvoice d={d} onDone={done} />}
     </>
   );
 }
@@ -209,11 +216,22 @@ function Record({ d }: { d: Note }) {
         {d.reason && <Info label={d.status === 'CN' ? 'Cancelled because' : 'Rejected because'}>{d.reason}</Info>}
         {d.remarks && <Info label="Remarks">{d.remarks}</Info>}
       </Card>
+      {!!d.allocations?.length && (
+        <GridCard title="Settled by this note" head={['Bill or invoice', 'Amount', 'Status']}>
+          {d.allocations.map((a) => (
+            <tr key={a.id} className="border-t border-border">
+              <Td mono>{a.openItem.docNo ?? '—'}</Td>
+              <Td right>{formatINR(a.amount)}</Td>
+              <Td>{a.status === 'ACTIVE' ? 'Settled' : a.status === 'RELEASED' ? 'Released' : 'Planned'}</Td>
+            </tr>
+          ))}
+        </GridCard>
+      )}
       <GridCard title="Lines" head={['#', 'Item', 'Qty', 'Rate', 'Amount', 'GST %', 'Tax', 'Rejection memo', 'Remarks']}>
         {d.lines.map((l) => (
           <tr key={l.id} className="border-t border-border">
             <Td>{l.seq}</Td>
-            <Td>{l.item.code} <span className="text-xs text-muted-foreground">{l.item.name} · {l.uom.code}</span></Td>
+            <Td>{l.item?.code} <span className="text-xs text-muted-foreground">{l.item?.name} · {l.uom?.code}</span></Td>
             <Td right>{amountOf(l.qty)}</Td>
             <Td right>{formatINR(l.rate)}</Td>
             <Td right>{formatINR(l.amount)}</Td>
@@ -226,5 +244,96 @@ function Record({ d }: { d: Note }) {
       </GridCard>
       <PostingsTable postings={d.postings} />
     </div>
+  );
+}
+
+/**
+ * 4c-1: a posted note's unadjusted amount (its bill or invoice was already settled) applied to other open bills
+ * (debit note) or invoices (credit note) of the same party, on the page: amounts typed per bill, or oldest first.
+ */
+function ApplyLeftover({ d, onDone }: { d: Note; onDone: (r: Note) => void }) {
+  const { user } = useAuth();
+  const left = amountOf(d.unadjusted);
+  const show = d.status === 'AU' && left > 0 && can(user, 'acc.note.edit');
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<AllocationDraft>({});
+  const bills = useQuery({ queryKey: ['note', d.id, 'applicable', d.rowVersion], queryFn: () => api<NoteApplicable>(`${PATH}/${d.id}/applicable`), enabled: show && open });
+  useEffect(() => { if (bills.data) setDraft(Object.fromEntries(bills.data.suggested.map((s) => [s.openItemId, String(s.amount)]))); }, [bills.data]);
+  const items = bills.data?.items ?? [];
+  const problem = noteApplyProblem(left, draft, items);
+  const apply = useMutation({
+    mutationFn: () => api<Note>(`${PATH}/${d.id}/apply`, { method: 'POST', json: { rowVersion: d.rowVersion, allocations: allocationLines(draft) } }),
+    onSuccess: (r) => { setOpen(false); onDone(r); },
+  });
+  if (!show) return null;
+  const what = d.kind === 'DEBIT' ? 'bills' : 'invoices';
+  return (
+    <Card className="mt-4 max-w-6xl space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-sm font-semibold">Unadjusted {formatINR(d.unadjusted)}</h2>
+        {!open && <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>Apply to other {what}</Button>}
+        <span className="text-xs text-muted-foreground">Settles other open {what} of {d.party.name} in this branch; cancelling the note releases them.</span>
+      </div>
+      {open && (
+        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); apply.mutate(); }}>
+          {bills.isLoading ? <Loading /> : !items.length ? <p className="text-sm text-muted-foreground">No open {what} of this party in the branch.</p> : (
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs uppercase tracking-wide text-muted-foreground">
+                <tr><th className="px-2 py-1">Number</th><th className="px-2 py-1">Date</th><th className="px-2 py-1">Due</th><th className="px-2 py-1 text-right">Outstanding</th><th className="px-2 py-1">Apply (₹)</th></tr>
+              </thead>
+              <tbody>
+                {items.map((b) => (
+                  <tr key={b.id} className="border-t border-border">
+                    <Td mono>{b.docNo ?? '—'}</Td><Td>{formatDate(b.docDate)}</Td><Td>{formatDate(b.dueDate)}</Td><Td right>{formatINR(b.outstanding)}</Td>
+                    <td className="px-2 py-1"><Input aria-label={`Apply to ${b.docNo ?? 'bill'}`} className="w-32 text-right" type="number" min={0} step="0.01" value={draft[b.id] ?? ''} onChange={(e) => setDraft((x) => ({ ...x, [b.id]: e.target.value }))} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {problem && <p className="text-sm text-muted-foreground">{problem}.</p>}
+          <SaveError error={apply.error ?? bills.error} />
+          <div className="flex gap-2">
+            <Button type="submit" size="sm" disabled={apply.isPending || !!problem}>{apply.isPending ? 'Applying…' : 'Apply'}</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>Back</Button>
+          </div>
+        </form>
+      )}
+    </Card>
+  );
+}
+
+/** 4c-1: a credit note's e-invoice: the IRN and acknowledgement once the background GSP job is done, its jobs, and Retry for a failed job. */
+function NoteEinvoice({ d, onDone }: { d: Note; onDone: (r: Note) => void }) {
+  const { user } = useAuth();
+  const jobs = useQuery({ queryKey: ['note', d.id, 'einvoice', d.einvoiceStatus], queryFn: () => api<EinvoiceJob[]>(`${PATH}/${d.id}/einvoice`) });
+  const retry = useMutation({ mutationFn: () => api<Note>(`${PATH}/${d.id}/einvoice/retry`, { method: 'POST', json: { rowVersion: d.rowVersion } }), onSuccess: onDone });
+  return (
+    <Card className="mt-4 max-w-6xl space-y-3" aria-label="E-invoice">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-sm font-semibold">E-invoice (credit note)</h2>
+        <EinvoiceBadge status={d.einvoiceStatus} />
+        {canRetryNoteEinvoice(user, d.status, d.einvoiceStatus) && <Button size="sm" disabled={retry.isPending} onClick={() => retry.mutate()}>{retry.isPending ? 'Queuing…' : 'Retry'}</Button>}
+      </div>
+      <div className="grid gap-3 text-sm sm:grid-cols-3">
+        <Info label="IRN"><span className="break-all font-mono text-xs" data-testid="irn">{d.irn ?? '—'}</span></Info>
+        <Info label="Ack no">{d.ackNo ? `${d.ackNo}${d.ackDate ? `, ${formatDateTime(d.ackDate)}` : ''}` : '—'}</Info>
+        <Info label="IRN cancelled">{d.irnCancelledAt ? formatDateTime(d.irnCancelledAt) : '—'}</Info>
+      </div>
+      <SaveError error={retry.error} />
+      {!!jobs.data?.length && (
+        <table className="w-full text-xs">
+          <thead className="text-left uppercase tracking-wide text-muted-foreground"><tr><th className="py-1">Job</th><th>Provider</th><th>Status</th><th>Attempts</th><th>Queued</th><th>Error</th></tr></thead>
+          <tbody>
+            {jobs.data.map((j) => (
+              <tr key={j.id} className="border-t border-border">
+                <td className="py-1">{j.operation === 'GENERATE' ? 'Generate IRN' : 'Cancel IRN'}</td><td>{j.provider}</td><td>{j.status}</td>
+                <td>{j.attempts} of {j.maxAttempts}</td><td>{formatDateTime(j.createdAt)}</td><td className="text-danger">{j.error ?? ''}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Card>
   );
 }
