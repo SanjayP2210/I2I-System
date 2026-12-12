@@ -42,6 +42,11 @@ export interface Party extends MasterApprovalFields {
   /** Sales scope: the marketing user who owns the party. */
   marketingUserId?: string | null;
   marketingUser?: { id: string; fullName: string } | null;
+  /** 4b: credit limit (null: none) and the TDS section of a vendor's bills; the party's own ledger. */
+  creditLimit?: string | null;
+  tdsSectionId?: string | null;
+  tdsSection?: { id: string; code: string; name: string; ratePct: string | number } | null;
+  ledger?: { id: string; code: string; name: string } | null;
 }
 
 export interface Item extends MasterApprovalFields {
@@ -265,6 +270,8 @@ export interface InvoiceClearanceRow {
   payment?: { required: string; covered: string; coveredAt: string | null; wouldPassBy: ClearancePaymentBasisCode | null };
   /** The basis the release recorded (null when overridden or released before 4a). */
   paymentBasis?: ClearancePaymentBasisCode | null;
+  /** 4b: a credit client's overdue bills, what it owes, its limit and what the order adds (null otherwise). */
+  credit?: CreditPositionView | null;
   order: {
     id: string; docNo: string; docDate: string; deliveryDate: string | null; status: Order['status']; orderType: string; creditDays: number; advancePct: string;
     grandTotal: string; confirmedAmount: string | null; clearedAt: string | null; paymentStatus: PaymentStatusCode; paymentStatusAt: string | null;
@@ -414,11 +421,120 @@ export interface LedgerViewPage extends Page<LedgerViewRow> {
 export const MAPPING_LEDGERS = [
   ['salesLedgerId', 'salesLedger', 'Sales'], ['cgstLedgerId', 'cgstLedger', 'CGST output'], ['sgstLedgerId', 'sgstLedger', 'SGST output'],
   ['igstLedgerId', 'igstLedger', 'IGST output'], ['roundOffLedgerId', 'roundOffLedger', 'Round off'], ['receivableLedgerId', 'receivableLedger', 'Receivable control (debtors)'],
+  // 4b: purchase posting, payables, TDS and opening balances.
+  ['purchaseLedgerId', 'purchaseLedger', 'Purchase'], ['cgstInLedgerId', 'cgstInLedger', 'CGST input'], ['sgstInLedgerId', 'sgstInLedger', 'SGST input'],
+  ['igstInLedgerId', 'igstInLedger', 'IGST input'], ['payableLedgerId', 'payableLedger', 'Payable control (creditors)'], ['tdsPayableLedgerId', 'tdsPayableLedger', 'TDS payable'],
+  ['openingSuspenseLedgerId', 'openingSuspenseLedger', 'Opening balance suspense'],
 ] as const;
 export type MappingLedgerKey = (typeof MAPPING_LEDGERS)[number][0];
 export type LedgerMapping = { [K in MappingLedgerKey]: string | null } & {
   rowVersion: number; bankLedgerIds: string[]; cashLedgerIds: string[]; lockedUntil: string | null;
   bankLedgers: AccRef[]; cashLedgers: AccRef[];
   salesLedger?: AccRef | null; cgstLedger?: AccRef | null; sgstLedger?: AccRef | null; igstLedger?: AccRef | null; roundOffLedger?: AccRef | null; receivableLedger?: AccRef | null;
+  purchaseLedger?: AccRef | null; cgstInLedger?: AccRef | null; sgstInLedger?: AccRef | null; igstInLedger?: AccRef | null; payableLedger?: AccRef | null;
+  tdsPayableLedger?: AccRef | null; openingSuspenseLedger?: AccRef | null;
 };
 export interface PostPendingResult { posted: number; failed: { docNo: string | null; reason: string }[] }
+
+// ---------------------------------------------------------------- payables (Phase 4b)
+
+export type MatchStatusCode = 'MATCHED' | 'MISMATCH' | 'OVERRIDDEN';
+export type MatchLineStatusCode = 'OK' | 'QTY' | 'RATE' | 'QTY_RATE';
+export interface DocRef { id: string; docNo: string | null }
+
+export interface VendorBillRow {
+  id: string; docNo: string | null; docDate: string; status: AccDocStatusCode; rowVersion: number;
+  vendor: AccRef; po: DocRef | null; grn: DocRef | null; billNo: string; billDate: string; dueDate: string;
+  matchStatus: MatchStatusCode; billTotal: string; tdsAmount: string; netPayable: string;
+}
+/** Rates (rate, netRate, poRate, maxRate, amounts) are absent for a role that hides purchase_rate. */
+export interface VendorBillLine {
+  id: string; seq: number; grnLineId: string; itemId: string; item: { code: string; name: string }; uom: { code: string }; hsn: { code: string } | null;
+  grnNo: string | null; poNo: string | null; qty: string; rate?: string; discPct: string; netRate?: string; amount?: string;
+  taxCategory: string; gstRate: string; cgstAmount?: string; sgstAmount?: string; igstAmount?: string;
+  acceptedQty: string; billedElsewhere: string; poRate?: string | null; matchStatus: MatchLineStatusCode; maxQty: number; maxRate?: number; matchReasons: string[]; remarks: string | null;
+}
+export interface BillSettlement { id: string; kind: 'PAYMENT' | 'NOTE'; docId: string; docNo: string | null; docDate: string; amount: string }
+export interface VendorBill extends VendorBillRow {
+  vendorId: string; poId: string | null; grnId: string | null; intraState: boolean;
+  basic: string; taxableTotal: string; nonTaxableTotal: string; cgstTotal: string; sgstTotal: string; igstTotal: string; taxTotal: string; roundOff: string;
+  tdsSectionId: string | null; tdsSection: AccRef | null; tdsRatePct: string; tdsOnBasic: boolean; tdsBase: string;
+  overrideReason: string | null; overrideByName: string | null; remarks: string | null; reason: string | null;
+  enteredByName: string | null; authByName: string | null; tolerance: { qtyPct: number; ratePct: number };
+  lines: VendorBillLine[]; postings: Posting[];
+  openItem: { id: string; amount: string; settledAmount: string; outstanding: string; status: string; dueDate: string; settlements: BillSettlement[] } | null;
+}
+export interface BillableLine {
+  grnLineId: string; grnId: string; grnNo: string | null; grnDate: string; poId: string | null; poNo: string | null;
+  itemId: string; itemCode: string; itemName: string; uom: string; receivedQty: string | number; acceptedQty: string | number; billedQty: number; toBill: number;
+  poRate?: number | null; grnRate?: number;
+}
+
+export interface PaymentRow {
+  id: string; docNo: string | null; docDate: string; status: AccDocStatusCode; rowVersion: number; mode: string | null;
+  party: AccRef; ledger: AccRef; tdsSection: { id: string; code: string } | null;
+  amount: string; tdsAmount: string; netAmount: string; allocatedAmount: string; advance: string;
+  /** Absent for a role that hides bank_details. */
+  bankDetails?: BankDetails & { printName: string | null };
+}
+export interface PaymentAllocation {
+  id: string; openItemId: string; amount: string; status: 'PLANNED' | 'ACTIVE' | 'RELEASED';
+  openItem: { id: string; docType: string; docId: string; docNo: string | null; docDate: string; dueDate: string; amount: string; settledAmount: string; status: string };
+}
+export interface Payment extends PaymentRow {
+  partyId: string; ledgerId: string; tdsSectionId: string | null; tdsRatePct: string; voucherId: string | null; remarks: string | null; reason: string | null;
+  enteredByName: string | null; authByName: string | null; allocations: PaymentAllocation[]; postings: Posting[];
+}
+export interface PayableOpenBill { id: string; docType: string; docId: string; docNo: string | null; billNo: string | null; docDate: string; dueDate: string; amount: string; settledAmount: string; outstanding: string }
+export interface PayableOpenItems { items: PayableOpenBill[]; suggestion: { openItemId: string; amount: number }[]; advance: number; partyAdvance: string }
+
+export type NoteKindCode = 'DEBIT' | 'CREDIT';
+export interface NoteRow {
+  id: string; kind: NoteKindCode; docNo: string | null; docDate: string; status: AccDocStatusCode; rowVersion: number;
+  party: AccRef; sourceType: string; sourceId: string; sourceNo: string | null; noteReason: string;
+  basic: string; taxTotal: string; total: string; adjustedAmount: string;
+}
+export interface NoteLine {
+  id: string; seq: number; sourceLineId: string; item: { code: string; name: string }; uom: { code: string }; hsn: { code: string } | null;
+  rejectionMemoId: string | null; rejectionMemo: { id: string; docNo: string | null; qty: string } | null;
+  qty: string; rate: string; amount: string; taxCategory: string; gstRate: string; cgstAmount: string; sgstAmount: string; igstAmount: string; remarks: string | null;
+}
+export interface Note extends NoteRow {
+  partyId: string; intraState: boolean; cgstTotal: string; sgstTotal: string; igstTotal: string; unadjusted: string;
+  refNo: string | null; refDate: string | null; remarks: string | null; reason: string | null; enteredByName: string | null; authByName: string | null;
+  lines: NoteLine[]; postings: Posting[];
+}
+export interface NoteSource { id: string; docNo: string | null; ref: string | null; docDate: string; partyId: string; partyName: string; total: number; noted: number; room: number }
+export interface NoteSourceLine {
+  id: string; itemId: string; qty: number; rate: number; gstRate: number; taxCategory: string; noted: number; room: number;
+  rejectionMemos: { id: string; docNo: string | null; qty: string | number }[];
+}
+export interface NoteSourceDetail { id: string; docNo: string | null; partyId: string; total: number; lines: NoteSourceLine[] }
+
+export interface OpeningRow { id: string; docNo: string | null; docDate: string; status: AccDocStatusCode; rowVersion: number; totalDebit: string; totalCredit: string; suspense: string; lineCount: number; remarks: string | null }
+export interface OpeningLine {
+  id: string; seq: number; ledgerId: string; ledger: AccRef & { group: string }; partyId: string | null; party: (AccRef & { type: string }) | null;
+  refNo: string | null; refDate: string | null; dueDate: string | null; debit: string; credit: string; remarks: string | null;
+}
+export interface OpeningBalance extends OpeningRow {
+  locked: boolean; suspenseLedger: AccRef | null; lines: OpeningLine[]; reason: string | null; enteredByName: string | null; authByName: string | null;
+}
+
+export type TdsApprovalCode = 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED';
+export interface TdsSection {
+  id: string; code: string; name: string; ratePct: string; onBasic: boolean; effectiveFrom: string; effectiveTo: string | null;
+  approvalStatus: TdsApprovalCode; rejectReason: string | null; enteredBy: string | null; isActive: boolean; rowVersion: number;
+}
+
+export interface SettlementRow {
+  openItemId: string; partyName: string; docType: string; docId: string; docNo: string | null; billNo: string | null; docDate: string; dueDate: string;
+  amount: number; paid: number; noted: number; outstanding: number; status: string; settledBy: string | null; lastSettledOn: string | null;
+}
+export interface SettlementPage extends Page<SettlementRow> { summary: { amount: number; paid: number; noted: number; outstanding: number } }
+export interface TdsReportRow {
+  docType: 'BILL' | 'PAYMENT'; docId: string; docNo: string | null; docDate: string; partyCode: string; partyName: string; pan: string | null;
+  sectionCode: string; ratePct: number; base: number; tds: number;
+}
+export interface TdsReportPage extends Page<TdsReportRow> { summary: { base: number; tds: number; bySection: { sectionCode: string; base: number; tds: number; count: number }[] } }
+/** 4b: a credit client's position at Invoice Clearance. */
+export interface CreditPositionView { overdueBills: number; overdue: number; outstanding: number; creditLimit: number | null; orderPending: number }

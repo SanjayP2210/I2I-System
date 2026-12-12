@@ -145,6 +145,13 @@ function PaymentMarker({ row: r, onDone }: { row: InvoiceClearanceRow; onDone: (
           {r.payment.coveredAt ? <span className="text-muted-foreground"> (covered {formatDateTime(r.payment.coveredAt)})</span> : null}
         </p>
       )}
+      {r.basis === 'CREDIT' && r.credit && (
+        <p role="status" aria-label="Credit position">
+          Credit client: <strong>{r.credit.overdueBills}</strong> overdue bill{r.credit.overdueBills === 1 ? '' : 's'} for <strong>{formatINR(r.credit.overdue)}</strong>;
+          owes <strong>{formatINR(r.credit.outstanding)}</strong>, this order adds <strong>{formatINR(r.credit.orderPending)}</strong>;
+          credit limit {r.credit.creditLimit === null ? <strong>none</strong> : <strong>{formatINR(r.credit.creditLimit)}</strong>}.
+        </p>
+      )}
       {r.releasedAt && !r.override && r.paymentBasis && <Info label="Payment basis at release">{BASIS_TEXT[r.paymentBasis]}</Info>}
       <div className="grid gap-3 sm:grid-cols-3">
         <Info label="Manual marker"><PaymentBadge status={o.paymentStatus} /></Info>

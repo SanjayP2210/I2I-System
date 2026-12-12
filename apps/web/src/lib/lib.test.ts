@@ -60,6 +60,8 @@ describe('navigation', () => {
       '/stores/issues', '/stores/issue-returns', '/stores/wip', '/stores/stock/valuation', '/stores/stock/ageing', '/stores/stock/non-moving', '/stores/stock/consumption', '/stores/stock/min-max']);
     expect(NAV.find((g) => g.label === 'Accounts')!.items.map((i) => i.path)).toEqual([
       '/accounts/receipts', '/accounts/journals', '/accounts/receivables', '/accounts/party-balance', '/accounts/ledger', '/accounts/ledger-mapping',
+      '/accounts/vendor-bills', '/accounts/vendor-payments', '/accounts/notes', '/accounts/opening-balances', '/accounts/tds-sections',
+      '/accounts/vendor-outstanding', '/accounts/payables-ageing', '/accounts/vendor-ledger', '/accounts/bill-settlement', '/accounts/tds-report',
       '/masters/ledgers', '/masters/currencies', '/masters/payment-terms',
     ]);
     expect(NAV.find((g) => g.label === 'Production')!.items.map((i) => i.path)).toEqual(['/production/boms', '/production/order-boms', '/production/orders', '/production/job-cards']);
@@ -126,6 +128,26 @@ describe('accounts pages in the sidebar (Phase 4a)', () => {
     expect(landingPath(cashier, '/accounts/ledger-mapping')).toBe('/');
     const reports = { permissions: ['acc.open_item.view'], hiddenFields: [] };
     expect(visibleNav(reports).flatMap((g) => g.items.map((i) => i.path))).toEqual(['/accounts/receivables', '/accounts/party-balance']);
+  });
+});
+
+describe('payables pages in the sidebar (Phase 4b)', () => {
+  it('each page behind its own right; Vendor Ledger is not the Ledger View; My work links land on the records', () => {
+    expect(navItemFor('/accounts/vendor-bills/abc')?.label).toBe('Vendor Bills');
+    expect(navItemFor('/accounts/vendor-payments/new')?.label).toBe('Vendor Payments');
+    expect(navItemFor('/accounts/notes/abc')?.label).toBe('Debit and Credit Notes');
+    expect(navItemFor('/accounts/opening-balances/abc')?.label).toBe('Opening Balances');
+    expect(navItemFor('/accounts/tds-sections/new')?.label).toBe('TDS Sections');
+    expect(navItemFor('/accounts/vendor-ledger')?.label).toBe('Vendor Ledger');
+    const payables = { permissions: ['acc.payable.view'], hiddenFields: [] };
+    expect(visibleNav(payables).flatMap((g) => g.items.map((i) => i.path))).toEqual([
+      '/accounts/vendor-outstanding', '/accounts/payables-ageing', '/accounts/vendor-ledger', '/accounts/bill-settlement', '/accounts/tds-report',
+    ]);
+    const clerk = { permissions: ['acc.vendor_bill.view', 'acc.payment.view'], hiddenFields: [] };
+    expect(landingPath(clerk, '/accounts/vendor-bills/abc')).toBe('/accounts/vendor-bills/abc');
+    expect(landingPath(clerk, '/accounts/vendor-payments/abc')).toBe('/accounts/vendor-payments/abc');
+    expect(landingPath(clerk, '/accounts/notes/abc')).toBe('/');
+    expect(searchNav(clerk, 'three way match').map((i) => i.path)).toEqual(['/accounts/vendor-bills']);
   });
 });
 
