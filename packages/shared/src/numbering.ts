@@ -40,6 +40,13 @@ export const DEFAULT_SERIES: Readonly<Record<string, string>> = {
   // Accounting vouchers (Phase 4a) run per branch: receipts and journals. A sales voucher takes the invoice's number.
   RCT: '{T}/{B}/RCT/{N:5}/{FY}',
   JV: '{T}/{B}/JV/{N:5}/{FY}',
+  // 4b: purchase bills, vendor payments, debit and credit notes and opening balances, per branch.
+  PB: '{T}/{B}/PB/{N:5}/{FY}',
+  PMT: '{T}/{B}/PMT/{N:5}/{FY}',
+  DN: '{T}/{B}/DN/{N:5}/{FY}',
+  CRN: '{T}/{B}/CRN/{N:5}/{FY}',
+  // OB is a legacy order status, never a series: opening balances use OPB.
+  OPB: '{T}/{B}/OPB/{N:5}/{FY}',
   // Each company sets these in Settings (01_DECISIONS #31). The defaults are neutral: no company code, and invoice
   // numbers stay within the 16 characters GST allows.
   INV: 'INV/{FY}/{N:4}',
@@ -56,7 +63,7 @@ export const SERIES_LABELS: Readonly<Record<string, string>> = {
   DC: 'Dispatch challan', SRT: 'Sales return', INV: 'Goods invoice', SINV: 'Service invoice', FOC: 'Free replacement invoice',
   RGP: 'Returnable gate pass', NGP: 'Non-returnable gate pass',
   OS: 'Opening stock', ISP: 'Issue for production', IR: 'Issue return', PR: 'Production return', AD: 'Stock journal', JC: 'Manufacturing job card',
-  RCT: 'Receipt', JV: 'Journal voucher',
+  RCT: 'Receipt', JV: 'Journal voucher', PB: 'Purchase bill', PMT: 'Vendor payment', DN: 'Debit note', CRN: 'Credit note', OPB: 'Opening balance',
 };
 
 /**

@@ -7,7 +7,7 @@ import { formatDate, formatINR } from '@/lib/format';
 import type { Posting } from '@/lib/types';
 import { SaveError } from '@/components/form';
 import { Badge, Button, Card, Field, Input } from '@/components/ui';
-import { ACC_ACT_LABEL, ACC_REASON_ACTS, AccAct, accActions } from './accountsForm';
+import { ACC_ACT_LABEL, ACC_REASON_ACTS, AccAct, accActions, AccResource } from './accountsForm';
 
 const TONE = { DR: 'neutral', SB: 'warning', AU: 'success', RJ: 'danger', CN: 'neutral' } as const;
 
@@ -16,7 +16,7 @@ export const AccStatusBadge = ({ status }: { status: AccDocStatus }) => <Badge t
 
 /** Submit, approve, reject and cancel by status and permission; reject and cancel ask for a reason (like the indent page). */
 export function AccActions<T>({ path, resource, label, d, onDone }: {
-  path: string; resource: 'acc.receipt' | 'acc.journal'; label: string; d: { id: string; status: AccDocStatus; rowVersion: number }; onDone: (r: T) => void;
+  path: string; resource: AccResource; label: string; d: { id: string; status: AccDocStatus; rowVersion: number }; onDone: (r: T) => void;
 }) {
   const { user } = useAuth();
   const [asking, setAsking] = useState<AccAct | null>(null);
@@ -35,7 +35,7 @@ export function AccActions<T>({ path, resource, label, d, onDone }: {
             onClick={() => (ACC_REASON_ACTS.includes(a) ? setAsking(a) : act.mutate(a))}>{ACC_ACT_LABEL[a]}</Button>
         ))}
         {d.status === 'SB' && <span className="text-xs text-muted-foreground">Waiting for approval; the person who submitted it cannot approve it.</span>}
-        {d.status === 'AU' && <span className="text-xs text-muted-foreground">Posted: cancelling it reverses its ledger rows.</span>}
+        {d.status === 'AU' && available.includes('cancel') && <span className="text-xs text-muted-foreground">Posted: cancelling it reverses its ledger rows.</span>}
       </div>
       {asking && (
         <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); act.mutate(asking); }}>

@@ -217,14 +217,17 @@ describe('Accounts: vouchers, open items, receipts and clearance (e2e)', () => {
     let item2: string;
 
     beforeAll(async () => {
-      // Credit client (30 days): released on credit terms, two invoices of 2360 due 30 days after their dates.
-      for (const date of ['2026-05-10', '2026-06-15']) {
+      // Credit client (30 days): released on credit terms, two invoices of 2360 due 30 days after their dates. Both are
+      // released before either is issued: since 4b an overdue bill stops the client's next release (CREDIT_OVERDUE).
+      const orders = [];
+      for (let k = 0; k < 2; k++) {
         const o = await confirmed(creditor, { docDate: '2026-04-15', poDate: '2026-04-10', creditDays: 30, paymentTermId: (await t.prisma.paymentTerm.findFirstOrThrow({ where: { tenantId: co.id, code: 'CR30' } })).id });
         await markReceived(o.id, 'CREDIT_OK');
         expect((await release(o.id)).status).toBe(200);
-        const inv = await issue(o.id, date);
-        if (date === '2026-05-10') inv1 = inv; else inv2 = inv;
+        orders.push(o);
       }
+      inv1 = await issue(orders[0].id, '2026-05-10');
+      inv2 = await issue(orders[1].id, '2026-06-15');
       item1 = (await openItemOf(inv1.id)).id;
       item2 = (await openItemOf(inv2.id)).id;
     });
@@ -271,6 +274,9 @@ describe('Accounts: vouchers, open items, receipts and clearance (e2e)', () => {
 
     it('a cancelled invoice is reversed: its allocations become advances again, the open item is cancelled', async () => {
       const inv = (await api(billing).get(`/dispatch/invoices/${inv2.id}`)).body;
+      // A whole-order invoice executes the order, and an executed order's invoice is reversed by a credit note; this
+      // test is about the reversal of a cancellable invoice, so the order is set back to part executed.
+      await t.prisma.order.update({ where: { id: inv.orderId }, data: { status: 'PE' } });
       const c = await api(admin).post(`/dispatch/invoices/${inv2.id}/cancel`, { rowVersion: inv.rowVersion, reason: 'Sample: billed in error' });
       expect(c.status).toBe(200);
       const item = await openItemOf(inv2.id);

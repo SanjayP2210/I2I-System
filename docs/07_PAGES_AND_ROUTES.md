@@ -110,11 +110,18 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 | Page | Route | Module | Role | Phase |
 |---|---|---|---|---|
-| Vendor Bill | /accounts/vendor-bills | AccountsModule | accounts | 4 |
-| Payment | /accounts/payments | AccountsModule | accounts | 4 |
+| Vendor Bill (built 4b) | /accounts/vendor-bills | AccountsModule | accounts | 4 |
+| Vendor Payment (built 4b; API /accounts/payments) | /accounts/vendor-payments | AccountsModule | accounts | 4 |
+| Opening Balances (built 4b) | /accounts/opening-balances | AccountsModule | accounts | 4 |
+| TDS Sections (built 4b) | /accounts/tds-sections | AccountsModule | accounts | 4 |
 | Receipt (built 4a) | /accounts/receipts | AccountsModule | accounts | 4 |
 | Journal (built 4a) | /accounts/journals | AccountsModule | accounts | 4 |
-| Debit and Credit Notes | /accounts/notes | AccountsModule | accounts | 4 |
+| Debit and Credit Notes (built 4b) | /accounts/notes | AccountsModule | accounts | 4 |
+| Vendor Outstanding (built 4b) | /accounts/vendor-outstanding | AccountsModule | accounts, owner | 4 |
+| Payables Ageing (built 4b) | /accounts/payables-ageing | AccountsModule | accounts, owner | 4 |
+| Vendor Ledger (built 4b) | /accounts/vendor-ledger | AccountsModule | accounts, owner | 4 |
+| Bill-wise Settlement (built 4b) | /accounts/bill-settlement | AccountsModule | accounts, owner | 4 |
+| TDS Report (built 4b) | /accounts/tds-report | AccountsModule | accounts, owner | 4 |
 | Ledger View (built 4a) | /accounts/ledger | AccountsModule | accounts | 4 |
 | Ledger Mapping (built 4a) | /accounts/ledger-mapping | AccountsModule | accounts | 4 |
 | Party Balance (built 4a) | /accounts/party-balance | AccountsModule | accounts, owner | 4 |
@@ -166,6 +173,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 
 ## What is built
+
+Phase 4b (built 2026-12-12, bills, payments, notes, opening balances; AccountsModule): Vendor Bills `/accounts/vendor-bills`, `/new`, `/:id` (list: number, date, vendor, vendor bill no, PO, GRN, match, totals, TDS, net payable; form: vendor, PO or GRN, vendor invoice no and date, lines pulled from what QC accepted and is not billed, TDS section, round-off; record: the three-way match per line, the payable open item and what settled it, postings; Admin override of a mismatch with a reason on the page), Vendor Payments `/accounts/vendor-payments`, `/new`, `/:id` (as Receipts: open bills oldest first, part payment, advance, TDS, cheque details and print name, allocate later, cancel with reason), Debit and Credit Notes `/accounts/notes`, `/new`, `/:id` (kind, the bill or invoice, its lines with room left, QC rejection memos on a debit note, tax, adjustment), Opening Balances `/accounts/opening-balances`, `/new`, `/:id` (ledger lines and open bills, running Dr, Cr and suspense; locked once approved), TDS Sections `/accounts/tds-sections`, `/new`, `/:id` (dated rates, approval, end a rate), reports Vendor Outstanding, Payables Ageing, Vendor Ledger, Bill-wise Settlement, TDS Report (filters, totals, export). Ledger Mapping, Settings (bill tolerances), Party Master (credit limit, TDS section) and Invoice Clearance (credit position) extended.
 
 Phase 3f-2 (built 2026-12-12, reports and close-out): Daily Inspection `/quality/daily-inspection` (number, date, shift, item, process or machine, job card or production order, inspector, quantity, result with failed count, auth by, status; filters status, result, subject, shift, dates; export), `/new?jobCardId=` and `/:id` (the form while draft or rejected: date, shift, what is inspected, job card or production order, inspector, quantity, remarks, parameter lines with specification, value measured, pass or fail, remarks; otherwise the record with Submit, Approve, Reject, Cancel). Stock reports `/stores/stock/valuation`, `/ageing`, `/non-moving`, `/consumption`, `/min-max` (filters godown, item, item group, as-on date or period, and each report's own; totals; export; rates hidden for roles that hide them; Min/Max raises a minimum-stock indent for the items below minimum). The job card shows failed inspections and has Issue Return All and New inspection; a scrap line of a production return names the material it came from.
 

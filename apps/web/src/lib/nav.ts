@@ -1,4 +1,4 @@
-import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale, PackageSearch, ClipboardPen, Gauge, HandHelping, ShoppingBag, Stamp, ListPlus, TableProperties, BadgeIndianRupee, DoorOpen, PackageCheck, Hourglass, Microscope, TimerReset, MessageSquareWarning, FileX2, BarChart3, Wallet, NotebookPen, CalendarClock, Landmark, BookText, Workflow, PackageMinus, Undo2, Wrench, Calculator, CalendarDays, PackageX, Flame, ArrowDownUp, SearchCheck, Construction } from 'lucide-react';
+import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale, PackageSearch, ClipboardPen, Gauge, HandHelping, ShoppingBag, Stamp, ListPlus, TableProperties, BadgeIndianRupee, DoorOpen, PackageCheck, Hourglass, Microscope, TimerReset, MessageSquareWarning, FileX2, BarChart3, Wallet, NotebookPen, CalendarClock, Landmark, BookText, Workflow, PackageMinus, Undo2, Wrench, Calculator, CalendarDays, PackageX, Flame, ArrowDownUp, SearchCheck, Construction, ReceiptIndianRupee, CreditCard, FileDiff, Vault, BadgePercent, Briefcase, FileClock, BookUser, ArrowRightLeft, TicketPercent } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
 /** One sidebar entry. `permission` is what the route needs (a list: any one of them); the sidebar, Ctrl+K and route guard all read it. */
@@ -116,7 +116,8 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    // 07 section G (Phase 4a): receipts, journals and the receivables reports; Ledger Master, Currency Master and Payment Terms belong to Accounts.
+    // 07 section G (Phase 4a): receipts, journals and the receivables reports; (Phase 4b) vendor bills, payments, notes, opening balances, TDS and the
+    // payables reports; Ledger Master, Currency Master and Payment Terms belong to Accounts.
     label: 'Accounts',
     items: [
       { label: 'Receipts', path: '/accounts/receipts', permission: 'acc.receipt.view', icon: Wallet, keywords: 'receipt rct payment received money customer allocate advance bank cash cheque neft' },
@@ -124,7 +125,17 @@ export const NAV: NavGroup[] = [
       { label: 'Receivables', path: '/accounts/receivables', permission: 'acc.open_item.view', icon: CalendarClock, keywords: 'receivables outstanding ageing overdue debtors open bills due' },
       { label: 'Party Balance', path: '/accounts/party-balance', permission: 'acc.open_item.view', icon: Landmark, keywords: 'party balance customer ledger dr cr advance' },
       { label: 'Ledger View', path: '/accounts/ledger', permission: 'acc.ledger_entry.view', icon: BookText, keywords: 'ledger view account statement running balance opening closing' },
-      { label: 'Ledger Mapping', path: '/accounts/ledger-mapping', permission: 'acc.ledger_mapping.view', icon: Workflow, keywords: 'ledger mapping sales gst round off bank cash lock books post pending' },
+      { label: 'Ledger Mapping', path: '/accounts/ledger-mapping', permission: 'acc.ledger_mapping.view', icon: Workflow, keywords: 'ledger mapping sales gst round off bank cash lock books post pending purchase input payable tds suspense' },
+      { label: 'Vendor Bills', path: '/accounts/vendor-bills', permission: 'acc.vendor_bill.view', icon: ReceiptIndianRupee, keywords: 'vendor bill purchase invoice pb supplier three way match grn po tds payable' },
+      { label: 'Vendor Payments', path: '/accounts/vendor-payments', permission: 'acc.payment.view', icon: CreditCard, keywords: 'vendor payment pmt pay supplier bank cash cheque neft advance allocate tds' },
+      { label: 'Debit and Credit Notes', path: '/accounts/notes', permission: 'acc.note.view', icon: FileDiff, keywords: 'debit note credit note dn crn return rejection short supply rate difference discount' },
+      { label: 'Opening Balances', path: '/accounts/opening-balances', permission: 'acc.opening_balance.view', icon: Vault, keywords: 'opening balance ob year start suspense open bills migration' },
+      { label: 'TDS Sections', path: '/accounts/tds-sections', permission: 'acc.tds_section.view', icon: BadgePercent, keywords: 'tds section rate 194c 194j tax deducted at source' },
+      { label: 'Vendor Outstanding', path: '/accounts/vendor-outstanding', permission: 'acc.payable.view', icon: Briefcase, keywords: 'vendor outstanding payables creditors owe overdue advance' },
+      { label: 'Payables Ageing', path: '/accounts/payables-ageing', permission: 'acc.payable.view', icon: FileClock, keywords: 'payables ageing aging buckets overdue days creditors' },
+      { label: 'Vendor Ledger', path: '/accounts/vendor-ledger', permission: 'acc.payable.view', icon: BookUser, keywords: 'vendor ledger supplier statement running balance' },
+      { label: 'Bill-wise Settlement', path: '/accounts/bill-settlement', permission: 'acc.payable.view', icon: ArrowRightLeft, keywords: 'bill wise settlement paid notes outstanding vendor' },
+      { label: 'TDS Report', path: '/accounts/tds-report', permission: 'acc.payable.view', icon: TicketPercent, keywords: 'tds report deducted section pan 26q return' },
       { label: 'Ledger Master', path: '/masters/ledgers', permission: 'mst.ledger.view', icon: BookOpen, keywords: 'account opening balance' },
       { label: 'Currency Master', path: '/masters/currencies', permission: 'mst.currency.view', icon: Coins, keywords: 'currency exchange rate inr usd' },
       { label: 'Payment Terms', path: '/masters/payment-terms', permission: 'mst.payment_term.view', icon: HandCoins, keywords: 'advance credit days terms' },

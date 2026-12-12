@@ -396,6 +396,8 @@ ALTER TABLE "sto_issue" ADD CONSTRAINT "sto_issue_maker_checker_check" CHECK ("a
 ALTER TABLE "sto_issue" ADD CONSTRAINT "sto_issue_totals_check" CHECK ("total_qty" >= 0 AND "total_value" >= 0);
 -- Only fresh stock is issued: QC hold and rejected stock never go to production.
 ALTER TABLE "sto_issue_line" ADD CONSTRAINT "sto_issue_line_stock_type_check" CHECK ("stock_type" = 'FRESH');
+-- 3b made this check with fewer columns: replaced here (a fresh database failed on the duplicate name).
+ALTER TABLE "sto_issue_line" DROP CONSTRAINT IF EXISTS "sto_issue_line_qty_check";
 ALTER TABLE "sto_issue_line" ADD CONSTRAINT "sto_issue_line_qty_check" CHECK ("qty" >= 0 AND "returned_qty" >= 0 AND "returned_qty" <= "qty" AND "rate" >= 0 AND "stock_qty" >= 0);
 ALTER TABLE "sto_issue_return" ADD CONSTRAINT "sto_issue_return_kind_check" CHECK ("kind" IN ('IR', 'PR'));
 ALTER TABLE "sto_issue_return" ADD CONSTRAINT "sto_issue_return_status_check" CHECK ("status" IN ('DR', 'SB', 'AU', 'RJ', 'CN'));

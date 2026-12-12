@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, MaxLength, Min, ValidateIf } from 'class-validator';
 import { Prisma } from '@prisma/client';
 import { TAX_CATEGORY_CODES, ITEM_SOURCES, LEDGER_GROUPS, MASTER_APPROVAL_STATUSES, MasterApprovalStatus, nextPartCode, PARTY_TYPES, partCodePrefix } from '@erp/shared';
 import { tenantSettings } from '../common/password';
@@ -30,6 +30,10 @@ class PartyDto {
   @IsOptional() @IsString() phone?: string;
   @IsOptional() @IsString() email?: string;
   @IsOptional() @IsUUID() paymentTermId?: string | null;
+  /** 4b: a credit client's credit limit (Invoice Clearance stops above it); null: no limit. */
+  @IsOptional() @ValidateIf((_o, v) => v !== null) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) creditLimit?: number | null;
+  /** 4b: the TDS section deducted on the vendor's bills (an approved row of TDS Sections); null: none. */
+  @IsOptional() @IsUUID() tdsSectionId?: string | null;
   /** The marketing user who owns the party (Sales scope). A Sales user's own parties default to themselves. */
   @IsOptional() @IsUUID() marketingUserId?: string | null;
   @IsOptional() @IsBoolean() isActive?: boolean;
@@ -74,6 +78,8 @@ class MasterListQuery extends ListQuery {
   @IsOptional() @IsIn(PARTY_TYPES) type?: string;
   /** Parties: 'true' lists customers only (CUSTOMER or BOTH), as receipts take (4a). */
   @IsOptional() @IsIn(['true', 'false']) customer?: string;
+  /** 4b: vendors only (VENDOR or BOTH): the vendor bill and payment party picker. */
+  @IsOptional() @IsIn(['true', 'false']) vendor?: string;
   /** Ledgers: ASSET, LIABILITY, INCOME or EXPENSE. */
   @IsOptional() @IsIn(LEDGER_GROUPS) group?: string;
 }
@@ -106,7 +112,7 @@ export class MastersService {
 
   /** Party filters, inside the user's Sales scope (05): only parties they or their reports market, when limited. */
   async partyWhere(u: AuthUser, q: MasterListQuery) {
-    return { tenantId: u.tenantId, ...partyScope(await scopeUserIds(this.prisma, u)), ...this.filters(q), ...(q.type ? { type: q.type } : q.customer === 'true' ? { type: { in: [...LEDGER_PARTY_TYPES] } } : {}), ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' as const } }, { code: { contains: q.q, mode: 'insensitive' as const } }, { gstin: { contains: q.q, mode: 'insensitive' as const } }] } : {}) };
+    return { tenantId: u.tenantId, ...partyScope(await scopeUserIds(this.prisma, u)), ...this.filters(q), ...(q.type ? { type: q.type } : q.customer === 'true' ? { type: { in: [...LEDGER_PARTY_TYPES] } } : q.vendor === 'true' ? { type: { in: ['VENDOR', 'BOTH'] } } : {}), ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' as const } }, { code: { contains: q.q, mode: 'insensitive' as const } }, { gstin: { contains: q.q, mode: 'insensitive' as const } }] } : {}) };
   }
 
   /** Rows for an export: the list's filters, no paging. */
@@ -154,6 +160,9 @@ export class MastersService {
       stateId = (await tx.state.findFirst({ where: { tenantId, gstStateCode: gstin.slice(0, 2) }, select: { id: true } }))?.id ?? null;
     }
     if (dto.paymentTermId && !(await tx.paymentTerm.count({ where: { id: dto.paymentTermId, tenantId } }))) throw new NotFoundException('Payment term not found');
+    if (dto.tdsSectionId && !(await tx.tdsSection.count({ where: { id: dto.tdsSectionId, tenantId, approvalStatus: 'APPROVED', isActive: true } }))) {
+      throw new BadRequestException({ code: 'MASTER_NOT_APPROVED', message: 'Choose an approved, active TDS section', fieldErrors: [{ field: 'tdsSectionId', message: 'Not approved' }] });
+    }
     return { ...dto, gstin, ...(stateId !== undefined ? { stateId } : {}) };
   }
 

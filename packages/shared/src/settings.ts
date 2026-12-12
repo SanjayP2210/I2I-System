@@ -29,6 +29,10 @@ export interface TenantSettings {
   invoiceRoundOff: boolean;
   /** GRN over-receipt tolerance: % above a PO line's quantity a GRN may receive in all (0 = none; Phase 3d). */
   grnOverReceiptPct: number;
+  /** Vendor bill three-way match (4b): % above the QC accepted quantity a bill may charge for (0 = none). */
+  billQtyTolerancePct: number;
+  /** Vendor bill three-way match (4b): % above the PO's net rate a bill's rate may be (0 = none). */
+  billRateTolerancePct: number;
 }
 
 export const DEFAULT_SETTINGS: TenantSettings = {
@@ -45,4 +49,6 @@ export const DEFAULT_SETTINGS: TenantSettings = {
   loginLockMinutes: 15,
   invoiceRoundOff: true,
   grnOverReceiptPct: 0,
+  billQtyTolerancePct: 0,
+  billRateTolerancePct: 0,
 };

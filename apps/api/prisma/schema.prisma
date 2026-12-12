@@ -76,6 +76,11 @@ model Branch {
   openItems     OpenItem[]
   receipts      Receipt[]
 
+  vendorBills     VendorBill[]
+  payments        Payment[]
+  notes           Note[]
+  openingBalances OpeningBalance[]
+
   @@unique([tenantId, code])
   @@index([stateId])
   @@index([godownDefaultId])
@@ -449,6 +454,15 @@ model Party {
   openItems       OpenItem[]
   receipts        Receipt[]
 
+  /// 4b: credit limit of a credit client (null: none) and the TDS section deducted on its bills.
+  creditLimit  Decimal?             @map("credit_limit") @db.Decimal(18, 2)
+  tdsSectionId String?              @map("tds_section_id") @db.Uuid
+  tdsSection   TdsSection?          @relation(fields: [tdsSectionId], references: [id])
+  vendorBills  VendorBill[]
+  payments     Payment[]
+  notes        Note[]
+  openingLines OpeningBalanceLine[]
+
   @@unique([tenantId, code])
   @@index([tenantId, name])
   @@index([cityId])
@@ -456,6 +470,7 @@ model Party {
   @@index([paymentTermId])
   @@index([marketingUserId])
   @@index([tenantId, approvalStatus])
+  @@index([tdsSectionId])
   @@map("mst_party")
 }
 
@@ -523,6 +538,9 @@ model Item {
   qcInwardLines     QcInwardLine[]
   rejectionMemos    RejectionMemo[]
 
+  vendorBillLines VendorBillLine[]
+  noteLines       NoteLine[]
+
   @@unique([tenantId, code])
   @@index([tenantId, name])
   @@index([uomId])
@@ -564,6 +582,16 @@ model Ledger {
   entries        LedgerEntry[]
   openItems      OpenItem[]
   receipts       Receipt[]        @relation("ReceiptLedger")
+
+  mapPurchase        LedgerMapping[]      @relation("MapPurchase")
+  mapCgstIn          LedgerMapping[]      @relation("MapCgstIn")
+  mapSgstIn          LedgerMapping[]      @relation("MapSgstIn")
+  mapIgstIn          LedgerMapping[]      @relation("MapIgstIn")
+  mapPayable         LedgerMapping[]      @relation("MapPayable")
+  mapTdsPayable      LedgerMapping[]      @relation("MapTdsPayable")
+  mapOpeningSuspense LedgerMapping[]      @relation("MapOpeningSuspense")
+  payments           Payment[]            @relation("PaymentLedger")
+  openingLines       OpeningBalanceLine[]
 
   @@unique([tenantId, code])
   @@index([tenantId, approvalStatus])
@@ -718,6 +746,9 @@ model Uom {
   grnLines         GrnLine[]
   qcInwardLines    QcInwardLine[]
 
+  vendorBillLines VendorBillLine[]
+  noteLines       NoteLine[]
+
   @@unique([tenantId, code])
   @@map("mst_uom")
 }
@@ -775,6 +806,9 @@ model Hsn {
   invoiceLines  InvoiceLine[]
   poLines       PurchaseOrderLine[]
   gatePassLines GatePassLine[]
+
+  vendorBillLines VendorBillLine[]
+  noteLines       NoteLine[]
 
   @@unique([tenantId, code])
   @@index([taxId])
@@ -1854,6 +1888,10 @@ model VoucherType {
   ledgerEntries LedgerEntry[]
   receipts      Receipt[]
 
+  vendorBills VendorBill[]
+  payments    Payment[]
+  notes       Note[]
+
   @@unique([tenantId, code])
   @@map("sys_voucher_type")
 }
@@ -2634,6 +2672,8 @@ model IssueLine {
   @@index([itemId])
   @@index([uomId])
   @@index([requisitionLineId])
+  @@index([jobCardLineId])
+  @@index([locationId])
   @@map("sto_issue_line")
 }
 
@@ -2748,6 +2788,8 @@ model PurchaseOrder {
   lines PurchaseOrderLine[]
   grns  Grn[]
 
+  vendorBills VendorBill[]
+
   @@unique([tenantId, branchId, docNo])
   @@index([tenantId, branchId, fyCode, status])
   @@index([branchId])
@@ -2803,6 +2845,8 @@ model PurchaseOrderLine {
   updatedAt      DateTime        @default(now()) @updatedAt @map("updated_at")
   updatedBy      String?         @map("updated_by") @db.Uuid
   rowVersion     Int             @default(1) @map("row_version")
+
+  vendorBillLines VendorBillLine[]
 
   @@unique([docId, seq])
   @@index([tenantId, itemId])
@@ -2979,6 +3023,8 @@ model Grn {
   lines     GrnLine[]
   qcInwards QcInward[]
 
+  vendorBills VendorBill[]
+
   @@unique([tenantId, branchId, docNo])
   @@index([tenantId, branchId, fyCode, status])
   @@index([branchId])
@@ -3033,6 +3079,8 @@ model GrnLine {
   updatedAt      DateTime           @default(now()) @updatedAt @map("updated_at")
   updatedBy      String?            @map("updated_by") @db.Uuid
   rowVersion     Int                @default(1) @map("row_version")
+
+  vendorBillLines VendorBillLine[]
 
   @@unique([docId, seq])
   @@index([tenantId, itemId])
@@ -3239,6 +3287,9 @@ model RejectionMemo {
 
   gatePasses GatePass[]
 
+  debitNote Note?      @relation(fields: [debitNoteId], references: [id], onDelete: SetNull)
+  noteLines NoteLine[]
+
   @@unique([tenantId, branchId, docNo])
   @@index([tenantId, branchId, fyCode, status])
   @@index([tenantId, vendorId, itemId])
@@ -3251,6 +3302,7 @@ model RejectionMemo {
   @@index([godownId])
   @@index([locationId])
   @@index([rejectionReasonId])
+  @@index([debitNoteId])
   @@map("qc_rejection_memo")
 }
 
@@ -3287,12 +3339,35 @@ model LedgerMapping {
   updatedBy          String?   @map("updated_by") @db.Uuid
   rowVersion         Int       @default(1) @map("row_version")
 
+  /// 4b: purchase, input GST, payable control, TDS payable and opening suspense ledgers.
+  purchaseLedgerId        String? @map("purchase_ledger_id") @db.Uuid
+  purchaseLedger          Ledger? @relation("MapPurchase", fields: [purchaseLedgerId], references: [id])
+  cgstInLedgerId          String? @map("cgst_in_ledger_id") @db.Uuid
+  cgstInLedger            Ledger? @relation("MapCgstIn", fields: [cgstInLedgerId], references: [id])
+  sgstInLedgerId          String? @map("sgst_in_ledger_id") @db.Uuid
+  sgstInLedger            Ledger? @relation("MapSgstIn", fields: [sgstInLedgerId], references: [id])
+  igstInLedgerId          String? @map("igst_in_ledger_id") @db.Uuid
+  igstInLedger            Ledger? @relation("MapIgstIn", fields: [igstInLedgerId], references: [id])
+  payableLedgerId         String? @map("payable_ledger_id") @db.Uuid
+  payableLedger           Ledger? @relation("MapPayable", fields: [payableLedgerId], references: [id])
+  tdsPayableLedgerId      String? @map("tds_payable_ledger_id") @db.Uuid
+  tdsPayableLedger        Ledger? @relation("MapTdsPayable", fields: [tdsPayableLedgerId], references: [id])
+  openingSuspenseLedgerId String? @map("opening_suspense_ledger_id") @db.Uuid
+  openingSuspenseLedger   Ledger? @relation("MapOpeningSuspense", fields: [openingSuspenseLedgerId], references: [id])
+
   @@index([salesLedgerId])
   @@index([cgstLedgerId])
   @@index([sgstLedgerId])
   @@index([igstLedgerId])
   @@index([roundOffLedgerId])
   @@index([receivableLedgerId])
+  @@index([purchaseLedgerId])
+  @@index([cgstInLedgerId])
+  @@index([sgstInLedgerId])
+  @@index([igstInLedgerId])
+  @@index([payableLedgerId])
+  @@index([tdsPayableLedgerId])
+  @@index([openingSuspenseLedgerId])
   @@map("acc_ledger_mapping")
 }
 
@@ -3335,6 +3410,11 @@ model AccVoucher {
   updatedAt     DateTime         @default(now()) @updatedAt @map("updated_at")
   updatedBy     String?          @map("updated_by") @db.Uuid
   rowVersion    Int              @default(1) @map("row_version")
+
+  vendorBill     VendorBill?
+  payment        Payment?
+  note           Note?
+  openingBalance OpeningBalance?
 
   @@unique([tenantId, branchId, voucherTypeId, fyCode, docNo])
   @@unique([tenantId, sourceType, sourceId])
@@ -3451,6 +3531,9 @@ model OpenItem {
   updatedBy     String?      @map("updated_by") @db.Uuid
   rowVersion    Int          @default(1) @map("row_version")
 
+  /// R: a customer owes us (invoice); P: we owe a vendor (vendor bill). Opening bills take the side of the party.
+  side String @default("R") // OPEN_ITEM_SIDES (check)
+
   @@unique([tenantId, docType, docId])
   @@index([tenantId, branchId, partyId, status])
   @@index([branchId])
@@ -3518,8 +3601,13 @@ model Receipt {
 model Allocation {
   id            String    @id @default(uuid()) @db.Uuid
   tenantId      String    @map("tenant_id") @db.Uuid
-  receiptId     String    @map("receipt_id") @db.Uuid
-  receipt       Receipt   @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  // Exactly one of receipt, payment and note (check).
+  receiptId     String?   @map("receipt_id") @db.Uuid
+  receipt       Receipt?  @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  paymentId     String?   @map("payment_id") @db.Uuid
+  payment       Payment?  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  noteId        String?   @map("note_id") @db.Uuid
+  note          Note?     @relation(fields: [noteId], references: [id], onDelete: Cascade)
   openItemId    String    @map("open_item_id") @db.Uuid
   openItem      OpenItem  @relation(fields: [openItemId], references: [id])
   amount        Decimal   @db.Decimal(18, 2)
@@ -3537,6 +3625,8 @@ model Allocation {
   rowVersion    Int       @default(1) @map("row_version")
 
   @@index([receiptId])
+  @@index([paymentId])
+  @@index([noteId])
   @@index([openItemId])
   @@index([tenantId, status])
   @@map("acc_allocation")
@@ -3620,4 +3710,389 @@ model QcInspectionLine {
 
   @@unique([docId, seq])
   @@map("qc_inspection_line")
+}
+
+// ---------------------------------------------------------------- Phase 4b: bills, payments, notes, opening balances, TDS
+
+/// TDS section and its rate in force for a period (12 Accounts 5.2 TDS): approved before use; a new rate is a new dated row.
+model TdsSection {
+  id             String       @id @default(uuid()) @db.Uuid
+  tenantId       String       @map("tenant_id") @db.Uuid
+  code           String // for example 194C (one code, many dated rows)
+  name           String
+  ratePct        Decimal      @map("rate_pct") @db.Decimal(5, 2)
+  /// TDS on the basic amount (before GST) by default; off: on the bill total.
+  onBasic        Boolean      @default(true) @map("on_basic")
+  effectiveFrom  DateTime     @map("effective_from") @db.Date
+  effectiveTo    DateTime?    @map("effective_to") @db.Date
+  approvalStatus String       @default("DRAFT") @map("approval_status") // MASTER_APPROVAL_STATUSES (check)
+  enteredBy      String?      @map("entered_by") @db.Uuid
+  approvedBy     String?      @map("approved_by") @db.Uuid
+  approvedAt     DateTime?    @map("approved_at")
+  rejectReason   String?      @map("reject_reason")
+  parties        Party[]
+  vendorBills    VendorBill[]
+  payments       Payment[]
+  isActive       Boolean      @default(true) @map("is_active")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  createdBy      String?      @map("created_by") @db.Uuid
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?      @map("updated_by") @db.Uuid
+  rowVersion     Int          @default(1) @map("row_version")
+
+  @@unique([tenantId, code, effectiveFrom])
+  @@index([tenantId, approvalStatus])
+  @@map("acc_tds_section")
+}
+
+/// Vendor bill (12 Accounts 5, FAS Purchase Entry): the vendor's invoice booked against GRN lines (of a PO or a GRN),
+/// three-way matched (PO, QC accepted quantity, bill); posts the purchase voucher and the payable open item.
+model VendorBill {
+  id              String           @id @default(uuid()) @db.Uuid
+  tenantId        String           @map("tenant_id") @db.Uuid
+  branchId        String           @map("branch_id") @db.Uuid
+  branch          Branch           @relation(fields: [branchId], references: [id])
+  fyCode          String           @map("fy_code")
+  voucherTypeId   String           @map("voucher_type_id") @db.Uuid
+  voucherType     VoucherType      @relation(fields: [voucherTypeId], references: [id])
+  docNo           String?          @map("doc_no") // PB series on posting
+  docDate         DateTime         @map("doc_date") @db.Date
+  vendorId        String           @map("vendor_id") @db.Uuid
+  vendor          Party            @relation(fields: [vendorId], references: [id])
+  poId            String?          @map("po_id") @db.Uuid
+  po              PurchaseOrder?   @relation(fields: [poId], references: [id])
+  grnId           String?          @map("grn_id") @db.Uuid
+  grn             Grn?             @relation(fields: [grnId], references: [id])
+  /// The vendor's invoice number and date; unique per vendor and year among bills not cancelled (bill_no_key).
+  billNo          String           @map("bill_no")
+  billNoKey       String           @map("bill_no_key")
+  billDate        DateTime         @map("bill_date") @db.Date
+  dueDate         DateTime         @map("due_date") @db.Date
+  intraState      Boolean          @default(true) @map("intra_state")
+  basic           Decimal          @default(0) @db.Decimal(18, 2)
+  taxableTotal    Decimal          @default(0) @map("taxable_total") @db.Decimal(18, 2)
+  nonTaxableTotal Decimal          @default(0) @map("non_taxable_total") @db.Decimal(18, 2)
+  cgstTotal       Decimal          @default(0) @map("cgst_total") @db.Decimal(18, 2)
+  sgstTotal       Decimal          @default(0) @map("sgst_total") @db.Decimal(18, 2)
+  igstTotal       Decimal          @default(0) @map("igst_total") @db.Decimal(18, 2)
+  taxTotal        Decimal          @default(0) @map("tax_total") @db.Decimal(18, 2)
+  roundOff        Decimal          @default(0) @map("round_off") @db.Decimal(18, 2)
+  billTotal       Decimal          @default(0) @map("bill_total") @db.Decimal(18, 2)
+  tdsSectionId    String?          @map("tds_section_id") @db.Uuid
+  tdsSection      TdsSection?      @relation(fields: [tdsSectionId], references: [id])
+  tdsRatePct      Decimal          @default(0) @map("tds_rate_pct") @db.Decimal(5, 2)
+  tdsOnBasic      Boolean          @default(true) @map("tds_on_basic")
+  tdsBase         Decimal          @default(0) @map("tds_base") @db.Decimal(18, 2)
+  tdsAmount       Decimal          @default(0) @map("tds_amount") @db.Decimal(18, 2)
+  netPayable      Decimal          @default(0) @map("net_payable") @db.Decimal(18, 2)
+  matchStatus     String           @default("MATCHED") @map("match_status") // MATCH_STATUSES (check)
+  overrideReason  String?          @map("override_reason")
+  overrideBy      String?          @map("override_by") @db.Uuid
+  overrideAt      DateTime?        @map("override_at")
+  remarks         String?
+  status          String           @default("DR") // ACC_DOC_STATUSES (check)
+  reason          String?
+  enteredBy       String?          @map("entered_by") @db.Uuid
+  submittedAt     DateTime?        @map("submitted_at")
+  approvalStep    Int?             @map("approval_step")
+  approverIds     String[]         @default([]) @map("approver_ids") @db.Uuid
+  authBy          String?          @map("auth_by") @db.Uuid
+  authAt          DateTime?        @map("auth_at")
+  cancelledBy     String?          @map("cancelled_by") @db.Uuid
+  cancelledAt     DateTime?        @map("cancelled_at")
+  voucherId       String?          @unique @map("voucher_id") @db.Uuid
+  voucher         AccVoucher?      @relation(fields: [voucherId], references: [id])
+  lines           VendorBillLine[]
+  isActive        Boolean          @default(true) @map("is_active")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  createdBy       String?          @map("created_by") @db.Uuid
+  updatedAt       DateTime         @default(now()) @updatedAt @map("updated_at")
+  updatedBy       String?          @map("updated_by") @db.Uuid
+  rowVersion      Int              @default(1) @map("row_version")
+
+  @@unique([tenantId, branchId, docNo])
+  @@index([tenantId, branchId, fyCode, status])
+  @@index([tenantId, vendorId, fyCode, billNoKey])
+  @@index([branchId])
+  @@index([voucherTypeId])
+  @@index([vendorId])
+  @@index([poId])
+  @@index([grnId])
+  @@index([tdsSectionId])
+  @@map("acc_vendor_bill")
+}
+
+model VendorBillLine {
+  id              String             @id @default(uuid()) @db.Uuid
+  tenantId        String             @map("tenant_id") @db.Uuid
+  billId          String             @map("bill_id") @db.Uuid
+  bill            VendorBill         @relation(fields: [billId], references: [id], onDelete: Cascade)
+  seq             Int
+  grnLineId       String             @map("grn_line_id") @db.Uuid
+  grnLine         GrnLine            @relation(fields: [grnLineId], references: [id], onDelete: Restrict)
+  poLineId        String?            @map("po_line_id") @db.Uuid
+  poLine          PurchaseOrderLine? @relation(fields: [poLineId], references: [id], onDelete: Restrict)
+  itemId          String             @map("item_id") @db.Uuid
+  item            Item               @relation(fields: [itemId], references: [id])
+  uomId           String             @map("uom_id") @db.Uuid
+  uom             Uom                @relation(fields: [uomId], references: [id])
+  hsnId           String?            @map("hsn_id") @db.Uuid
+  hsn             Hsn?               @relation(fields: [hsnId], references: [id])
+  qty             Decimal            @db.Decimal(18, 4)
+  rate            Decimal            @db.Decimal(18, 4) // hideable purchase_rate
+  discPct         Decimal            @default(0) @map("disc_pct") @db.Decimal(5, 2)
+  netRate         Decimal            @default(0) @map("net_rate") @db.Decimal(18, 4)
+  amount          Decimal            @default(0) @db.Decimal(18, 2)
+  taxCategory     String             @default("TAXABLE") @map("tax_category") // TAX_CATEGORIES (check)
+  gstRate         Decimal            @default(0) @map("gst_rate") @db.Decimal(5, 2)
+  cgstAmount      Decimal            @default(0) @map("cgst_amount") @db.Decimal(18, 2)
+  sgstAmount      Decimal            @default(0) @map("sgst_amount") @db.Decimal(18, 2)
+  igstAmount      Decimal            @default(0) @map("igst_amount") @db.Decimal(18, 2)
+  /// The match as saved: QC accepted quantity, what other bills held, the PO's net rate in INR, the result.
+  acceptedQty     Decimal            @default(0) @map("accepted_qty") @db.Decimal(18, 4)
+  billedElsewhere Decimal            @default(0) @map("billed_elsewhere") @db.Decimal(18, 4)
+  poRate          Decimal?           @map("po_rate") @db.Decimal(18, 4)
+  matchStatus     String             @default("OK") @map("match_status") // MATCH_LINE_STATUSES (check)
+  remarks         String?
+  isActive        Boolean            @default(true) @map("is_active")
+  createdAt       DateTime           @default(now()) @map("created_at")
+  createdBy       String?            @map("created_by") @db.Uuid
+  updatedAt       DateTime           @default(now()) @updatedAt @map("updated_at")
+  updatedBy       String?            @map("updated_by") @db.Uuid
+  rowVersion      Int                @default(1) @map("row_version")
+
+  @@unique([billId, seq])
+  @@index([grnLineId])
+  @@index([poLineId])
+  @@index([itemId])
+  @@index([uomId])
+  @@index([hsnId])
+  @@map("acc_vendor_bill_line")
+}
+
+/// Vendor payment (12 Accounts 3.2): money to a vendor from a bank or cash ledger, allocated to its open bills; the rest is an advance. TDS may be deducted on it.
+model Payment {
+  id              String       @id @default(uuid()) @db.Uuid
+  tenantId        String       @map("tenant_id") @db.Uuid
+  branchId        String       @map("branch_id") @db.Uuid
+  branch          Branch       @relation(fields: [branchId], references: [id])
+  fyCode          String       @map("fy_code")
+  voucherTypeId   String       @map("voucher_type_id") @db.Uuid
+  voucherType     VoucherType  @relation(fields: [voucherTypeId], references: [id])
+  docNo           String?      @map("doc_no") // PMT series on posting
+  docDate         DateTime     @map("doc_date") @db.Date
+  partyId         String       @map("party_id") @db.Uuid
+  party           Party        @relation(fields: [partyId], references: [id])
+  ledgerId        String       @map("ledger_id") @db.Uuid // bank or cash (credited)
+  ledger          Ledger       @relation("PaymentLedger", fields: [ledgerId], references: [id])
+  /// Gross amount settled on the vendor's account; net_amount leaves the bank; tds_amount goes to TDS payable.
+  amount          Decimal      @db.Decimal(18, 2)
+  tdsSectionId    String?      @map("tds_section_id") @db.Uuid
+  tdsSection      TdsSection?  @relation(fields: [tdsSectionId], references: [id])
+  tdsRatePct      Decimal      @default(0) @map("tds_rate_pct") @db.Decimal(5, 2)
+  tdsAmount       Decimal      @default(0) @map("tds_amount") @db.Decimal(18, 2)
+  netAmount       Decimal      @map("net_amount") @db.Decimal(18, 2)
+  allocatedAmount Decimal      @default(0) @map("allocated_amount") @db.Decimal(18, 2)
+  mode            String       @default("NEFT") // RECEIPT_MODES (check)
+  instrumentNo    String?      @map("instrument_no") // bank details: hideable as bank_details
+  instrumentDate  DateTime?    @map("instrument_date") @db.Date
+  bankName        String?      @map("bank_name")
+  printName       String?      @map("print_name") // the payee name printed on a cheque
+  remarks         String?
+  status          String       @default("DR") // ACC_DOC_STATUSES (check)
+  reason          String?
+  enteredBy       String?      @map("entered_by") @db.Uuid
+  submittedAt     DateTime?    @map("submitted_at")
+  approvalStep    Int?         @map("approval_step")
+  approverIds     String[]     @default([]) @map("approver_ids") @db.Uuid
+  authBy          String?      @map("auth_by") @db.Uuid
+  authAt          DateTime?    @map("auth_at")
+  voucherId       String?      @unique @map("voucher_id") @db.Uuid
+  voucher         AccVoucher?  @relation(fields: [voucherId], references: [id])
+  allocations     Allocation[]
+  isActive        Boolean      @default(true) @map("is_active")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  createdBy       String?      @map("created_by") @db.Uuid
+  updatedAt       DateTime     @default(now()) @updatedAt @map("updated_at")
+  updatedBy       String?      @map("updated_by") @db.Uuid
+  rowVersion      Int          @default(1) @map("row_version")
+
+  @@unique([tenantId, branchId, docNo])
+  @@index([tenantId, branchId, fyCode, status])
+  @@index([branchId])
+  @@index([voucherTypeId])
+  @@index([partyId])
+  @@index([ledgerId])
+  @@index([tdsSectionId])
+  @@map("acc_payment")
+}
+
+/// Debit note (against a vendor bill) or credit note (against a sales invoice) (12 Accounts 6): tax effect, posting and
+/// adjustment of the source's open item. A debit note may carry QC rejection memos of the bill's GRN lines.
+model Note {
+  id             String          @id @default(uuid()) @db.Uuid
+  tenantId       String          @map("tenant_id") @db.Uuid
+  branchId       String          @map("branch_id") @db.Uuid
+  branch         Branch          @relation(fields: [branchId], references: [id])
+  fyCode         String          @map("fy_code")
+  kind           String // NOTE_KINDS: DEBIT, CREDIT (check)
+  voucherTypeId  String          @map("voucher_type_id") @db.Uuid
+  voucherType    VoucherType     @relation(fields: [voucherTypeId], references: [id])
+  docNo          String?         @map("doc_no") // DN or CRN series on posting
+  docDate        DateTime        @map("doc_date") @db.Date
+  partyId        String          @map("party_id") @db.Uuid
+  party          Party           @relation(fields: [partyId], references: [id])
+  sourceType     String          @map("source_type") // acc.vendor_bill or dis.invoice
+  sourceId       String          @map("source_id") @db.Uuid
+  sourceNo       String?         @map("source_no")
+  noteReason     String          @default("OTHER") @map("note_reason") // NOTE_REASONS (check)
+  intraState     Boolean         @default(true) @map("intra_state")
+  basic          Decimal         @default(0) @db.Decimal(18, 2)
+  cgstTotal      Decimal         @default(0) @map("cgst_total") @db.Decimal(18, 2)
+  sgstTotal      Decimal         @default(0) @map("sgst_total") @db.Decimal(18, 2)
+  igstTotal      Decimal         @default(0) @map("igst_total") @db.Decimal(18, 2)
+  taxTotal       Decimal         @default(0) @map("tax_total") @db.Decimal(18, 2)
+  total          Decimal         @default(0) @db.Decimal(18, 2)
+  /// What settled the source's open item; the rest is unadjusted (the source was already settled).
+  adjustedAmount Decimal         @default(0) @map("adjusted_amount") @db.Decimal(18, 2)
+  refNo          String?         @map("ref_no")
+  refDate        DateTime?       @map("ref_date") @db.Date
+  remarks        String?
+  status         String          @default("DR") // ACC_DOC_STATUSES (check)
+  reason         String?
+  enteredBy      String?         @map("entered_by") @db.Uuid
+  submittedAt    DateTime?       @map("submitted_at")
+  approvalStep   Int?            @map("approval_step")
+  approverIds    String[]        @default([]) @map("approver_ids") @db.Uuid
+  authBy         String?         @map("auth_by") @db.Uuid
+  authAt         DateTime?       @map("auth_at")
+  voucherId      String?         @unique @map("voucher_id") @db.Uuid
+  voucher        AccVoucher?     @relation(fields: [voucherId], references: [id])
+  lines          NoteLine[]
+  allocations    Allocation[]
+  rejectionMemos RejectionMemo[]
+  isActive       Boolean         @default(true) @map("is_active")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  createdBy      String?         @map("created_by") @db.Uuid
+  updatedAt      DateTime        @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?         @map("updated_by") @db.Uuid
+  rowVersion     Int             @default(1) @map("row_version")
+
+  @@unique([tenantId, branchId, voucherTypeId, docNo])
+  @@index([tenantId, branchId, fyCode, status])
+  @@index([tenantId, sourceType, sourceId])
+  @@index([branchId])
+  @@index([voucherTypeId])
+  @@index([partyId])
+  @@map("acc_note")
+}
+
+model NoteLine {
+  id              String         @id @default(uuid()) @db.Uuid
+  tenantId        String         @map("tenant_id") @db.Uuid
+  noteId          String         @map("note_id") @db.Uuid
+  note            Note           @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  seq             Int
+  /// The bill or invoice line the note is about.
+  sourceLineId    String         @map("source_line_id") @db.Uuid
+  itemId          String         @map("item_id") @db.Uuid
+  item            Item           @relation(fields: [itemId], references: [id])
+  uomId           String         @map("uom_id") @db.Uuid
+  uom             Uom            @relation(fields: [uomId], references: [id])
+  hsnId           String?        @map("hsn_id") @db.Uuid
+  hsn             Hsn?           @relation(fields: [hsnId], references: [id])
+  rejectionMemoId String?        @map("rejection_memo_id") @db.Uuid
+  rejectionMemo   RejectionMemo? @relation(fields: [rejectionMemoId], references: [id], onDelete: Restrict)
+  qty             Decimal        @db.Decimal(18, 4)
+  rate            Decimal        @db.Decimal(18, 4)
+  amount          Decimal        @default(0) @db.Decimal(18, 2)
+  taxCategory     String         @default("TAXABLE") @map("tax_category")
+  gstRate         Decimal        @default(0) @map("gst_rate") @db.Decimal(5, 2)
+  cgstAmount      Decimal        @default(0) @map("cgst_amount") @db.Decimal(18, 2)
+  sgstAmount      Decimal        @default(0) @map("sgst_amount") @db.Decimal(18, 2)
+  igstAmount      Decimal        @default(0) @map("igst_amount") @db.Decimal(18, 2)
+  remarks         String?
+  isActive        Boolean        @default(true) @map("is_active")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  createdBy       String?        @map("created_by") @db.Uuid
+  updatedAt       DateTime       @default(now()) @updatedAt @map("updated_at")
+  updatedBy       String?        @map("updated_by") @db.Uuid
+  rowVersion      Int            @default(1) @map("row_version")
+
+  @@unique([noteId, seq])
+  @@index([sourceLineId])
+  @@index([itemId])
+  @@index([uomId])
+  @@index([hsnId])
+  @@index([rejectionMemoId])
+  @@map("acc_note_line")
+}
+
+/// Opening balances of a branch and year (12 Accounts 8.3): ledger balances and customers' and vendors' open bills,
+/// balanced against the opening suspense ledger, posted on the year's first day when approved, then locked.
+model OpeningBalance {
+  id           String               @id @default(uuid()) @db.Uuid
+  tenantId     String               @map("tenant_id") @db.Uuid
+  branchId     String               @map("branch_id") @db.Uuid
+  branch       Branch               @relation(fields: [branchId], references: [id])
+  fyCode       String               @map("fy_code")
+  docNo        String?              @map("doc_no") // OB series on approval
+  docDate      DateTime             @map("doc_date") @db.Date // the year's first day
+  totalDebit   Decimal              @default(0) @map("total_debit") @db.Decimal(18, 2)
+  totalCredit  Decimal              @default(0) @map("total_credit") @db.Decimal(18, 2)
+  /// Debits less credits of the lines: posted to the opening suspense ledger.
+  suspense     Decimal              @default(0) @db.Decimal(18, 2)
+  remarks      String?
+  status       String               @default("DR") // ACC_DOC_STATUSES (check)
+  reason       String?
+  enteredBy    String?              @map("entered_by") @db.Uuid
+  submittedAt  DateTime?            @map("submitted_at")
+  approvalStep Int?                 @map("approval_step")
+  approverIds  String[]             @default([]) @map("approver_ids") @db.Uuid
+  authBy       String?              @map("auth_by") @db.Uuid
+  authAt       DateTime?            @map("auth_at")
+  voucherId    String?              @unique @map("voucher_id") @db.Uuid
+  voucher      AccVoucher?          @relation(fields: [voucherId], references: [id])
+  lines        OpeningBalanceLine[]
+  isActive     Boolean              @default(true) @map("is_active")
+  createdAt    DateTime             @default(now()) @map("created_at")
+  createdBy    String?              @map("created_by") @db.Uuid
+  updatedAt    DateTime             @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?              @map("updated_by") @db.Uuid
+  rowVersion   Int                  @default(1) @map("row_version")
+
+  @@unique([tenantId, branchId, docNo])
+  @@index([tenantId, branchId, fyCode, status])
+  @@index([branchId])
+  @@map("acc_opening_balance")
+}
+
+model OpeningBalanceLine {
+  id         String         @id @default(uuid()) @db.Uuid
+  tenantId   String         @map("tenant_id") @db.Uuid
+  openingId  String         @map("opening_id") @db.Uuid
+  opening    OpeningBalance @relation(fields: [openingId], references: [id], onDelete: Cascade)
+  seq        Int
+  ledgerId   String         @map("ledger_id") @db.Uuid
+  ledger     Ledger         @relation(fields: [ledgerId], references: [id])
+  /// A customer's or vendor's open bill (an open item when approved): its number, date and due date.
+  partyId    String?        @map("party_id") @db.Uuid
+  party      Party?         @relation(fields: [partyId], references: [id])
+  refNo      String?        @map("ref_no")
+  refDate    DateTime?      @map("ref_date") @db.Date
+  dueDate    DateTime?      @map("due_date") @db.Date
+  debit      Decimal        @default(0) @db.Decimal(18, 2)
+  credit     Decimal        @default(0) @db.Decimal(18, 2)
+  remarks    String?
+  isActive   Boolean        @default(true) @map("is_active")
+  createdAt  DateTime       @default(now()) @map("created_at")
+  createdBy  String?        @map("created_by") @db.Uuid
+  updatedAt  DateTime       @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?        @map("updated_by") @db.Uuid
+  rowVersion Int            @default(1) @map("row_version")
+
+  @@unique([openingId, seq])
+  @@index([ledgerId])
+  @@index([partyId])
+  @@map("acc_opening_balance_line")
 }

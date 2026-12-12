@@ -1,7 +1,7 @@
 import { Controller, Get, Injectable } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
-import { ageInDays, BOM_DOC, CHALLAN_DOC, GATE_PASS_DOC, GRN_DOC, INDENT_DOC, INVOICE_DOC, ISSUE_DOC, ISSUE_RETURN_DOC, JOB_CARD_DOC, ORDER_DOC, PO_DOC, PROD_ORDER_DOC, QC_INWARD_DOC, REJECTION_MEMO_DOC, SALES_DOCS, VENDOR_PRICE_DOC, withRevision } from '@erp/shared';
+import { ageInDays, NOTE_DOC, NOTE_KINDS, NoteKind, OPENING_DOC, PAYMENT_DOC, VENDOR_BILL_DOC, BOM_DOC, CHALLAN_DOC, GATE_PASS_DOC, GRN_DOC, INDENT_DOC, INVOICE_DOC, ISSUE_DOC, ISSUE_RETURN_DOC, JOB_CARD_DOC, ORDER_DOC, PO_DOC, PROD_ORDER_DOC, QC_INWARD_DOC, REJECTION_MEMO_DOC, SALES_DOCS, VENDOR_PRICE_DOC, withRevision } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuthUser, CurrentUser } from '../common/auth';
 import { partyScope, scopeUserIds } from '../common/sales-scope';
@@ -278,7 +278,45 @@ export class MyWorkService {
         }));
       },
     };
-    return [...docs, orders, boms, prodOrders, jobCards, invoices, challans, indents, pos, gatePasses, grns, gams, memos, issues, issueReturns, ...masters, prices];
+    // 4b: accounts documents waiting for approval, in the user's branches.
+    const branchIn = (u: AuthUser) => ({ in: u.branches.map((b) => b.id) });
+    const vendorBills: Source = {
+      docType: VENDOR_BILL_DOC.docType, label: 'Vendor bills',
+      load: async (u) => (await this.prisma.vendorBill.findMany({
+        where: { tenantId: u.tenantId, status: 'SB', isActive: true, branchId: branchIn(u) }, include: { vendor: { select: { name: true } }, branch: { select: { code: true } } }, orderBy: { submittedAt: 'asc' }, take: 500,
+      })).map((r) => ({
+        id: r.id, number: r.billNo, party: r.vendor.name, branch: r.branch.code, amount: r.billTotal, since: r.submittedAt ?? r.updatedAt,
+        enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/accounts/vendor-bills/${r.id}`,
+      })),
+    };
+    const payments: Source = {
+      docType: PAYMENT_DOC.docType, label: 'Vendor payments',
+      load: async (u) => (await this.prisma.payment.findMany({
+        where: { tenantId: u.tenantId, status: 'SB', isActive: true, branchId: branchIn(u) }, include: { party: { select: { name: true } }, branch: { select: { code: true } } }, orderBy: { submittedAt: 'asc' }, take: 500,
+      })).map((r) => ({
+        id: r.id, number: r.docNo ?? 'Payment (not numbered yet)', party: r.party.name, branch: r.branch.code, amount: r.amount, since: r.submittedAt ?? r.updatedAt,
+        enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/accounts/vendor-payments/${r.id}`,
+      })),
+    };
+    const notes: Source = {
+      docType: NOTE_DOC.docType, label: 'Debit and credit notes',
+      load: async (u) => (await this.prisma.note.findMany({
+        where: { tenantId: u.tenantId, status: 'SB', isActive: true, branchId: branchIn(u) }, include: { party: { select: { name: true } }, branch: { select: { code: true } } }, orderBy: { submittedAt: 'asc' }, take: 500,
+      })).map((r) => ({
+        id: r.id, number: `${NOTE_KINDS[r.kind as NoteKind] ?? r.kind} against ${r.sourceNo ?? ''}`, party: r.party.name, branch: r.branch.code, amount: r.total, since: r.submittedAt ?? r.updatedAt,
+        enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/accounts/notes/${r.id}`,
+      })),
+    };
+    const openings: Source = {
+      docType: OPENING_DOC.docType, label: 'Opening balances',
+      load: async (u) => (await this.prisma.openingBalance.findMany({
+        where: { tenantId: u.tenantId, status: 'SB', isActive: true, branchId: branchIn(u) }, include: { branch: { select: { code: true } } }, orderBy: { submittedAt: 'asc' }, take: 500,
+      })).map((r) => ({
+        id: r.id, number: `Opening balances ${r.fyCode}`, party: null, branch: r.branch.code, amount: r.totalDebit, since: r.submittedAt ?? r.updatedAt,
+        enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/accounts/opening-balances/${r.id}`,
+      })),
+    };
+    return [...docs, orders, boms, prodOrders, jobCards, invoices, challans, indents, pos, gatePasses, grns, gams, memos, issues, issueReturns, vendorBills, payments, notes, openings, ...masters, prices];
   }
 
   async list(u: AuthUser): Promise<{ groups: MyWorkGroup[]; total: number }> {

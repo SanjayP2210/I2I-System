@@ -31,11 +31,14 @@ const schema = z.object({
   phone: z.string().trim(),
   email: z.string().trim().refine((v) => !v || z.email().safeParse(v).success, 'Enter a valid email'),
   isActive: z.boolean(),
+  /** 4b: what a credit client may owe; blank: no limit. */
+  creditLimit: z.string().trim().refine((v) => !v || (Number.isFinite(Number(v)) && Number(v) >= 0 && Math.round(Number(v) * 100) === Number(v) * 100), 'Give the limit in rupees and paise, zero or more'),
+  tdsSectionId: z.string().nullable(),
 });
 type FormIn = z.input<typeof schema>;
 type FormOut = z.output<typeof schema>;
 
-const empty: FormIn = { code: '', name: '', type: 'CUSTOMER', gstin: '', pan: '', cityId: null, stateId: null, paymentTermId: null, marketingUserId: null, phone: '', email: '', isActive: true };
+const empty: FormIn = { code: '', name: '', type: 'CUSTOMER', gstin: '', pan: '', cityId: null, stateId: null, paymentTermId: null, marketingUserId: null, phone: '', email: '', isActive: true, creditLimit: '', tdsSectionId: null };
 
 export default function PartyForm() {
   const { id = 'new' } = useParams();
@@ -52,13 +55,20 @@ export default function PartyForm() {
     values: p ? {
       code: p.code, name: p.name, type: p.type, gstin: p.gstin ?? '', pan: p.pan ?? '', cityId: p.cityId, stateId: p.stateId,
       paymentTermId: p.paymentTermId, marketingUserId: p.marketingUserId ?? null, phone: p.phone ?? '', email: p.email ?? '', isActive: p.isActive,
+      creditLimit: p.creditLimit === null || p.creditLimit === undefined ? '' : String(Number(p.creditLimit)), tdsSectionId: p.tdsSectionId ?? null,
     } : empty,
   });
 
   if (!isNew && record.isLoading) return <Loading />;
   if (record.error) return <Alert>Party not found.</Alert>;
 
-  const submit = handleSubmit((v) => save.mutate({ ...blankToNull(v), draft, ...(p ? { rowVersion: p.rowVersion } : {}) }));
+  /** The TDS section is sent only when the user may see TDS Sections (otherwise the field is hidden and kept as it is). */
+  const tdsVisible = can(user, 'acc.tds_section.view');
+  const submit = handleSubmit(({ creditLimit, tdsSectionId, ...v }) => save.mutate({
+    ...blankToNull(v), creditLimit: creditLimit ? Number(creditLimit) : null, ...(tdsVisible ? { tdsSectionId: tdsSectionId || null } : {}),
+    draft, ...(p ? { rowVersion: p.rowVersion } : {}),
+  }));
+  const today = new Date().toISOString().slice(0, 10);
 
   return (
     <>
@@ -87,6 +97,17 @@ export default function PartyForm() {
                 label={(t: { code: string; name: string }) => `${t.code}: ${t.name}`} current={p?.paymentTerm ?? null} />
             )} />
           </Field>
+          <Field label="Credit limit (₹)" htmlFor="creditLimit" error={errors.creditLimit?.message} hint="Invoice Clearance stops a credit client owing more than this with the order; blank: no limit">
+            <Input id="creditLimit" type="number" min={0} step="0.01" {...register('creditLimit')} />
+          </Field>
+          {tdsVisible && (
+            <Field label="TDS section" htmlFor="tdsSectionId" hint="Deducted on this vendor's bills unless the bill says otherwise">
+              <Controller control={control} name="tdsSectionId" render={({ field }) => (
+                <RefSelect id="tdsSectionId" endpoint="/accounts/tds-sections" filter={{ on: today }} value={field.value} onChange={field.onChange} allowEmpty emptyLabel="None"
+                  label={(t: { code: string; name: string; ratePct: string | number }) => `${t.code}: ${t.name} (${Number(t.ratePct)}%)`} current={p?.tdsSection ?? null} />
+              )} />
+            </Field>
+          )}
           <Field label="GSTIN" htmlFor="gstin" error={errors.gstin?.message}><Input id="gstin" className="font-mono uppercase" maxLength={15} {...register('gstin')} /></Field>
           <Field label="PAN" htmlFor="pan" error={errors.pan?.message}><Input id="pan" className="font-mono uppercase" maxLength={10} {...register('pan')} /></Field>
           <Field label="State" htmlFor="stateId" hint="Taken from the city, or from the GSTIN, when left empty">

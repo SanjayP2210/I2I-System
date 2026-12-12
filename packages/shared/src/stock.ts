@@ -53,6 +53,12 @@ export const STANDARD_VOUCHER_TYPES: readonly StandardVoucherType[] = [
   { code: 'SV', name: 'Sales voucher', seriesCode: null, docType: 'dis.invoice', stockEffect: '0' },
   { code: 'RCT', name: 'Receipt', seriesCode: 'RCT', docType: 'acc.receipt', stockEffect: '0' },
   { code: 'JV', name: 'Journal', seriesCode: 'JV', docType: 'acc.journal', stockEffect: '0' },
+  // 4b: the stock moved with the GRN and QC, so a bill, payment or note has no stock effect.
+  { code: 'PB', name: 'Purchase bill', seriesCode: 'PB', docType: 'acc.vendor_bill', stockEffect: '0' },
+  { code: 'PMT', name: 'Vendor payment', seriesCode: 'PMT', docType: 'acc.payment', stockEffect: '0' },
+  { code: 'DN', name: 'Debit note', seriesCode: 'DN', docType: 'acc.note', stockEffect: '0' },
+  { code: 'CRN', name: 'Credit note', seriesCode: 'CRN', docType: 'acc.note', stockEffect: '0' },
+  { code: 'OPB', name: 'Opening balance', seriesCode: 'OPB', docType: 'acc.opening_balance', stockEffect: '0' },
 ];
 
 /** Voucher type codes the built documents post through. */
