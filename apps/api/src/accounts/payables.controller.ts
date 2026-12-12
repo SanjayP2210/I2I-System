@@ -3,13 +3,15 @@ import { ApiTags } from '@nestjs/swagger';
 import { NoteKind } from '@erp/shared';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, Context, CurrentUser, RequirePerm, WorkContext } from '../common/auth';
-import { exportList } from '../common/list-tools';
+import { exportList, exportSheets } from '../common/list-tools';
+import { RowVersionDto } from '../dispatch/dispatch.dto';
 import { AccActDto, AllocateDto, OpenItemsQuery } from './accounts.dto';
 import {
   BillableQuery, EndTdsSectionDto, NoteDto, NoteListQuery, NoteSourcesQuery, OpeningDto, OpeningListQuery, PayablesQuery, PaymentDto, PaymentListQuery, SettlementQuery, TdsReportQuery,
-  TdsSectionDto, TdsSectionListQuery, UpdateNoteDto, UpdateOpeningDto, UpdatePaymentDto, UpdateTdsSectionDto, UpdateVendorBillDto, VendorBillDto, VendorBillListQuery, VendorLedgerQuery,
+  TdsChallanDto, TdsChallanListQuery, TdsReturnQuery, TdsSectionDto, TdsSectionListQuery, UpdateNoteDto, UpdateTdsChallanDto, UpdateOpeningDto, UpdatePaymentDto, UpdateTdsSectionDto, UpdateVendorBillDto, VendorBillDto, VendorBillListQuery, VendorLedgerQuery,
 } from './payables.dto';
 import { TdsService } from './tds.service';
+import { TdsChallanService } from './tds-challan.service';
 import { VendorBillService } from './vendor-bill.service';
 import { PaymentService } from './payment.service';
 import { NoteService } from './note.service';
@@ -105,6 +107,44 @@ export class NotesController {
   @Post(':id/approve') @HttpCode(200) @RequirePerm('acc.note.approve') approve(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: AccActDto) { return this.svc.act(u, ctx, id, 'approve', d); }
   @Post(':id/reject') @HttpCode(200) @RequirePerm('acc.note.approve') reject(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: AccActDto) { return this.svc.act(u, ctx, id, 'reject', d); }
   @Post(':id/cancel') @HttpCode(200) @RequirePerm('acc.note.cancel') cancel(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: AccActDto) { return this.svc.act(u, ctx, id, 'cancel', d); }
+  /** The party's open bills (debit note) or invoices (credit note) the note's unadjusted amount may settle, with the default (oldest first). */
+  @Get(':id/applicable') @RequirePerm('acc.note.view') applicable(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string) { return this.svc.applicable(u, ctx, id); }
+  /** Applies a posted note's unadjusted amount to other open bills or invoices of the party (left out: oldest first). */
+  @Post(':id/apply') @HttpCode(200) @RequirePerm('acc.note.edit') apply(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: AllocateDto) { return this.svc.apply(u, ctx, id, d); }
+  /** A credit note's e-invoice jobs, newest first. */
+  @Get(':id/einvoice') @RequirePerm('acc.note_einvoice.view') einvoice(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string) { return this.svc.einvoiceJobs(u, ctx, id); }
+  /** Retries a failed IRN job of a credit note (rowVersion of the note). */
+  @Post(':id/einvoice/retry') @HttpCode(200) @RequirePerm('acc.note_einvoice.create')
+  einvoiceRetry(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: RowVersionDto) { return this.svc.einvoiceRetry(u, ctx, id, d.rowVersion); }
+}
+
+@ApiTags('accounts')
+@Controller('accounts/tds-challans')
+export class TdsChallansController {
+  constructor(private svc: TdsChallanService, private audit: AuditService) {}
+  @Get('export') @RequirePerm('acc.tds_challan.export')
+  export(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: TdsChallanListQuery) {
+    return exportList(this.audit, u, 'tds-challans', this.svc.exportColumns, (take) => this.svc.exportRows(u, ctx, q, take), q);
+  }
+  @Get() @RequirePerm('acc.tds_challan.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: TdsChallanListQuery) { return this.svc.list(u, ctx, q); }
+  @Get(':id') @RequirePerm('acc.tds_challan.view') get(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string) { return this.svc.get(u, ctx, id); }
+  @Post() @RequirePerm('acc.tds_challan.create') create(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Body() d: TdsChallanDto) { return this.svc.create(u, ctx, d); }
+  @Put(':id') @RequirePerm('acc.tds_challan.edit') update(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: UpdateTdsChallanDto) { return this.svc.update(u, ctx, id, d); }
+  /** Deactivates a challan entered by mistake, with a reason. */
+  @Post(':id/deactivate') @HttpCode(200) @RequirePerm('acc.tds_challan.edit') deactivate(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: AccActDto) { return this.svc.deactivate(u, ctx, id, d); }
+}
+
+@ApiTags('accounts')
+@Controller('accounts/tds-return')
+export class TdsReturnController {
+  constructor(private svc: TdsChallanService, private audit: AuditService) {}
+  /** Section-wise deductions with their challan, the challans and the section summary (?from, ?to: default the working year; ?sectionCode). */
+  @Get() @RequirePerm('acc.tds_return.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: TdsReturnQuery) { return this.svc.tdsReturnList(u, ctx, q); }
+  /** The return as one workbook: Deductions, Challans and Summary sheets. */
+  @Get('export') @RequirePerm('acc.tds_return.export')
+  async export(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: TdsReturnQuery) {
+    return exportSheets(this.audit, u, 'tds-return', await this.svc.tdsReturnSheets(u, ctx, q), q);
+  }
 }
 
 @ApiTags('accounts')

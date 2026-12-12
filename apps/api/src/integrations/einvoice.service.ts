@@ -1,24 +1,31 @@
 import { BadRequestException, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
-  EINVOICE_DOC, EinvoiceOperation, EinvoiceStatus, einvoiceRequired, einvoiceRetryOperation, einvoiceRetryRefusal, gspSettingsOf, GspSettings, irnCancelRefusal, jobAfterFailure, round,
+  EINVOICE_DOC, EinvoiceOperation, EinvoiceStatus, einvoiceRequired, einvoiceRetryOperation, einvoiceRetryRefusal, gspSettingsOf, GspSettings, irnCancelRefusal, jobAfterFailure, NOTE_EINVOICE_DOC,
+  NoteKind, noteEinvoiceRequired, round,
 } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser } from '../common/auth';
 import { assertVersionMatched, versionBump } from '../common/versioning';
-import { EinvoicePayload, gspAdapterFor, GspError, safeError } from './gsp.adapter';
+import { EinvoicePayload, gspAdapterFor, GspError, IrnResult, safeError } from './gsp.adapter';
 import { GspCredentialService } from './gsp-credentials';
 import { JobOutcome, JobQueue } from './job-queue';
+import { creditNotePayload, einvoiceDate } from './note-einvoice';
 import { SecretBoxError } from './secret-box';
 
 type Tx = Prisma.TransactionClient;
+type Db = Tx | PrismaService;
 const fail = (code: string, message: string) => new BadRequestException({ code, message });
 const n = (v: unknown) => Number(v ?? 0);
-const ymdIn = (d: Date) => d.toISOString().slice(0, 10).split('-').reverse().join('/'); // dd/mm/yyyy, as the e-invoice schema wants
 
 /** Queued in a transaction; handed to the queue after the commit (dispatch). */
 export interface QueuedJob { logId: string; maxAttempts: number }
+
+/** What a job is for: a sales invoice, or a credit note (4c-1). */
+type Target = { kind: 'invoice' | 'note'; id: string };
+/** The e-invoice state of a target, as the job needs it. */
+interface TargetDoc { status: string; einvoiceStatus: string; irn: string | null; reason: string | null; ewayNo: string | null }
 
 /**
  * E-invoice and e-way bill through the company's GSP (01 #10, 04 IntegrationsModule). Issuing an invoice queues a
@@ -28,6 +35,8 @@ export interface QueuedJob { logId: string; maxAttempts: number }
  * the queue), then copies the IRN, acknowledgement, signed QR and e-way bill to the invoice, or marks it FAILED. A
  * failed invoice stays issued and usable and shows in the pending-IRN list until a user retries it. Cancelling an
  * issued invoice with an IRN queues a CANCEL job (within the GST portal's window). Every outcome is audited.
+ * 4c-1: a posted credit note of a registered customer gets its IRN the same way (document type CRN, the invoice it
+ * reduces as the preceding document), with the same jobs, retries, cancel window and audit.
  */
 @Injectable()
 export class EinvoiceService implements OnModuleInit {
@@ -38,27 +47,86 @@ export class EinvoiceService implements OnModuleInit {
     this.queue.start('einvoice', (logId, attempt) => this.process(logId, attempt));
   }
 
-  async gsp(db: Tx | PrismaService, tenantId: string): Promise<GspSettings> {
+  async gsp(db: Db, tenantId: string): Promise<GspSettings> {
     const t = await db.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { settings: true } });
     return gspSettingsOf((t.settings as { gsp?: Partial<GspSettings> } | null)?.gsp);
   }
 
-  /** Creates the job row and sets the invoice's e-invoice status, inside the caller's transaction. */
-  private async enqueueInTx(tx: Tx, u: AuthUser, invoiceId: string, operation: EinvoiceOperation, gsp: GspSettings): Promise<QueuedJob> {
+  // ---------------------------------------------------------------- targets
+
+  private entity(t: Target) { return t.kind === 'invoice' ? EINVOICE_DOC.docType : NOTE_EINVOICE_DOC.docType; }
+
+  private async doc(db: Db, tenantId: string, t: Target): Promise<TargetDoc> {
+    if (t.kind === 'invoice') {
+      const i = await db.invoice.findFirstOrThrow({ where: { id: t.id, tenantId }, select: { status: true, einvoiceStatus: true, irn: true, reason: true, ewayNo: true } });
+      return i;
+    }
+    const x = await db.note.findFirstOrThrow({ where: { id: t.id, tenantId }, select: { status: true, einvoiceStatus: true, irn: true, reason: true } });
+    return { ...x, ewayNo: null };
+  }
+
+  private async setDoc(tx: Tx, t: Target, data: Prisma.InvoiceUpdateInput & Prisma.NoteUpdateInput) {
+    if (t.kind === 'invoice') await tx.invoice.update({ where: { id: t.id }, data });
+    else await tx.note.update({ where: { id: t.id }, data });
+  }
+
+  private targetOf(job: { invoiceId: string | null; noteId: string | null }): Target {
+    return job.noteId ? { kind: 'note', id: job.noteId } : { kind: 'invoice', id: job.invoiceId! };
+  }
+
+  /** Creates the job row and sets the target's e-invoice status, inside the caller's transaction. */
+  private async enqueueInTx(tx: Tx, u: AuthUser, t: Target, operation: EinvoiceOperation, gsp: GspSettings): Promise<QueuedJob> {
     const row = await tx.einvoiceLog.create({
-      data: { tenantId: u.tenantId, invoiceId, operation, provider: gsp.provider, status: 'QUEUED', maxAttempts: gsp.maxAttempts, queuedBy: u.userId, createdBy: u.userId, updatedBy: u.userId },
+      data: {
+        tenantId: u.tenantId, ...(t.kind === 'invoice' ? { invoiceId: t.id } : { noteId: t.id }), operation, provider: gsp.provider, status: 'QUEUED', maxAttempts: gsp.maxAttempts,
+        queuedBy: u.userId, createdBy: u.userId, updatedBy: u.userId,
+      },
     });
     const status: EinvoiceStatus = operation === 'GENERATE' ? 'PENDING' : 'CANCEL_PENDING';
-    await tx.invoice.update({ where: { id: invoiceId }, data: { einvoiceStatus: status } });
-    await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'EINVOICE_QUEUED', entity: EINVOICE_DOC.docType, entityId: invoiceId, after: { operation, provider: gsp.provider, logId: row.id } }, tx);
+    await this.setDoc(tx, t, { einvoiceStatus: status });
+    await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'EINVOICE_QUEUED', entity: this.entity(t), entityId: t.id, after: { operation, provider: gsp.provider, logId: row.id } }, tx);
     return { logId: row.id, maxAttempts: gsp.maxAttempts };
   }
+
+  /** Cancel of a target with an IRN: a CANCEL job within the window; a pending or failed IRN needs none. */
+  private async cancelTarget(tx: Tx, u: AuthUser, t: Target, d: { einvoiceStatus: string; irnAt: Date | null }, after: string): Promise<QueuedJob | null> {
+    const status = d.einvoiceStatus as EinvoiceStatus;
+    if (status === 'GENERATED') {
+      const gsp = await this.gsp(tx, u.tenantId);
+      const why = d.irnAt ? irnCancelRefusal(d.irnAt, new Date(), gsp.irnCancelHours) : null;
+      if (why) throw fail('IRN_CANCEL_WINDOW_PASSED', why.replace('issue a credit note (Phase 4)', after));
+      return this.enqueueInTx(tx, u, t, 'CANCEL', gsp);
+    }
+    if (status === 'PENDING' || status === 'FAILED') await this.setDoc(tx, t, { einvoiceStatus: 'NOT_REQUIRED' });
+    return null;
+  }
+
+  /** A user retries a failed job: the target's rowVersion must match. */
+  private async retryTarget(u: AuthUser, t: Target, rowVersion: number) {
+    const job = await this.prisma.$transaction(async (tx) => {
+      const d = await this.doc(tx, u.tenantId, t);
+      const why = einvoiceRetryRefusal(d.status, d.einvoiceStatus as EinvoiceStatus);
+      if (why) throw fail('INVALID_STATUS', why);
+      const res = t.kind === 'invoice'
+        ? await tx.invoice.updateMany({ where: { id: t.id, tenantId: u.tenantId, rowVersion }, data: versionBump(u) })
+        : await tx.note.updateMany({ where: { id: t.id, tenantId: u.tenantId, rowVersion }, data: versionBump(u) });
+      assertVersionMatched(res.count);
+      const gsp = await this.gsp(tx, u.tenantId);
+      if (!gsp.enabled || !gsp.provider) throw fail('GSP_NOT_SET', 'Turn on the GSP and choose a provider in Settings first');
+      const operation = einvoiceRetryOperation(d.status, d.einvoiceStatus as EinvoiceStatus)!;
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'EINVOICE_RETRY', entity: this.entity(t), entityId: t.id, before: { einvoiceStatus: d.einvoiceStatus }, after: { operation } }, tx);
+      return this.enqueueInTx(tx, u, t, operation, gsp);
+    });
+    await this.dispatch(job);
+  }
+
+  // ---------------------------------------------------------------- invoices
 
   /** On issue (in the issue transaction): queues the IRN when the company uses a GSP and the buyer is registered (B2B). */
   async onIssued(tx: Tx, u: AuthUser, invoiceId: string): Promise<QueuedJob | null> {
     const gsp = await this.gsp(tx, u.tenantId);
     const inv = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, select: { party: { select: { gstin: true } } } });
-    return einvoiceRequired(gsp, inv.party.gstin) ? this.enqueueInTx(tx, u, invoiceId, 'GENERATE', gsp) : null;
+    return einvoiceRequired(gsp, inv.party.gstin) ? this.enqueueInTx(tx, u, { kind: 'invoice', id: invoiceId }, 'GENERATE', gsp) : null;
   }
 
   /**
@@ -67,15 +135,37 @@ export class EinvoiceService implements OnModuleInit {
    * whose IRN was never generated needs none: queued GENERATE jobs are skipped once they see the cancel.
    */
   async onCancel(tx: Tx, u: AuthUser, inv: { id: string; einvoiceStatus: string; irnAt: Date | null }): Promise<QueuedJob | null> {
-    const status = inv.einvoiceStatus as EinvoiceStatus;
-    if (status === 'GENERATED') {
-      const gsp = await this.gsp(tx, u.tenantId);
-      const why = inv.irnAt ? irnCancelRefusal(inv.irnAt, new Date(), gsp.irnCancelHours) : null;
-      if (why) throw fail('IRN_CANCEL_WINDOW_PASSED', why);
-      return this.enqueueInTx(tx, u, inv.id, 'CANCEL', gsp);
-    }
-    if (status === 'PENDING' || status === 'FAILED') await tx.invoice.update({ where: { id: inv.id }, data: { einvoiceStatus: 'NOT_REQUIRED' } });
-    return null;
+    return this.cancelTarget(tx, u, { kind: 'invoice', id: inv.id }, inv, 'issue a credit note (Phase 4)');
+  }
+
+  /** A user retries a failed job (dis.einvoice.create): the invoice's rowVersion must match. */
+  retry(u: AuthUser, invoiceId: string, rowVersion: number) { return this.retryTarget(u, { kind: 'invoice', id: invoiceId }, rowVersion); }
+
+  /** The jobs of one invoice, newest first (request and response included; they never hold credentials). */
+  jobs(tenantId: string, invoiceId: string) {
+    return this.prisma.einvoiceLog.findMany({ where: { tenantId, invoiceId }, orderBy: { createdAt: 'desc' }, take: 50 });
+  }
+
+  // ---------------------------------------------------------------- credit notes (4c-1)
+
+  /** On posting a note (in its transaction): a credit note of a GST-registered customer queues its IRN when the company uses a GSP. */
+  async onNotePosted(tx: Tx, u: AuthUser, noteId: string): Promise<QueuedJob | null> {
+    const gsp = await this.gsp(tx, u.tenantId);
+    const note = await tx.note.findUniqueOrThrow({ where: { id: noteId }, select: { kind: true, party: { select: { gstin: true } } } });
+    return noteEinvoiceRequired(gsp, note.kind as NoteKind, note.party.gstin) ? this.enqueueInTx(tx, u, { kind: 'note', id: noteId }, 'GENERATE', gsp) : null;
+  }
+
+  /** On cancelling a posted credit note: its IRN is cancelled within the GST portal's window (after it the note stays). */
+  onNoteCancel(tx: Tx, u: AuthUser, note: { id: string; einvoiceStatus: string; irnAt: Date | null }): Promise<QueuedJob | null> {
+    return this.cancelTarget(tx, u, { kind: 'note', id: note.id }, note, 'the credit note stands; raise a debit entry instead');
+  }
+
+  /** A user retries a failed job of a credit note (acc.note_einvoice.create): the note's rowVersion must match. */
+  retryNote(u: AuthUser, noteId: string, rowVersion: number) { return this.retryTarget(u, { kind: 'note', id: noteId }, rowVersion); }
+
+  /** The jobs of one note, newest first. */
+  noteJobs(tenantId: string, noteId: string) {
+    return this.prisma.einvoiceLog.findMany({ where: { tenantId, noteId }, orderBy: { createdAt: 'desc' }, take: 50 });
   }
 
   /** After the commit: hands the job to the queue. If the queue cannot take it, the job is marked failed (a user can retry). */
@@ -89,40 +179,18 @@ export class EinvoiceService implements OnModuleInit {
     }
   }
 
-  /** A user retries a failed job (dis.einvoice.create): the invoice's rowVersion must match. */
-  async retry(u: AuthUser, invoiceId: string, rowVersion: number) {
-    const job = await this.prisma.$transaction(async (tx) => {
-      const inv = await tx.invoice.findFirstOrThrow({ where: { id: invoiceId, tenantId: u.tenantId } });
-      const why = einvoiceRetryRefusal(inv.status, inv.einvoiceStatus as EinvoiceStatus);
-      if (why) throw fail('INVALID_STATUS', why);
-      const res = await tx.invoice.updateMany({ where: { id: invoiceId, tenantId: u.tenantId, rowVersion }, data: versionBump(u) });
-      assertVersionMatched(res.count);
-      const gsp = await this.gsp(tx, u.tenantId);
-      if (!gsp.enabled || !gsp.provider) throw fail('GSP_NOT_SET', 'Turn on the GSP and choose a provider in Settings first');
-      const operation = einvoiceRetryOperation(inv.status, inv.einvoiceStatus as EinvoiceStatus)!;
-      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'EINVOICE_RETRY', entity: EINVOICE_DOC.docType, entityId: invoiceId, before: { einvoiceStatus: inv.einvoiceStatus }, after: { operation } }, tx);
-      return this.enqueueInTx(tx, u, invoiceId, operation, gsp);
-    });
-    await this.dispatch(job);
-  }
-
-  /** The jobs of one invoice, newest first (request and response included; they never hold credentials). */
-  jobs(tenantId: string, invoiceId: string) {
-    return this.prisma.einvoiceLog.findMany({ where: { tenantId, invoiceId }, orderBy: { createdAt: 'desc' }, take: 50 });
-  }
-
   // ---------------------------------------------------------------- the job
 
   /** The invoice in the e-invoice schema shape: seller, buyer, lines, values and, with transport details, the e-way bill part. */
-  private async payload(tx: Tx | PrismaService, tenantId: string, invoiceId: string): Promise<EinvoicePayload> {
-    const inv = await tx.invoice.findFirstOrThrow({
+  private async payload(db: Db, tenantId: string, invoiceId: string): Promise<EinvoicePayload> {
+    const inv = await db.invoice.findFirstOrThrow({
       where: { id: invoiceId, tenantId },
       include: { party: { select: { gstin: true, name: true, state: { select: { gstStateCode: true } } } }, lines: { include: { hsn: { select: { code: true } } }, orderBy: { seq: 'asc' } } },
     });
     const transport = inv.vehicleNo || inv.transporterGstin || inv.lrNo;
     return {
       Version: '1.1', TranDtls: { TaxSch: 'GST', SupTyp: 'B2B' },
-      DocDtls: { Typ: 'INV', No: inv.docNo ?? '', Dt: ymdIn(inv.docDate) },
+      DocDtls: { Typ: 'INV', No: inv.docNo ?? '', Dt: einvoiceDate(inv.docDate) },
       SellerDtls: { Gstin: inv.gstin },
       BuyerDtls: { Gstin: inv.party.gstin ?? '', LglNm: inv.party.name, Pos: inv.party.state?.gstStateCode ?? '' },
       ItemList: inv.lines.map((l) => ({
@@ -133,24 +201,38 @@ export class EinvoiceService implements OnModuleInit {
       ...(transport ? {
         EwbDtls: {
           TransName: inv.transporterName ?? undefined, TransId: inv.transporterGstin ?? undefined, TransMode: inv.transportMode ?? undefined,
-          VehNo: inv.vehicleNo ?? undefined, TransDocNo: inv.lrNo ?? undefined, TransDocDt: inv.lrDate ? ymdIn(inv.lrDate) : undefined,
+          VehNo: inv.vehicleNo ?? undefined, TransDocNo: inv.lrNo ?? undefined, TransDocDt: inv.lrDate ? einvoiceDate(inv.lrDate) : undefined,
         },
       } : {}),
     };
   }
 
+  /** A credit note in the e-invoice schema shape (CRN with the invoice it reduces). */
+  private async notePayload(db: Db, tenantId: string, noteId: string): Promise<EinvoicePayload> {
+    const note = await db.note.findFirstOrThrow({
+      where: { id: noteId, tenantId },
+      include: { party: { select: { gstin: true, name: true, state: { select: { gstStateCode: true } } } }, lines: { include: { hsn: { select: { code: true } } }, orderBy: { seq: 'asc' } } },
+    });
+    const inv = await db.invoice.findFirstOrThrow({ where: { id: note.sourceId, tenantId }, select: { docNo: true, docDate: true, gstin: true } });
+    return creditNotePayload({
+      ...note, party: { gstin: note.party.gstin, name: note.party.name, stateCode: note.party.state?.gstStateCode ?? null },
+      lines: note.lines.map((l) => ({ ...l, hsnCode: l.hsn?.code ?? null })), invoice: inv,
+    });
+  }
+
   /**
    * Runs one attempt of a job (called by the queue). Returns RETRY when the attempt failed and another may pass,
-   * DONE otherwise. Idempotent: a job already finished is not run again; a GENERATE job for an invoice cancelled in
-   * the meantime is skipped.
+   * DONE otherwise. Idempotent: a job already finished is not run again; a GENERATE job for an invoice or note
+   * cancelled in the meantime is skipped.
    */
   async process(logId: string, attempt: number): Promise<JobOutcome> {
     const job = await this.prisma.einvoiceLog.findUnique({ where: { id: logId } });
     if (!job || ['SUCCESS', 'SKIPPED', 'FAILED'].includes(job.status)) return 'DONE';
     const { tenantId } = job;
-    const inv = await this.prisma.invoice.findFirstOrThrow({ where: { id: job.invoiceId, tenantId } });
-    if (job.operation === 'GENERATE' && inv.status !== 'AU') {
-      await this.prisma.einvoiceLog.update({ where: { id: logId }, data: { status: 'SKIPPED', error: 'The invoice is no longer issued', finishedAt: new Date() } });
+    const t = this.targetOf(job);
+    const d = await this.doc(this.prisma, tenantId, t);
+    if (job.operation === 'GENERATE' && d.status !== 'AU') {
+      await this.prisma.einvoiceLog.update({ where: { id: logId }, data: { status: 'SKIPPED', error: `The ${t.kind === 'invoice' ? 'invoice is no longer issued' : 'note is no longer posted'}`, finishedAt: new Date() } });
       return 'DONE';
     }
     await this.prisma.einvoiceLog.update({ where: { id: logId }, data: { status: 'RUNNING', attempts: attempt, startedAt: new Date() } });
@@ -160,29 +242,29 @@ export class EinvoiceService implements OnModuleInit {
       creds = await this.creds.load(tenantId, gsp.username);
       const adapter = gspAdapterFor(job.provider);
       if (job.operation === 'GENERATE') {
-        const request = await this.payload(this.prisma, tenantId, inv.id);
+        const request = t.kind === 'invoice' ? await this.payload(this.prisma, tenantId, t.id) : await this.notePayload(this.prisma, tenantId, t.id);
         await this.prisma.einvoiceLog.update({ where: { id: logId }, data: { request: request as object } });
         const r = await adapter.generateIrn(request, creds);
         let followUp: QueuedJob | null = null;
         await this.prisma.$transaction(async (tx) => {
           const at = { ackDate: new Date(r.ackDate), ewayDate: r.ewayDate ? new Date(r.ewayDate) : null, ewayValidUntil: r.ewayValidUntil ? new Date(r.ewayValidUntil) : null };
           await tx.einvoiceLog.update({ where: { id: logId }, data: { status: 'SUCCESS', response: r.raw as object, error: null, irn: r.irn, ackNo: r.ackNo, signedQr: r.signedQr, ewayNo: r.ewayNo ?? null, ...at, finishedAt: new Date() } });
-          await tx.invoice.update({ where: { id: inv.id }, data: { einvoiceStatus: 'GENERATED', irn: r.irn, irnAt: new Date(), ackNo: r.ackNo, signedQr: r.signedQr, ewayNo: r.ewayNo ?? inv.ewayNo, ...at } });
-          await this.audit.log({ tenantId, userId: job.queuedBy ?? undefined, action: 'IRN_GENERATED', entity: EINVOICE_DOC.docType, entityId: inv.id, after: { irn: r.irn, ackNo: r.ackNo, ewayNo: r.ewayNo ?? null, logId } }, tx);
+          await this.setGenerated(tx, t, r, d, at);
+          await this.audit.log({ tenantId, userId: job.queuedBy ?? undefined, action: 'IRN_GENERATED', entity: this.entity(t), entityId: t.id, after: { irn: r.irn, ackNo: r.ackNo, ewayNo: r.ewayNo ?? null, logId } }, tx);
           // Cancelled while the GSP was answering: the new IRN is cancelled straight away.
-          const now = await tx.invoice.findUniqueOrThrow({ where: { id: inv.id }, select: { status: true } });
-          if (now.status === 'CN') followUp = await this.enqueueInTx(tx, { tenantId, userId: job.queuedBy } as AuthUser, inv.id, 'CANCEL', gsp);
+          const now = await this.doc(tx, tenantId, t);
+          if (now.status === 'CN') followUp = await this.enqueueInTx(tx, { tenantId, userId: job.queuedBy } as AuthUser, t, 'CANCEL', gsp);
         });
         await this.dispatch(followUp);
       } else {
-        if (!inv.irn) throw new GspError('The invoice has no IRN to cancel', false);
-        const reason = inv.reason ?? 'Cancelled';
-        await this.prisma.einvoiceLog.update({ where: { id: logId }, data: { request: { Irn: inv.irn, CnlRsn: '4', CnlRem: reason.slice(0, 100) } } });
-        const r = await adapter.cancelIrn(inv.irn, reason, creds);
+        if (!d.irn) throw new GspError(`The ${t.kind} has no IRN to cancel`, false);
+        const reason = d.reason ?? 'Cancelled';
+        await this.prisma.einvoiceLog.update({ where: { id: logId }, data: { request: { Irn: d.irn, CnlRsn: '4', CnlRem: reason.slice(0, 100) } } });
+        const r = await adapter.cancelIrn(d.irn, reason, creds);
         await this.prisma.$transaction(async (tx) => {
-          await tx.einvoiceLog.update({ where: { id: logId }, data: { status: 'SUCCESS', response: r.raw as object, error: null, irn: inv.irn, finishedAt: new Date() } });
-          await tx.invoice.update({ where: { id: inv.id }, data: { einvoiceStatus: 'CANCELLED', irnCancelledAt: new Date(r.cancelDate) } });
-          await this.audit.log({ tenantId, userId: job.queuedBy ?? undefined, action: 'IRN_CANCELLED', entity: EINVOICE_DOC.docType, entityId: inv.id, after: { irn: inv.irn, logId } }, tx);
+          await tx.einvoiceLog.update({ where: { id: logId }, data: { status: 'SUCCESS', response: r.raw as object, error: null, irn: d.irn, finishedAt: new Date() } });
+          await this.setDoc(tx, t, { einvoiceStatus: 'CANCELLED', irnCancelledAt: new Date(r.cancelDate) });
+          await this.audit.log({ tenantId, userId: job.queuedBy ?? undefined, action: 'IRN_CANCELLED', entity: this.entity(t), entityId: t.id, after: { irn: d.irn, logId } }, tx);
         });
       }
       return 'DONE';
@@ -198,13 +280,23 @@ export class EinvoiceService implements OnModuleInit {
     }
   }
 
-  /** The job failed for good: the invoice stays issued, its e-invoice status FAILED (or CANCEL_FAILED), in the pending-IRN list. */
+  /** The IRN on the target: an invoice also takes the e-way bill; a note only the IRN, acknowledgement and QR. */
+  private async setGenerated(tx: Tx, t: Target, r: IrnResult, d: TargetDoc, at: { ackDate: Date; ewayDate: Date | null; ewayValidUntil: Date | null }) {
+    const base = { einvoiceStatus: 'GENERATED', irn: r.irn, irnAt: new Date(), ackNo: r.ackNo, signedQr: r.signedQr, ackDate: at.ackDate };
+    if (t.kind === 'invoice') await tx.invoice.update({ where: { id: t.id }, data: { ...base, ewayNo: r.ewayNo ?? d.ewayNo, ewayDate: at.ewayDate, ewayValidUntil: at.ewayValidUntil } });
+    else await tx.note.update({ where: { id: t.id }, data: base });
+  }
+
+  /** The job failed for good: the document stays, its e-invoice status FAILED (or CANCEL_FAILED), in the pending-IRN list. */
   private async finishFailed(logId: string, message: string, attempt: number) {
     await this.prisma.$transaction(async (tx) => {
       const job = await tx.einvoiceLog.update({ where: { id: logId }, data: { status: 'FAILED', error: message, finishedAt: new Date(), ...(attempt ? { attempts: attempt } : {}) } });
+      const t = this.targetOf(job);
       const status: EinvoiceStatus = job.operation === 'GENERATE' ? 'FAILED' : 'CANCEL_FAILED';
-      await tx.invoice.updateMany({ where: { id: job.invoiceId, tenantId: job.tenantId, einvoiceStatus: job.operation === 'GENERATE' ? 'PENDING' : 'CANCEL_PENDING' }, data: { einvoiceStatus: status } });
-      await this.audit.log({ tenantId: job.tenantId, userId: job.queuedBy ?? undefined, action: 'EINVOICE_FAILED', entity: EINVOICE_DOC.docType, entityId: job.invoiceId, after: { operation: job.operation, logId, attempts: job.attempts }, reason: message }, tx);
+      const from = job.operation === 'GENERATE' ? 'PENDING' : 'CANCEL_PENDING';
+      if (t.kind === 'invoice') await tx.invoice.updateMany({ where: { id: t.id, tenantId: job.tenantId, einvoiceStatus: from }, data: { einvoiceStatus: status } });
+      else await tx.note.updateMany({ where: { id: t.id, tenantId: job.tenantId, einvoiceStatus: from }, data: { einvoiceStatus: status } });
+      await this.audit.log({ tenantId: job.tenantId, userId: job.queuedBy ?? undefined, action: 'EINVOICE_FAILED', entity: this.entity(t), entityId: t.id, after: { operation: job.operation, logId, attempts: job.attempts }, reason: message }, tx);
     });
   }
 }
