@@ -2,7 +2,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsPositive, IsString, IsUUID, Max, MaxLength, Min, ValidateIf, ValidateNested,
 } from 'class-validator';
-import { ACC_DOC_STATUSES, MASTER_APPROVAL_STATUSES, NOTE_KINDS, NOTE_REASONS, RECEIPT_MODES } from '@erp/shared';
+import { ACC_DOC_STATUSES, MASTER_APPROVAL_STATUSES, NOTE_KINDS, NOTE_REASONS, RECEIPT_MODES, TAX_CATEGORY_CODES, VENDOR_BILL_KINDS, VENDOR_BILL_LINE_KINDS } from '@erp/shared';
 import { ListQuery } from '../common/list';
 import { AllocationLineDto, BankDetailsDto } from './accounts.dto';
 
@@ -33,8 +33,18 @@ export class TdsSectionListQuery extends ListQuery {
 // ---------------------------------------------------------------- vendor bills
 
 export class VendorBillLineDto {
-  /** The GRN line billed (its QC accepted quantity is what may be charged for). */
-  @IsUUID() grnLineId: string;
+  /** GRN (default): a GRN line of stock goods, three-way matched; EXPENSE: an expense or service against an expense ledger, no item (4c-1). */
+  @IsOptional() @IsIn(Object.keys(VENDOR_BILL_LINE_KINDS)) kind?: string;
+  /** The GRN line billed (its QC accepted quantity is what may be charged for). A GRN line only. */
+  @IsOptional() @IsUUID() grnLineId?: string;
+  /** The expense head (an approved expense or asset ledger). An expense line only. */
+  @IsOptional() @IsUUID() ledgerId?: string;
+  /** What the expense or service is (freight, repairs, rent, power, ...). An expense line only. */
+  @IsOptional() @IsString() @MaxLength(300) description?: string;
+  /** SAC/HSN code of the service (its slab on the bill date gives the GST). An expense line only; a GRN line uses its item's. */
+  @IsOptional() @IsUUID() hsnId?: string;
+  /** Tax category of an expense line (left out: the code's, else Taxable). */
+  @IsOptional() @IsIn(TAX_CATEGORY_CODES) taxCategory?: string;
   @IsNumber({ maxDecimalPlaces: 4 }) @IsPositive() qty: number;
   /** Left out (or hidden by purchase_rate): the PO's rate, else the GRN's. */
   @IsOptional() @IsNumber({ maxDecimalPlaces: 4 }) @Min(0) rate?: number;
@@ -64,6 +74,8 @@ export class UpdateVendorBillDto extends VendorBillDto { @IsInt() rowVersion: nu
 
 export class VendorBillListQuery extends ListQuery {
   @IsOptional() @IsIn(ACC_DOC_STATUSES) status?: string;
+  /** GOODS (against GRN) or EXPENSE (expense or service, no GRN). */
+  @IsOptional() @IsIn(Object.keys(VENDOR_BILL_KINDS)) kind?: string;
   @IsOptional() @IsUUID() vendorId?: string;
   @IsOptional() @IsIn(['MATCHED', 'MISMATCH', 'OVERRIDDEN']) matchStatus?: string;
   @IsOptional() @IsDateString() from?: string;
@@ -194,4 +206,39 @@ export class TdsReportQuery extends ListQuery {
   @IsOptional() @IsDateString() to?: string;
   @IsOptional() @IsString() @MaxLength(20) sectionCode?: string;
   @IsOptional() @IsUUID() partyId?: string;
+}
+
+// ---------------------------------------------------------------- TDS challans and the TDS return (4c-1)
+
+export class TdsChallanDto {
+  /** An approved TDS section code (194C, 194J, ...). */
+  @IsString() @MaxLength(20) sectionCode: string;
+  /** The deduction period the challan pays (usually a month). */
+  @IsDateString() periodFrom: string;
+  @IsDateString() periodTo: string;
+  @IsString() @MaxLength(20) challanNo: string;
+  @IsDateString() challanDate: string;
+  /** The 7-digit BSR code of the bank branch. */
+  @IsString() @MaxLength(7) bsrCode: string;
+  @IsDateString() paidOn: string;
+  @IsNumber({ maxDecimalPlaces: 2 }) @IsPositive() tdsAmount: number;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) interest?: number;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) fee?: number;
+  @IsOptional() @IsString() @MaxLength(1000) remarks?: string;
+}
+export class UpdateTdsChallanDto extends TdsChallanDto { @IsInt() rowVersion: number; }
+
+export class TdsChallanListQuery extends ListQuery {
+  @IsOptional() @IsString() @MaxLength(20) sectionCode?: string;
+  @IsOptional() @IsDateString() from?: string;
+  @IsOptional() @IsDateString() to?: string;
+  /** true (default), false or all. */
+  @IsOptional() @IsIn(['true', 'false', 'all']) isActive?: string;
+}
+
+export class TdsReturnQuery extends ListQuery {
+  /** The return's period (a quarter, usually); left out: the working year. */
+  @IsOptional() @IsDateString() from?: string;
+  @IsOptional() @IsDateString() to?: string;
+  @IsOptional() @IsString() @MaxLength(20) sectionCode?: string;
 }

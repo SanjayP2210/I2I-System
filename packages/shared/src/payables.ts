@@ -5,7 +5,8 @@
  * credit client at Invoice Clearance. Pure functions, shared by the API and the web app and unit-tested in
  * apps/api/src/accounts/payables.spec.ts.
  */
-import { ACC_VOUCHER, Refusal, VoucherLineInput } from './accounts';
+import { ACC_VOUCHER, allocationRefusal, Refusal, VoucherLineInput } from './accounts';
+import { einvoiceRequired, GspSettings } from './dispatch';
 import { lineTax, lineTaxTotals } from './line-tax';
 import { categoryGstRate, DEFAULT_TAX_CATEGORY, isTaxCategory, TaxCategory } from './tax-category';
 
@@ -324,3 +325,157 @@ export function creditRefusal(c: CreditPosition): Refusal | null {
   }
   return null;
 }
+
+// ---------------------------------------------------------------- 4c-1: expense and service bills
+
+/**
+ * A vendor bill line is either a GRN line (stock goods: three-way matched against what QC accepted and the PO rate) or
+ * an expense line (freight, repairs, rent, power, services): booked to an expense head (a ledger), with no item and
+ * no GRN. A bill with any GRN line is a goods bill; one with expense lines only is an expense bill.
+ */
+export const VENDOR_BILL_LINE_KINDS = { GRN: 'Goods (GRN line)', EXPENSE: 'Expense or service' } as const;
+export type VendorBillLineKind = keyof typeof VENDOR_BILL_LINE_KINDS;
+export const VENDOR_BILL_KINDS = { GOODS: 'Goods (against GRN)', EXPENSE: 'Expense or service' } as const;
+export type VendorBillKind = keyof typeof VENDOR_BILL_KINDS;
+/** Ledger groups an expense line may be booked to: an expense, or an asset (a capital service such as an installation). */
+export const EXPENSE_LEDGER_GROUPS = ['EXPENSE', 'ASSET'] as const;
+
+/** The bill's kind from its lines: GOODS when any line is a GRN line. */
+export const vendorBillKind = (lines: readonly { kind?: string | null }[]): VendorBillKind =>
+  lines.some((l) => (l.kind ?? 'GRN') === 'GRN') ? 'GOODS' : 'EXPENSE';
+
+export interface BillLineShape { kind?: string | null; grnLineId?: string | null; itemId?: string | null; ledgerId?: string | null; description?: string | null }
+
+/**
+ * Why a bill line's shape is refused, or null. A GRN line names the GRN line (the item comes from it) and no ledger; an
+ * expense line names its expense ledger and a description, and never an item or a GRN line: stock items are billed
+ * only from an accepted GRN line (the three-way match stays for them).
+ */
+export function billLineKindRefusal(l: BillLineShape, i: number): Refusal | null {
+  const kind = l.kind ?? 'GRN';
+  if (kind !== 'GRN' && kind !== 'EXPENSE') return { code: 'BILL_LINE_KIND', message: `Line ${i + 1}: a line is a GRN line or an expense line`, field: `lines.${i}.kind` };
+  if (kind === 'GRN') {
+    if (!l.grnLineId) return { code: 'GRN_LINE_REQUIRED', message: `Line ${i + 1}: a goods line is billed from an accepted GRN line`, field: `lines.${i}.grnLineId` };
+    if (l.ledgerId) return { code: 'BILL_LINE_KIND', message: `Line ${i + 1}: a GRN line posts to purchases: leave the expense ledger out`, field: `lines.${i}.ledgerId` };
+    return null;
+  }
+  if (l.grnLineId || l.itemId) return { code: 'EXPENSE_LINE_NO_ITEM', message: `Line ${i + 1}: an expense line has no item or GRN line: a stock item is billed from its accepted GRN line`, field: `lines.${i}.itemId` };
+  if (!l.ledgerId) return { code: 'EXPENSE_LEDGER_REQUIRED', message: `Line ${i + 1}: choose the expense ledger the line is booked to`, field: `lines.${i}.ledgerId` };
+  if (!l.description?.trim()) return { code: 'EXPENSE_DESCRIPTION_REQUIRED', message: `Line ${i + 1}: describe the expense or service`, field: `lines.${i}.description` };
+  return null;
+}
+
+/**
+ * Why a ledger cannot be an expense line's head, or null: an expense or asset ledger, not a party's ledger and not one
+ * of the posting control ledgers (bank, cash, GST, TDS, creditors and the like, given as `reserved`).
+ */
+export function expenseLedgerRefusal(l: { id: string; group: string; partyId?: string | null }, reserved: readonly string[], i: number): Refusal | null {
+  const field = `lines.${i}.ledgerId`;
+  if (l.partyId) return { code: 'EXPENSE_LEDGER', message: `Line ${i + 1}: a party's ledger is not an expense head`, field };
+  if (reserved.includes(l.id)) return { code: 'EXPENSE_LEDGER', message: `Line ${i + 1}: a posting control ledger (bank, cash, GST, TDS, creditors) is not an expense head`, field };
+  if (!(EXPENSE_LEDGER_GROUPS as readonly string[]).includes(l.group)) return { code: 'EXPENSE_LEDGER', message: `Line ${i + 1}: the expense head must be an expense or asset ledger`, field };
+  return null;
+}
+
+/**
+ * The purchase voucher of a bill with expense lines: each expense ledger is debited its lines' value before tax and
+ * purchases the rest of the basic amount (the GRN lines); GST, round-off, the vendor and TDS as purchaseVoucherLines.
+ */
+export function billVoucherLines(
+  t: Pick<BillTotals, 'basic' | 'cgstTotal' | 'sgstTotal' | 'igstTotal' | 'roundOff' | 'billTotal' | 'tdsAmount'>, l: PurchaseLedgers, expense: readonly { ledgerId: string; amount: number }[],
+): { lines: VoucherLineInput[]; missing: string[] } {
+  const byLedger = new Map<string, number>();
+  for (const e of expense) byLedger.set(e.ledgerId, r2((byLedger.get(e.ledgerId) ?? 0) + e.amount));
+  const expenseTotal = r2([...byLedger.values()].reduce((s, a) => s + a, 0));
+  const base = purchaseVoucherLines({ ...t, basic: r2(t.basic - expenseTotal) }, l);
+  if (base.missing.length) return base;
+  const out: VoucherLineInput[] = [];
+  for (const [ledgerId, a] of byLedger) if (a > 0) out.push({ ledgerId, debit: a, credit: 0 });
+  return { lines: [...out, ...base.lines], missing: [] };
+}
+
+// ---------------------------------------------------------------- 4c-1: a note's leftover applied to other bills
+
+/** The open-item side a note's leftover settles: a debit note our vendor's bills (P), a credit note our customer's invoices (R). */
+export const noteApplySide = (kind: NoteKind): OpenItemSide => (kind === 'DEBIT' ? 'P' : 'R');
+
+/**
+ * Why a note's unadjusted amount cannot be applied, or null: only a posted note, with something left unadjusted, and
+ * each allocation within what the bill still owes (the allocation rules of receipts and payments).
+ */
+export function noteApplyRefusal(
+  n: { status: string; total: number; adjusted: number }, allocations: readonly { openItemId: string; amount: number }[], outstanding: Readonly<Record<string, number>>,
+): Refusal | null {
+  if (n.status !== 'AU') return { code: 'INVALID_STATUS', message: 'Only a posted note\'s unadjusted amount is applied to another bill' };
+  const left = r2(n.total - n.adjusted);
+  if (!(left > 0)) return { code: 'NOTHING_TO_ALLOCATE', message: 'The whole note is adjusted: nothing is left to apply' };
+  if (!allocations.length) return { code: 'NOTHING_TO_ALLOCATE', message: 'Choose the bill and amount to apply the note to', field: 'allocations' };
+  return allocationRefusal(left, allocations, outstanding);
+}
+
+// ---------------------------------------------------------------- 4c-1: TDS challans and the TDS return
+
+export const TDS_CHALLAN_DOC = { docType: 'acc.tds_challan', label: 'TDS challan' } as const;
+/** A BSR code: the 7-digit code of the bank branch that took the tax. */
+export const BSR_CODE_PATTERN = /^\d{7}$/;
+
+export interface TdsChallanInput {
+  sectionCode: string; periodFrom: string; periodTo: string; challanNo: string; challanDate: string; bsrCode: string; paidOn: string;
+  tdsAmount: number; interest: number; fee: number;
+}
+
+/** Why a challan cannot be saved, or null: the number, the BSR code, a period, a paid date on or after the challan date, amounts in paise. */
+export function tdsChallanRefusal(c: TdsChallanInput): Refusal | null {
+  if (!c.sectionCode.trim()) return { code: 'TDS_SECTION_REQUIRED', message: 'Give the TDS section the challan pays', field: 'sectionCode' };
+  if (!c.challanNo.trim()) return { code: 'CHALLAN_NO_REQUIRED', message: 'Give the challan serial number', field: 'challanNo' };
+  if (!BSR_CODE_PATTERN.test(c.bsrCode.trim())) return { code: 'BSR_CODE', message: 'The BSR code is the 7 digits of the bank branch', field: 'bsrCode' };
+  if (c.periodTo.slice(0, 10) < c.periodFrom.slice(0, 10)) return { code: 'INVALID_DATES', message: 'The period ends on or after it starts', field: 'periodTo' };
+  if (c.paidOn.slice(0, 10) < c.periodFrom.slice(0, 10)) return { code: 'INVALID_DATES', message: 'The tax is paid after the period starts', field: 'paidOn' };
+  for (const f of ['tdsAmount', 'interest', 'fee'] as const) {
+    if (!(c[f] >= 0) || r2(c[f]) !== c[f]) return { code: 'CHALLAN_AMOUNT', message: 'Amounts are zero or more, in rupees and paise', field: f };
+  }
+  if (!(c.tdsAmount > 0)) return { code: 'CHALLAN_AMOUNT', message: 'Give the TDS paid by the challan', field: 'tdsAmount' };
+  return null;
+}
+export const challanTotal = (c: Pick<TdsChallanInput, 'tdsAmount' | 'interest' | 'fee'>) => r2(c.tdsAmount + c.interest + c.fee);
+
+export interface TdsDeduction { docType: string; docId: string; docNo: string | null; docDate: string; partyCode: string; partyName: string; pan: string | null; sectionCode: string; ratePct: number; base: number; tds: number }
+export interface TdsChallanRef { id: string; sectionCode: string; periodFrom: string; periodTo: string; challanNo: string; challanDate: string; bsrCode: string; paidOn: string; tdsAmount: number }
+export interface TdsReturnRow extends TdsDeduction { challanNo: string | null; challanDate: string | null; bsrCode: string | null; paidOn: string | null }
+export interface TdsReturnSection { sectionCode: string; deductions: number; base: number; deducted: number; deposited: number; difference: number; challans: number }
+
+/**
+ * The TDS return (section-wise deductions with the challan that paid them): each deduction takes the challan of its
+ * section whose period holds the deduction date (the latest such challan when two cover it). Per section: what was
+ * deducted, what the challans of that section deposited, and the difference still to deposit (negative: paid more).
+ */
+export function tdsReturn(deductions: readonly TdsDeduction[], challans: readonly TdsChallanRef[]): { rows: TdsReturnRow[]; sections: TdsReturnSection[] } {
+  const d10 = (s: string) => s.slice(0, 10);
+  const rows = deductions.map((d): TdsReturnRow => {
+    const c = challans
+      .filter((x) => x.sectionCode === d.sectionCode && d10(x.periodFrom) <= d10(d.docDate) && d10(d.docDate) <= d10(x.periodTo))
+      .sort((a, b) => d10(b.challanDate).localeCompare(d10(a.challanDate)))[0];
+    return { ...d, challanNo: c?.challanNo ?? null, challanDate: c ? d10(c.challanDate) : null, bsrCode: c?.bsrCode ?? null, paidOn: c ? d10(c.paidOn) : null };
+  });
+  const codes = [...new Set([...deductions.map((d) => d.sectionCode), ...challans.map((c) => c.sectionCode)])].sort();
+  const sections = codes.map((code): TdsReturnSection => {
+    const ds = deductions.filter((d) => d.sectionCode === code);
+    const cs = challans.filter((c) => c.sectionCode === code);
+    const deducted = r2(ds.reduce((s, d) => s + d.tds, 0));
+    const deposited = r2(cs.reduce((s, c) => s + c.tdsAmount, 0));
+    return { sectionCode: code, deductions: ds.length, base: r2(ds.reduce((s, d) => s + d.base, 0)), deducted, deposited, difference: r2(deducted - deposited), challans: cs.length };
+  });
+  return { rows, sections };
+}
+
+// ---------------------------------------------------------------- 4c-1: e-invoice of a credit note
+
+/** The audit entity of a note's e-invoice jobs. */
+export const NOTE_EINVOICE_DOC = { docType: 'acc.note_einvoice', label: 'Credit note e-invoice' } as const;
+
+/**
+ * A posted credit note needs an IRN when the company uses a GSP and the customer is GST registered (B2B), as its
+ * invoice did. A debit note we raise on a vendor is not ours to report: the vendor's credit note is.
+ */
+export const noteEinvoiceRequired = (gsp: Pick<GspSettings, 'enabled' | 'provider'>, kind: NoteKind, partyGstin: string | null | undefined): boolean =>
+  kind === 'CREDIT' && einvoiceRequired(gsp, partyGstin);

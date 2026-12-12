@@ -1,5 +1,6 @@
-import { NoteKind, NoteReason, roundOffRefusal, voucherTotals } from '@erp/shared';
-import type { BillableLine, Note, NoteSourceLine, OpeningBalance, Payment, TdsSection, VendorBill } from '@/lib/types';
+import { billLineKindRefusal, einvoiceRetryRefusal, EinvoiceStatus, NoteKind, NoteReason, roundOffRefusal, voucherTotals } from '@erp/shared';
+import { can, PermissionHolder } from '@/lib/permissions';
+import type { BillableLine, Note, NoteSourceLine, OpeningBalance, Payment, TdsChallan, TdsSection, VendorBill } from '@/lib/types';
 import { AllocationDraft, allocationLines, allocationProblem, amountOf } from './accountsForm';
 import type { OpenBill } from '@/lib/types';
 
@@ -23,14 +24,22 @@ export interface BillFormLine {
   refRate: string;
   qty: string; rate: string; discPct: string; remarks: string;
 }
+/**
+ * 4c-1: an expense or service line (freight, repairs, rent, power, services): an expense head (ledger), what it is,
+ * the SAC/HSN code (its slab gives the GST; blank with a category other than Taxable), quantity, rate and discount.
+ */
+export interface ExpenseFormLine {
+  ledgerId: string; ledgerName: string; description: string; hsnId: string; hsnCode: string; taxCategory: string; qty: string; rate: string; discPct: string; remarks: string;
+}
 export interface VendorBillForm {
   docDate: string; vendorId: string; poId: string; grnId: string; billNo: string; billDate: string; dueDate: string; roundOff: string;
-  tdsChoice: string; remarks: string; lines: BillFormLine[];
+  tdsChoice: string; remarks: string; lines: BillFormLine[]; expenses: ExpenseFormLine[];
 }
 
 export const emptyVendorBillForm = (date = today()): VendorBillForm => ({
-  docDate: date, vendorId: '', poId: '', grnId: '', billNo: '', billDate: date, dueDate: '', roundOff: '', tdsChoice: TDS_VENDOR, remarks: '', lines: [],
+  docDate: date, vendorId: '', poId: '', grnId: '', billNo: '', billDate: date, dueDate: '', roundOff: '', tdsChoice: TDS_VENDOR, remarks: '', lines: [], expenses: [],
 });
+export const emptyExpenseLine = (): ExpenseFormLine => ({ ledgerId: '', ledgerName: '', description: '', hsnId: '', hsnCode: '', taxCategory: '', qty: '1', rate: '', discPct: '', remarks: '' });
 
 /**
  * "Pull lines": each GRN line still to bill as a bill line, its quantity what is left to bill and its rate the PO's
@@ -54,8 +63,12 @@ export function billLinesFromBillable(items: readonly BillableLine[], existing: 
 export const formFromVendorBill = (d: VendorBill): VendorBillForm => ({
   docDate: day(d.docDate), vendorId: d.vendorId, poId: d.poId ?? '', grnId: d.grnId ?? '', billNo: d.billNo, billDate: day(d.billDate), dueDate: day(d.dueDate),
   roundOff: box(d.roundOff), tdsChoice: d.tdsSectionId ?? TDS_NONE, remarks: d.remarks ?? '',
-  lines: d.lines.map((l) => ({
-    grnLineId: l.grnLineId, grnNo: l.grnNo ?? '', poNo: l.poNo ?? '', itemCode: l.item.code, itemName: l.item.name, uom: l.uom.code,
+  expenses: d.lines.filter((l) => l.kind === 'EXPENSE').map((l) => ({
+    ledgerId: l.ledgerId ?? '', ledgerName: l.ledger ? `${l.ledger.code} · ${l.ledger.name}` : '', description: l.description ?? '', hsnId: l.hsnId ?? '', hsnCode: l.hsn?.code ?? '',
+    taxCategory: l.taxCategory ?? '', qty: String(amountOf(l.qty)), rate: l.rate !== undefined ? String(amountOf(l.rate)) : '', discPct: box(l.discPct), remarks: l.remarks ?? '',
+  })),
+  lines: d.lines.filter((l) => l.kind !== 'EXPENSE').map((l) => ({
+    grnLineId: l.grnLineId ?? '', grnNo: l.grnNo ?? '', poNo: l.poNo ?? '', itemCode: l.item?.code ?? '', itemName: l.item?.name ?? '', uom: l.uom?.code ?? '',
     acceptedQty: amountOf(l.acceptedQty), billedQty: amountOf(l.billedElsewhere), toBill: r2(amountOf(l.acceptedQty) - amountOf(l.billedElsewhere)),
     refRate: l.poRate !== null && l.poRate !== undefined ? String(amountOf(l.poRate)) : '',
     qty: String(amountOf(l.qty)), rate: l.rate !== undefined ? String(amountOf(l.rate)) : '', discPct: box(l.discPct), remarks: l.remarks ?? '',
@@ -72,15 +85,34 @@ export function vendorBillProblem(f: VendorBillForm, ratesHidden = false): strin
     const why = roundOffRefusal(amountOf(f.roundOff));
     if (why) return why.message;
   }
-  if (!f.lines.length) return 'Pull the GRN lines to bill';
+  if (!f.lines.length && !f.expenses.length) return 'Pull the GRN lines to bill, or add an expense line';
   for (const [i, l] of f.lines.entries()) {
     if (!(amountOf(l.qty) > 0)) return `Line ${i + 1}: give a quantity above zero`;
     if (!ratesHidden && l.rate.trim() !== '' && amountOf(l.rate) < 0) return `Line ${i + 1}: the rate cannot be below zero`;
     const disc = amountOf(l.discPct);
     if (disc < 0 || disc > 100) return `Line ${i + 1}: the discount is 0 to 100%`;
   }
+  return expenseProblem(f.expenses, ratesHidden);
+}
+
+/** Why the expense lines cannot be saved yet, or null (the shared line-kind rule, then the amounts and the SAC code). */
+export function expenseProblem(lines: readonly ExpenseFormLine[], ratesHidden = false): string | null {
+  if (lines.length && ratesHidden) return 'Expense lines need their rates, which your role does not see';
+  for (const [i, l] of lines.entries()) {
+    const n = `Expense line ${i + 1}`;
+    const why = billLineKindRefusal({ kind: 'EXPENSE', ledgerId: l.ledgerId || null, description: l.description }, i);
+    if (why) return why.code === 'EXPENSE_LEDGER_REQUIRED' ? `${n}: choose the expense ledger` : `${n}: describe the expense or service`;
+    if (!(amountOf(l.qty) > 0)) return `${n}: give a quantity above zero`;
+    if (l.rate.trim() === '' || amountOf(l.rate) < 0) return `${n}: give the rate`;
+    const disc = amountOf(l.discPct);
+    if (disc < 0 || disc > 100) return `${n}: the discount is 0 to 100%`;
+    if (!l.hsnId && (!l.taxCategory || l.taxCategory === 'TAXABLE')) return `${n}: choose the SAC code, or a tax category other than Taxable`;
+  }
   return null;
 }
+
+/** The expense line's taxable value before GST (quantity x rate less discount), for the running total on the page. */
+export const expenseValue = (l: ExpenseFormLine) => r2(amountOf(l.qty) * amountOf(l.rate) * (1 - amountOf(l.discPct) / 100));
 
 /** The bill body: the TDS section left out for the vendor's own, null for none. Rates are not sent when hidden or blank. */
 export function vendorBillBody(f: VendorBillForm, opts: { rowVersion?: number; ratesHidden?: boolean } = {}) {
@@ -90,12 +122,20 @@ export function vendorBillBody(f: VendorBillForm, opts: { rowVersion?: number; r
     ...(f.roundOff.trim() ? { roundOff: amountOf(f.roundOff) } : {}),
     ...(f.tdsChoice === TDS_VENDOR ? {} : { tdsSectionId: f.tdsChoice === TDS_NONE || !f.tdsChoice ? null : f.tdsChoice }),
     ...(trimmed(f.remarks) ? { remarks: trimmed(f.remarks) } : {}),
-    lines: f.lines.map((l) => ({
-      grnLineId: l.grnLineId, qty: amountOf(l.qty),
-      ...(!opts.ratesHidden && l.rate.trim() !== '' ? { rate: amountOf(l.rate) } : {}),
-      ...(l.discPct.trim() !== '' && amountOf(l.discPct) ? { discPct: amountOf(l.discPct) } : {}),
-      ...(trimmed(l.remarks) ? { remarks: trimmed(l.remarks) } : {}),
-    })),
+    lines: [
+      ...f.lines.map((l) => ({
+        grnLineId: l.grnLineId, qty: amountOf(l.qty),
+        ...(!opts.ratesHidden && l.rate.trim() !== '' ? { rate: amountOf(l.rate) } : {}),
+        ...(l.discPct.trim() !== '' && amountOf(l.discPct) ? { discPct: amountOf(l.discPct) } : {}),
+        ...(trimmed(l.remarks) ? { remarks: trimmed(l.remarks) } : {}),
+      })),
+      ...f.expenses.map((l) => ({
+        kind: 'EXPENSE', ledgerId: l.ledgerId, description: l.description.trim(), qty: amountOf(l.qty), rate: amountOf(l.rate),
+        ...(l.hsnId ? { hsnId: l.hsnId } : {}), ...(l.taxCategory ? { taxCategory: l.taxCategory } : {}),
+        ...(l.discPct.trim() !== '' && amountOf(l.discPct) ? { discPct: amountOf(l.discPct) } : {}),
+        ...(trimmed(l.remarks) ? { remarks: trimmed(l.remarks) } : {}),
+      })),
+    ],
     ...(opts.rowVersion !== undefined ? { rowVersion: opts.rowVersion } : {}),
   };
 }
@@ -295,5 +335,60 @@ export function tdsSectionBody(f: TdsSectionForm, opts: { draft?: boolean; rowVe
     code: f.code.trim().toUpperCase(), name: f.name.trim(), ratePct: amountOf(f.ratePct), onBasic: f.onBasic, effectiveFrom: f.effectiveFrom,
     effectiveTo: f.effectiveTo || null, ...(opts.draft ? { draft: true } : {}),
     ...(opts.rowVersion !== undefined ? { rowVersion: opts.rowVersion } : {}),
+  };
+}
+
+// ---------------------------------------------------------------- a note's leftover (4c-1)
+
+/** Why the leftover cannot be applied as typed, or null: the shared allocation rule over the unadjusted amount. */
+export const noteApplyProblem = (unadjusted: number, draft: AllocationDraft, bills: readonly OpenBill[]): string | null =>
+  !allocationLines(draft).length ? 'Give an amount against at least one bill' : allocationProblem(unadjusted, draft, bills);
+
+/** A credit note's failed IRN job may be retried by a user with acc.note_einvoice.create. */
+export const canRetryNoteEinvoice = (user: PermissionHolder | null | undefined, noteStatus: string, status: EinvoiceStatus) =>
+  can(user, 'acc.note_einvoice.create') && !einvoiceRetryRefusal(noteStatus, status);
+
+// ---------------------------------------------------------------- TDS challans (4c-1)
+
+export interface TdsChallanForm {
+  sectionCode: string; periodFrom: string; periodTo: string; challanNo: string; challanDate: string; bsrCode: string; paidOn: string;
+  tdsAmount: string; interest: string; fee: string; remarks: string;
+}
+export const emptyTdsChallanForm = (date = today()): TdsChallanForm => ({
+  sectionCode: '', periodFrom: '', periodTo: '', challanNo: '', challanDate: date, bsrCode: '', paidOn: date, tdsAmount: '', interest: '', fee: '', remarks: '',
+});
+export const formFromTdsChallan = (d: TdsChallan): TdsChallanForm => ({
+  sectionCode: d.sectionCode, periodFrom: day(d.periodFrom), periodTo: day(d.periodTo), challanNo: d.challanNo, challanDate: day(d.challanDate), bsrCode: d.bsrCode,
+  paidOn: day(d.paidOn), tdsAmount: String(amountOf(d.tdsAmount)), interest: box(d.interest), fee: box(d.fee), remarks: d.remarks ?? '',
+});
+
+/** The challan's total: TDS, interest and fee. */
+export const challanFormTotal = (f: TdsChallanForm) => r2(amountOf(f.tdsAmount) + amountOf(f.interest) + amountOf(f.fee));
+
+export function tdsChallanProblem(f: TdsChallanForm): string | null {
+  if (!f.sectionCode.trim()) return 'Choose the TDS section the challan pays';
+  if (!f.periodFrom || !f.periodTo) return 'Give the period the challan pays';
+  if (f.periodTo < f.periodFrom) return 'The period ends on or after it starts';
+  if (!f.challanNo.trim()) return 'Give the challan serial number';
+  if (!f.challanDate) return 'Give the challan date';
+  if (!/^\d{7}$/.test(f.bsrCode.trim())) return 'The BSR code is the 7 digits of the bank branch';
+  if (!f.paidOn) return 'Give the date the tax was paid';
+  if (f.paidOn < f.periodFrom) return 'The tax is paid after the period starts';
+  const tds = amountOf(f.tdsAmount);
+  if (!(tds > 0) || r2(tds) !== tds) return 'Give the TDS paid in rupees and paise';
+  for (const [k, label] of [['interest', 'interest'], ['fee', 'fee']] as const) {
+    const v = amountOf(f[k]);
+    if (v < 0 || r2(v) !== v) return `The ${label} is zero or more, in rupees and paise`;
+  }
+  return null;
+}
+
+export function tdsChallanBody(f: TdsChallanForm, rowVersion?: number) {
+  return {
+    sectionCode: f.sectionCode.trim().toUpperCase(), periodFrom: f.periodFrom, periodTo: f.periodTo, challanNo: f.challanNo.trim(), challanDate: f.challanDate,
+    bsrCode: f.bsrCode.trim(), paidOn: f.paidOn, tdsAmount: amountOf(f.tdsAmount),
+    ...(f.interest.trim() ? { interest: amountOf(f.interest) } : {}), ...(f.fee.trim() ? { fee: amountOf(f.fee) } : {}),
+    ...(trimmed(f.remarks) ? { remarks: trimmed(f.remarks) } : {}),
+    ...(rowVersion !== undefined ? { rowVersion } : {}),
   };
 }

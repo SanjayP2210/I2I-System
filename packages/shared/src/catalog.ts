@@ -139,6 +139,11 @@ export const MODULES: readonly CatalogModule[] = [
     res('tds_section', 'TDS Sections', MASTER),
     // 4b: Vendor Outstanding, Vendor Ledger, Payables Ageing, Bill-wise Settlement and the TDS report.
     res('payable', 'Payables reports', REPORT),
+    // 4c-1: TDS challans as paid (challan no, date, BSR code, paid on), kept by hand; the TDS return built from them.
+    res('tds_challan', 'TDS Challans', RECORD),
+    res('tds_return', 'TDS Return', REPORT),
+    // 4c-1: the IRN of a posted credit note through the GSP (status, jobs, retry a failed job).
+    res('note_einvoice', 'Credit Note E-invoice', ['view', 'create']),
   ] },
   { key: 'ser', label: 'After-sales', resources: [
     res('service_request', 'Service Request', DOCUMENT),

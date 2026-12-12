@@ -62,6 +62,35 @@ export async function exportList<R>(
   });
 }
 
+/** One sheet of a workbook export. */
+export interface ExportSheet<R = any> { name: string; columns: ExportColumn<R>[]; rows: R[] }
+
+/**
+ * Exports several sheets in one .xlsx (for example a return: details, challans, summary), audited as EXPORT with the
+ * filters and each sheet's row count. Hidden fields are dropped from every sheet as in exportList.
+ */
+export async function exportSheets(audit: AuditService, u: AuthUser, entity: string, sheets: ExportSheet[], filters: object): Promise<StreamableFile> {
+  if (sheets.some((s) => s.rows.length > EXPORT_LIMIT)) {
+    throw new BadRequestException({ code: 'EXPORT_TOO_LARGE', message: `More than ${EXPORT_LIMIT} rows match: narrow the filter and export again` });
+  }
+  const wb = new ExcelJS.Workbook();
+  for (const sh of sheets) {
+    const cols = visibleColumns(sh.columns, u.hiddenFields);
+    const ws = wb.addWorksheet(sh.name.slice(0, 31));
+    ws.columns = cols.map((c) => ({ header: c.header, key: c.field, width: Math.max(12, c.header.length + 2) }));
+    ws.getRow(1).font = { bold: true };
+    for (const r of sh.rows) ws.addRow(cols.map((c) => cellValue(c.value ? c.value(r) : (r as Record<string, unknown>)[c.field])));
+  }
+  const buf = Buffer.from(await wb.xlsx.writeBuffer());
+  await audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'EXPORT', entity, after: { sheets: sheets.map((s) => ({ name: s.name, rows: s.rows.length })), filters } });
+  const stamp = new Date().toISOString().slice(0, 10);
+  return new StreamableFile(buf, {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    disposition: `attachment; filename="${entity}-${stamp}.xlsx"`,
+    length: buf.length,
+  });
+}
+
 // ---------------------------------------------------------------- saved filters
 
 /** A saved filter: a name and the list's query parameters (q, isActive, approvalStatus, ...), never page numbers. */

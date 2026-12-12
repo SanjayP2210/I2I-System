@@ -122,6 +122,9 @@ const Payables = lazy(() => import('@/pages/accounts/Payables'));
 const VendorLedger = lazy(() => import('@/pages/accounts/VendorLedger'));
 const BillSettlement = lazy(() => import('@/pages/accounts/BillSettlement'));
 const TdsReport = lazy(() => import('@/pages/accounts/TdsReport'));
+const TdsChallanList = lazy(() => import('@/pages/accounts/TdsChallanList'));
+const TdsChallanPage = lazy(() => import('@/pages/accounts/TdsChallanPage'));
+const TdsReturn = lazy(() => import('@/pages/accounts/TdsReturn'));
 const PoList = lazy(() => import('@/pages/purchase/PoList'));
 const PoPage = lazy(() => import('@/pages/purchase/PoPage'));
 const PendingIndents = lazy(() => import('@/pages/purchase/PendingIndents'));
@@ -249,6 +252,9 @@ export default function App() {
         <Route path="accounts/vendor-ledger" element={guard('acc.payable.view', <VendorLedger />)} />
         <Route path="accounts/bill-settlement" element={guard('acc.payable.view', <BillSettlement />)} />
         <Route path="accounts/tds-report" element={guard('acc.payable.view', <TdsReport />)} />
+        <Route path="accounts/tds-challans" element={guard('acc.tds_challan.view', <TdsChallanList />)} />
+        <Route path="accounts/tds-challans/:id" element={guard('acc.tds_challan.view', <TdsChallanPage />)} />
+        <Route path="accounts/tds-return" element={guard('acc.tds_return.view', <TdsReturn />)} />
         <Route path="purchase/orders" element={guard('pur.po.view', <PoList />)} />
         <Route path="purchase/orders/pending" element={<Navigate to="/purchase/orders?status=SB" replace />} />
         <Route path="purchase/orders/from-indents" element={guard('pur.po.create', <PendingIndents />)} />
