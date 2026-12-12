@@ -1,6 +1,6 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-12 (Phase 4 slice 4b, bills, payments, notes and opening balances, on branch `feat/phase4b-bills-payments`, waiting for review and merge; slices 4a, 3e, 3f-1 and 3f-2 are merged, PR #23 to #26). **Phase 1 is closed. Phase 2 is closed** (the "done when" holds; see Summary). Every Phase 2 slice (2a, 2b, 2c, 2d-1, 2d-2) is merged to main (PR #9 to #16). Manual test guide: `docs/MANUAL_TEST_GUIDE.md`; demos: `docs/DEMO_PHASE1.md`, `docs/DEMO_PHASE2.md` (`npm run seed:demo`).
+Last updated 2026-12-12 (Phase 4 slice 4b merged, PR #27; fix `feat/phase4b-fix` for the voucher balance check; slices 4a, 3e, 3f-1 and 3f-2 are merged, PR #23 to #26). **Phase 1 is closed. Phase 2 is closed** (the "done when" holds; see Summary). Every Phase 2 slice (2a, 2b, 2c, 2d-1, 2d-2) is merged to main (PR #9 to #16). Manual test guide: `docs/MANUAL_TEST_GUIDE.md`; demos: `docs/DEMO_PHASE1.md`, `docs/DEMO_PHASE2.md` (`npm run seed:demo`).
 
 ## Summary
 
@@ -71,7 +71,7 @@ Last updated 2026-12-12 (Phase 4 slice 4b, bills, payments, notes and opening ba
 - Two 4a tests were adjusted: a credit client released before any bill is overdue (setup order), and an invoice cancel that a whole-order invoice no longer allows (its order is set back to part executed in the test).
 
 ### Known issues and what remains
-- `accounts.e2e-spec` "a voucher whose rows do not balance is refused at commit" fails locally: the deferred balance trigger is in place, but the commit error does not reach the interactive Prisma transaction in the test. Not changed by this slice; it could not run in CI since 3f-1 (migrations failed). Needs a look: the trigger, or the test written with raw SQL in one transaction.
+- Fixed in slice 4b-fix (branch `feat/phase4b-fix`): "a voucher whose rows do not balance is refused at commit". The deferred trigger `acc_ledger_entry_balance` is correct; Prisma 5 does not pass a COMMIT-time error back to an interactive transaction. `PostingService.assertBalanced` now runs the check inside the transaction (`SET CONSTRAINTS ... IMMEDIATE`, then `DEFERRED`) after every posting and reversal, and the error filter maps trigger refusals to the standard shape: an unbalanced voucher is 422 `VOUCHER_NOT_BALANCED`, an append-only or locked row is 409 `RECORD_LOCKED` (never a 500). The test inserts the row with raw SQL in a transaction, checks the refusal, the 422 shape and that nothing is kept at commit. Not run locally (no database available); CI runs it.
 - Not built: e-invoice for notes (E-Note), a vendor bill without a GRN (services, expenses), allocating a note's unadjusted balance to another bill, TDS challan and return (26Q) output, rupee rounding of TDS, the ageing escalation job, the Playwright step for 4b, a demo guide for Phase 4.
 - The Playwright path and the full e2e suite run in CI only.
 
