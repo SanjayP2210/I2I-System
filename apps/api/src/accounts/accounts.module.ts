@@ -27,6 +27,8 @@ import {
   NotesController, OpeningBalancesController, PayablesReportsController, PaymentsController, TdsChallansController, TdsReturnController, TdsSectionsController, VendorBillsController,
 } from './payables.controller';
 import { TdsChallanService } from './tds-challan.service';
+import { BooksService } from './books.service';
+import { BooksController } from './books.controller';
 import { IntegrationsModule } from '../integrations/integrations.module';
 
 const MAPPING = 'acc.ledger_mapping';
@@ -181,11 +183,14 @@ export class AccountsReportsController {
     TdsService, VendorBillService, PaymentService, NoteService, OpeningService, PayablesReportService,
     // 4c-1
     TdsChallanService,
+    // 4c-2
+    BooksService,
   ],
   controllers: [
     LedgerMappingController, ReceiptsController, JournalsController, AccountsReportsController,
     TdsSectionsController, VendorBillsController, PaymentsController, NotesController, OpeningBalancesController, PayablesReportsController,
     TdsChallansController, TdsReturnController,
+    BooksController,
   ],
   exports: [PostingService, OpenItemService],
 })

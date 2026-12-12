@@ -339,7 +339,8 @@ describe('Accounts 4b: bills, payments, notes, opening balances (e2e)', () => {
       expect((await api(accounts).get('/accounts/payables-ageing/export')).status).toBe(200);
       const led = await api(accounts).get(`/accounts/vendor-ledger?partyId=${vendor2}`);
       expect(led.status).toBe(200);
-      expect(led.body.summary).toMatchObject({ totalCredit: 700 });
+      // 4c-2: the opening balance voucher is the ledger's opening (as in the Trial Balance), not a credit of the period.
+      expect(led.body.summary).toMatchObject({ openingBalance: -700, totalDebit: 0, totalCredit: 0, closingBalance: -700 });
     });
   });
 

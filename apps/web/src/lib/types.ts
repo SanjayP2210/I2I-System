@@ -566,3 +566,39 @@ export interface TdsReturnPage extends Page<TdsReturnRow> {
     challans: { id: string; sectionCode: string; periodFrom: string; periodTo: string; challanNo: string; challanDate: string; bsrCode: string; paidOn: string; tdsAmount: number }[];
   };
 }
+
+// ---------------------------------------------------------------- 4c-2: books of account
+
+/** What every books report says about its scope; withOpening false: the role hides opening_balance. */
+export interface BooksScopeSummary { fyCode: string; from: string; to: string; allBranches: boolean; withOpening: boolean }
+export interface BooksCheckResult { key: string; label: string; pass: boolean; left: number; right: number; difference: number; details?: { partyId: string; partyCode: string; partyName: string; ledgerBalance?: number; openItems?: number; difference: number }[] }
+export interface TrialBalanceRow {
+  ledgerId: string | null; code: string; name: string; group: string; nature: string; natureLabel: string;
+  opening?: number; openingDr?: number; openingCr?: number; debit: number; credit: number; closing: number; closingDr: number; closingCr: number; closingLabel: string;
+}
+export interface TrialBalanceTotals { openingDr?: number; openingCr?: number; debit: number; credit: number; closingDr: number; closingCr: number }
+export interface TrialBalanceReport { rows: TrialBalanceRow[]; summary: BooksScopeSummary & { ledgerGroup: string | null; totals: TrialBalanceTotals; shown: TrialBalanceTotals; check: BooksCheckResult } }
+export interface DayBookRow {
+  id: string; txnDate: string; voucherCode: string; voucherName: string; docType: string; docId: string; docNo: string | null;
+  ledgerCode: string; ledgerName: string; ledgerGroup: string; partyName: string | null; narration: string | null; debit: number; credit: number; reversal: boolean;
+}
+export interface DayBookPage extends Page<DayBookRow> { summary: BooksScopeSummary & { totalDebit: number; totalCredit: number } }
+export interface CashBankRow { ledgerId: string; code: string; name: string; kind: 'CASH' | 'BANK'; opening?: number; receipts: number; payments: number; closing: number; closingLabel: string }
+export interface CashBankReport { rows: CashBankRow[]; summary: BooksScopeSummary & { opening?: number; receipts: number; payments: number; closing: number } }
+export interface StatementRow { ledgerId: string | null; code: string; name: string; group: string; nature: string; amount: number }
+export interface ProfitLossReport {
+  income: StatementRow[]; expense: StatementRow[]; totalIncome: number; totalExpense: number; result: number; resultLabel: string;
+  summary: BooksScopeSummary & { ledgerGroup: string | null };
+}
+export interface BalanceSheetReport {
+  assets: StatementRow[]; liabilities: StatementRow[]; unclassified: StatementRow[];
+  currentPnl: number; earlierPnl: number; currentPnlLabel: string; earlierPnlLabel: string;
+  totalAssets: number; totalLiabilities: number; totalUnclassified: number; totalLiabilitiesAndPnl: number; difference: number;
+  check: BooksCheckResult; summary: BooksScopeSummary & { asOn: string; ledgerGroup: string | null };
+}
+export interface GstSummaryRow {
+  month: string; branchId: string; branchCode: string; gstin: string | null;
+  cgstOut: number; sgstOut: number; igstOut: number; output: number; cgstIn: number; sgstIn: number; igstIn: number; input: number; net: number;
+}
+export interface GstSummaryReport { rows: GstSummaryRow[]; summary: BooksScopeSummary & { totals: Omit<GstSummaryRow, 'month' | 'branchId' | 'branchCode' | 'gstin'>; source: string; missing: string[] } }
+export interface BooksCheckReport { checks: BooksCheckResult[]; pass: boolean; summary: BooksScopeSummary & { asOn: string } }
