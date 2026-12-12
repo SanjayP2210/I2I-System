@@ -8652,6 +8652,638 @@
           "purchase"
         ]
       }
+    },
+    "/api/v1/quality/rejection-reasons": {
+      "get": {
+        "operationId": "RejectionReasonController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      },
+      "post": {
+        "operationId": "RejectionReasonController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectionReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/rejection-reasons/{id}": {
+      "get": {
+        "operationId": "RejectionReasonController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      },
+      "put": {
+        "operationId": "RejectionReasonController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRejectionReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/inward": {
+      "get": {
+        "operationId": "QcInwardController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      },
+      "post": {
+        "operationId": "QcInwardController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QcInwardDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/inward/from-grn/{grnId}": {
+      "get": {
+        "operationId": "QcInwardController_fromGrn",
+        "parameters": [
+          {
+            "name": "grnId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "gamId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/inward/{id}": {
+      "get": {
+        "operationId": "QcInwardController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      },
+      "put": {
+        "operationId": "QcInwardController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateQcInwardDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/inward/{id}/submit": {
+      "post": {
+        "operationId": "QcInwardController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QcActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/inward/{id}/approve": {
+      "post": {
+        "operationId": "QcInwardController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QcActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/inward/{id}/reject": {
+      "post": {
+        "operationId": "QcInwardController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QcActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/inward/{id}/cancel": {
+      "post": {
+        "operationId": "QcInwardController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QcActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/pending": {
+      "get": {
+        "operationId": "QcPendingController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/pending/export": {
+      "get": {
+        "operationId": "QcPendingController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/rejection-memos": {
+      "get": {
+        "operationId": "RejectionMemoController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/rejection-memos/supplier-summary": {
+      "get": {
+        "operationId": "RejectionMemoController_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/rejection-memos/supplier-summary/export": {
+      "get": {
+        "operationId": "RejectionMemoController_summaryExport",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/rejection-memos/{id}": {
+      "get": {
+        "operationId": "RejectionMemoController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      },
+      "put": {
+        "operationId": "RejectionMemoController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRejectionMemoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/rejection-memos/{id}/submit": {
+      "post": {
+        "operationId": "RejectionMemoController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QcActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/rejection-memos/{id}/approve": {
+      "post": {
+        "operationId": "RejectionMemoController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QcActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/rejection-memos/{id}/reject": {
+      "post": {
+        "operationId": "RejectionMemoController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QcActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/rejection-memos/{id}/return-gate-pass": {
+      "post": {
+        "operationId": "RejectionMemoController_returnPass",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnGatePassDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality/rejection-memos/{id}/reopen-po": {
+      "post": {
+        "operationId": "RejectionMemoController_reopen",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReopenOnPoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quality"
+        ]
+      }
     }
   },
   "info": {
@@ -8980,6 +9612,38 @@
         "properties": {}
       },
       "UpdatePoDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "RejectionReasonDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateRejectionReasonDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "QcInwardDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateQcInwardDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "QcActDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateRejectionMemoDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ReturnGatePassDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ReopenOnPoDto": {
         "type": "object",
         "properties": {}
       }
