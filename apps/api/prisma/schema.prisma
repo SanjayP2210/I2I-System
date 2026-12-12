@@ -53,6 +53,8 @@ model Branch {
   rejectionMemos  RejectionMemo[]
   requisitions    Requisition[]
   issues          Issue[]
+  issueReturns    IssueReturn[]
+  jobCards        JobCard[]
   createdAt       DateTime        @default(now()) @map("created_at")
   createdBy       String?         @map("created_by") @db.Uuid
   updatedAt       DateTime        @default(now()) @updatedAt @map("updated_at")
@@ -508,6 +510,9 @@ model Item {
   indentLines       IndentLine[]
   requisitionLines  RequisitionLine[]
   issueLines        IssueLine[]
+  issueReturnLines  IssueReturnLine[]
+  jobCards          JobCard[]
+  jobCardMaterials  JobCardMaterial[]
   vendorPrices      VendorPrice[]
   poLines           PurchaseOrderLine[]
   gatePassLines     GatePassLine[]
@@ -690,22 +695,25 @@ model Uom {
   rowVersion Int      @default(1) @map("row_version")
   items      Item[]
 
-  quotationLines QuotationLine[]
-  proformaLines  ProformaLine[]
-  orderLines     OrderLine[]
-  bomLines       BomLine[]
-  orderBomLines  OrderBomLine[]
-  prodOrders     ProdOrder[]
-  invoiceLines   InvoiceLine[]
-  challanLines   ChallanLine[]
-  indentLines    IndentLine[]
-  reqLines       RequisitionLine[]
-  issueLines     IssueLine[]
-  vendorPrices   VendorPrice[]
-  poLines        PurchaseOrderLine[]
-  gatePassLines  GatePassLine[]
-  grnLines       GrnLine[]
-  qcInwardLines  QcInwardLine[]
+  quotationLines   QuotationLine[]
+  proformaLines    ProformaLine[]
+  orderLines       OrderLine[]
+  bomLines         BomLine[]
+  orderBomLines    OrderBomLine[]
+  prodOrders       ProdOrder[]
+  invoiceLines     InvoiceLine[]
+  challanLines     ChallanLine[]
+  indentLines      IndentLine[]
+  reqLines         RequisitionLine[]
+  issueLines       IssueLine[]
+  issueReturnLines IssueReturnLine[]
+  jobCards         JobCard[]
+  jobCardMaterials JobCardMaterial[]
+  vendorPrices     VendorPrice[]
+  poLines          PurchaseOrderLine[]
+  gatePassLines    GatePassLine[]
+  grnLines         GrnLine[]
+  qcInwardLines    QcInwardLine[]
 
   @@unique([tenantId, code])
   @@map("mst_uom")
@@ -812,6 +820,8 @@ model Godown {
   stockLevels       ItemStockLevel[]
   requisitions      Requisition[]
   issues            Issue[]
+  issueReturns      IssueReturn[]
+  jobCards          JobCard[]
   gatePasses        GatePass[]
   grns              Grn[]
   qcInwards         QcInward[]
@@ -829,18 +839,19 @@ model Godown {
 }
 
 model Machine {
-  id             String   @id @default(uuid()) @db.Uuid
-  tenantId       String   @map("tenant_id") @db.Uuid
+  id             String    @id @default(uuid()) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
   model          String // the product model, unique per company
   name           String
   category       String?
-  warrantyMonths Int?     @map("warranty_months")
-  isActive       Boolean  @default(true) @map("is_active")
-  createdAt      DateTime @default(now()) @map("created_at")
-  createdBy      String?  @map("created_by") @db.Uuid
-  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
-  updatedBy      String?  @map("updated_by") @db.Uuid
-  rowVersion     Int      @default(1) @map("row_version")
+  warrantyMonths Int?      @map("warranty_months")
+  jobCards       JobCard[]
+  isActive       Boolean   @default(true) @map("is_active")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  createdBy      String?   @map("created_by") @db.Uuid
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?   @map("updated_by") @db.Uuid
+  rowVersion     Int       @default(1) @map("row_version")
 
   @@unique([tenantId, model])
   @@map("mst_machine")
@@ -1137,6 +1148,9 @@ model Order {
   indents               Indent[]
   purchaseOrders        PurchaseOrder[]
   requisitions          Requisition[]
+  issues                Issue[]
+  issueReturns          IssueReturn[]
+  jobCards              JobCard[]
   invoices              Invoice[]
   challans              Challan[]
   proformas             Proforma[]
@@ -1258,6 +1272,7 @@ model Bom {
   item         Item      @relation(fields: [itemId], references: [id])
   name         String
   remarks      String?
+  jobCards     JobCard[]
   status       String    @default("DR") // BOM_STATUSES (check constraint)
   reason       String? // why it was last rejected
   revision     Int       @default(0)
@@ -1365,44 +1380,48 @@ model OrderBomLine {
 /// its own approval (prd.order), status and progress entries. The first progress moves the order to Part Execute;
 /// the last completes it and raises production.completed.
 model ProdOrder {
-  id           String         @id @default(uuid()) @db.Uuid
-  tenantId     String         @map("tenant_id") @db.Uuid
-  branchId     String         @map("branch_id") @db.Uuid
-  branch       Branch         @relation(fields: [branchId], references: [id])
-  fyCode       String         @map("fy_code")
-  docNo        String         @map("doc_no")
-  docDate      DateTime       @map("doc_date") @db.Date
-  prodType     String         @default("SO") @map("prod_type") // PROD_TYPES (check constraint)
-  orderId      String         @map("order_id") @db.Uuid
-  order        Order          @relation(fields: [orderId], references: [id])
-  itemId       String         @map("item_id") @db.Uuid // the product
-  item         Item           @relation(fields: [itemId], references: [id])
-  uomId        String         @map("uom_id") @db.Uuid
-  uom          Uom            @relation(fields: [uomId], references: [id])
-  qty          Decimal        @db.Decimal(18, 4)
-  completedQty Decimal        @default(0) @map("completed_qty") @db.Decimal(18, 4)
-  plannedStart DateTime?      @map("planned_start") @db.Date
-  plannedEnd   DateTime?      @map("planned_end") @db.Date
-  remarks      String?
-  status       String         @default("DR") // PROD_STATUSES (check constraint)
-  reason       String? // why it was last rejected or cancelled
-  enteredBy    String?        @map("entered_by") @db.Uuid
-  submittedAt  DateTime?      @map("submitted_at")
-  approvalStep Int?           @map("approval_step")
-  approverIds  String[]       @default([]) @map("approver_ids") @db.Uuid
-  authBy       String?        @map("auth_by") @db.Uuid
-  authAt       DateTime?      @map("auth_at")
-  startedAt    DateTime?      @map("started_at")
-  completedAt  DateTime?      @map("completed_at")
-  progress     ProdProgress[]
-  indents      Indent[]
-  requisitions Requisition[]
-  isActive     Boolean        @default(true) @map("is_active")
-  createdAt    DateTime       @default(now()) @map("created_at")
-  createdBy    String?        @map("created_by") @db.Uuid
-  updatedAt    DateTime       @default(now()) @updatedAt @map("updated_at")
-  updatedBy    String?        @map("updated_by") @db.Uuid
-  rowVersion   Int            @default(1) @map("row_version")
+  id            String         @id @default(uuid()) @db.Uuid
+  tenantId      String         @map("tenant_id") @db.Uuid
+  branchId      String         @map("branch_id") @db.Uuid
+  branch        Branch         @relation(fields: [branchId], references: [id])
+  fyCode        String         @map("fy_code")
+  docNo         String         @map("doc_no")
+  docDate       DateTime       @map("doc_date") @db.Date
+  prodType      String         @default("SO") @map("prod_type") // PROD_TYPES (check constraint)
+  orderId       String         @map("order_id") @db.Uuid
+  order         Order          @relation(fields: [orderId], references: [id])
+  itemId        String         @map("item_id") @db.Uuid // the product
+  item          Item           @relation(fields: [itemId], references: [id])
+  uomId         String         @map("uom_id") @db.Uuid
+  uom           Uom            @relation(fields: [uomId], references: [id])
+  qty           Decimal        @db.Decimal(18, 4)
+  completedQty  Decimal        @default(0) @map("completed_qty") @db.Decimal(18, 4)
+  plannedStart  DateTime?      @map("planned_start") @db.Date
+  plannedEnd    DateTime?      @map("planned_end") @db.Date
+  remarks       String?
+  status        String         @default("DR") // PROD_STATUSES (check constraint)
+  reason        String? // why it was last rejected or cancelled
+  enteredBy     String?        @map("entered_by") @db.Uuid
+  submittedAt   DateTime?      @map("submitted_at")
+  approvalStep  Int?           @map("approval_step")
+  approverIds   String[]       @default([]) @map("approver_ids") @db.Uuid
+  authBy        String?        @map("auth_by") @db.Uuid
+  authAt        DateTime?      @map("auth_at")
+  startedAt     DateTime?      @map("started_at")
+  completedAt   DateTime?      @map("completed_at")
+  progress      ProdProgress[]
+  indents       Indent[]
+  requisitions  Requisition[]
+  issues        Issue[]
+  issueReturns  IssueReturn[]
+  jobCards      JobCard[]      @relation("JobCardProdOrder")
+  childJobCards JobCard[]      @relation("JobCardParentProdOrder")
+  isActive      Boolean        @default(true) @map("is_active")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  createdBy     String?        @map("created_by") @db.Uuid
+  updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?        @map("updated_by") @db.Uuid
+  rowVersion    Int            @default(1) @map("row_version")
 
   @@unique([tenantId, branchId, docNo])
   @@index([tenantId, branchId, fyCode, status])
@@ -1823,6 +1842,8 @@ model VoucherType {
   gatePasses    GatePass[]
   grns          Grn[]
   qcInwards     QcInward[]
+  issues        Issue[]
+  issueReturns  IssueReturn[]
   stockLedger   StockLedger[]
   accVouchers   AccVoucher[]
   ledgerEntries LedgerEntry[]
@@ -1880,6 +1901,8 @@ model Location {
   qcInwardLines     QcInwardLine[]
   qcRejectedInwards QcInward[]         @relation("QcRejectedLocation")
   rejectionMemos    RejectionMemo[]
+  issueLines        IssueLine[]
+  issueReturnLines  IssueReturnLine[]
   challanLines      ChallanLine[]
   invoiceLines      InvoiceLine[]
   stockLedger       StockLedger[]
@@ -2224,7 +2247,9 @@ model Requisition {
   order        Order?     @relation(fields: [orderId], references: [id])
   prodOrderId  String?    @map("prod_order_id") @db.Uuid
   prodOrder    ProdOrder? @relation(fields: [prodOrderId], references: [id])
-  jobCardNo    String?    @map("job_card_no") // the job card register comes later: its number for now
+  jobCardId    String?    @map("job_card_id") @db.Uuid
+  jobCard      JobCard?   @relation(fields: [jobCardId], references: [id])
+  jobCardNo    String?    @map("job_card_no") // the job card's number (kept for search and older requisitions)
   remarks      String?
   status       String     @default("DR") // REQUISITION_STATUSES (check)
   reason       String?
@@ -2246,6 +2271,7 @@ model Requisition {
   @@index([godownId])
   @@index([orderId])
   @@index([prodOrderId])
+  @@index([jobCardId])
   @@map("sto_requisition")
 }
 
@@ -2279,58 +2305,319 @@ model RequisitionLine {
   @@map("sto_requisition_line")
 }
 
-/// Issue to production (3b: drafts made by a requisition's Issue button only; numbering, posting and the page come in
-/// the issue slice through the ISP voucher type).
+/// Issue to production (3f-1; 3b made drafts from a requisition's Issue button): against a requisition, a production
+/// order or a job card, numbered from its voucher type's series (ISP) on saving. The last approval posts the stock out
+/// of the godown through the voucher type, usable stock only; cancel reverses it.
 model Issue {
-  id            String       @id @default(uuid()) @db.Uuid
-  tenantId      String       @map("tenant_id") @db.Uuid
-  branchId      String       @map("branch_id") @db.Uuid
-  branch        Branch       @relation(fields: [branchId], references: [id])
-  fyCode        String       @map("fy_code")
-  docNo         String?      @map("doc_no")
-  docDate       DateTime     @map("doc_date") @db.Date
-  requisitionId String?      @map("requisition_id") @db.Uuid
-  requisition   Requisition? @relation(fields: [requisitionId], references: [id])
-  godownId      String?      @map("godown_id") @db.Uuid
-  godown        Godown?      @relation(fields: [godownId], references: [id])
-  status        String       @default("DR") // DR only in 3b (check: DR, SB, AU, RJ, CN)
+  id            String        @id @default(uuid()) @db.Uuid
+  tenantId      String        @map("tenant_id") @db.Uuid
+  branchId      String        @map("branch_id") @db.Uuid
+  branch        Branch        @relation(fields: [branchId], references: [id])
+  fyCode        String        @map("fy_code")
+  docNo         String?       @map("doc_no") // null only on a 3b draft not saved since; numbered on its next save
+  docDate       DateTime      @map("doc_date") @db.Date
+  voucherTypeId String?       @map("voucher_type_id") @db.Uuid
+  voucherType   VoucherType?  @relation(fields: [voucherTypeId], references: [id])
+  requisitionId String?       @map("requisition_id") @db.Uuid
+  requisition   Requisition?  @relation(fields: [requisitionId], references: [id])
+  jobCardId     String?       @map("job_card_id") @db.Uuid
+  jobCard       JobCard?      @relation(fields: [jobCardId], references: [id])
+  prodOrderId   String?       @map("prod_order_id") @db.Uuid
+  prodOrder     ProdOrder?    @relation(fields: [prodOrderId], references: [id])
+  orderId       String?       @map("order_id") @db.Uuid
+  order         Order?        @relation(fields: [orderId], references: [id])
+  godownId      String?       @map("godown_id") @db.Uuid
+  godown        Godown?       @relation(fields: [godownId], references: [id])
+  issueTo       String?       @map("issue_to")
+  department    String?
+  serialNos     String?       @map("serial_nos")
+  totalQty      Decimal       @default(0) @map("total_qty") @db.Decimal(18, 4)
+  totalValue    Decimal       @default(0) @map("total_value") @db.Decimal(18, 2) // at the valuation rate when saved (hideable)
+  status        String        @default("DR") // ISSUE_STATUSES (check)
+  reason        String?
   remarks       String?
-  enteredBy     String?      @map("entered_by") @db.Uuid
-  isActive      Boolean      @default(true) @map("is_active")
-  createdAt     DateTime     @default(now()) @map("created_at")
-  createdBy     String?      @map("created_by") @db.Uuid
-  updatedAt     DateTime     @default(now()) @updatedAt @map("updated_at")
-  updatedBy     String?      @map("updated_by") @db.Uuid
-  rowVersion    Int          @default(1) @map("row_version")
+  enteredBy     String?       @map("entered_by") @db.Uuid
+  submittedAt   DateTime?     @map("submitted_at")
+  approvalStep  Int?          @map("approval_step")
+  approverIds   String[]      @default([]) @map("approver_ids") @db.Uuid
+  authBy        String?       @map("auth_by") @db.Uuid
+  authAt        DateTime?     @map("auth_at")
+  cancelledBy   String?       @map("cancelled_by") @db.Uuid
+  cancelledAt   DateTime?     @map("cancelled_at")
+  isActive      Boolean       @default(true) @map("is_active")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  createdBy     String?       @map("created_by") @db.Uuid
+  updatedAt     DateTime      @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?       @map("updated_by") @db.Uuid
+  rowVersion    Int           @default(1) @map("row_version")
   lines         IssueLine[]
+  returns       IssueReturn[]
 
+  @@unique([tenantId, branchId, docNo])
   @@index([tenantId, branchId, fyCode, status])
   @@index([branchId])
   @@index([requisitionId])
   @@index([godownId])
+  @@index([jobCardId])
+  @@index([prodOrderId])
+  @@index([orderId])
+  @@index([voucherTypeId])
   @@map("sto_issue")
 }
 
+/// Issue return (IR: unused material back from production against an issue) and production return (PR: the finished
+/// item or scrap from a job card or production order), 3f-1. Numbered from the voucher type's series; the last approval
+/// posts the stock in through it. A production return of the finished item counts as produced on the job card and as
+/// progress on its production order (production.completed when that completes).
+model IssueReturn {
+  id            String            @id @default(uuid()) @db.Uuid
+  tenantId      String            @map("tenant_id") @db.Uuid
+  branchId      String            @map("branch_id") @db.Uuid
+  branch        Branch            @relation(fields: [branchId], references: [id])
+  fyCode        String            @map("fy_code")
+  docNo         String            @map("doc_no")
+  docDate       DateTime          @map("doc_date") @db.Date
+  kind          String // RETURN_KIND_CODES: IR or PR (check)
+  voucherTypeId String            @map("voucher_type_id") @db.Uuid
+  voucherType   VoucherType       @relation(fields: [voucherTypeId], references: [id])
+  issueId       String?           @map("issue_id") @db.Uuid // required for IR (check)
+  issue         Issue?            @relation(fields: [issueId], references: [id])
+  jobCardId     String?           @map("job_card_id") @db.Uuid
+  jobCard       JobCard?          @relation(fields: [jobCardId], references: [id])
+  prodOrderId   String?           @map("prod_order_id") @db.Uuid
+  prodOrder     ProdOrder?        @relation(fields: [prodOrderId], references: [id])
+  orderId       String?           @map("order_id") @db.Uuid
+  order         Order?            @relation(fields: [orderId], references: [id])
+  godownId      String            @map("godown_id") @db.Uuid
+  godown        Godown            @relation(fields: [godownId], references: [id])
+  returnFrom    String?           @map("return_from")
+  remarks       String?
+  totalQty      Decimal           @default(0) @map("total_qty") @db.Decimal(18, 4)
+  totalValue    Decimal           @default(0) @map("total_value") @db.Decimal(18, 2)
+  status        String            @default("DR") // ISSUE_STATUSES (check)
+  reason        String?
+  enteredBy     String?           @map("entered_by") @db.Uuid
+  submittedAt   DateTime?         @map("submitted_at")
+  approvalStep  Int?              @map("approval_step")
+  approverIds   String[]          @default([]) @map("approver_ids") @db.Uuid
+  authBy        String?           @map("auth_by") @db.Uuid
+  authAt        DateTime?         @map("auth_at")
+  cancelledBy   String?           @map("cancelled_by") @db.Uuid
+  cancelledAt   DateTime?         @map("cancelled_at")
+  isActive      Boolean           @default(true) @map("is_active")
+  createdAt     DateTime          @default(now()) @map("created_at")
+  createdBy     String?           @map("created_by") @db.Uuid
+  updatedAt     DateTime          @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?           @map("updated_by") @db.Uuid
+  rowVersion    Int               @default(1) @map("row_version")
+  lines         IssueReturnLine[]
+
+  @@unique([tenantId, branchId, docNo])
+  @@index([tenantId, branchId, fyCode, status])
+  @@index([branchId])
+  @@index([issueId])
+  @@index([jobCardId])
+  @@index([prodOrderId])
+  @@index([orderId])
+  @@index([godownId])
+  @@index([voucherTypeId])
+  @@map("sto_issue_return")
+}
+
+model IssueReturnLine {
+  id          String      @id @default(uuid()) @db.Uuid
+  tenantId    String      @map("tenant_id") @db.Uuid
+  docId       String      @map("doc_id") @db.Uuid
+  doc         IssueReturn @relation(fields: [docId], references: [id], onDelete: Cascade)
+  seq         Int
+  purpose     String // RETURN_PURPOSE_CODES: MATERIAL (IR), FINISHED or SCRAP (PR) (check)
+  issueLineId String?     @map("issue_line_id") @db.Uuid // required for MATERIAL (check)
+  issueLine   IssueLine?  @relation(fields: [issueLineId], references: [id])
+  itemId      String      @map("item_id") @db.Uuid
+  item        Item        @relation(fields: [itemId], references: [id])
+  uomId       String      @map("uom_id") @db.Uuid
+  uom         Uom         @relation(fields: [uomId], references: [id])
+  locationId  String?     @map("location_id") @db.Uuid
+  location    Location?   @relation(fields: [locationId], references: [id])
+  qty         Decimal     @db.Decimal(18, 4)
+  rate        Decimal     @default(0) @db.Decimal(18, 4) // MATERIAL: the issue's cost; FINISHED: the job card's cost per unit; SCRAP: as entered (hideable)
+  value       Decimal     @default(0) @db.Decimal(18, 2)
+  remarks     String?
+  isActive    Boolean     @default(true) @map("is_active")
+  createdAt   DateTime    @default(now()) @map("created_at")
+  createdBy   String?     @map("created_by") @db.Uuid
+  updatedAt   DateTime    @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?     @map("updated_by") @db.Uuid
+  rowVersion  Int         @default(1) @map("row_version")
+
+  @@unique([docId, seq])
+  @@index([issueLineId])
+  @@index([itemId])
+  @@index([uomId])
+  @@index([locationId])
+  @@map("sto_issue_return_line")
+}
+
+/// Manufacturing job card ({T}/{B}/JC/nnnnn/{FY}, 3f-1): the shop-floor card for making an item for a production
+/// order, with material lines from the order BOM (required, issued, cost) and process lines (labour and machine time,
+/// cost), so order costing includes both. Own approval (prd.jobcard); completed (CL) when production returns bring
+/// in its full quantity.
+model JobCard {
+  id                String            @id @default(uuid()) @db.Uuid
+  tenantId          String            @map("tenant_id") @db.Uuid
+  branchId          String            @map("branch_id") @db.Uuid
+  branch            Branch            @relation(fields: [branchId], references: [id])
+  fyCode            String            @map("fy_code")
+  docNo             String            @map("doc_no")
+  docDate           DateTime          @map("doc_date") @db.Date
+  godownId          String?           @map("godown_id") @db.Uuid
+  godown            Godown?           @relation(fields: [godownId], references: [id])
+  jcType            String            @default("IN_HOUSE") @map("jc_type") // JOB_CARD_TYPE_CODES (check)
+  prodOrderId       String            @map("prod_order_id") @db.Uuid
+  prodOrder         ProdOrder         @relation("JobCardProdOrder", fields: [prodOrderId], references: [id])
+  parentProdOrderId String?           @map("parent_prod_order_id") @db.Uuid
+  parentProdOrder   ProdOrder?        @relation("JobCardParentProdOrder", fields: [parentProdOrderId], references: [id])
+  orderId           String            @map("order_id") @db.Uuid
+  order             Order             @relation(fields: [orderId], references: [id])
+  itemId            String            @map("item_id") @db.Uuid
+  item              Item              @relation(fields: [itemId], references: [id])
+  uomId             String            @map("uom_id") @db.Uuid
+  uom               Uom               @relation(fields: [uomId], references: [id])
+  bomId             String?           @map("bom_id") @db.Uuid // the master BOM named for reference; lines come from the order BOM
+  bom               Bom?              @relation(fields: [bomId], references: [id])
+  machineId         String?           @map("machine_id") @db.Uuid
+  machine           Machine?          @relation(fields: [machineId], references: [id])
+  qty               Decimal           @db.Decimal(18, 4)
+  completedQty      Decimal           @default(0) @map("completed_qty") @db.Decimal(18, 4)
+  materialAmount    Decimal           @default(0) @map("material_amount") @db.Decimal(18, 2) // issued less returned, at the cost posted (hideable)
+  processAmount     Decimal           @default(0) @map("process_amount") @db.Decimal(18, 2)
+  totalAmount       Decimal           @default(0) @map("total_amount") @db.Decimal(18, 2)
+  estimatedAmount   Decimal           @default(0) @map("estimated_amount") @db.Decimal(18, 2) // required x purchase rate + process: the Approval Rules amount (hideable)
+  remarks           String?
+  status            String            @default("DR") // JOB_CARD_STATUSES (check)
+  reason            String?
+  enteredBy         String?           @map("entered_by") @db.Uuid
+  submittedAt       DateTime?         @map("submitted_at")
+  approvalStep      Int?              @map("approval_step")
+  approverIds       String[]          @default([]) @map("approver_ids") @db.Uuid
+  authBy            String?           @map("auth_by") @db.Uuid
+  authAt            DateTime?         @map("auth_at")
+  cancelledBy       String?           @map("cancelled_by") @db.Uuid
+  cancelledAt       DateTime?         @map("cancelled_at")
+  completedAt       DateTime?         @map("completed_at")
+  isActive          Boolean           @default(true) @map("is_active")
+  createdAt         DateTime          @default(now()) @map("created_at")
+  createdBy         String?           @map("created_by") @db.Uuid
+  updatedAt         DateTime          @default(now()) @updatedAt @map("updated_at")
+  updatedBy         String?           @map("updated_by") @db.Uuid
+  rowVersion        Int               @default(1) @map("row_version")
+  materials         JobCardMaterial[]
+  processes         JobCardProcess[]
+  issues            Issue[]
+  returns           IssueReturn[]
+  requisitions      Requisition[]
+
+  @@unique([tenantId, branchId, docNo])
+  @@index([tenantId, branchId, fyCode, status])
+  @@index([branchId])
+  @@index([godownId])
+  @@index([prodOrderId])
+  @@index([parentProdOrderId])
+  @@index([orderId])
+  @@index([itemId])
+  @@index([uomId])
+  @@index([bomId])
+  @@index([machineId])
+  @@map("prd_jobcard")
+}
+
+model JobCardMaterial {
+  id          String      @id @default(uuid()) @db.Uuid
+  tenantId    String      @map("tenant_id") @db.Uuid
+  docId       String      @map("doc_id") @db.Uuid
+  doc         JobCard     @relation(fields: [docId], references: [id], onDelete: Cascade)
+  seq         Int
+  itemId      String      @map("item_id") @db.Uuid
+  item        Item        @relation(fields: [itemId], references: [id])
+  uomId       String      @map("uom_id") @db.Uuid
+  uom         Uom         @relation(fields: [uomId], references: [id])
+  qtyPer      Decimal     @default(0) @map("qty_per") @db.Decimal(18, 4) // per unit of the job card item (order BOM)
+  scrapPct    Decimal     @default(0) @map("scrap_pct") @db.Decimal(9, 4)
+  requiredQty Decimal     @map("required_qty") @db.Decimal(18, 4)
+  issuedQty   Decimal     @default(0) @map("issued_qty") @db.Decimal(18, 4) // on posted issues
+  returnedQty Decimal     @default(0) @map("returned_qty") @db.Decimal(18, 4) // on posted issue returns
+  costRate    Decimal     @default(0) @map("cost_rate") @db.Decimal(18, 4) // from the stock ledger (hideable)
+  costAmount  Decimal     @default(0) @map("cost_amount") @db.Decimal(18, 2)
+  origin      String      @default("BOM") // BOM (from the order BOM) or ISSUE (issued without a BOM line) (check)
+  isActive    Boolean     @default(true) @map("is_active")
+  createdAt   DateTime    @default(now()) @map("created_at")
+  createdBy   String?     @map("created_by") @db.Uuid
+  updatedAt   DateTime    @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?     @map("updated_by") @db.Uuid
+  rowVersion  Int         @default(1) @map("row_version")
+  issueLines  IssueLine[]
+
+  @@unique([docId, seq])
+  @@index([itemId])
+  @@index([uomId])
+  @@map("prd_jobcard_material")
+}
+
+model JobCardProcess {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  docId      String    @map("doc_id") @db.Uuid
+  doc        JobCard   @relation(fields: [docId], references: [id], onDelete: Cascade)
+  seq        Int
+  process    String
+  startAt    DateTime? @map("start_at")
+  endAt      DateTime? @map("end_at")
+  hours      Decimal   @default(0) @db.Decimal(18, 2)
+  costRate   Decimal   @default(0) @map("cost_rate") @db.Decimal(18, 2) // labour and machine cost per hour
+  amount     Decimal   @default(0) @db.Decimal(18, 2)
+  remarks    String?
+  isActive   Boolean   @default(true) @map("is_active")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  createdBy  String?   @map("created_by") @db.Uuid
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?   @map("updated_by") @db.Uuid
+  rowVersion Int       @default(1) @map("row_version")
+
+  @@unique([docId, seq])
+  @@map("prd_jobcard_process")
+}
+
 model IssueLine {
-  id                String           @id @default(uuid()) @db.Uuid
-  tenantId          String           @map("tenant_id") @db.Uuid
-  docId             String           @map("doc_id") @db.Uuid
-  doc               Issue            @relation(fields: [docId], references: [id], onDelete: Cascade)
+  id                String            @id @default(uuid()) @db.Uuid
+  tenantId          String            @map("tenant_id") @db.Uuid
+  docId             String            @map("doc_id") @db.Uuid
+  doc               Issue             @relation(fields: [docId], references: [id], onDelete: Cascade)
   seq               Int
-  itemId            String           @map("item_id") @db.Uuid
-  item              Item             @relation(fields: [itemId], references: [id])
-  uomId             String           @map("uom_id") @db.Uuid
-  uom               Uom              @relation(fields: [uomId], references: [id])
-  requestedQty      Decimal          @map("requested_qty") @db.Decimal(18, 4)
-  qty               Decimal          @db.Decimal(18, 4)
-  requisitionLineId String?          @map("requisition_line_id") @db.Uuid
-  requisitionLine   RequisitionLine? @relation(fields: [requisitionLineId], references: [id])
-  isActive          Boolean          @default(true) @map("is_active")
-  createdAt         DateTime         @default(now()) @map("created_at")
-  createdBy         String?          @map("created_by") @db.Uuid
-  updatedAt         DateTime         @default(now()) @updatedAt @map("updated_at")
-  updatedBy         String?          @map("updated_by") @db.Uuid
-  rowVersion        Int              @default(1) @map("row_version")
+  itemId            String            @map("item_id") @db.Uuid
+  item              Item              @relation(fields: [itemId], references: [id])
+  uomId             String            @map("uom_id") @db.Uuid
+  uom               Uom               @relation(fields: [uomId], references: [id])
+  requestedQty      Decimal           @map("requested_qty") @db.Decimal(18, 4)
+  qty               Decimal           @db.Decimal(18, 4)
+  requisitionLineId String?           @map("requisition_line_id") @db.Uuid
+  requisitionLine   RequisitionLine?  @relation(fields: [requisitionLineId], references: [id])
+  jobCardLineId     String?           @map("job_card_line_id") @db.Uuid
+  jobCardLine       JobCardMaterial?  @relation(fields: [jobCardLineId], references: [id])
+  locationId        String?           @map("location_id") @db.Uuid
+  location          Location?         @relation(fields: [locationId], references: [id])
+  stockType         String            @default("FRESH") @map("stock_type") // only FRESH is issued (check)
+  stockQty          Decimal           @default(0) @map("stock_qty") @db.Decimal(18, 4) // usable stock in the godown when saved
+  rate              Decimal           @default(0) @db.Decimal(18, 4) // valuation rate when saved; the ledger has the cost posted (hideable)
+  value             Decimal           @default(0) @db.Decimal(18, 2)
+  returnedQty       Decimal           @default(0) @map("returned_qty") @db.Decimal(18, 4) // on posted issue returns
+  remarks           String?
+  returnLines       IssueReturnLine[]
+  isActive          Boolean           @default(true) @map("is_active")
+  createdAt         DateTime          @default(now()) @map("created_at")
+  createdBy         String?           @map("created_by") @db.Uuid
+  updatedAt         DateTime          @default(now()) @updatedAt @map("updated_at")
+  updatedBy         String?           @map("updated_by") @db.Uuid
+  rowVersion        Int               @default(1) @map("row_version")
 
   @@unique([docId, seq])
   @@index([itemId])

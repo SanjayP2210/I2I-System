@@ -113,6 +113,9 @@ export class RequisitionDto {
   @IsOptional() @IsString() @MaxLength(60) department?: string;
   @IsOptional() @IsUUID() orderId?: string | null;
   @IsOptional() @IsUUID() prodOrderId?: string | null;
+  /** The job card the material is for (3f-1: a real link; the number is kept on the requisition for search). */
+  @IsOptional() @IsUUID() jobCardId?: string;
+  /** Older requisitions named a job card by number only; kept for them. */
   @IsOptional() @IsString() @MaxLength(60) jobCardNo?: string;
   @IsOptional() @IsString() @MaxLength(1000) remarks?: string;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => RequisitionLineDto) lines: RequisitionLineDto[];

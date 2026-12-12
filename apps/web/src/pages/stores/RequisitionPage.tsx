@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { INDENT_STATUS_LABEL, requisitionActionRefusal } from '@erp/shared';
 import { api, errorText } from '@/lib/api';
@@ -21,8 +21,9 @@ type OrderRef = DocRef & { isActive?: boolean };
 
 /**
  * /stores/requisitions/new and /stores/requisitions/:id: Production asks Stores for material against a production
- * order, an order or a job card. A draft is sent to Stores; on an open one Stores presses Issue (a draft issue for what is
- * still to be issued; issuing itself comes in a later slice) and Indent asks Purchase for what stock cannot cover.
+ * order, an order or a job card (3f-1: a real job card, ?jobCardId= from the job card's New requisition). A draft is sent
+ * to Stores; on an open one Stores presses Issue (a numbered draft issue that links back) and Indent asks Purchase for
+ * what stock cannot cover.
  */
 export default function RequisitionPage() {
   const { id = 'new' } = useParams();
@@ -33,7 +34,9 @@ export default function RequisitionPage() {
   const doc = useQuery({ queryKey: ['requisition', id], queryFn: () => api<Requisition>(`${PATH}/${id}`), enabled: !isNew });
   const d = doc.data;
   const editable = isNew ? can(user, 'sto.requisition.create') : !!d && can(user, 'sto.requisition.edit') && !requisitionActionRefusal(d.status, 'edit');
-  const [form, setForm] = useState<RequisitionForm>(emptyRequisitionForm());
+  const [params] = useSearchParams();
+  const fromCard = isNew ? params.get('jobCardId') ?? '' : '';
+  const [form, setForm] = useState<RequisitionForm>({ ...emptyRequisitionForm(), jobCardId: fromCard });
   useEffect(() => { if (d) setForm(formFromRequisition(d)); }, [d]);
   const setLine = (i: number, patch: Partial<RequisitionForm['lines'][number]>) => setForm((f) => ({ ...f, lines: f.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) }));
   const done = async (r: Requisition) => {
@@ -72,7 +75,11 @@ export default function RequisitionPage() {
               <RefSelect<OrderRef> id="orderId" endpoint="/orders" searchable allowEmpty emptyLabel="None" value={form.orderId} label={(o) => o.docNo}
                 current={d?.order ?? null} onChange={(v) => setForm({ ...form, orderId: v ?? '' })} />
             </Field>
-            <Field label="Job card number" htmlFor="jobCardNo"><Input id="jobCardNo" maxLength={60} value={form.jobCardNo} onChange={(e) => setForm({ ...form, jobCardNo: e.target.value })} /></Field>
+            <Field label="Job card" htmlFor="jobCardId" hint="Names the production order and order itself">
+              <RefSelect<DocRef> id="jobCardId" endpoint="/production/job-cards" filter={{ status: 'AU' }} searchable allowEmpty emptyLabel="None" value={form.jobCardId} label={(j) => j.docNo}
+                current={d?.jobCard ?? null} onChange={(v) => setForm({ ...form, jobCardId: v ?? '' })} />
+            </Field>
+            {!form.jobCardId && form.jobCardNo && <Field label="Job card number (older requisition)" htmlFor="jobCardNo"><Input id="jobCardNo" maxLength={60} value={form.jobCardNo} onChange={(e) => setForm({ ...form, jobCardNo: e.target.value })} /></Field>}
             <Field label="Department" htmlFor="department"><Input id="department" maxLength={60} value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} /></Field>
             <Field label="Remarks" htmlFor="remarks" className="sm:col-span-2"><Textarea id="remarks" rows={2} maxLength={1000} value={form.remarks} onChange={(e) => setForm({ ...form, remarks: e.target.value })} /></Field>
           </Card>
@@ -142,12 +149,12 @@ function Record({ d }: { d: Requisition }) {
         <Info label="Godown">{d.godown ? `${d.godown.code} · ${d.godown.name}` : 'Any'}</Info>
         <Info label="Production order">{d.prodOrder ? <Link className="underline" to={`/production/orders/${d.prodOrder.id}`}>{d.prodOrder.docNo}</Link> : '—'}</Info>
         <Info label="Order">{d.order ? <Link className="underline" to={`/orders/${d.order.id}`}>{d.order.docNo}</Link> : '—'}</Info>
-        <Info label="Job card">{d.jobCardNo ?? '—'}</Info>
+        <Info label="Job card">{d.jobCard ? <Link className="underline" to={`/production/job-cards/${d.jobCard.id}`}>{d.jobCard.docNo}</Link> : d.jobCardNo ?? '—'}</Info>
         <Info label="Sent by">{d.enteredByName ?? '—'}</Info>
         {d.reason && <Info label="Cancelled because">{d.reason}</Info>}
         {d.remarks && <Info label="Remarks">{d.remarks}</Info>}
         {d.indents.length > 0 && <Info label="Indents">{d.indents.map((x, i) => <span key={x.id}>{i > 0 && ', '}<Link className="underline" to={`/purchase/indents/${x.id}`}>{x.docNo}</Link> ({INDENT_STATUS_LABEL[x.status]})</span>)}</Info>}
-        {d.issues.length > 0 && <Info label="Issues">{d.issues.map((x) => (x.status === 'DR' ? 'Draft issue waiting for Stores' : x.docNo ?? x.status)).join(', ')}</Info>}
+        {d.issues.length > 0 && <Info label="Issues">{d.issues.map((x, i) => <span key={x.id}>{i > 0 && ', '}<Link className="underline" to={`/stores/issues/${x.id}`}>{x.docNo ?? 'Draft issue'}</Link>{x.status === 'DR' ? ' (draft, waiting for Stores)' : ''}</span>)}</Info>}
       </Card>
       <Card className="overflow-x-auto p-0">
         <table className="w-full text-sm">

@@ -181,13 +181,16 @@ export class PoLinesController {
     return exportList<PoLineRow>(this.svc.audit, u, 'po-lines', this.svc.lineColumns(u), (take) => this.svc.lineRows(u, ctx, q, take), q);
   }
 }
+import { IssueModule } from '../stores/issue.module';
+import { ProductionModule } from '../production/production.module';
+
 /**
  * PurchaseModule (04, C): the Material Shortage List, indents (manual, from shortage, from minimum stock, from a
  * requisition, and automatic on order confirmation), minimum stock levels, and Stores' requisitions (they make indents,
  * so they live beside them; the routes are /stores/requisitions); purchase orders and the Purchase Lines View (3c).
  */
 @Module({
-  imports: [MastersModule, StoresModule],
+  imports: [MastersModule, StoresModule, IssueModule, ProductionModule],
   providers: [ShortageService, IndentService, RequisitionService, StockLevelService, PurchaseOrderService],
   controllers: [ShortageController, IndentController, StockLevelController, RequisitionController, PurchaseOrderController, PoLinesController],
   exports: [ShortageService, IndentService, PurchaseOrderService],

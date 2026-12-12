@@ -1,4 +1,4 @@
-import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale, PackageSearch, ClipboardPen, Gauge, HandHelping, ShoppingBag, Stamp, ListPlus, TableProperties, BadgeIndianRupee, DoorOpen, PackageCheck, Hourglass, Microscope, TimerReset, MessageSquareWarning, FileX2, BarChart3, Wallet, NotebookPen, CalendarClock, Landmark, BookText, Workflow } from 'lucide-react';
+import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale, PackageSearch, ClipboardPen, Gauge, HandHelping, ShoppingBag, Stamp, ListPlus, TableProperties, BadgeIndianRupee, DoorOpen, PackageCheck, Hourglass, Microscope, TimerReset, MessageSquareWarning, FileX2, BarChart3, Wallet, NotebookPen, CalendarClock, Landmark, BookText, Workflow, PackageMinus, Undo2, Wrench } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
 /** One sidebar entry. `permission` is what the route needs (a list: any one of them); the sidebar, Ctrl+K and route guard all read it. */
@@ -73,6 +73,9 @@ export const NAV: NavGroup[] = [
       { label: 'Goods Receipt Note', path: '/stores/grn', permission: 'sto.grn.view', icon: PackageCheck, keywords: 'grn goods receipt inward receive po pending qc hold vendor' },
       { label: 'GRN and Pending Views', path: '/stores/grn-pending', permission: 'sto.grn.view', icon: Hourglass, keywords: 'pending po items qc waiting gam not billed grn report' },
       { label: 'Requisitions', path: '/stores/requisitions', permission: 'sto.requisition.view', icon: HandHelping, keywords: 'requisition material request production issue indent job card req' },
+      { label: 'Issue to Production', path: '/stores/issues', permission: 'sto.issue.view', icon: PackageMinus, keywords: 'issue production isp material shop floor requisition job card' },
+      { label: 'Issue and Production Returns', path: '/stores/issue-returns', permission: 'sto.issue_return.view', icon: Undo2, keywords: 'issue return production return ir pr unused material finished scrap' },
+      { label: 'Stock in WIP', path: '/stores/wip', permission: 'sto.stock.view', icon: Cog, keywords: 'wip work in progress shop floor issued consumed job card' },
     ],
   },
   {
@@ -93,6 +96,7 @@ export const NAV: NavGroup[] = [
       { label: 'Bill of Material', path: '/production/boms', permission: 'prd.bom.view', icon: Network, keywords: 'bom master parts revision design' },
       { label: 'Order BOMs', path: '/production/order-boms', permission: 'prd.order_bom.view', icon: Boxes, keywords: 'order bom custom missing red design' },
       { label: 'Production Orders', path: '/production/orders', permission: 'prd.order.view', icon: Factory, keywords: 'production order prod progress shop floor' },
+      { label: 'Job Cards', path: '/production/job-cards', permission: 'prd.jobcard.view', icon: Wrench, keywords: 'job card jobcard manufacturing process labour machine time costing produce' },
     ],
   },
   {

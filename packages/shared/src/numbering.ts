@@ -30,6 +30,8 @@ export const DEFAULT_SERIES: Readonly<Record<string, string>> = {
   // Stores documents (Phase 3a) run per branch, so they carry {B}.
   OS: '{T}/{B}/OS/{N:5}/{FY}',
   ISP: '{T}/{B}/ISP/{N:5}/{FY}',
+  // Manufacturing job cards run per branch (3f-1).
+  JC: '{T}/{B}/JC/{N:5}/{FY}',
   IR: '{T}/{B}/IR/{N:5}/{FY}',
   PR: '{T}/{B}/PR/{N:5}/{FY}',
   AD: '{T}/{B}/AD/{N:5}/{FY}',
@@ -51,7 +53,7 @@ export const SERIES_LABELS: Readonly<Record<string, string>> = {
   POI: 'Purchase order', GR: 'Goods receipt note', QC: 'QC inward (GAM)', RJM: 'Rejection memo', RJC: 'Repair job card', SR: 'Service request',
   DC: 'Dispatch challan', SRT: 'Sales return', INV: 'Goods invoice', SINV: 'Service invoice', FOC: 'Free replacement invoice',
   RGP: 'Returnable gate pass', NGP: 'Non-returnable gate pass',
-  OS: 'Opening stock', ISP: 'Issue for production', IR: 'Issue return', PR: 'Production return', AD: 'Stock journal',
+  OS: 'Opening stock', ISP: 'Issue for production', IR: 'Issue return', PR: 'Production return', AD: 'Stock journal', JC: 'Manufacturing job card',
   RCT: 'Receipt', JV: 'Journal voucher',
 };
 

@@ -25,7 +25,7 @@ export default function RequisitionList() {
     col.accessor('requiredDate', { header: 'Required by', cell: (c) => (c.getValue() ? formatDate(c.getValue()) : '—') }),
     col.accessor((r) => r.prodOrder?.docNo ?? '', { id: 'prodOrder', header: 'Production order', cell: (c) => (c.getValue() ? <span className="font-mono text-xs">{c.getValue()}</span> : '—') }),
     col.accessor((r) => r.order?.docNo ?? '', { id: 'order', header: 'Order', cell: (c) => (c.getValue() ? <span className="font-mono text-xs">{c.getValue()}</span> : '—') }),
-    col.accessor('jobCardNo', { header: 'Job card', cell: (c) => c.getValue() ?? '—' }),
+    col.accessor((r) => r.jobCard?.docNo ?? r.jobCardNo ?? '—', { id: 'jobCard', header: 'Job card' }),
     col.accessor((r) => r.godown?.code ?? '', { id: 'godown', header: 'Godown', cell: (c) => c.getValue() || '—' }),
     col.accessor((r) => r._count.lines, { id: 'lines', header: 'Lines', meta: { align: 'right' } }),
     col.accessor('status', { header: 'Status', cell: (c) => <RequisitionStatusBadge status={c.getValue()} /> }),

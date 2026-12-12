@@ -1,7 +1,7 @@
 import { Controller, Get, Injectable } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
-import { ageInDays, BOM_DOC, CHALLAN_DOC, GATE_PASS_DOC, GRN_DOC, INDENT_DOC, INVOICE_DOC, ORDER_DOC, PO_DOC, PROD_ORDER_DOC, QC_INWARD_DOC, REJECTION_MEMO_DOC, SALES_DOCS, VENDOR_PRICE_DOC, withRevision } from '@erp/shared';
+import { ageInDays, BOM_DOC, CHALLAN_DOC, GATE_PASS_DOC, GRN_DOC, INDENT_DOC, INVOICE_DOC, ISSUE_DOC, ISSUE_RETURN_DOC, JOB_CARD_DOC, ORDER_DOC, PO_DOC, PROD_ORDER_DOC, QC_INWARD_DOC, REJECTION_MEMO_DOC, SALES_DOCS, VENDOR_PRICE_DOC, withRevision } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuthUser, CurrentUser } from '../common/auth';
 import { partyScope, scopeUserIds } from '../common/sales-scope';
@@ -234,7 +234,51 @@ export class MyWorkService {
         }));
       },
     };
-    return [...docs, orders, boms, prodOrders, invoices, challans, indents, pos, gatePasses, grns, gams, memos, ...masters, prices];
+    // 3f-1: issues to production, issue and production returns (amount: the value at cost) and job cards (amount: the
+    // estimated cost) waiting for approval, in the user's branches and, for job cards, the party scope.
+    const issues: Source = {
+      docType: ISSUE_DOC.docType, label: 'Issues to production',
+      load: async (u) => {
+        const rows = await this.prisma.issue.findMany({
+          where: { tenantId: u.tenantId, status: 'SB', isActive: true, branchId: { in: u.branches.map((b) => b.id) } },
+          include: { order: { select: { party: { select: { name: true } } } }, branch: { select: { code: true } } },
+          orderBy: { submittedAt: 'asc' }, take: 500,
+        });
+        return rows.map((r) => ({
+          id: r.id, number: r.docNo ?? 'Draft issue', party: r.order?.party.name ?? null, branch: r.branch.code, amount: r.totalValue, since: r.submittedAt ?? r.updatedAt,
+          enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/stores/issues/${r.id}`,
+        }));
+      },
+    };
+    const issueReturns: Source = {
+      docType: ISSUE_RETURN_DOC.docType, label: 'Issue and production returns',
+      load: async (u) => {
+        const rows = await this.prisma.issueReturn.findMany({
+          where: { tenantId: u.tenantId, status: 'SB', isActive: true, branchId: { in: u.branches.map((b) => b.id) } },
+          include: { order: { select: { party: { select: { name: true } } } }, branch: { select: { code: true } } },
+          orderBy: { submittedAt: 'asc' }, take: 500,
+        });
+        return rows.map((r) => ({
+          id: r.id, number: r.docNo, party: r.order?.party.name ?? null, branch: r.branch.code, amount: r.totalValue, since: r.submittedAt ?? r.updatedAt,
+          enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/stores/issue-returns/${r.id}`,
+        }));
+      },
+    };
+    const jobCards: Source = {
+      docType: JOB_CARD_DOC.docType, label: 'Job cards',
+      load: async (u, scope) => {
+        const rows = await this.prisma.jobCard.findMany({
+          where: { tenantId: u.tenantId, status: 'SB', isActive: true, branchId: { in: u.branches.map((b) => b.id) }, ...(scope ? { order: { party: partyScope(scope) } } : {}) },
+          include: { order: { select: { party: { select: { name: true } } } }, branch: { select: { code: true } } },
+          orderBy: { submittedAt: 'asc' }, take: 500,
+        });
+        return rows.map((r) => ({
+          id: r.id, number: r.docNo, party: r.order.party.name, branch: r.branch.code, amount: r.estimatedAmount, since: r.submittedAt ?? r.updatedAt,
+          enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/production/job-cards/${r.id}`,
+        }));
+      },
+    };
+    return [...docs, orders, boms, prodOrders, jobCards, invoices, challans, indents, pos, gatePasses, grns, gams, memos, issues, issueReturns, ...masters, prices];
   }
 
   async list(u: AuthUser): Promise<{ groups: MyWorkGroup[]; total: number }> {

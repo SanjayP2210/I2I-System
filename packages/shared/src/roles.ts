@@ -64,6 +64,7 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'sto.gate_pass': ['stores'],
   'sto.grn': ['stores'],
   'sto.issue': ['stores'],
+  'sto.issue_return': ['stores', 'production'],
   'sto.stock': ['stores', 'purchase', 'production'],
   'sto.location': ['stores'],
   'sto.opening_stock': ['stores'],
@@ -76,6 +77,7 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'prd.bom': ['design'],
   'prd.order': ['production'],
   'prd.order_bom': ['design'],
+  'prd.jobcard': ['production'],
   'dis.invoice': ['billing'],
   'dis.challan': ['billing', 'stores'],
   'dis.eway_bill': ['billing'],
@@ -128,6 +130,9 @@ const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'sto.requisition': ['purchase'],
   'prd.order': ['purchase', 'stores'],
   'prd.order_bom': ['purchase', 'production'],
+  // 3f-1: Stores sees the job cards it issues to; Production sees the issues made for its job cards.
+  'prd.jobcard': ['stores'],
+  'sto.issue': ['production'],
 };
 
 /** Every user has staff expenses (05: base access), so every seeded role gets them. */

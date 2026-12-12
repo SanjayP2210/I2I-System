@@ -2,7 +2,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize, IsArray, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsPositive, IsString, IsUUID, Max, MaxLength, Min, ValidateNested,
 } from 'class-validator';
-import { BOM_STATUSES, PROD_STATUSES } from '@erp/shared';
+import { BOM_STATUSES, JOB_CARD_STATUSES, JOB_CARD_TYPE_CODES, PROD_STATUSES } from '@erp/shared';
 import { ListQuery } from '../common/list';
 
 export class BomLineDto {
@@ -76,5 +76,43 @@ export class ProgressDto {
 
 export class ProdOrderListQuery extends ListQuery {
   @IsOptional() @IsIn(PROD_STATUSES) status?: string;
+  @IsOptional() @IsUUID() orderId?: string;
+}
+
+// ---------------------------------------------------------------- manufacturing job card (3f-1)
+
+/** A process line: labour or machine time with its cost per hour. Hours come from the times, or as entered without them. */
+export class ProcessLineDto {
+  @IsString() @MaxLength(200) process: string;
+  @IsOptional() @IsDateString() startAt?: string;
+  @IsOptional() @IsDateString() endAt?: string;
+  @IsOptional() @IsNumber() @Min(0) hours?: number;
+  @IsOptional() @IsNumber() @Min(0) costRate?: number;
+  @IsOptional() @IsString() @MaxLength(500) remarks?: string;
+}
+
+export class JobCardDto {
+  @IsDateString() docDate: string;
+  @IsOptional() @IsIn(JOB_CARD_TYPE_CODES) jcType?: 'IN_HOUSE' | 'SUB_ASSEMBLY';
+  @IsUUID() prodOrderId: string;
+  @IsOptional() @IsUUID() parentProdOrderId?: string;
+  /** Defaults to the production order's item (in-house); a part of it for a sub-assembly. */
+  @IsOptional() @IsUUID() itemId?: string;
+  @IsOptional() @IsUUID() bomId?: string;
+  @IsOptional() @IsUUID() machineId?: string;
+  @IsOptional() @IsUUID() godownId?: string;
+  @IsNumber() @IsPositive() qty: number;
+  @IsOptional() @IsString() @MaxLength(1000) remarks?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => ProcessLineDto) processes?: ProcessLineDto[];
+}
+export class UpdateJobCardDto extends JobCardDto { @IsInt() rowVersion: number; }
+export class JobCardProcessesDto {
+  @IsInt() rowVersion: number;
+  @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => ProcessLineDto) processes: ProcessLineDto[];
+}
+export class JobCardActDto extends ActDto {}
+export class JobCardListQuery extends ListQuery {
+  @IsOptional() @IsIn(JOB_CARD_STATUSES) status?: string;
+  @IsOptional() @IsUUID() prodOrderId?: string;
   @IsOptional() @IsUUID() orderId?: string;
 }

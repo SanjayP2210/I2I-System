@@ -245,6 +245,32 @@ export class ProdOrderService {
     const result = await this.prisma.$transaction(async (tx) => {
       const before = await this.load(tx, u, ctx, id);
       await this.refuse(u, before, 'progress');
+      completed = await this.recordProgress(tx, u, before, { entryDate: day(dto.entryDate), qty: dto.qty, remarks: dto.remarks, rowVersion: dto.rowVersion });
+      return this.get(u, ctx, id, tx);
+    });
+    if (completed) await this.events.emitAsync(PRODUCTION_COMPLETED, completed);
+    return result;
+  }
+
+  /**
+   * Records produced quantity on an authorised production order inside the caller's transaction (the Progress entry
+   * and, from 3f-1, a posted production return of the finished item on its job card). Refused while the order is held
+   * or cancelled, or beyond what is left. The first entry moves the order to Part Execute; the entry that reaches the
+   * full quantity completes the production order and returns the production.completed event for the caller to raise
+   * after the commit. Without a rowVersion the row is locked and taken as it is.
+   */
+  async recordProgress(tx: Tx, u: AuthUser, before: { id: string; docNo: string; branchId: string; itemId: string; status: string; qty: unknown; completedQty: unknown; startedAt: Date | null; orderId: string; rowVersion: number }, entry: { entryDate: Date; qty: number; remarks?: string | null; rowVersion?: number }): Promise<ProductionCompletedEvent | null> {
+    const id = before.id;
+    const dto = { qty: entry.qty, rowVersion: entry.rowVersion ?? before.rowVersion };
+    if (entry.rowVersion === undefined) {
+      await tx.$queryRaw`SELECT 1 AS locked FROM "prd_order" WHERE "id" = ${id}::uuid FOR UPDATE`;
+      const fresh = await tx.prodOrder.findUniqueOrThrow({ where: { id } });
+      Object.assign(before, { status: fresh.status, qty: fresh.qty, completedQty: fresh.completedQty, startedAt: fresh.startedAt });
+      dto.rowVersion = fresh.rowVersion;
+      await this.refuse(u, fresh, 'progress');
+    }
+    let completed: ProductionCompletedEvent | null = null;
+    {
       const order = await tx.order.findUniqueOrThrow({ where: { id: before.orderId }, select: { id: true, docNo: true, status: true, rowVersion: true } });
       if (order.status !== 'A' && order.status !== 'PE') throw fail('ORDER_NOT_LIVE', 'The order is not authorised or in production (held or cancelled): progress waits until it is released');
       const why = progressRefusal(dto.qty, num(before.completedQty), num(before.qty));
@@ -257,8 +283,8 @@ export class ProdOrderService {
         data: { completedQty: done, ...(before.startedAt ? {} : { startedAt: now }), ...(finished ? { status: 'CL', completedAt: now } : {}), ...versionBump(u) },
       });
       assertVersionMatched(res.count);
-      const entry = await tx.prodProgress.create({ data: { tenantId: u.tenantId, prodOrderId: id, entryDate: day(dto.entryDate), qty: dto.qty, remarks: dto.remarks?.trim() || null, createdBy: u.userId, updatedBy: u.userId } });
-      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'PROGRESS', entity: DOC, entityId: id, before: { completedQty: before.completedQty, status: before.status }, after: { entryId: entry.id, qty: dto.qty, completedQty: done, status: finished ? 'CL' : 'AU' } }, tx);
+      const row = await tx.prodProgress.create({ data: { tenantId: u.tenantId, prodOrderId: id, entryDate: entry.entryDate, qty: dto.qty, remarks: entry.remarks?.trim() || null, createdBy: u.userId, updatedBy: u.userId } });
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'PROGRESS', entity: DOC, entityId: id, before: { completedQty: before.completedQty, status: before.status }, after: { entryId: row.id, qty: dto.qty, completedQty: done, status: finished ? 'CL' : 'AU' } }, tx);
       if (order.status === 'A') {
         // Production has started: the order moves A to PE (06 Allowed order transitions).
         await tx.order.update({ where: { id: order.id }, data: { status: 'PE', ...versionBump(u) } });
@@ -268,9 +294,7 @@ export class ProdOrderService {
         await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'COMPLETE', entity: DOC, entityId: id, before: { status: 'AU' }, after: { status: 'CL', completedQty: done } }, tx);
         completed = { tenantId: u.tenantId, prodOrderId: id, docNo: before.docNo, orderId: order.id, orderNo: order.docNo, branchId: before.branchId, itemId: before.itemId, qty: String(done), completedBy: u.userId };
       }
-      return this.get(u, ctx, id, tx);
-    });
-    if (completed) await this.events.emitAsync(PRODUCTION_COMPLETED, completed);
-    return result;
+    }
+    return completed;
   }
 }

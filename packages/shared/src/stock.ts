@@ -33,8 +33,9 @@ export const STANDARD_VOUCHER_TYPES: readonly StandardVoucherType[] = [
   { code: 'REP', name: 'Repairing material inward', seriesCode: 'GR', docType: 'sto.grn', stockEffect: '1' },
   { code: 'GRG', name: 'Return gate pass (goods back)', seriesCode: 'GR', docType: 'sto.grn', stockEffect: '1' },
   { code: 'OS', name: 'Opening stock', seriesCode: 'OS', docType: 'sto.opening_stock', stockEffect: '1' },
-  { code: 'IR', name: 'Issue return', seriesCode: 'IR', docType: 'sto.issue', stockEffect: '1' },
-  { code: 'PR', name: 'Production return', seriesCode: 'PR', docType: 'sto.issue', stockEffect: '1' },
+  // 3f-1: returns have their own screen (Issue Returns, sto.issue_return).
+  { code: 'IR', name: 'Issue return', seriesCode: 'IR', docType: 'sto.issue_return', stockEffect: '1' },
+  { code: 'PR', name: 'Production return', seriesCode: 'PR', docType: 'sto.issue_return', stockEffect: '1' },
   { code: 'ISP', name: 'Issue for production', seriesCode: 'ISP', docType: 'sto.issue', stockEffect: '-1' },
   { code: 'RGP', name: 'Returnable gate pass', seriesCode: 'RGP', docType: 'sto.gate_pass', stockEffect: '-1' },
   { code: 'NGP', name: 'Non-returnable gate pass', seriesCode: 'NGP', docType: 'sto.gate_pass', stockEffect: '-1' },
@@ -58,6 +59,7 @@ export const STANDARD_VOUCHER_TYPES: readonly StandardVoucherType[] = [
 export const VOUCHER = {
   OPENING_STOCK: 'OS', CHALLAN: 'DC', INVOICE: 'SI', SERVICE_INVOICE: 'SSI', STOCK_JOURNAL: 'AD',
   GRN: 'GRN', REPAIR_IN: 'REP', RETURN_GATE_PASS: 'GRG', RGP: 'RGP', NGP: 'NGP', RETURN_TO_VENDOR: 'RTV', QC_INWARD: 'QC',
+  ISSUE: 'ISP', ISSUE_RETURN: 'IR', PRODUCTION_RETURN: 'PR',
 } as const;
 
 // ---------------------------------------------------------------- locations

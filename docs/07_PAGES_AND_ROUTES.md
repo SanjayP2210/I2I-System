@@ -78,7 +78,9 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Stock Journal (built 3a-2) | /stores/stock-journal, /stores/stock-journal/:id | StoresModule | stores | 3 |
 | Opening Stock (built 3a) | /stores/opening-stock, /stores/opening-stock/import | StoresModule | stores | 3 |
 | Requisition (built 3b) | /stores/requisitions, /stores/requisitions/:id | PurchaseModule (RequisitionService) | production, stores (purchase views) | 3 |
-| Stock in WIP | /stores/stock/wip | StoresModule | stores, production | 3 |
+| Issue to Production (built 3f-1: list, form with Pending Requisition or from a job card, record with returns) | /stores/issues, /stores/issues/new?jobCardId=, /stores/issues/:id | IssueModule | stores | 3 |
+| Issue and Production Returns (built 3f-1: list, form from an issue or a job card, record) | /stores/issue-returns, /stores/issue-returns/new?issueId=, /stores/issue-returns/:id | IssueModule | stores, production | 3 |
+| Stock in WIP (built 3f-1) | /stores/wip | IssueModule | stores, production | 3 |
 | Item Consumption | /stores/stock/consumption | StoresModule | stores | 3 |
 | Min and Max Report | /stores/stock/min-max | StoresModule | stores, purchase | 3 |
 
@@ -89,6 +91,7 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Bill of Material (built 2c: master BOM list, form and record view) | /production/boms | ProductionModule | design | 2 |
 | Order BOMs (added 2c: orders with BOM status; one order's BOM) | /production/order-boms | ProductionModule | design | 2 |
 | Production Order List (built 2c: list, form, record view with progress) | /production/orders | ProductionModule | production | 2 |
+| Manufacturing Job Card (built 3f-1: list, form from an authorised production order, record with material and process cost, New requisition, Issue, Produce item) | /production/job-cards, /production/job-cards/:id | ProductionModule | production (stores view) | 3 |
 
 ### F. Dispatch and Invoice
 
@@ -160,6 +163,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 
 ## What is built
+
+Phase 3f-1 (built 2026-12-12, issue to production and job card): Manufacturing Job Card `/production/job-cards` (number, date, type, production order, parent production order, order, item, BOM, machine, godown, quantity, completed; material lines from the order BOM with required, issued, returned, cost rate and amount; process lines with start, end, hours, cost per hour and amount, recorded while authorised too; material, process and overall cost in total and per unit; approval; buttons New requisition, Issue and Produce item). Issue to Production `/stores/issues` (number, date, voucher type, godown, issue to, department, job card, production order, requisition, serial IDs; lines with requested quantity, usable stock, issue quantity, location, remarks; Pending Requisition pulls open requisition lines in; approval posts the stock out; cancel with a reason reverses it). Issue and Production Returns `/stores/issue-returns` (issue return of unused material against an issue; production return of the finished item or scrap). Stock in WIP `/stores/wip` (filters, export, rates hidden). Requisitions link their job card and their issues. Sidebar: Stores gets Issue to Production, Issue and Production Returns and Stock in WIP; Production gets Job Cards.
 
 Phase 3e (built 2026-12-12, QC and rejection): QC Inward `/quality/inward` (GAM no, date, godown, GRN no, party, ref no, total, rejected and accepted quantity, QC by, auth by, status; filter status), `/new?grnId=` and `/:id` (the form while draft or rejected: date, GRN waiting for QC, vendor and godown, ref no and date, rejected-stock location, remarks; one line per GRN line waiting: item, waiting, accepted, rejected, reason, remarks; lines left at 0 stay on QC hold; otherwise the record with Submit (QC By), Approve (Auth By), Reject and Cancel with a reason, lines with stock type, GRN quantity, accepted, rejected, reason, location and the rejection memo). QC Pending `/quality/pending` (GRN lines waiting for QC with age, filters vendor, item, dates, totals, export, "Inspect (new GAM)"). Rejection Memos `/quality/rejection-memos` (filters status, goods still to go back) and `/:id` (vendor, item, reason, rejected, returned and to return, GAM, GRN and PO; reason and remarks while draft or rejected; Submit, Approve, Reject; "Create return gate pass" for Stores; "Reopen on PO" with quantity and reason for the buyer; its return gate passes). Supplier Rejections `/quality/supplier-rejections` (by vendor, item and reason: rejections, quantity, returned, value unless hidden; filters, totals, export). Rejection Reasons `/quality/rejection-reasons` and `/:id` (code, reason, status; full page). Sidebar: a Quality group with QC Inward, QC Pending, Rejection Memos, Supplier Rejections, Rejection Reasons.
 
