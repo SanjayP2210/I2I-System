@@ -1,4 +1,7 @@
 import { Body, Controller, Get, HttpCode, Module, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import { exportList } from '../common/list-tools';
+import { AuditService } from '../common/audit.service';
+import { JobCardRow, JobCardService } from './job-card.service';
 import { ApiTags } from '@nestjs/swagger';
 import { AuthUser, Context, CurrentUser, RequirePerm, WorkContext } from '../common/auth';
 import { MastersModule } from '../masters/masters.module';
@@ -6,7 +9,8 @@ import { BomService } from './bom.service';
 import { OrderBomService } from './order-bom.service';
 import { ProdOrderService } from './prod-order.service';
 import {
-  ActDto, BomDto, BomListQuery, CopyMasterDto, OrderBomDto, OrderBomListQuery, ProdOrderDto, ProdOrderListQuery, ProgressDto, UpdateBomDto, UpdateProdOrderDto,
+  ActDto, BomDto, BomListQuery, CopyMasterDto, JobCardActDto, JobCardDto, JobCardListQuery, JobCardProcessesDto, OrderBomDto, OrderBomListQuery, ProdOrderDto, ProdOrderListQuery, ProgressDto,
+  UpdateBomDto, UpdateJobCardDto, UpdateProdOrderDto,
 } from './production.dto';
 
 type Id = string;
@@ -58,10 +62,36 @@ export class ProdOrderController {
   @Post(':id/progress') @HttpCode(200) @RequirePerm('prd.order.edit') progress(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @id() i: Id, @Body() d: ProgressDto) { return this.svc.progress(u, ctx, i, d); }
 }
 
-/** ProductionModule (04): Bill of Material, Order BOM and Production Order. */
+/** Manufacturing Job Card at /production/job-cards (Production; 3f-1). Fixed paths come before :id. */
+@ApiTags('production')
+@Controller('production/job-cards')
+export class JobCardController {
+  constructor(private svc: JobCardService, private audit: AuditService) {}
+  /** ?status=&prodOrderId=&orderId=&q= */
+  @Get() @RequirePerm('prd.jobcard.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: JobCardListQuery) { return this.svc.list(u, ctx, q); }
+  @Get('export') @RequirePerm('prd.jobcard.export')
+  export(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: JobCardListQuery) {
+    return exportList<JobCardRow>(this.audit, u, 'job-cards', this.svc.exportColumns(u), (take) => this.svc.exportRows(u, ctx, q, take), q);
+  }
+  /** Authorised production orders of the branch a job card can be made for, with what is not on a job card yet. */
+  @Get('eligible') @RequirePerm('prd.jobcard.create') eligible(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext) { return this.svc.eligible(u, ctx); }
+  @Get(':id') @RequirePerm('prd.jobcard.view') get(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @id() i: Id) { return this.svc.get(u, ctx, i); }
+  @Post() @RequirePerm('prd.jobcard.create') create(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Body() d: JobCardDto) { return this.svc.create(u, ctx, d); }
+  @Put(':id') @RequirePerm('prd.jobcard.edit') update(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @id() i: Id, @Body() d: UpdateJobCardDto) { return this.svc.update(u, ctx, i, d); }
+  /** Process lines (times and cost) on a draft, rejected or authorised job card. */
+  @Put(':id/processes') @RequirePerm('prd.jobcard.edit') processes(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @id() i: Id, @Body() d: JobCardProcessesDto) { return this.svc.saveProcesses(u, ctx, i, d); }
+  @Post(':id/submit') @HttpCode(200) @RequirePerm('prd.jobcard.edit') submit(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @id() i: Id, @Body() d: JobCardActDto) { return this.svc.act(u, ctx, i, 'submit', d); }
+  @Post(':id/approve') @HttpCode(200) @RequirePerm('prd.jobcard.approve') approve(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @id() i: Id, @Body() d: JobCardActDto) { return this.svc.act(u, ctx, i, 'approve', d); }
+  @Post(':id/reject') @HttpCode(200) @RequirePerm('prd.jobcard.approve') reject(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @id() i: Id, @Body() d: JobCardActDto) { return this.svc.act(u, ctx, i, 'reject', d); }
+  /** Cancels with a reason; refused once material was issued to it or anything produced. */
+  @Post(':id/cancel') @HttpCode(200) @RequirePerm('prd.jobcard.cancel') cancel(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @id() i: Id, @Body() d: JobCardActDto) { return this.svc.act(u, ctx, i, 'cancel', d); }
+}
+
+/** ProductionModule (04): Bill of Material, Order BOM, Production Order and the Manufacturing Job Card (3f-1). */
 @Module({
   imports: [MastersModule],
-  providers: [BomService, OrderBomService, ProdOrderService],
-  controllers: [BomController, OrderBomController, ProdOrderController],
+  providers: [BomService, OrderBomService, ProdOrderService, JobCardService],
+  controllers: [BomController, OrderBomController, ProdOrderController, JobCardController],
+  exports: [ProdOrderService, JobCardService],
 })
 export class ProductionModule {}

@@ -13,6 +13,8 @@ import { StockLedgerService } from '../stores/stock-ledger.service';
 import { hidesCost } from '../stores/opening-stock.service';
 import { fail, IndentService } from './indent.service';
 import { ShortageService } from './shortage.service';
+import { IssueService } from '../stores/issue.service';
+import { JobCardService } from '../production/job-card.service';
 import type { ActDto, RequisitionDto, RequisitionListQuery, UpdateRequisitionDto } from './purchase.dto';
 
 type Tx = Prisma.TransactionClient;
@@ -32,7 +34,7 @@ const DOC = REQUISITION_DOC.docType;
 export class RequisitionService {
   constructor(
     private prisma: PrismaService, private audit: AuditService, private numbering: NumberingService, private masters: MasterApprovalService,
-    private ledger: StockLedgerService, private indents: IndentService, private shortage: ShortageService,
+    private ledger: StockLedgerService, private indents: IndentService, private shortage: ShortageService, private issues: IssueService, private jobCards: JobCardService,
   ) {}
 
   private where(u: AuthUser, ctx: WorkContext, extra: Prisma.RequisitionWhereInput = {}): Prisma.RequisitionWhereInput {
@@ -49,7 +51,7 @@ export class RequisitionService {
     const [items, total] = await Promise.all([
       this.prisma.requisition.findMany({
         where, orderBy: [{ docDate: 'desc' }, { docNo: 'desc' }], take: p.take, skip: p.skip,
-        include: { order: { select: { id: true, docNo: true } }, prodOrder: { select: { id: true, docNo: true } }, godown: { select: { code: true } }, _count: { select: { lines: true } } },
+        include: { order: { select: { id: true, docNo: true } }, prodOrder: { select: { id: true, docNo: true } }, jobCard: { select: { id: true, docNo: true } }, godown: { select: { code: true } }, _count: { select: { lines: true } } },
       }),
       this.prisma.requisition.count({ where }),
     ]);
@@ -68,7 +70,7 @@ export class RequisitionService {
       where: { id },
       include: {
         branch: { select: { code: true, name: true } }, godown: { select: { id: true, code: true, name: true } },
-        order: { select: { id: true, docNo: true } }, prodOrder: { select: { id: true, docNo: true } },
+        order: { select: { id: true, docNo: true } }, prodOrder: { select: { id: true, docNo: true } }, jobCard: { select: { id: true, docNo: true, status: true } },
         lines: { orderBy: { seq: 'asc' }, include: { item: { select: { id: true, code: true, name: true } }, uom: { select: { code: true } } } },
         indents: { select: { id: true, docNo: true, status: true }, orderBy: { docNo: 'asc' } },
         issues: { select: { id: true, docNo: true, status: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
@@ -88,14 +90,24 @@ export class RequisitionService {
     if (fy && (docDate < fy.startDate || docDate > fy.endDate)) throw fail('DATE_OUTSIDE_YEAR', `The date must be in the financial year ${fy.code}`, 'docDate');
     if (dto.godownId) await this.ledger.assertPlace(tx, tenantId, ctx.branchId, dto.godownId, null, 'Godown');
     let orderId = dto.orderId ?? null;
-    if (dto.prodOrderId) {
-      const p = await tx.prodOrder.findFirst({ where: { id: dto.prodOrderId, tenantId, branchId: ctx.branchId }, select: { orderId: true } });
+    let prodOrderId = dto.prodOrderId ?? null;
+    let jobCardNo = dto.jobCardNo?.trim() || null;
+    if (dto.jobCardId) {
+      // 3f-1: a real job card of the branch, authorised; it names the production order and the order.
+      const jc = await this.jobCards.liveCard(tx, u, ctx.branchId, dto.jobCardId);
+      if (prodOrderId && prodOrderId !== jc.prodOrderId) throw fail('PROD_ORDER_NOT_OF_JOB_CARD', 'The production order is not the job card\'s', 'prodOrderId');
+      if (orderId && orderId !== jc.orderId) throw fail('PROD_ORDER_NOT_OF_ORDER', 'The job card belongs to another order', 'jobCardId');
+      prodOrderId = jc.prodOrderId;
+      jobCardNo = jc.docNo;
+    }
+    if (prodOrderId) {
+      const p = await tx.prodOrder.findFirst({ where: { id: prodOrderId, tenantId, branchId: ctx.branchId }, select: { orderId: true } });
       if (!p) throw new NotFoundException('Production order not found');
       if (orderId && p.orderId !== orderId) throw fail('PROD_ORDER_NOT_OF_ORDER', 'The production order belongs to another order', 'prodOrderId');
       orderId = p.orderId;
     }
     if (orderId && !(await tx.order.count({ where: { id: orderId, ...(await orderScope(tx, u, ctx)) } }))) throw new NotFoundException('Order not found');
-    if (!orderId && !dto.jobCardNo?.trim()) throw fail('PURPOSE_REQUIRED', 'Say what the material is for: a production order, an order or a job card', 'orderId');
+    if (!orderId && !jobCardNo) throw fail('PURPOSE_REQUIRED', 'Say what the material is for: a production order, an order or a job card', 'orderId');
     const stock = await this.shortage.freeStock(tx, tenantId, ctx.branchId, dto.lines.map((l) => l.itemId));
     const lines: Omit<Prisma.RequisitionLineCreateManyInput, 'docId'>[] = [];
     for (const [i, l] of dto.lines.entries()) {
@@ -105,7 +117,7 @@ export class RequisitionService {
     }
     const data = {
       docDate, requiredDate: dto.requiredDate ? day(dto.requiredDate) : null, godownId: dto.godownId ?? null, department: dto.department?.trim() || null,
-      orderId, prodOrderId: dto.prodOrderId ?? null, jobCardNo: dto.jobCardNo?.trim() || null, remarks: dto.remarks?.trim() || null,
+      orderId, prodOrderId, jobCardId: dto.jobCardId ?? null, jobCardNo, remarks: dto.remarks?.trim() || null,
     };
     return { data, lines };
   }
@@ -160,16 +172,9 @@ export class RequisitionService {
         case 'cancel': data = { status: 'CN', reason }; break;
         case 'issue': {
           if (await tx.issue.count({ where: { requisitionId: id, status: 'DR' } })) throw fail('DRAFT_ISSUE_EXISTS', 'A draft issue for this requisition is already waiting for Stores');
-          const stock = await this.shortage.freeStock(tx, u.tenantId, before.branchId, lines.map((l) => l.itemId));
-          const issueLines = lines
-            .map((l) => ({ l, left: round(num(l.qty) - num(l.issuedQty), 4) }))
-            .filter((x) => x.left > 0)
-            .map((x, i) => ({ tenantId: u.tenantId, seq: i + 1, itemId: x.l.itemId, uomId: x.l.uomId, requestedQty: x.left, qty: Math.max(0, Math.min(x.left, stock[x.l.itemId] ?? 0)), requisitionLineId: x.l.id, createdBy: u.userId, updatedBy: u.userId }));
-          if (!issueLines.length) throw fail('NOTHING_TO_ISSUE', 'Everything on this requisition is already issued');
-          const issue = await tx.issue.create({ data: { tenantId: u.tenantId, branchId: before.branchId, fyCode: before.fyCode, docDate: new Date(new Date().toISOString().slice(0, 10)), requisitionId: id, godownId: before.godownId, status: 'DR', enteredBy: u.userId, createdBy: u.userId, updatedBy: u.userId } });
-          await tx.issueLine.createMany({ data: issueLines.map((l) => ({ ...l, docId: issue.id })) });
-          await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: 'sto.issue', entityId: issue.id, after: { requisitionId: id, lines: issueLines } }, tx);
-          after = { issueId: issue.id };
+          // 3f-1: a numbered draft issue (ISP series) that links back to the requisition, from its godown.
+          const issue = await this.issues.createFromRequisition(tx, u, before);
+          after = { issueId: issue.id, issueNo: issue.docNo };
           break;
         }
         case 'indent': {

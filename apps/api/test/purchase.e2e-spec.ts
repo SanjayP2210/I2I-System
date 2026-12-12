@@ -346,7 +346,8 @@ describe('Shortage, indents and requisitions (e2e)', () => {
       expect(issued.status).toBe(200);
       req = issued.body;
       const draft = await t.prisma.issue.findFirstOrThrow({ where: { tenantId: co.id, requisitionId: req.id }, include: { lines: true } });
-      expect(draft).toMatchObject({ status: 'DR', docNo: null });
+      // 3f-1: the draft is numbered from the ISP series and takes the branch's main godown when the requisition names none.
+      expect(draft).toMatchObject({ status: 'DR', docNo: `${co.code}/HO/ISP/00001/2627`, requisitionId: req.id, godownId: mainG });
       expect(draft.lines.map((l) => [l.itemId, Number(l.requestedQty), Number(l.qty)])).toEqual([[gasket, 5, 2]]); // 2 in stock
       expect((await go(stores, 'issue')).body.code).toBe('DRAFT_ISSUE_EXISTS');
       expect((await go(stores, 'indent')).status).toBe(403); // indenting is Production's or Purchase's right

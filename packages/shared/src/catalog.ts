@@ -85,6 +85,8 @@ export const MODULES: readonly CatalogModule[] = [
     res('gate_pass', 'Gate Pass', DOCUMENT),
     res('grn', 'Goods Receipt Note', DOCUMENT),
     res('issue', 'Issue to Production', DOCUMENT),
+    // 3f-1: unused material back from production (IR) and production return of finished goods or scrap (PR).
+    res('issue_return', 'Issue and Production Return', DOCUMENT),
     res('stock', 'Stock Reports', REPORT),
     // Locations inside godowns (bin, rack, pallet, open space) and the location types.
     res('location', 'Godown Locations', ['view', 'create', 'edit', 'export', 'print']),
@@ -106,6 +108,8 @@ export const MODULES: readonly CatalogModule[] = [
     res('order', 'Production Order', DOCUMENT),
     // The copy of the master BOM for one customer order: Design changes it for that order only (06 Hybrid BOM model).
     res('order_bom', 'Order BOM', ['view', 'edit', 'export', 'print']),
+    // 3f-1: manufacturing job card with material and process cost lines.
+    res('jobcard', 'Manufacturing Job Card', DOCUMENT),
   ] },
   { key: 'dis', label: 'Dispatch', resources: [
     res('invoice', 'Invoice', DOCUMENT),
