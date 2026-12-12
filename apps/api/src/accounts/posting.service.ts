@@ -86,6 +86,7 @@ export class PostingService {
         debit: l.debit, credit: l.credit, narration: (l.remarks ?? narration ?? v.narration ?? null)?.slice(0, 500) ?? null, createdBy: u.userId, updatedBy: u.userId,
       })),
     });
+    await this.assertBalanced(tx);
     await this.audit.log({
       tenantId: u.tenantId, userId: u.userId, action: 'POST', entity: 'acc.ledger_entry', entityId: v.id,
       after: { docType, docNo: v.docNo, voucherTypeId: v.voucherTypeId, rows: v.lines.map((l) => ({ ledgerId: l.ledgerId, debit: l.debit, credit: l.credit })) },
@@ -135,8 +136,19 @@ export class PostingService {
         },
       });
     }
+    await this.assertBalanced(tx);
     await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'REVERSE', entity: 'acc.ledger_entry', entityId: voucherId, after: { rows: rows.length, txnDate: ymd(txnDate) }, reason }, tx);
     return rows;
+  }
+
+  /**
+   * Runs the database's deferred balance check now, inside the transaction, then defers it again. The check also runs
+   * at commit, but Prisma does not pass a commit-time error back to an interactive transaction: run here, an unbalanced
+   * voucher fails this statement, the transaction rolls back and the error filter answers 422 VOUCHER_NOT_BALANCED.
+   */
+  async assertBalanced(tx: Tx) {
+    await tx.$executeRawUnsafe('SET CONSTRAINTS "acc_ledger_entry_balance" IMMEDIATE');
+    await tx.$executeRawUnsafe('SET CONSTRAINTS "acc_ledger_entry_balance" DEFERRED');
   }
 
   /** A ledger's balance (debit less credit) in a branch, from the ledger rows. */

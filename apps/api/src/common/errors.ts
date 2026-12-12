@@ -51,8 +51,27 @@ const DEFAULT_CODE: Record<number, string> = {
   413: 'PAYLOAD_TOO_LARGE', 422: 'UNPROCESSABLE', 429: 'TOO_MANY_REQUESTS',
 };
 
+/**
+ * A refusal raised by one of our database triggers (SQLSTATE P0001), as the standard error body. Prisma reports it as a
+ * known request error (raw SQL, P2010 with meta.code P0001) or an unknown request error (a model query), so the
+ * database message is matched. The message sent is our own plain words, never the SQL text.
+ */
+export function dbRuleRefusal(err: unknown, correlation: string): ErrorBody | null {
+  if (!(err instanceof Prisma.PrismaClientKnownRequestError) && !(err instanceof Prisma.PrismaClientUnknownRequestError)) return null;
+  const text = `${err.message} ${err instanceof Prisma.PrismaClientKnownRequestError ? JSON.stringify(err.meta ?? {}) : ''}`;
+  if (/does not balance/i.test(text)) {
+    return { statusCode: HttpStatus.UNPROCESSABLE_ENTITY, code: 'VOUCHER_NOT_BALANCED', message: 'The voucher does not balance: its debits and credits differ, so nothing was posted', correlationId: correlation };
+  }
+  if (/append-only|\blocked\b/i.test(text)) {
+    return { statusCode: HttpStatus.CONFLICT, code: 'RECORD_LOCKED', message: 'This record is posted or locked and cannot be changed: post a reversing entry instead', correlationId: correlation };
+  }
+  return null;
+}
+
 /** Turns any thrown error into the error body. Internal details (stack, SQL) are logged, never sent. */
 export function toErrorBody(err: unknown, correlation: string): ErrorBody {
+  const refused = dbRuleRefusal(err, correlation);
+  if (refused) return refused;
   if (err instanceof HttpException) {
     const status = err.getStatus();
     const r = err.getResponse();
