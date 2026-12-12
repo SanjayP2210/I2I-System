@@ -57,6 +57,7 @@ describe('Phase 3 close-out: indent to production return (e2e)', () => {
     const buyer = (await t.prisma.party.create({ data: { tenantId: co.id, code: 'C-MIX', name: 'Sample Mixer Buyer', type: 'CUSTOMER', stateId: gujarat } })).id;
     const tax18 = await t.prisma.tax.findFirstOrThrow({ where: { tenantId: co.id, rate: 18 } });
     const hsn = await t.prisma.hsn.create({ data: { tenantId: co.id, code: '84834000', description: 'Sample gears', taxId: tax18.id } });
+    await t.prisma.hsnRate.create({ data: { tenantId: co.id, hsnId: hsn.id, taxId: tax18.id, effectiveFrom: new Date('2025-01-01') } });
     const item = async (code: string, name: string) => (await t.prisma.item.create({ data: { tenantId: co.id, code, name, uomId: co.uomId, hsnId: hsn.id, itemGroup: 'CLOSEOUT' } })).id;
     gear = await item('CO-GEAR', 'Sample Spur Gear');
     mixer = await item('CO-MIX', 'Sample Mixer Model C');
@@ -102,7 +103,8 @@ describe('Phase 3 close-out: indent to production return (e2e)', () => {
     expect((await ledger(gear)).filter((r) => r.stockType === 'QC_HOLD').reduce((s, r) => s + r.qtyIn - r.qtyOut, 0)).toBe(20);
 
     // 4. QC: 18 accepted to fresh stock, 2 rejected to the rejected bay.
-    const reason = await post('/quality/rejection-reasons', { code: 'DIM', name: 'Sample: tooth profile out of tolerance' });
+    // DIM is one of the standard rejection reasons every company gets (3e migration and provisioning).
+    const reason = await t.prisma.rejectionReason.findFirstOrThrow({ where: { tenantId: co.id, code: 'DIM' } });
     await authorise('/quality/inward', await post('/quality/inward', {
       docDate: '2026-07-11', grnId: grn.id, rejectedLocationId: rej, lines: [{ grnLineId: grn.lines[0].id, acceptedQty: 18, rejectedQty: 2, rejectionReasonId: reason.id }],
     }));
@@ -126,7 +128,14 @@ describe('Phase 3 close-out: indent to production return (e2e)', () => {
     let req = await post('/stores/requisitions', { docDate: '2026-07-21', jobCardId: jc.id, godownId: main, lines: [{ itemId: gear, qty: 8 }] });
     req = await post(`/stores/requisitions/${req.id}/submit`, { rowVersion: req.rowVersion });
     req = await post(`/stores/requisitions/${req.id}/issue`, { rowVersion: req.rowVersion });
-    const issue = await authorise('/stores/issues', await get(`/stores/issues/${req.issues[0].id}`));
+    // The Issue button makes a draft dated today; the storekeeper dates it to the day the material went out, as here.
+    const draft = await get(`/stores/issues/${req.issues[0].id}`);
+    const dated = await t.http().put(`/api/v1/stores/issues/${draft.id}`).set(H(maker)).send({
+      docDate: '2026-07-21', godownId: main, requisitionId: req.id, jobCardId: jc.id, rowVersion: draft.rowVersion,
+      lines: draft.lines.map((l: Doc) => ({ itemId: l.itemId, qty: Number(l.qty), requisitionLineId: l.requisitionLineId })),
+    });
+    expect([dated.status, dated.body.code]).toEqual([200, undefined]);
+    const issue = await authorise('/stores/issues', dated.body);
     expect(issue.lines[0]).toMatchObject({ itemId: gear, qty: '8' });
 
     // 8. Production return: 1 mixer made (uses 4 gears), 1 gear scrapped as turnings.
