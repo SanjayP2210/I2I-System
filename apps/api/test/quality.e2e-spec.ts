@@ -171,7 +171,12 @@ describe('QC inward and rejection (e2e)', () => {
       const s = await act(quality, '/quality/inward', gam1, 'submit');
       expect(s.status).toBe(200);
       expect(s.body.qcBy).toBeTruthy();
-      expect((await act(quality, '/quality/inward', gam1, 'submit')).status).toBe(409);
+      // Submitting again is refused for its status (checked before the version): it is already submitted.
+      expect((await act(quality, '/quality/inward', gam1, 'submit')).body.code).toBe('INVALID_STATUS');
+      // An action the status allows, sent with the version from before the submit, is refused as stale and changes nothing.
+      const stale = await act(checker, '/quality/inward', gam1, 'reject', { reason: 'Sample: stale screen' });
+      expect([stale.status, stale.body.code]).toEqual([409, 'VERSION_CONFLICT']);
+      expect((await api(quality).get(`/quality/inward/${gam1.id}`)).body).toMatchObject({ status: 'SB', rowVersion: s.body.rowVersion });
       gam1 = s.body;
     });
   });
