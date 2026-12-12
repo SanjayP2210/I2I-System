@@ -1,7 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
-  ACC_DOC_STATUS_LABEL, ACC_VOUCHER, AccDocStatus, lineTax, lineTaxTotals, NOTE_DOC, NOTE_KINDS, NoteKind, noteAdjustment, noteRefusal, noteVoucherLines, SALES_POSTING, VENDOR_BILL_DOC,
+  ACC_DOC_STATUS_LABEL, ACC_VOUCHER, AccDocStatus, allocateOldestFirst, lineTax, lineTaxTotals, NOTE_DOC, NOTE_KINDS, NoteKind, noteAdjustment, noteApplyRefusal, noteApplySide, noteRefusal,
+  noteVoucherLines, SALES_POSTING, VENDOR_BILL_DOC,
 } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
@@ -14,6 +15,8 @@ import { ApprovalService } from '../workflow/approval.service';
 import { day, fail, num, PostingService, ymd } from './posting.service';
 import { OpenItemService } from './open-items.service';
 import { FlowAction, refuseStatus, runFlow } from './doc-flow';
+import { EinvoiceService, QueuedJob } from '../integrations/einvoice.service';
+import type { AllocateDto } from './accounts.dto';
 import type { NoteDto, NoteListQuery, NoteSourcesQuery } from './payables.dto';
 
 type Tx = Prisma.TransactionClient;
@@ -41,7 +44,7 @@ interface Source { id: string; docNo: string | null; partyId: string; total: num
 export class NoteService {
   constructor(
     private prisma: PrismaService, private audit: AuditService, private numbering: NumberingService, private approvals: ApprovalService,
-    private posting: PostingService, private openItems: OpenItemService,
+    private posting: PostingService, private openItems: OpenItemService, private einvoice: EinvoiceService,
   ) {}
 
   private where(u: AuthUser, ctx: WorkContext, extra: Prisma.NoteWhereInput = {}): Prisma.NoteWhereInput {
@@ -108,11 +111,12 @@ export class NoteService {
   /** The posted bill (debit note) or issued invoice (credit note) of the branch, with its lines. */
   private async source(db: Db, u: AuthUser, ctx: WorkContext, kind: NoteKind, id: string): Promise<Source> {
     if (kind === 'DEBIT') {
-      const b = await db.vendorBill.findFirst({ where: { id, tenantId: u.tenantId, branchId: ctx.branchId, status: 'AU' }, include: { lines: { include: { grnLine: { select: { id: true } } } } } });
-      if (!b) throw fail('NOTE_SOURCE', 'A debit note is made against a posted vendor bill of this branch', 'sourceId');
+      // The GRN lines of a goods bill (4c-1: an expense line has no item, so it is not a debit note's source line).
+      const b = await db.vendorBill.findFirst({ where: { id, tenantId: u.tenantId, branchId: ctx.branchId, status: 'AU' }, include: { lines: { where: { grnLineId: { not: null } }, include: { grnLine: { select: { id: true } } } } } });
+      if (!b || !b.lines.length) throw fail('NOTE_SOURCE', 'A debit note is made against a posted goods bill (GRN lines) of this branch', 'sourceId');
       return {
         id: b.id, docNo: b.docNo, partyId: b.vendorId, total: num(b.billTotal), intraState: b.intraState,
-        lines: b.lines.map((l) => ({ id: l.id, itemId: l.itemId, uomId: l.uomId, hsnId: l.hsnId, qty: num(l.qty), rate: num(l.netRate), gstRate: num(l.gstRate), taxCategory: l.taxCategory, grnLineId: l.grnLineId })),
+        lines: b.lines.map((l) => ({ id: l.id, itemId: l.itemId!, uomId: l.uomId!, hsnId: l.hsnId, qty: num(l.qty), rate: num(l.netRate), gstRate: num(l.gstRate), taxCategory: l.taxCategory, grnLineId: l.grnLineId })),
       };
     }
     const i = await db.invoice.findFirst({ where: { id, tenantId: u.tenantId, branchId: ctx.branchId, status: 'AU' }, include: { lines: true } });
@@ -128,7 +132,7 @@ export class NoteService {
     const text = q.q?.trim();
     const rows = q.kind === 'DEBIT'
       ? (await this.prisma.vendorBill.findMany({
-        where: { tenantId: u.tenantId, branchId: ctx.branchId, status: 'AU', ...(q.partyId ? { vendorId: q.partyId } : {}), ...(text ? { OR: [{ docNo: { contains: text, mode: 'insensitive' } }, { billNo: { contains: text, mode: 'insensitive' } }] } : {}) },
+        where: { tenantId: u.tenantId, branchId: ctx.branchId, status: 'AU', kind: 'GOODS', ...(q.partyId ? { vendorId: q.partyId } : {}), ...(text ? { OR: [{ docNo: { contains: text, mode: 'insensitive' } }, { billNo: { contains: text, mode: 'insensitive' } }] } : {}) },
         include: { vendor: { select: { name: true } } }, orderBy: { docDate: 'desc' }, take: 50,
       })).map((b) => ({ id: b.id, docNo: b.docNo, ref: b.billNo, docDate: b.docDate, partyId: b.vendorId, partyName: b.vendor.name, total: num(b.billTotal) }))
       : (await this.prisma.invoice.findMany({
@@ -244,7 +248,9 @@ export class NoteService {
   }
 
   async act(u: AuthUser, ctx: WorkContext, id: string, action: FlowAction, dto: { rowVersion: number; reason?: string }) {
-    return this.prisma.$transaction(async (tx) => {
+    // A credit note's IRN job is queued in the transaction and handed to the queue after the commit (4c-1).
+    let job: QueuedJob | null = null;
+    const out = await this.prisma.$transaction(async (tx) => {
       const before = await this.load(tx, u, ctx, id);
       await runFlow(tx, this.audit, this.approvals, u, before, action, dto, {
         docType: DOC, label: 'Note',
@@ -272,6 +278,7 @@ export class NoteService {
           const adj = noteAdjustment(num(n.total), item ? r2(num(item.amount) - num(item.settledAmount)) : 0);
           if (item && adj.adjusted > 0) await this.openItems.apply(t, u, { noteId: n.id }, [{ openItemId: item.id, amount: adj.adjusted }], now);
           await t.rejectionMemo.updateMany({ where: { tenantId: u.tenantId, noteLines: { some: { noteId: n.id } } }, data: { debitNoteId: n.id } });
+          job = await this.einvoice.onNotePosted(t, u, n.id);
           return { docNo, voucherId: v.id, adjustedAmount: adj.adjusted };
         },
         cancelPosted: async (t, n, reason) => {
@@ -281,9 +288,63 @@ export class NoteService {
           }
           await this.openItems.release(t, u, { noteId: n.id }, `Note ${n.docNo} cancelled: ${reason}`);
           await t.rejectionMemo.updateMany({ where: { tenantId: u.tenantId, debitNoteId: n.id }, data: { debitNoteId: null } });
+          job = await this.einvoice.onNoteCancel(t, u, n);
         },
       });
       return this.get(u, ctx, id, tx);
     });
+    await this.einvoice.dispatch(job);
+    return out;
+  }
+
+  // ---------------------------------------------------------------- leftover applied to other bills (4c-1)
+
+  /** The party's open items a note's leftover may settle: its vendor's bills (debit note) or its customer's invoices (credit note), in the branch. */
+  async applicable(u: AuthUser, ctx: WorkContext, id: string) {
+    const n = await this.load(this.prisma, u, ctx, id);
+    const items = await this.openItems.outstanding(this.prisma, u.tenantId, n.branchId, n.partyId, noteApplySide(n.kind as NoteKind));
+    const left = r2(num(n.total) - num(n.adjustedAmount));
+    const plan = allocateOldestFirst(left, items.map((i) => ({ id: i.id, docNo: i.docNo, docDate: ymd(i.docDate), dueDate: ymd(i.dueDate), outstanding: i.outstanding })));
+    return { unadjusted: left.toFixed(2), items, suggested: plan.allocations };
+  }
+
+  /**
+   * Applies a posted note's unadjusted amount to other open bills (debit note) or invoices (credit note) of the same
+   * party in the branch (4c-1): allocation rows from the note (ACTIVE at once: the note is already posted, so no new
+   * voucher: the party ledger already carries the note), never above what a bill owes or what is left on the note.
+   * Left out: oldest bill first. rowVersion (409 when stale); audited ALLOCATE in the transaction. Cancelling the note
+   * releases these allocations with the rest.
+   */
+  async apply(u: AuthUser, ctx: WorkContext, id: string, dto: AllocateDto) {
+    return this.prisma.$transaction(async (tx) => {
+      const before = await this.load(tx, u, ctx, id);
+      const items = await this.openItems.outstanding(tx, u.tenantId, before.branchId, before.partyId, noteApplySide(before.kind as NoteKind));
+      const left = r2(num(before.total) - num(before.adjustedAmount));
+      const allocations = dto.allocations ?? allocateOldestFirst(left, items.map((i) => ({ id: i.id, docNo: i.docNo, docDate: ymd(i.docDate), dueDate: ymd(i.dueDate), outstanding: i.outstanding }))).allocations;
+      const why = noteApplyRefusal({ status: before.status, total: num(before.total), adjusted: num(before.adjustedAmount) }, allocations, Object.fromEntries(items.map((i) => [i.id, i.outstanding])));
+      if (why) {
+        if (why.code === 'INVALID_STATUS') await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'STATUS_REFUSED', entity: DOC, entityId: id, before: { status: before.status }, after: { action: 'allocate' }, reason: why.message });
+        throw fail(why.code, why.message, why.field);
+      }
+      const total = r2(allocations.reduce((s, a) => s + a.amount, 0));
+      const res = await tx.note.updateMany({ where: { id, tenantId: u.tenantId, rowVersion: dto.rowVersion, status: 'AU' }, data: { adjustedAmount: { increment: total }, ...versionBump(u) } });
+      assertVersionMatched(res.count);
+      await this.openItems.apply(tx, u, { noteId: id }, allocations);
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'ALLOCATE', entity: DOC, entityId: id, before: { adjustedAmount: before.adjustedAmount }, after: { allocations, total } }, tx);
+      return this.get(u, ctx, id, tx);
+    });
+  }
+
+  /** The note's e-invoice jobs, newest first (in the branch and year of the note). */
+  async einvoiceJobs(u: AuthUser, ctx: WorkContext, id: string) {
+    await this.load(this.prisma, u, ctx, id);
+    return this.einvoice.noteJobs(u.tenantId, id);
+  }
+
+  /** Retries a credit note's failed e-invoice job (acc.note_einvoice.create). */
+  async einvoiceRetry(u: AuthUser, ctx: WorkContext, id: string, rowVersion: number) {
+    await this.load(this.prisma, u, ctx, id);
+    await this.einvoice.retryNote(u, id, rowVersion);
+    return this.get(u, ctx, id);
   }
 }

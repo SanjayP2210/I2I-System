@@ -445,14 +445,18 @@ export interface DocRef { id: string; docNo: string | null }
 export interface VendorBillRow {
   id: string; docNo: string | null; docDate: string; status: AccDocStatusCode; rowVersion: number;
   vendor: AccRef; po: DocRef | null; grn: DocRef | null; billNo: string; billDate: string; dueDate: string;
+  /** 4c-1: GOODS (any GRN line) or EXPENSE (expense or service lines only). */
+  kind: 'GOODS' | 'EXPENSE';
   matchStatus: MatchStatusCode; billTotal: string; tdsAmount: string; netPayable: string;
 }
 /** Rates (rate, netRate, poRate, maxRate, amounts) are absent for a role that hides purchase_rate. */
 export interface VendorBillLine {
-  id: string; seq: number; grnLineId: string; itemId: string; item: { code: string; name: string }; uom: { code: string }; hsn: { code: string } | null;
+  /** 4c-1: GRN (item, three-way match) or EXPENSE (expense head, description, no item). */
+  kind: 'GRN' | 'EXPENSE'; ledgerId: string | null; ledger: AccRef | null; description: string | null; hsnId: string | null;
+  id: string; seq: number; grnLineId: string | null; itemId: string | null; item: { code: string; name: string } | null; uom: { code: string } | null; hsn: { code: string } | null;
   grnNo: string | null; poNo: string | null; qty: string; rate?: string; discPct: string; netRate?: string; amount?: string;
   taxCategory: string; gstRate: string; cgstAmount?: string; sgstAmount?: string; igstAmount?: string;
-  acceptedQty: string; billedElsewhere: string; poRate?: string | null; matchStatus: MatchLineStatusCode; maxQty: number; maxRate?: number; matchReasons: string[]; remarks: string | null;
+  acceptedQty: string; billedElsewhere: string; poRate?: string | null; matchStatus: MatchLineStatusCode; maxQty: number | null; maxRate?: number | null; matchReasons: string[]; remarks: string | null;
 }
 export interface BillSettlement { id: string; kind: 'PAYMENT' | 'NOTE'; docId: string; docNo: string | null; docDate: string; amount: string }
 export interface VendorBill extends VendorBillRow {
@@ -503,7 +507,16 @@ export interface Note extends NoteRow {
   partyId: string; intraState: boolean; cgstTotal: string; sgstTotal: string; igstTotal: string; unadjusted: string;
   refNo: string | null; refDate: string | null; remarks: string | null; reason: string | null; enteredByName: string | null; authByName: string | null;
   lines: NoteLine[]; postings: Posting[];
+  /** 4c-1: a credit note's e-invoice (IRN) through the GSP. */
+  einvoiceStatus: EinvoiceStatusCode; irn: string | null; irnAt: string | null; ackNo: string | null; ackDate: string | null; irnCancelledAt: string | null;
+  allocations: NoteAllocation[];
 }
+/** 4c-1: what a note settled: its source and, with the leftover applied, other bills or invoices. */
+export interface NoteAllocation {
+  id: string; openItemId: string; amount: string; status: 'PLANNED' | 'ACTIVE' | 'RELEASED';
+  openItem: { id: string; docNo: string | null; amount: string; settledAmount: string; status: string };
+}
+export interface NoteApplicable { unadjusted: string; items: OpenBill[]; suggested: { openItemId: string; amount: number }[] }
 export interface NoteSource { id: string; docNo: string | null; ref: string | null; docDate: string; partyId: string; partyName: string; total: number; noted: number; room: number }
 export interface NoteSourceLine {
   id: string; itemId: string; qty: number; rate: number; gstRate: number; taxCategory: string; noted: number; room: number;
@@ -538,3 +551,18 @@ export interface TdsReportRow {
 export interface TdsReportPage extends Page<TdsReportRow> { summary: { base: number; tds: number; bySection: { sectionCode: string; base: number; tds: number; count: number }[] } }
 /** 4b: a credit client's position at Invoice Clearance. */
 export interface CreditPositionView { overdueBills: number; overdue: number; outstanding: number; creditLimit: number | null; orderPending: number }
+
+// ---------------------------------------------------------------- TDS challans and return (4c-1)
+
+export interface TdsChallan {
+  id: string; sectionCode: string; periodFrom: string; periodTo: string; challanNo: string; challanDate: string; bsrCode: string; paidOn: string;
+  tdsAmount: string; interest: string; fee: string; total: string; remarks: string | null; isActive: boolean; inactiveReason: string | null; rowVersion: number;
+}
+export interface TdsReturnRow extends TdsReportRow { challanNo: string | null; challanDate: string | null; bsrCode: string | null; paidOn: string | null }
+export interface TdsReturnSection { sectionCode: string; deductions: number; base: number; deducted: number; deposited: number; difference: number; challans: number }
+export interface TdsReturnPage extends Page<TdsReturnRow> {
+  summary: {
+    sections: TdsReturnSection[]; totals: { base: number; deducted: number; deposited: number; difference: number };
+    challans: { id: string; sectionCode: string; periodFrom: string; periodTo: string; challanNo: string; challanDate: string; bsrCode: string; paidOn: string; tdsAmount: number }[];
+  };
+}

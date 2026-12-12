@@ -8082,6 +8082,118 @@
         ]
       }
     },
+    "/api/v1/accounts/notes/{id}/applicable": {
+      "get": {
+        "operationId": "NotesController_applicable",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/notes/{id}/apply": {
+      "post": {
+        "operationId": "NotesController_apply",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllocateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/notes/{id}/einvoice": {
+      "get": {
+        "operationId": "NotesController_einvoice",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/notes/{id}/einvoice/retry": {
+      "post": {
+        "operationId": "NotesController_einvoiceRetry",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
     "/api/v1/accounts/opening-balances/export": {
       "get": {
         "operationId": "OpeningBalancesController_export",
@@ -8469,6 +8581,207 @@
         },
         "tags": [
           "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/tds-challans/export": {
+      "get": {
+        "operationId": "TdsChallansController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/tds-challans": {
+      "get": {
+        "operationId": "TdsChallansController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      },
+      "post": {
+        "operationId": "TdsChallansController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TdsChallanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/tds-challans/{id}": {
+      "get": {
+        "operationId": "TdsChallansController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      },
+      "put": {
+        "operationId": "TdsChallansController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTdsChallanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/tds-challans/{id}/deactivate": {
+      "post": {
+        "operationId": "TdsChallansController_deactivate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/tds-return": {
+      "get": {
+        "operationId": "TdsReturnController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/tds-return/export": {
+      "get": {
+        "operationId": "TdsReturnController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/settings/gsp-credentials": {
+      "get": {
+        "operationId": "GspCredentialsController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "settings"
+        ]
+      },
+      "put": {
+        "operationId": "GspCredentialsController_put",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GspCredentialsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "settings"
         ]
       }
     },
@@ -10102,42 +10415,6 @@
         },
         "tags": [
           "dispatch"
-        ]
-      }
-    },
-    "/api/v1/settings/gsp-credentials": {
-      "get": {
-        "operationId": "GspCredentialsController_get",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "settings"
-        ]
-      },
-      "put": {
-        "operationId": "GspCredentialsController_put",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GspCredentialsDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "settings"
         ]
       }
     },
@@ -12906,11 +13183,27 @@
         "type": "object",
         "properties": {}
       },
+      "RowVersionDto": {
+        "type": "object",
+        "properties": {}
+      },
       "OpeningDto": {
         "type": "object",
         "properties": {}
       },
       "UpdateOpeningDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "TdsChallanDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateTdsChallanDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "GspCredentialsDto": {
         "type": "object",
         "properties": {}
       },
@@ -12978,19 +13271,11 @@
         "type": "object",
         "properties": {}
       },
-      "RowVersionDto": {
-        "type": "object",
-        "properties": {}
-      },
       "ChallanDto": {
         "type": "object",
         "properties": {}
       },
       "UpdateChallanDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "GspCredentialsDto": {
         "type": "object",
         "properties": {}
       },

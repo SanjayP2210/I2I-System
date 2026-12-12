@@ -1,4 +1,5 @@
 import * as ExcelJS from 'exceljs';
+import { toErrorBody } from '../src/common/errors';
 import { allowDispatchWithoutStock, bearer, createTestApp, makeRole, makeTenant, makeUser, signIn, TestApp, TestTenant } from './helpers';
 
 /**
@@ -395,9 +396,24 @@ describe('Accounts: vouchers, open items, receipts and clearance (e2e)', () => {
     it('a voucher whose rows do not balance is refused at commit', async () => {
       const v = await t.prisma.accVoucher.findFirstOrThrow({ where: { tenantId: co.id, status: 'AU' } });
       const before = await t.prisma.ledgerEntry.count({ where: { voucherId: v.id } });
-      await expect(t.prisma.$transaction(async (tx) => {
-        await tx.ledgerEntry.create({ data: { tenantId: co.id, branchId: v.branchId, fyCode: v.fyCode, txnDate: v.docDate, voucherId: v.id, voucherTypeId: v.voucherTypeId, docType: 'test', docId: v.id, ledgerId: cash, debit: 5 } });
-      })).rejects.toThrow(/does not balance/);
+      // One unbalanced row, written with plain SQL inside a transaction.
+      const insert = (tx: { $executeRawUnsafe: (q: string) => Promise<number> }) => tx.$executeRawUnsafe(
+        `INSERT INTO "acc_ledger_entry" ("id", "tenant_id", "branch_id", "fy_code", "txn_date", "voucher_id", "voucher_type_id", "doc_type", "doc_id", "ledger_id", "debit", "credit")
+         VALUES (gen_random_uuid(), '${co.id}', '${v.branchId}', '${v.fyCode}', '${v.docDate.toISOString().slice(0, 10)}', '${v.id}', '${v.voucherTypeId}', 'test', '${v.id}', '${cash}', 5, 0)`,
+      );
+      // The deferred check, run before commit as the posting service does: the database refuses the voucher.
+      const err = await t.prisma.$transaction(async (tx) => {
+        await insert(tx);
+        await tx.$executeRawUnsafe('SET CONSTRAINTS "acc_ledger_entry_balance" IMMEDIATE');
+      }).then(() => null, (e: unknown) => e);
+      expect(String((err as Error)?.message)).toMatch(/does not balance/);
+      // The API answers it in the standard error shape: 422 with a code and the correlation id, never a 500.
+      expect(toErrorBody(err, 'corr-balance-1')).toMatchObject({ statusCode: 422, code: 'VOUCHER_NOT_BALANCED', correlationId: 'corr-balance-1' });
+      expect(await t.prisma.ledgerEntry.count({ where: { voucherId: v.id } })).toBe(before);
+      // Left deferred to commit, the database still refuses it: nothing is kept. (Prisma 5 may not pass a commit-time
+      // error back to the caller; whatever it reports must be the balance refusal.)
+      const atCommit = await t.prisma.$transaction(async (tx) => { await insert(tx); }).then(() => null, (e: unknown) => e);
+      if (atCommit) expect(String((atCommit as Error).message)).toMatch(/does not balance/);
       expect(await t.prisma.ledgerEntry.count({ where: { voucherId: v.id } })).toBe(before);
       await expect(t.prisma.accVoucher.update({ where: { id: v.id }, data: { totalDebit: 1 } })).rejects.toThrow();
     });
