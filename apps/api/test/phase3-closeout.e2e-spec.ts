@@ -57,6 +57,7 @@ describe('Phase 3 close-out: indent to production return (e2e)', () => {
     const buyer = (await t.prisma.party.create({ data: { tenantId: co.id, code: 'C-MIX', name: 'Sample Mixer Buyer', type: 'CUSTOMER', stateId: gujarat } })).id;
     const tax18 = await t.prisma.tax.findFirstOrThrow({ where: { tenantId: co.id, rate: 18 } });
     const hsn = await t.prisma.hsn.create({ data: { tenantId: co.id, code: '84834000', description: 'Sample gears', taxId: tax18.id } });
+    await t.prisma.hsnRate.create({ data: { tenantId: co.id, hsnId: hsn.id, taxId: tax18.id, effectiveFrom: new Date('2025-01-01') } });
     const item = async (code: string, name: string) => (await t.prisma.item.create({ data: { tenantId: co.id, code, name, uomId: co.uomId, hsnId: hsn.id, itemGroup: 'CLOSEOUT' } })).id;
     gear = await item('CO-GEAR', 'Sample Spur Gear');
     mixer = await item('CO-MIX', 'Sample Mixer Model C');
