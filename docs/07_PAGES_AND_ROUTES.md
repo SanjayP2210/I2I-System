@@ -72,7 +72,7 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Rejection Memos (built 3e: list, record with approval, return gate pass, reopen on PO) | /quality/rejection-memos, /quality/rejection-memos/:id | QualityModule | quality, stores, purchase | 3 |
 | Supplier Rejections (built 3e) | /quality/supplier-rejections | QualityModule | quality, purchase | 3 |
 | Rejection Reasons (built 3e) | /quality/rejection-reasons, /quality/rejection-reasons/:id | QualityModule | admin, quality | 3 |
-| Daily Inspection | /quality/inspection | QualityModule | quality, production | 3 |
+| Daily Inspection (built 3f-2: list with filters and export, form, record with approval) | /quality/daily-inspection, /quality/daily-inspection/new?jobCardId=, /quality/daily-inspection/:id | QualityModule | quality, production | 3 |
 | Stock Statement (built 3a) | /stores/stock-statement | StoresModule | stores, purchase, production | 3 |
 | Item Ledger (built 3a-2: drill-down from the Stock Statement) | /stores/item-ledger?itemId= | StoresModule | stores, purchase, production | 3 |
 | Stock Journal (built 3a-2) | /stores/stock-journal, /stores/stock-journal/:id | StoresModule | stores | 3 |
@@ -81,8 +81,11 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Issue to Production (built 3f-1: list, form with Pending Requisition or from a job card, record with returns) | /stores/issues, /stores/issues/new?jobCardId=, /stores/issues/:id | IssueModule | stores | 3 |
 | Issue and Production Returns (built 3f-1: list, form from an issue or a job card, record) | /stores/issue-returns, /stores/issue-returns/new?issueId=, /stores/issue-returns/:id | IssueModule | stores, production | 3 |
 | Stock in WIP (built 3f-1) | /stores/wip | IssueModule | stores, production | 3 |
-| Item Consumption | /stores/stock/consumption | StoresModule | stores | 3 |
-| Min and Max Report | /stores/stock/min-max | StoresModule | stores, purchase | 3 |
+| Stock Valuation (built 3f-2) | /stores/stock/valuation | StockReportsModule | stores (purchase, production, quality view) | 3 |
+| Stock Ageing (built 3f-2) | /stores/stock/ageing | StockReportsModule | stores (purchase, production, quality view) | 3 |
+| Non-moving Stock (built 3f-2) | /stores/stock/non-moving | StockReportsModule | stores (purchase, production, quality view) | 3 |
+| Item Consumption (built 3f-2) | /stores/stock/consumption | StockReportsModule | stores (purchase, production, quality view) | 3 |
+| Min and Max Report (built 3f-2: raise a minimum-stock indent from it) | /stores/stock/min-max | StockReportsModule | stores, purchase | 3 |
 
 ### E. Production
 
@@ -163,6 +166,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 
 ## What is built
+
+Phase 3f-2 (built 2026-12-12, reports and close-out): Daily Inspection `/quality/daily-inspection` (number, date, shift, item, process or machine, job card or production order, inspector, quantity, result with failed count, auth by, status; filters status, result, subject, shift, dates; export), `/new?jobCardId=` and `/:id` (the form while draft or rejected: date, shift, what is inspected, job card or production order, inspector, quantity, remarks, parameter lines with specification, value measured, pass or fail, remarks; otherwise the record with Submit, Approve, Reject, Cancel). Stock reports `/stores/stock/valuation`, `/ageing`, `/non-moving`, `/consumption`, `/min-max` (filters godown, item, item group, as-on date or period, and each report's own; totals; export; rates hidden for roles that hide them; Min/Max raises a minimum-stock indent for the items below minimum). The job card shows failed inspections and has Issue Return All and New inspection; a scrap line of a production return names the material it came from.
 
 Phase 3f-1 (built 2026-12-12, issue to production and job card): Manufacturing Job Card `/production/job-cards` (number, date, type, production order, parent production order, order, item, BOM, machine, godown, quantity, completed; material lines from the order BOM with required, issued, returned, cost rate and amount; process lines with start, end, hours, cost per hour and amount, recorded while authorised too; material, process and overall cost in total and per unit; approval; buttons New requisition, Issue and Produce item). Issue to Production `/stores/issues` (number, date, voucher type, godown, issue to, department, job card, production order, requisition, serial IDs; lines with requested quantity, usable stock, issue quantity, location, remarks; Pending Requisition pulls open requisition lines in; approval posts the stock out; cancel with a reason reverses it). Issue and Production Returns `/stores/issue-returns` (issue return of unused material against an issue; production return of the finished item or scrap). Stock in WIP `/stores/wip` (filters, export, rates hidden). Requisitions link their job card and their issues. Sidebar: Stores gets Issue to Production, Issue and Production Returns and Stock in WIP; Production gets Job Cards.
 

@@ -9,7 +9,7 @@ Last updated 2026-12-12 (Phase 3 slice 3e, QC inward and rejection, on branch `f
 | 0 | Done. Build and tests run locally and on GitHub Actions on every push (`.github/workflows/ci.yml`: build, unit, e2e, and the Playwright path) |
 | 1 | **Closed 2026-12-10.** Every Phase 1 "done when" in `14_BUILD_PLAN.md` holds: masters are created, approved (maker-checker) and imported; permissions hide screens and the server refuses the rest. Phase-end checks pass: unit and API tests, the Playwright path, the Swagger export `docs/openapi.json`, the demo guide `docs/DEMO_PHASE1.md`. Carried on: Sales' own-party scope (Phase 2), godown storage locations (Phase 3) |
 | 2 | **Closed 2026-12-11** (branch `feat/phase2-closeout`). The "done when" in `14_BUILD_PLAN.md` holds: one order runs from quotation to invoice end to end, checked step by step against the code and run in the browser by `e2e/phase1.spec.ts` (one order: quotation, acceptance, draft order, booking, approval, gate 1, planning, BOM, production order, gate 2, challan with serials, invoice, IRN through the test GSP, order Executed; then Ctrl+K and Search find its documents). Phase-end checks: unit and API tests, the Playwright path, `docs/openapi.json` (193 paths), `docs/DEMO_PHASE2.md`. Not in the "done when", carried on: a real GSP adapter (next), stock (Phase 3), receipts and the open item (Phase 4). History: slice 2a built and tested: Quotation and Proforma (numbering, GST rate by date, totals, maker-checker approval, statuses with reasons, revisions, quotation.accepted), Sales own-party scope, My work (first version). Slice 2b built and tested: Order Entry, Order Clearance (gate 1), Order Stock Block (partly: stock reads zero until Phase 3), split, revisions, {B} in default patterns. Slice 2c built and tested: order edit path (hold, edit, approve again), part codes, master BOM, order BOM, planning dates, production order. Slice 2d-1 built and tested: payment status, Invoice Clearance (gate 2) with override log, Invoice Entry, their pages, and the addendum (Support books orders, proforma from an order, tax category). Slice 2d-2 built and tested: Dispatch Challan, dispatch serial register, e-invoice and e-way bill jobs through a GSP adapter (FAKE test provider), GSP credentials encrypted in Settings. Close-out: global search and Ctrl+K document search; every Phase 2 event checked |
-| 3 | In progress. Slice 3e built (branch `feat/phase3e-qc-rejection`): QC Inward (GAM), rejection reasons, rejection memos, return gate pass of rejected goods, reopen on PO, QC Pending, supplier rejection summary. Slices 3c (purchase order, PR #21) and 3d (gate pass and GRN, PR #22) merged; next Daily Inspection. Slice 3b merged (PR #20): Material Shortage List, Raise indent, indents (manual, from shortage, from minimum stock, from a requisition, automatic on order confirmation), minimum stock levels, requisitions. Slice 3a-2 merged: godown and location on challan and invoice lines with the godown stock check, blocks restored on a cancelled dispatch, Stock Journal, Item Ledger. Slice 3a, stock foundation, merged: voucher types, locations, opening stock, append-only stock ledger with valuation, StockLedgerService, stock block and dispatch against real stock, Stock Statement |
+| 3 | **Built, close-out written (branch `feat/phase3f2-reports-closeout`, 2026-12-12); closes when its CI run is green and the PR is merged.** The "done when" runs as one e2e (`apps/api/test/phase3-closeout.e2e-spec.ts`): minimum stock level to indent (from the Min/Max report), PO, GRN on QC hold, QC accept and reject, returnable gate pass and its return GRN, job card, requisition, issue, production return with scrap, Issue Return All, and checks that the stock ledger, Stock Statement, Stock Valuation, Stock in WIP, Item Consumption and the job card cost agree. Slices: 3a stock foundation, 3a-2 godown and journal, 3b shortage and indent, 3c purchase order, 3d gate pass and GRN, 3e QC and rejection, 3f-1 issue and job card (PR #25), 3f-2 reports, Daily Inspection and close-out |
 | 4 | In progress. Slice 4a built (branch `feat/phase4a-receipts-openitems`): voucher engine with append-only balanced ledger, ledger mapping, party ledgers, open items from issued invoices, receipts with allocation and advances, journals, receivables, party balance, ledger view; Invoice Clearance reads posted receipts |
 | 5 to 6 | Not started |
 
@@ -46,6 +46,79 @@ Last updated 2026-12-12 (Phase 3 slice 3e, QC inward and rejection, on branch `f
 **Local dev database** (invented data, not in the repo or the seed; safe to delete). Each tenant has one branch, HO, and every user works there (migration branch_and_fy). Tenants DEMO, TESTB and UI<hex> (browser checks); in DEMO, role Clerk, users clerk1 / clerk<digits>, parties SMOKE1 / SMK<digits>, items SMOKE-I1 / IMP<digits>A.
 
 **Repository.** `origin` is github.com/SanjayP2210/I2I-System, branch `main`. `.env` is ignored and untracked; the only env file tracked is `.env.example`, which holds no secrets.
+
+## Done: Phase 3 slice 3f-2, stock reports, Daily Inspection and Phase 3 close-out (branch `feat/phase3f2-reports-closeout`, 2026-12-12)
+
+### Stock reports that already existed
+Stock Statement (3a: by item, godown, location and stock type, with value), Item Ledger (3a-2) and Stock in WIP (3f-1). Built here: Stock Valuation, Stock Ageing, Non-moving Stock, Item Consumption, Min/Max.
+
+### Done
+- Migration `20261226090000_phase3f2_reports_inspection`: qc_inspection and qc_inspection_line (checks for status, shift, subject, result and maker-checker); sto_issue_return_line.scrap_of_item_id and scrap_of_qty (check). Grants: new keys `sto.stock_report.view|export|print` and `qc.inspection.*` to Admin; seeded roles never saved in Role Master: Stores the report working actions, Purchase, Production and Quality view; Quality and Production enter inspections (approve and cancel stay in Role Master). Series DI (`{T}/{B}/DI/nnnnn/{FY}`).
+- 3f-1 carry-overs: a scrap line names the material it came from and the quantity scrapped; posted, it leaves Stock in WIP (recorded scrap replaces the BOM scrap allowance, so the two are not counted twice). Issue Return All on the job card: draft issue returns for all material still in WIP, net of open returns, one per issue.
+- Daily Inspection `/quality/daily-inspection`: item, process or machine; date, shift, inspector, parameter results (pass or fail with value), remarks, job card or production order; approval by another user than the inspector and the entry user; failed inspections on the job card; list with filters and export.
+- Stock reports `/stores/stock/valuation|ageing|non-moving|consumption|min-max`: filters godown, item group, item, as-on date (consumption: period, order, job card, production order, group by); totals; export; rates and values hidden for roles that hide the purchase rate. Min/Max raises a minimum-stock indent through the shortage list.
+- Shared rules in `packages/shared/src/stock-reports.ts` (ageing buckets, document netting, FIFO ageing, last movement, non-moving, consumption, min/max position, inspection rules) and `shop-floor.ts` (`wipQty` with scrap, `scrapMaterialRefusal`, `returnAllLines`).
+- Web: the five report pages (one component), Daily Inspection list and page, job card buttons Issue Return All and New inspection and the failed-inspection panel, scrap material fields on the return form; sidebar and routes. The nav test is brought up to date (job cards, WIP icon were missing since 3f-1).
+- Tests: `apps/api/src/stores/stock-reports.spec.ts` (valuation, ageing buckets, non-moving, consumption, min/max, scrap WIP fix, Return All, inspection, grants); `apps/api/test/stock-reports.e2e-spec.ts` (figures, filters, hidden rates in screen and export, permissions, branch and year scope, tenant isolation, maker-checker, rowVersion); `apps/api/test/phase3-closeout.e2e-spec.ts` (the chain above); web `inspectionForm.test.ts`.
+- Docs 03, 04, 07 and openapi.json (369 paths). The 3f-1 notes from docs/status/PHASE3F1.md are folded in below; the Phase 4 branch (4a) is merged, so docs/status is empty again.
+
+### Choices made in this slice (say if any should change)
+- The branch filter of the reports is the working branch (X-Branch), as on every other stores page; a godown of another branch is refused.
+- Ageing and non-moving treat moves inside one document (QC from hold to fresh, a location change) as no movement, so goods keep the age of their receipt.
+- Min/Max adds up the godowns' levels per item unless a godown is chosen; open POs and indents count only when they are for stock (not for an order), as the shortage list does.
+- Daily Inspection approval uses the Approval Rules with amount 0 (no money on it).
+
+### Checks run locally
+API and web type checks; API unit suite (420 pass); web tests for the changed files (31 pass). The two new e2e specs were type-checked but not run: the e2e database (Docker, port 5433) was not up. CI runs them.
+
+### What remains
+- If CI shows a failure in the two new e2e specs, fix it from the failing lines (the close-out chain crosses every Phase 3 API).
+- Playwright step for the reports and Daily Inspection (not added this slice).
+- Later: print (PDF) of the reports and inspections; a Stock Reports hub page; Daily Inspection quantities (accepted, conditionally accepted, rework, rejected) from the legacy register (12) if the owner wants them.
+
+## Done: Phase 3 slice 3f-1, issue to production and job card (branch `feat/phase3f1-issue-jobcard`, merged in PR #25, 2026-12-12)
+
+### Done
+- Migration `20261225090000_phase3f1_issue_jobcard`: prd_jobcard, prd_jobcard_material, prd_jobcard_process,
+  sto_issue_return (+ line); sto_issue and sto_issue_line extended (voucher type, job card, production order, order,
+  issue to, serial IDs, totals, approval and cancel columns; location, stock type FRESH only, stock qty, cost, returned);
+  sto_requisition.job_card_id. Checks for statuses, kinds, purposes, quantities and maker-checker. Voucher types IR
+  and PR name the screen sto.issue_return. Grants: prd.jobcard.*, sto.issue_return.*, sto.issue.* to Admin;
+  Production and Stores working actions (approve and cancel stay in Role Master).
+- API: Job Card (`/production/job-cards`), Issue (`/stores/issues`, Pending Requisition), Issue and Production Return
+  (`/stores/issue-returns`, `/produce`), Stock in WIP (`/stores/wip` + export). Requisition takes `jobCardId`; its
+  Issue button makes a numbered draft issue. Costing: issues post at the company's valuation method (FIFO or weighted
+  average) at issue time; job card material cost from the ledger; finished goods come in at the job card's cost per
+  unit. A production return of the finished item records progress on the production order through
+  `ProdOrderService.recordProgress` (refactored out of `progress`), so `production.completed` and the Invoice Clearance
+  listener work as before. My work lists issues, returns and job cards.
+- Web: Job Cards list and page (process times while authorised, New requisition, Issue, Produce item), Issue to
+  Production list and page, Issue and Production Returns list and page, Stock in WIP; requisition page links its job
+  card and issues; sidebar entries.
+- Tests: `apps/api/src/stores/shop-floor.spec.ts` (quantities, usable stock, WIP, FIFO and weighted-average cost,
+  process cost, statuses, numbering, grants); `apps/api/test/shop-floor.e2e-spec.ts` (job card, requisition to issue,
+  QC hold and rejected refused, FIFO cost, issue return, production return to completion and production.completed,
+  maker-checker, stale rowVersion, cancel reversing stock, My work, hidden rates, branch and year scope, tenant
+  isolation); `purchase.e2e-spec.ts` updated (the requisition's draft issue is now numbered); web unit tests for the
+  issue, return and job card forms; Playwright step "Phase 3f-1: requisition to issue".
+- Fixed on this branch: main's `e2e/phase1.spec.ts` lost the end of the 3e test and the start of the 4a comment in the
+  3e/4a merge and did not parse; restored.
+- Docs 03, 04, 07 and openapi.json updated. Stock in WIP route is `/stores/wip` (07 had `/stores/stock/wip`).
+
+### Checked locally
+API and web type checks; API unit specs touching the changed shared constants (265 pass); web unit tests for the new
+forms (18 pass). The API e2e and Playwright run in CI only.
+
+### Known limits (by design for this slice)
+- A posted production return of the finished item cannot be cancelled (it is on the production order's progress,
+  whose entries are never changed); correct it with a stock journal.
+- Process times changed after a production return do not revalue finished goods already posted.
+- Scrap returns bring the scrap item in at the rate given; they do not reduce a material line's WIP. **Fixed in 3f-2.**
+- Serial IDs on an issue are free text until the serial register.
+
+### Next
+- Phase 3: review and merge `feat/phase3f2-reports-closeout` once CI is green; then Phase 3 is closed. Next: Phase 4 vendor bills (filling `billed_qty`), payments, credit and debit notes.
+- Done in 3f-2 (below).
 
 ## Done: Phase 3 slice 3e, QC inward and rejection (branch `feat/phase3e-qc-rejection`, 2026-12-12)
 
@@ -468,7 +541,7 @@ Totals (84 pages, Home `/` not counted; recounted in 4a with Vendor Price Master
 | D Stores and QC | Rejection Memos | /quality/rejection-memos | 3 | Built | 3e: approval, return gate pass (RTV), reopen on PO. Missing: debit note (Phase 4), print |
 | D Stores and QC | Supplier Rejections | /quality/supplier-rejections | 3 | Built | 3e: by vendor, item and reason, export |
 | D Stores and QC | Rejection Reasons | /quality/rejection-reasons | 3 | Built | 3e |
-| D Stores and QC | Daily Inspection | /quality/inspection | 3 | Not started | |
+| D Stores and QC | Daily Inspection | /quality/daily-inspection | 3 | Built | 3f-2: list (filters status, result, subject, shift, dates; export), form (item, process or machine, shift, inspector, parameters pass or fail with value, job card or production order), approval; failed inspections on the job card |
 | D Stores and QC | Stock Statement | /stores/stock-statement | 3 | Built | 3a: by item, godown, location and stock type from the stock ledger, usable flag, quantity, rate and value (FIFO or weighted average), as-on date, filters, saved filters, export, totals; no rate or value for a role hiding the purchase rate. Missing: item ledger drill-down, valuation and ageing reports |
 | D Stores and QC | Requisition | /stores/requisitions | 3 | Built | 3b: list, form (production order, order or job card, godown, lines), record (asked, issued, free stock), Send to Stores, Issue (a draft issue), Indent (a draft indent for what stock lacks), Close, Cancel with a reason. Missing: the issue page and posting (3f), job card link |
 | D Stores and QC | Item Ledger | /stores/item-ledger | 3 | Built | 3a-2: one item's ledger rows with in, out and running balance; godown, location, stock type, voucher type and date filters; opening and closing; export; hidden rates; opened from the Stock Statement |
@@ -476,11 +549,17 @@ Totals (84 pages, Home `/` not counted; recounted in 4a with Vendor Price Master
 | D Stores and QC | Opening Stock | /stores/opening-stock | 3 | Built | 3a: lines by item, godown, location, stock type, qty, rate; Approval Rules, OS number on posting; cancel reverses (refused when used); Excel import with preview. Missing: print |
 | I Admin and masters | Voucher Types | /masters/voucher-types | 3 | Built | 3a: code (fixed), name, number series, stock effect (+1, 0, -1, adjusts); standard types seeded. Missing: allow print, auto-print flags |
 | I Admin and masters | Godown Locations, Location Types | /masters/locations, /masters/location-types | 3 | Built | 3a: tree per godown, rejected-stock flag; the godown form shows the tree |
-| D Stores and QC | Stock in WIP | /stores/stock/wip | 3 | Not started | |
-| D Stores and QC | Item Consumption | /stores/stock/consumption | 3 | Not started | |
-| D Stores and QC | Min and Max Report | /stores/stock/min-max | 3 | Not started | |
+| D Stores and QC | Stock in WIP | /stores/wip | 3 | Built | 3f-1: by job card or production order and item, issued, returned, consumed, in WIP, value unless hidden; 3f-2: scrap recorded against a material |
+| D Stores and QC | Item Consumption | /stores/stock/consumption | 3 | Built | 3f-2: issued less returned by item, job card or order, for a period |
+| D Stores and QC | Stock Valuation | /stores/stock/valuation | 3 | Built | 3f-2: per item at the company method as on a date |
+| D Stores and QC | Stock Ageing | /stores/stock/ageing | 3 | Built | 3f-2: age buckets from the ledger |
+| D Stores and QC | Non-moving Stock | /stores/stock/non-moving | 3 | Built | 3f-2: no movement in N days |
+| D Stores and QC | Issue to Production | /stores/issues | 3 | Built | 3f-1: list, form (Pending Requisition or from a job card), record with returns |
+| D Stores and QC | Issue and Production Returns | /stores/issue-returns | 3 | Built | 3f-1: IR and PR; 3f-2: scrap names its material |
+| D Stores and QC | Min and Max Report | /stores/stock/min-max | 3 | Built | 3f-2: below minimum, above maximum, suggested order in batches, raise indent |
 | E Production | Bill of Material | /production/boms | 2 | Built | List, form and record view (2c): one master BOM per product model; lines with item, quantity per unit, unit, scrap; cost roll-up (hidden with cost_price); submit, approve through Approval Rules (maker-checker), reject with a reason, revise (revision + 1, history kept); orders that copied it. Design only. Missing: multi-level (sub-BOM), make or buy per line, drawing revision, vendor, copy from another BOM, BOM import |
 | E Production | Production Order List | /production/orders | 2 | Built | List, form and record view (2c): S.O. Production from a cleared order in planning, per product within the pending quantity and with order BOM lines; PROD number with the branch code; own approval; progress entries (order to Part Execute, then Completed and production.completed); cancel before anything is made. Missing: Sub Production and Production Stock types, material availability (red or green) until the Phase 3 stock ledger, job cards |
+| E Production | Manufacturing Job Card | /production/job-cards | 3 | Built | 3f-1: material and process cost, approval, New requisition, Issue, Produce item; 3f-2: Issue Return All, New inspection, failed inspections |
 | E Production | Order BOMs (added in 2c) | /production/order-boms | 2 | Built | List of authorised orders with BOM status (red: none, amber: some products, green: all; filter No BOM yet) and the order BOM page: lines per product, copied from the master (revision kept) or added, changed for this order only, quantity to issue, copy from master. Design (prd.order_bom) |
 | F Dispatch | Invoice Entry | /dispatch/invoices | 2 | Built | 2d-1; 2d-2 adds the challan link, serials per line and the e-invoice panel with Retry |
 | F Dispatch | Dispatch Serial Numbers | /dispatch/serials | 2 | Built | 2d-2: register, search, dispatched or released |
