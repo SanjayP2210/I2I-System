@@ -445,14 +445,18 @@ export interface DocRef { id: string; docNo: string | null }
 export interface VendorBillRow {
   id: string; docNo: string | null; docDate: string; status: AccDocStatusCode; rowVersion: number;
   vendor: AccRef; po: DocRef | null; grn: DocRef | null; billNo: string; billDate: string; dueDate: string;
+  /** 4c-1: GOODS (any GRN line) or EXPENSE (expense or service lines only). */
+  kind: 'GOODS' | 'EXPENSE';
   matchStatus: MatchStatusCode; billTotal: string; tdsAmount: string; netPayable: string;
 }
 /** Rates (rate, netRate, poRate, maxRate, amounts) are absent for a role that hides purchase_rate. */
 export interface VendorBillLine {
-  id: string; seq: number; grnLineId: string; itemId: string; item: { code: string; name: string }; uom: { code: string }; hsn: { code: string } | null;
+  /** 4c-1: GRN (item, three-way match) or EXPENSE (expense head, description, no item). */
+  kind: 'GRN' | 'EXPENSE'; ledgerId: string | null; ledger: AccRef | null; description: string | null; hsnId: string | null;
+  id: string; seq: number; grnLineId: string | null; itemId: string | null; item: { code: string; name: string } | null; uom: { code: string } | null; hsn: { code: string } | null;
   grnNo: string | null; poNo: string | null; qty: string; rate?: string; discPct: string; netRate?: string; amount?: string;
   taxCategory: string; gstRate: string; cgstAmount?: string; sgstAmount?: string; igstAmount?: string;
-  acceptedQty: string; billedElsewhere: string; poRate?: string | null; matchStatus: MatchLineStatusCode; maxQty: number; maxRate?: number; matchReasons: string[]; remarks: string | null;
+  acceptedQty: string; billedElsewhere: string; poRate?: string | null; matchStatus: MatchLineStatusCode; maxQty: number | null; maxRate?: number | null; matchReasons: string[]; remarks: string | null;
 }
 export interface BillSettlement { id: string; kind: 'PAYMENT' | 'NOTE'; docId: string; docNo: string | null; docDate: string; amount: string }
 export interface VendorBill extends VendorBillRow {
@@ -503,7 +507,16 @@ export interface Note extends NoteRow {
   partyId: string; intraState: boolean; cgstTotal: string; sgstTotal: string; igstTotal: string; unadjusted: string;
   refNo: string | null; refDate: string | null; remarks: string | null; reason: string | null; enteredByName: string | null; authByName: string | null;
   lines: NoteLine[]; postings: Posting[];
+  /** 4c-1: a credit note's e-invoice (IRN) through the GSP. */
+  einvoiceStatus: EinvoiceStatusCode; irn: string | null; irnAt: string | null; ackNo: string | null; ackDate: string | null; irnCancelledAt: string | null;
+  allocations: NoteAllocation[];
 }
+/** 4c-1: what a note settled: its source and, with the leftover applied, other bills or invoices. */
+export interface NoteAllocation {
+  id: string; openItemId: string; amount: string; status: 'PLANNED' | 'ACTIVE' | 'RELEASED';
+  openItem: { id: string; docNo: string | null; amount: string; settledAmount: string; status: string };
+}
+export interface NoteApplicable { unadjusted: string; items: OpenBill[]; suggested: { openItemId: string; amount: number }[] }
 export interface NoteSource { id: string; docNo: string | null; ref: string | null; docDate: string; partyId: string; partyName: string; total: number; noted: number; room: number }
 export interface NoteSourceLine {
   id: string; itemId: string; qty: number; rate: number; gstRate: number; taxCategory: string; noted: number; room: number;
@@ -538,3 +551,54 @@ export interface TdsReportRow {
 export interface TdsReportPage extends Page<TdsReportRow> { summary: { base: number; tds: number; bySection: { sectionCode: string; base: number; tds: number; count: number }[] } }
 /** 4b: a credit client's position at Invoice Clearance. */
 export interface CreditPositionView { overdueBills: number; overdue: number; outstanding: number; creditLimit: number | null; orderPending: number }
+
+// ---------------------------------------------------------------- TDS challans and return (4c-1)
+
+export interface TdsChallan {
+  id: string; sectionCode: string; periodFrom: string; periodTo: string; challanNo: string; challanDate: string; bsrCode: string; paidOn: string;
+  tdsAmount: string; interest: string; fee: string; total: string; remarks: string | null; isActive: boolean; inactiveReason: string | null; rowVersion: number;
+}
+export interface TdsReturnRow extends TdsReportRow { challanNo: string | null; challanDate: string | null; bsrCode: string | null; paidOn: string | null }
+export interface TdsReturnSection { sectionCode: string; deductions: number; base: number; deducted: number; deposited: number; difference: number; challans: number }
+export interface TdsReturnPage extends Page<TdsReturnRow> {
+  summary: {
+    sections: TdsReturnSection[]; totals: { base: number; deducted: number; deposited: number; difference: number };
+    challans: { id: string; sectionCode: string; periodFrom: string; periodTo: string; challanNo: string; challanDate: string; bsrCode: string; paidOn: string; tdsAmount: number }[];
+  };
+}
+
+// ---------------------------------------------------------------- 4c-2: books of account
+
+/** What every books report says about its scope; withOpening false: the role hides opening_balance. */
+export interface BooksScopeSummary { fyCode: string; from: string; to: string; allBranches: boolean; withOpening: boolean }
+export interface BooksCheckResult { key: string; label: string; pass: boolean; left: number; right: number; difference: number; details?: { partyId: string; partyCode: string; partyName: string; ledgerBalance?: number; openItems?: number; difference: number }[] }
+export interface TrialBalanceRow {
+  ledgerId: string | null; code: string; name: string; group: string; nature: string; natureLabel: string;
+  opening?: number; openingDr?: number; openingCr?: number; debit: number; credit: number; closing: number; closingDr: number; closingCr: number; closingLabel: string;
+}
+export interface TrialBalanceTotals { openingDr?: number; openingCr?: number; debit: number; credit: number; closingDr: number; closingCr: number }
+export interface TrialBalanceReport { rows: TrialBalanceRow[]; summary: BooksScopeSummary & { ledgerGroup: string | null; totals: TrialBalanceTotals; shown: TrialBalanceTotals; check: BooksCheckResult } }
+export interface DayBookRow {
+  id: string; txnDate: string; voucherCode: string; voucherName: string; docType: string; docId: string; docNo: string | null;
+  ledgerCode: string; ledgerName: string; ledgerGroup: string; partyName: string | null; narration: string | null; debit: number; credit: number; reversal: boolean;
+}
+export interface DayBookPage extends Page<DayBookRow> { summary: BooksScopeSummary & { totalDebit: number; totalCredit: number } }
+export interface CashBankRow { ledgerId: string; code: string; name: string; kind: 'CASH' | 'BANK'; opening?: number; receipts: number; payments: number; closing: number; closingLabel: string }
+export interface CashBankReport { rows: CashBankRow[]; summary: BooksScopeSummary & { opening?: number; receipts: number; payments: number; closing: number } }
+export interface StatementRow { ledgerId: string | null; code: string; name: string; group: string; nature: string; amount: number }
+export interface ProfitLossReport {
+  income: StatementRow[]; expense: StatementRow[]; totalIncome: number; totalExpense: number; result: number; resultLabel: string;
+  summary: BooksScopeSummary & { ledgerGroup: string | null };
+}
+export interface BalanceSheetReport {
+  assets: StatementRow[]; liabilities: StatementRow[]; unclassified: StatementRow[];
+  currentPnl: number; earlierPnl: number; currentPnlLabel: string; earlierPnlLabel: string;
+  totalAssets: number; totalLiabilities: number; totalUnclassified: number; totalLiabilitiesAndPnl: number; difference: number;
+  check: BooksCheckResult; summary: BooksScopeSummary & { asOn: string; ledgerGroup: string | null };
+}
+export interface GstSummaryRow {
+  month: string; branchId: string; branchCode: string; gstin: string | null;
+  cgstOut: number; sgstOut: number; igstOut: number; output: number; cgstIn: number; sgstIn: number; igstIn: number; input: number; net: number;
+}
+export interface GstSummaryReport { rows: GstSummaryRow[]; summary: BooksScopeSummary & { totals: Omit<GstSummaryRow, 'month' | 'branchId' | 'branchCode' | 'gstin'>; source: string; missing: string[] } }
+export interface BooksCheckReport { checks: BooksCheckResult[]; pass: boolean; summary: BooksScopeSummary & { asOn: string } }

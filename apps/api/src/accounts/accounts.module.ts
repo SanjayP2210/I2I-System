@@ -23,7 +23,13 @@ import { PaymentService } from './payment.service';
 import { NoteService } from './note.service';
 import { OpeningService } from './opening.service';
 import { PayablesReportService } from './payables-reports.service';
-import { NotesController, OpeningBalancesController, PayablesReportsController, PaymentsController, TdsSectionsController, VendorBillsController } from './payables.controller';
+import {
+  NotesController, OpeningBalancesController, PayablesReportsController, PaymentsController, TdsChallansController, TdsReturnController, TdsSectionsController, VendorBillsController,
+} from './payables.controller';
+import { TdsChallanService } from './tds-challan.service';
+import { BooksService } from './books.service';
+import { BooksController } from './books.controller';
+import { IntegrationsModule } from '../integrations/integrations.module';
 
 const MAPPING = 'acc.ledger_mapping';
 const SINGLE = [
@@ -170,15 +176,21 @@ export class AccountsReportsController {
  * reports.
  */
 @Module({
-  imports: [MastersModule],
+  imports: [MastersModule, IntegrationsModule],
   providers: [
     PostingService, OpenItemService, ReceiptService, JournalService, LedgerMappingService, AccountsReportService,
     // 4b
     TdsService, VendorBillService, PaymentService, NoteService, OpeningService, PayablesReportService,
+    // 4c-1
+    TdsChallanService,
+    // 4c-2
+    BooksService,
   ],
   controllers: [
     LedgerMappingController, ReceiptsController, JournalsController, AccountsReportsController,
     TdsSectionsController, VendorBillsController, PaymentsController, NotesController, OpeningBalancesController, PayablesReportsController,
+    TdsChallansController, TdsReturnController,
+    BooksController,
   ],
   exports: [PostingService, OpenItemService],
 })

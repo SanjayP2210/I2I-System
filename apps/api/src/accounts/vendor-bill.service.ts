@@ -1,8 +1,9 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
-  ACC_DOC_STATUS_LABEL, ACC_VOUCHER, AccDocStatus, billLineTax, billLineTaxRefusal, billMatchStatus, DEFAULT_SETTINGS, dueDateFor, MATCH_OVERRIDE_RULE, MATCH_STATUSES, MatchStatus,
-  matchLine, matchRefusal, normalBillNo, purchaseVoucherLines, roundOffRefusal, TenantSettings, threeWayMatch, VENDOR_BILL_DOC, VENDOR_PARTY_TYPES, vendorBillTotals,
+  ACC_DOC_STATUS_LABEL, ACC_VOUCHER, AccDocStatus, billLineKindRefusal, billLineTax, billLineTaxRefusal, billMatchStatus, billVoucherLines, DEFAULT_SETTINGS, dueDateFor, expenseLedgerRefusal,
+  MATCH_OVERRIDE_RULE, MATCH_STATUSES, MatchLineInput, MatchStatus, matchLine, matchRefusal, normalBillNo, roundOffRefusal, TenantSettings, threeWayMatch, VENDOR_BILL_DOC, VENDOR_BILL_KINDS,
+  VENDOR_PARTY_TYPES, VendorBillKind, vendorBillKind, vendorBillTotals,
 } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
@@ -17,7 +18,7 @@ import { hsnRateOn, lineTaxCategory } from '../masters/gst-rates';
 import { day, fail, num, PostingService, ymd } from './posting.service';
 import { refuseStatus, runFlow, FlowAction } from './doc-flow';
 import { TdsService } from './tds.service';
-import type { BillableQuery, VendorBillDto, VendorBillListQuery } from './payables.dto';
+import type { BillableQuery, VendorBillDto, VendorBillLineDto, VendorBillListQuery } from './payables.dto';
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | PrismaService;
@@ -84,7 +85,7 @@ export class VendorBillService {
   private listWhere(u: AuthUser, ctx: WorkContext, q: VendorBillListQuery) {
     const text = q.q?.trim();
     return this.where(u, ctx, {
-      ...(q.status ? { status: q.status } : {}), ...(q.vendorId ? { vendorId: q.vendorId } : {}), ...(q.matchStatus ? { matchStatus: q.matchStatus } : {}),
+      ...(q.status ? { status: q.status } : {}), ...(q.kind ? { kind: q.kind } : {}), ...(q.vendorId ? { vendorId: q.vendorId } : {}), ...(q.matchStatus ? { matchStatus: q.matchStatus } : {}),
       ...(q.from || q.to ? { docDate: { ...(q.from ? { gte: day(q.from) } : {}), ...(q.to ? { lte: day(q.to) } : {}) } } : {}),
       ...(text ? { OR: [{ docNo: { contains: text, mode: 'insensitive' } }, { billNo: { contains: text, mode: 'insensitive' } }, { vendor: { name: { contains: text, mode: 'insensitive' } } }] } : {}),
     });
@@ -103,6 +104,7 @@ export class VendorBillService {
 
   readonly exportColumns: ExportColumn<Record<string, any>>[] = [
     { header: 'Number', field: 'docNo' }, { header: 'Date', field: 'docDate' }, { header: 'Status', field: 'status', value: (r) => ACC_DOC_STATUS_LABEL[r.status as AccDocStatus] ?? r.status },
+    { header: 'Kind', field: 'kind', value: (r) => VENDOR_BILL_KINDS[r.kind as VendorBillKind] ?? r.kind },
     { header: 'Vendor', field: 'vendor', value: (r) => r.vendor?.name }, { header: 'Vendor bill no', field: 'billNo' }, { header: 'Bill date', field: 'billDate' }, { header: 'Due', field: 'dueDate' },
     { header: 'PO', field: 'po', value: (r) => r.po?.docNo ?? '' }, { header: 'GRN', field: 'grn', value: (r) => r.grn?.docNo ?? '' },
     { header: 'Match', field: 'matchStatus', value: (r) => MATCH_STATUSES[r.matchStatus as MatchStatus] ?? r.matchStatus },
@@ -124,12 +126,14 @@ export class VendorBillService {
       where: { id },
       include: {
         ...this.listInclude, tdsSection: { select: { id: true, code: true, name: true } },
-        lines: { orderBy: { seq: 'asc' }, include: { item: { select: { code: true, name: true } }, uom: { select: { code: true } }, hsn: { select: { code: true } }, grnLine: { select: { id: true, qcAcceptedQty: true, billedQty: true, doc: { select: { docNo: true } } } }, poLine: { select: { doc: { select: { docNo: true } } } } } },
+        lines: { orderBy: { seq: 'asc' }, include: { item: { select: { code: true, name: true } }, uom: { select: { code: true } }, hsn: { select: { code: true } }, ledger: { select: { id: true, code: true, name: true } }, grnLine: { select: { id: true, qcAcceptedQty: true, billedQty: true, doc: { select: { docNo: true } } } }, poLine: { select: { doc: { select: { docNo: true } } } } } },
       },
     });
     const s = await tenantSettings(db, u.tenantId);
     const tol = { qtyPct: s.billQtyTolerancePct, ratePct: s.billRateTolerancePct };
     const lines = row.lines.map((l) => {
+      // An expense line has nothing to match (no GRN, no PO).
+      if (!l.grnLine) return { ...l, grnNo: null, poNo: null, maxQty: null, maxRate: null, matchReasons: [] as string[] };
       const m = matchLine({ acceptedQty: num(l.acceptedQty), billedElsewhere: num(l.billedElsewhere), poRate: l.poRate === null ? null : num(l.poRate), grnRate: num(l.poRate ?? l.netRate), qty: num(l.qty), rate: num(l.netRate) }, tol);
       return { ...l, grnNo: l.grnLine.doc.docNo, poNo: l.poLine?.doc.docNo ?? null, maxQty: m.maxQty, maxRate: m.maxRate, matchReasons: m.reasons };
     });
@@ -215,9 +219,17 @@ export class VendorBillService {
 
     const seen = new Set<string>();
     const lines = [];
+    const reserved = await this.reservedLedgers(tx, tenantId);
     for (const [i, l] of dto.lines.entries()) {
-      if (seen.has(l.grnLineId)) throw fail('DUPLICATE_LINE', `Line ${i + 1}: the GRN line is billed twice`, `lines.${i}.grnLineId`);
-      seen.add(l.grnLineId);
+      const kind = l.kind ?? 'GRN';
+      const shape = billLineKindRefusal({ kind, grnLineId: l.grnLineId, ledgerId: l.ledgerId, description: l.description }, i);
+      if (shape) throw fail(shape.code, shape.message, shape.field);
+      if (kind === 'EXPENSE') {
+        lines.push(await this.expenseLine(tx, u, l, i, { billDate, intraState, reserved, hide }));
+        continue;
+      }
+      if (seen.has(l.grnLineId!)) throw fail('DUPLICATE_LINE', `Line ${i + 1}: the GRN line is billed twice`, `lines.${i}.grnLineId`);
+      seen.add(l.grnLineId!);
       const g = await tx.grnLine.findFirst({ where: { id: l.grnLineId, tenantId, doc: { vendorId: dto.vendorId, branchId: ctx.branchId, status: 'AU' } }, include: GRN_LINE_INCLUDE });
       if (!g) throw fail('GRN_LINE_NOT_FOUND', `Line ${i + 1}: not a line of an authorised GRN of this vendor in this branch`, `lines.${i}.grnLineId`);
       if (dto.poId && g.poLine?.docId !== dto.poId) throw fail('LINE_NOT_OF_PO', `Line ${i + 1}: the GRN line is not against the chosen PO`, `lines.${i}.grnLineId`);
@@ -237,13 +249,14 @@ export class VendorBillService {
       const billedElsewhere = await this.billedOn(tx, g.id, billId);
       const m = matchLine({ acceptedQty: num(g.qcAcceptedQty), billedElsewhere, poRate, grnRate, qty: l.qty, rate: t.rate }, tol);
       lines.push({
-        tenantId, seq: i + 1, grnLineId: g.id, poLineId: g.poLine?.id ?? null, itemId: g.item.id, uomId: g.uomId, hsnId, qty: l.qty, rate, discPct, netRate: t.rate, amount: t.amount,
+        tenantId, seq: i + 1, kind: 'GRN', ledgerId: null as string | null, description: null as string | null, grnLineId: g.id as string | null, poLineId: g.poLine?.id ?? null, itemId: g.item.id, uomId: g.uomId, hsnId, qty: l.qty, rate, discPct, netRate: t.rate, amount: t.amount,
         taxCategory: t.taxCategory, gstRate: t.gstRate, cgstAmount: t.cgstAmount, sgstAmount: t.sgstAmount, igstAmount: t.igstAmount,
         acceptedQty: num(g.qcAcceptedQty), billedElsewhere, poRate, matchStatus: m.status, remarks: l.remarks?.trim() || null, createdBy: u.userId, updatedBy: u.userId,
-        _match: { acceptedQty: num(g.qcAcceptedQty), billedElsewhere, poRate, grnRate, qty: l.qty, rate: t.rate },
+        _match: { acceptedQty: num(g.qcAcceptedQty), billedElsewhere, poRate, grnRate, qty: l.qty, rate: t.rate } as MatchLineInput | null,
       });
     }
-    const match = threeWayMatch(lines.map((l) => l._match), tol);
+    // The three-way match is for the GRN lines; expense lines have nothing to match.
+    const match = threeWayMatch(lines.flatMap((l) => (l._match ? [l._match] : [])), tol);
 
     const roundOff = dto.roundOff ?? 0;
     const ro = roundOffRefusal(roundOff);
@@ -255,7 +268,7 @@ export class VendorBillService {
     if (ymd(dueDate) < ymd(billDate)) throw fail('INVALID_DATES', 'The due date cannot be before the bill date', 'dueDate');
     return {
       data: {
-        docDate, vendorId: dto.vendorId, poId: dto.poId ?? null, grnId: dto.grnId ?? null, billNo: dto.billNo.trim(), billNoKey, billDate, dueDate, intraState,
+        docDate, kind: vendorBillKind(lines), vendorId: dto.vendorId, poId: dto.poId ?? null, grnId: dto.grnId ?? null, billNo: dto.billNo.trim(), billNoKey, billDate, dueDate, intraState,
         basic: totals.basic, taxableTotal: totals.taxableTotal, nonTaxableTotal: totals.nonTaxableTotal, cgstTotal: totals.cgstTotal, sgstTotal: totals.sgstTotal, igstTotal: totals.igstTotal,
         taxTotal: totals.taxTotal, roundOff: totals.roundOff, billTotal: totals.billTotal, tdsSectionId: section?.id ?? null, tdsRatePct: section?.ratePct ?? 0,
         tdsOnBasic: section?.onBasic ?? true, tdsBase: totals.tdsBase, tdsAmount: totals.tdsAmount, netPayable: totals.netPayable,
@@ -264,6 +277,45 @@ export class VendorBillService {
       },
       lines: lines.map(({ _match, ...l }) => l),
       match,
+    };
+  }
+
+  /** Posting control ledgers that are never an expense head: bank, cash, GST, TDS, creditors, receivable, round-off, suspense. */
+  private async reservedLedgers(tx: Tx, tenantId: string): Promise<string[]> {
+    const m = await this.posting.mapping(tx, tenantId);
+    return [
+      m.salesLedgerId, m.cgstLedgerId, m.sgstLedgerId, m.igstLedgerId, m.roundOffLedgerId, m.receivableLedgerId, m.purchaseLedgerId, m.cgstInLedgerId, m.sgstInLedgerId,
+      m.igstInLedgerId, m.payableLedgerId, m.tdsPayableLedgerId, m.openingSuspenseLedgerId, ...m.bankLedgerIds, ...m.cashLedgerIds,
+    ].filter((x): x is string => !!x);
+  }
+
+  /**
+   * An expense or service line (4c-1): booked to an approved expense head (an expense or asset ledger, not a party's or
+   * a posting control ledger) with a description and no item; tax through the same line-tax rule, from the SAC/HSN
+   * code's slab on the bill date and the tax category (a taxable line needs the code). Nothing to match.
+   */
+  private async expenseLine(tx: Tx, u: AuthUser, l: VendorBillLineDto, i: number, o: { billDate: Date; intraState: boolean; reserved: string[]; hide: boolean }) {
+    const { tenantId } = u;
+    if (o.hide) throw fail('RATE_HIDDEN', `Line ${i + 1}: an expense line needs its rate, which your role does not see: ask a user who sees purchase rates`, `lines.${i}.rate`);
+    if (l.rate === undefined) throw fail('RATE_REQUIRED', `Line ${i + 1}: give the rate of the expense`, `lines.${i}.rate`);
+    await this.masters.assertUsable(tx, 'ledger', tenantId, l.ledgerId!);
+    const ledger = await tx.ledger.findFirstOrThrow({ where: { id: l.ledgerId!, tenantId }, select: { id: true, group: true, partyId: true } });
+    const bad = expenseLedgerRefusal(ledger, o.reserved, i);
+    if (bad) throw fail(bad.code, bad.message, bad.field);
+    const hsnId = l.hsnId ?? null;
+    if (hsnId && !(await tx.hsn.count({ where: { id: hsnId, tenantId, isActive: true } }))) throw fail('HSN_NOT_FOUND', `Line ${i + 1}: the SAC/HSN code is not an active code of the company`, `lines.${i}.hsnId`);
+    const taxCategory = hsnId ? await lineTaxCategory(tx, tenantId, hsnId, l.taxCategory ?? null) : (l.taxCategory ?? 'TAXABLE');
+    const why = billLineTaxRefusal({ taxCategory, hsnId }, i);
+    if (why) throw fail(why.code, why.message, `lines.${i}.hsnId`);
+    const slab = hsnId && taxCategory === 'TAXABLE' ? num((await hsnRateOn(tx, tenantId, hsnId, ymd(o.billDate))).tax.rate) : 0;
+    const discPct = l.discPct ?? 0;
+    const t = billLineTax({ qty: l.qty, rate: l.rate, discPct, gstRate: slab, taxCategory }, o.intraState);
+    return {
+      tenantId, seq: i + 1, kind: 'EXPENSE', ledgerId: ledger.id as string | null, description: l.description!.trim() as string | null, grnLineId: null as string | null, poLineId: null as string | null,
+      itemId: null as string | null, uomId: null as string | null, hsnId, qty: l.qty, rate: l.rate, discPct, netRate: t.rate, amount: t.amount,
+      taxCategory: t.taxCategory, gstRate: t.gstRate, cgstAmount: t.cgstAmount, sgstAmount: t.sgstAmount, igstAmount: t.igstAmount,
+      acceptedQty: 0, billedElsewhere: 0, poRate: null as number | null, matchStatus: 'OK', remarks: l.remarks?.trim() || null, createdBy: u.userId, updatedBy: u.userId,
+      _match: null as MatchLineInput | null,
     };
   }
 
@@ -294,11 +346,12 @@ export class VendorBillService {
 
   /** The match again with today's figures (other bills may have taken the accepted quantity meanwhile). */
   private async rematch(tx: Tx, tenantId: string, billId: string) {
-    const lines = await tx.vendorBillLine.findMany({ where: { billId }, include: { grnLine: { include: GRN_LINE_INCLUDE } } });
+    const lines = await tx.vendorBillLine.findMany({ where: { billId, grnLineId: { not: null } }, include: { grnLine: { include: GRN_LINE_INCLUDE } } });
     const s = await tenantSettings(tx, tenantId);
     const inputs = [];
     for (const l of lines) {
-      inputs.push({ acceptedQty: num(l.grnLine.qcAcceptedQty), billedElsewhere: await this.billedOn(tx, l.grnLineId, billId), poRate: this.poRateInr(l.grnLine), grnRate: this.grnRateInr(l.grnLine), qty: num(l.qty), rate: num(l.netRate) });
+      const g = l.grnLine!;
+      inputs.push({ acceptedQty: num(g.qcAcceptedQty), billedElsewhere: await this.billedOn(tx, g.id, billId), poRate: this.poRateInr(g), grnRate: this.grnRateInr(g), qty: num(l.qty), rate: num(l.netRate) });
     }
     return threeWayMatch(inputs, { qtyPct: s.billQtyTolerancePct, ratePct: s.billRateTolerancePct });
   }
@@ -337,9 +390,12 @@ export class VendorBillService {
     const docNo = await this.numbering.next({ tenantId: u.tenantId, branchId: b.branchId, fyCode: b.fyCode }, vt.seriesCode ?? ACC_VOUCHER.PURCHASE, tx);
     const party = await this.posting.partyLedger(tx, u.tenantId, u.userId, b.vendorId);
     const m = await this.posting.mapping(tx, u.tenantId);
-    const { lines, missing } = purchaseVoucherLines(
+    const billLines = await tx.vendorBillLine.findMany({ where: { billId: b.id }, select: { kind: true, grnLineId: true, ledgerId: true, qty: true, amount: true } });
+    // Expense lines debit their own expense ledger; GRN lines debit purchases.
+    const { lines, missing } = billVoucherLines(
       { basic: num(b.basic), cgstTotal: num(b.cgstTotal), sgstTotal: num(b.sgstTotal), igstTotal: num(b.igstTotal), roundOff: num(b.roundOff), billTotal: num(b.billTotal), tdsAmount: num(b.tdsAmount) },
       { party, purchase: m.purchaseLedgerId, cgst: m.cgstInLedgerId, sgst: m.sgstInLedgerId, igst: m.igstInLedgerId, roundOff: m.roundOffLedgerId, tds: m.tdsPayableLedgerId },
+      billLines.filter((l) => l.kind === 'EXPENSE' && l.ledgerId).map((l) => ({ ledgerId: l.ledgerId!, amount: num(l.amount) })),
     );
     if (missing.length) throw fail('LEDGER_MAPPING_MISSING', `Set the ${missing.join(', ')} ledger on the Ledger Mapping page`);
     const v = await this.posting.post(tx, u, {
@@ -355,8 +411,7 @@ export class VendorBillService {
       });
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: 'acc.open_item', entityId: item.id, after: { side: 'P', docType: DOC, docNo, amount: b.netPayable, dueDate: ymd(b.dueDate) } }, tx);
     }
-    const lines2 = await tx.vendorBillLine.findMany({ where: { billId: b.id }, select: { grnLineId: true, qty: true } });
-    for (const l of lines2) await tx.grnLine.update({ where: { id: l.grnLineId }, data: { billedQty: { increment: l.qty }, updatedBy: u.userId, rowVersion: { increment: 1 } } });
+    for (const l of billLines) if (l.grnLineId) await tx.grnLine.update({ where: { id: l.grnLineId }, data: { billedQty: { increment: l.qty }, updatedBy: u.userId, rowVersion: { increment: 1 } } });
     return { docNo, voucherId: v.id };
   }
 
@@ -372,8 +427,8 @@ export class VendorBillService {
       await tx.accVoucher.update({ where: { id: b.voucherId }, data: { status: 'CN', reason: reason.slice(0, 500), updatedBy: u.userId, rowVersion: { increment: 1 } } });
     }
     if (item) await tx.openItem.update({ where: { id: item.id }, data: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: reason.slice(0, 500), updatedBy: u.userId, rowVersion: { increment: 1 } } });
-    const lines = await tx.vendorBillLine.findMany({ where: { billId: b.id }, select: { grnLineId: true, qty: true } });
-    for (const l of lines) await tx.grnLine.update({ where: { id: l.grnLineId }, data: { billedQty: { decrement: l.qty }, updatedBy: u.userId, rowVersion: { increment: 1 } } });
+    const lines = await tx.vendorBillLine.findMany({ where: { billId: b.id, grnLineId: { not: null } }, select: { grnLineId: true, qty: true } });
+    for (const l of lines) await tx.grnLine.update({ where: { id: l.grnLineId! }, data: { billedQty: { decrement: l.qty }, updatedBy: u.userId, rowVersion: { increment: 1 } } });
     await tx.vendorBill.update({ where: { id: b.id }, data: { cancelledBy: u.userId, cancelledAt: new Date() } });
   }
 

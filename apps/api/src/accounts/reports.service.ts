@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { ageingBucket, ageingBuckets, CUSTOMER_PARTY_TYPES, OpenItemSide, AgeingBucket, ageingTotals, daysPastDue, drCr, parseAgeingBuckets } from '@erp/shared';
+import { ageingBucket, ageingBuckets, CUSTOMER_PARTY_TYPES, isProfitAndLoss, natureOf, OPENING_DOC_TYPE, OpenItemSide, AgeingBucket, ageingTotals, daysPastDue, drCr, parseAgeingBuckets } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, WorkContext } from '../common/auth';
@@ -184,6 +184,13 @@ export class AccountsReportService {
 
   // ---------------------------------------------------------------- ledger view
 
+  /**
+   * A ledger's statement (4c-2 rules, the Trial Balance's): the opening is every row before the from date (an income or
+   * expense ledger: from the year's first day only, as it starts each year at zero) plus the year's opening balance
+   * voucher rows; the rows are the period's, opening vouchers left out; a running balance and the closing. A role
+   * hiding opening_balance gets no opening: the balance runs from zero over the period's rows. ?allBranches=true reads
+   * every branch the user works in.
+   */
   async ledgerView(u: AuthUser, ctx: WorkContext, q: LedgerViewQuery) {
     const { tenantId } = u;
     const ledger = await this.prisma.ledger.findFirst({ where: { id: q.ledgerId, tenantId }, select: { id: true, code: true, name: true, group: true, partyId: true } });
@@ -192,12 +199,20 @@ export class AccountsReportService {
     const from = (q.from ?? (fy ? ymd(fy.startDate) : ymd(new Date()))).slice(0, 10);
     const to = (q.to ?? (fy ? ymd(fy.endDate) : ymd(new Date()))).slice(0, 10);
     if (from > to) throw fail('INVALID_DATES', 'The from date is after the to date', 'from');
-    const base: Prisma.LedgerEntryWhereInput = { tenantId, branchId: ctx.branchId, ledgerId: ledger.id, ...(q.voucherTypeId ? { voucherTypeId: q.voucherTypeId } : {}) };
+    const branchIds = q.allBranches === 'true' ? u.branches.map((b) => b.id) : [ctx.branchId];
+    const base: Prisma.LedgerEntryWhereInput = { tenantId, branchId: { in: branchIds }, ledgerId: ledger.id, ...(q.voucherTypeId ? { voucherTypeId: q.voucherTypeId } : {}) };
     const hideOpening = u.hiddenFields.includes(OPENING_FIELD);
-    const before = hideOpening ? null : await this.prisma.ledgerEntry.aggregate({ where: { ...base, txnDate: { lt: new Date(from) } }, _sum: { debit: true, credit: true } });
-    const opening = before ? r2(num(before._sum.debit) - num(before._sum.credit)) : 0;
+    let opening = 0;
+    if (!hideOpening) {
+      const yearOnly = isProfitAndLoss(natureOf(ledger.group)) && fy;
+      const [before, ob] = await Promise.all([
+        this.prisma.ledgerEntry.aggregate({ where: { ...base, txnDate: { lt: new Date(from), ...(yearOnly ? { gte: fy.startDate } : {}) } }, _sum: { debit: true, credit: true } }),
+        this.prisma.ledgerEntry.aggregate({ where: { ...base, docType: OPENING_DOC_TYPE, txnDate: { gte: new Date(from), lte: new Date(to) } }, _sum: { debit: true, credit: true } }),
+      ]);
+      opening = r2(num(before._sum.debit) - num(before._sum.credit) + num(ob._sum.debit) - num(ob._sum.credit));
+    }
     const entries = await this.prisma.ledgerEntry.findMany({
-      where: { ...base, txnDate: { gte: new Date(from), lte: new Date(to) } }, orderBy: [{ txnDate: 'asc' }, { seq: 'asc' }],
+      where: { ...base, docType: { not: OPENING_DOC_TYPE }, txnDate: { gte: new Date(from), lte: new Date(to) } }, orderBy: [{ txnDate: 'asc' }, { seq: 'asc' }],
       include: { voucherType: { select: { code: true, name: true } }, party: { select: { name: true } } },
     });
     let balance = opening;
