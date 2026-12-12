@@ -315,7 +315,7 @@ test('Phase 2d-1: invoice clearance override, payment marker, invoice issued', a
     await signIn(page, 'admin', process.env.UI_ADMIN_PASSWORD!);
     await page.goto('/orders/invoice-clearance');
     const row = page.getByRole('row').filter({ hasText: 'Sample Textiles' }).first();
-    await expect(row.getByText('the payment is not confirmed as received', { exact: false })).toBeVisible();
+    await expect(row.getByText('the payment is not received', { exact: false })).toBeVisible();
     order = (await row.getByRole('cell').first().innerText()).trim();
   });
 
@@ -439,8 +439,11 @@ test('Phase 2d-2: challan, serial number and e-invoice', async ({ page }) => {
 
   await test.step('the whole order is invoiced (Executed); Ctrl+K and the Search page find its documents', async () => {
     await page.goto('/');
+    // The shortcut listens once the app has rendered: wait for the home page before pressing it.
+    await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
     await page.keyboard.press('Control+k');
-    await page.getByLabel('Go to page or record').fill(invoiceNo);
+    await expect(page.getByRole('textbox', { name: 'Go to page or record' })).toBeVisible();
+    await page.getByRole('textbox', { name: 'Go to page or record' }).fill(invoiceNo);
     await page.getByRole('option').filter({ hasText: 'Invoices' }).filter({ hasText: invoiceNo }).click();
     await expect(page).toHaveURL(new RegExp(`${invoiceUrl}$`));
     await expect(page.getByText('IRN generated').first()).toBeVisible();
@@ -709,7 +712,8 @@ test('Phase 3e: GRN to QC, accepted to stock, rejected to a memo', async ({ page
     await expect(page.getByText('Authorised', { exact: true }).first()).toBeVisible();
     await page.getByRole('link', { name: new RegExp(`${process.env.UI_TENANT}/WK/RJM/\\d{5}/2627`) }).click();
     await expect(page.getByRole('heading', { name: /Rejection memo/ })).toBeVisible();
-    await expect(page.getByText('DIM · Dimension out of tolerance')).toBeVisible();
+    // The memo shows its reason, and the reason picker on the page lists it too: check the shown value.
+    await expect(page.locator('div').filter({ hasText: /^DIM · Dimension out of tolerance$/ }).first()).toBeVisible();
     await page.goto('/quality/pending');
     await expect(page.getByRole('row').filter({ hasText: /Sample Impeller/ })).toHaveCount(0);
   });

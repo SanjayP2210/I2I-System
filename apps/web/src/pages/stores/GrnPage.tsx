@@ -43,7 +43,7 @@ export default function GrnPage() {
   const pendingUrl = form.voucher === 'GRG' ? `${PATH}/pending-gate-pass?partyId=${form.vendorId}` : `${PATH}/pending-po?vendorId=${form.vendorId}`;
   const pending = useQuery({
     queryKey: ['grn-pending-lines', form.voucher, form.vendorId, id],
-    queryFn: () => api<Page<PendingPoLine & PendingGpLine>>(`${pendingUrl}&pageSize=200${isNew ? '' : `&grnId=${id}`}`),
+    queryFn: () => api<Page<PendingPoLine & PendingGpLine>>(`${pendingUrl}&pageSize=100${isNew ? '' : `&grnId=${id}`}`),
     enabled: panel && !!form.vendorId && form.voucher !== 'REP',
   });
   const done = async (r: Grn) => {
