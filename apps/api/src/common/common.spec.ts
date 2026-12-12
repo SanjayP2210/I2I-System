@@ -2,6 +2,7 @@ import { ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { hiddenKeys, stripHiddenDeep } from './hidden-fields';
 import { assertVersionMatched, versionBump } from './versioning';
+import { toErrorBody } from './errors';
 
 describe('stripHiddenDeep', () => {
   const keys = hiddenKeys(['purchase_rate', 'cost_price']);
@@ -44,5 +45,29 @@ describe('optimistic locking', () => {
   it('bumps the version and records the updater', () => {
     const u = { userId: 'u1', tenantId: 't1', username: 'x', permissions: [], isAdmin: false, hiddenFields: [], branches: [], ownPartiesOnly: false };
     expect(versionBump(u)).toEqual({ rowVersion: { increment: 1 }, updatedBy: 'u1' });
+  });
+});
+
+describe('database rule refusals in the error body', () => {
+  const known = (message: string) => new Prisma.PrismaClientKnownRequestError('Raw query failed', { code: 'P2010', clientVersion: '5', meta: { code: 'P0001', message } });
+  const unknown = (message: string) => new Prisma.PrismaClientUnknownRequestError(`Error occurred during query execution: ${message}`, { clientVersion: '5' });
+
+  it('an unbalanced voucher is 422 VOUCHER_NOT_BALANCED with the correlation id, never a 500', () => {
+    for (const e of [known('ERROR: Voucher abc does not balance: debits and credits differ by 5.00'), unknown('Voucher abc does not balance')]) {
+      const b = toErrorBody(e, 'corr-1234567');
+      expect(b).toMatchObject({ statusCode: 422, code: 'VOUCHER_NOT_BALANCED', correlationId: 'corr-1234567' });
+      expect(b.message).not.toMatch(/abc|ERROR/);
+    }
+  });
+
+  it('a change to an append-only or locked row is 409 RECORD_LOCKED', () => {
+    expect(toErrorBody(unknown('acc_ledger_entry is append-only: post a reversing row instead'), 'c-12345678')).toMatchObject({ statusCode: 409, code: 'RECORD_LOCKED' });
+    expect(toErrorBody(known('Opening balance OB/1 is approved and locked'), 'c-12345678')).toMatchObject({ statusCode: 409, code: 'RECORD_LOCKED' });
+  });
+
+  it('any other database error stays a 500 with no SQL in the message', () => {
+    const b = toErrorBody(unknown('relation "x" does not exist'), 'c-12345678');
+    expect(b).toMatchObject({ statusCode: 500, code: 'INTERNAL_ERROR' });
+    expect(b.message).not.toMatch(/relation/);
   });
 });
