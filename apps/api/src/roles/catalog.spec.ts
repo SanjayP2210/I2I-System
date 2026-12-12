@@ -38,8 +38,8 @@ describe('permission catalog', () => {
     for (const k of ['sys.roles.edit', 'sys.users.edit', 'sys.settings.edit']) expect(isKnownPermission(k)).toBe(false);
   });
 
-  it('offers override only on invoice clearance, and cancel on documents but not on masters or reports', () => {
-    expect(ALL_PERMISSIONS.filter((k) => k.endsWith('.override'))).toEqual(['ord.invoice_clearance.override']);
+  it('offers override only on invoice clearance and the vendor bill match (4b), and cancel on documents but not on masters or reports', () => {
+    expect(ALL_PERMISSIONS.filter((k) => k.endsWith('.override')).sort()).toEqual(['acc.vendor_bill.override', 'ord.invoice_clearance.override']);
     for (const k of ['sal.quotation.cancel', 'ord.order.cancel', 'pur.po.cancel', 'dis.invoice.cancel', 'ser.sales_return.cancel']) {
       expect(isKnownPermission(k)).toBe(true);
     }

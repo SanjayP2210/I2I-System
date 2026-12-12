@@ -122,7 +122,8 @@ export const MODULES: readonly CatalogModule[] = [
     res('einvoice', 'E-invoice (IRN)', ['view', 'create', 'cancel']),
   ] },
   { key: 'acc', label: 'Accounts', resources: [
-    res('vendor_bill', 'Vendor Bill', DOCUMENT),
+    // 4b: override = pass a three-way match mismatch with a reason (sys_override_log); Admin only by default.
+    res('vendor_bill', 'Vendor Bill', [...DOCUMENT, 'override']),
     res('payment', 'Payment', DOCUMENT),
     res('receipt', 'Receipt', DOCUMENT),
     res('journal', 'Journal', DOCUMENT),
@@ -132,6 +133,12 @@ export const MODULES: readonly CatalogModule[] = [
     res('ledger_entry', 'Ledger View', REPORT),
     // 4a: the company's posting ledgers (sales, GST, round-off, receivable control, bank and cash) and the books lock date.
     res('ledger_mapping', 'Ledger Mapping', ['view', 'edit']),
+    // 4b: opening ledger balances and open bills per branch and year (locked once approved).
+    res('opening_balance', 'Opening Balances', ['view', 'create', 'edit', 'approve', 'export', 'print']),
+    // 4b: TDS sections and their dated rates (approved before use).
+    res('tds_section', 'TDS Sections', MASTER),
+    // 4b: Vendor Outstanding, Vendor Ledger, Payables Ageing, Bill-wise Settlement and the TDS report.
+    res('payable', 'Payables reports', REPORT),
   ] },
   { key: 'ser', label: 'After-sales', resources: [
     res('service_request', 'Service Request', DOCUMENT),

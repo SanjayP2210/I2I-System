@@ -94,6 +94,14 @@ export class LedgerMappingDto {
   @IsOptional() @IsUUID() igstLedgerId?: string | null;
   @IsOptional() @IsUUID() roundOffLedgerId?: string | null;
   @IsOptional() @IsUUID() receivableLedgerId?: string | null;
+  // 4b: purchases, input GST, payable control, TDS payable, opening suspense.
+  @IsOptional() @IsUUID() purchaseLedgerId?: string | null;
+  @IsOptional() @IsUUID() cgstInLedgerId?: string | null;
+  @IsOptional() @IsUUID() sgstInLedgerId?: string | null;
+  @IsOptional() @IsUUID() igstInLedgerId?: string | null;
+  @IsOptional() @IsUUID() payableLedgerId?: string | null;
+  @IsOptional() @IsUUID() tdsPayableLedgerId?: string | null;
+  @IsOptional() @IsUUID() openingSuspenseLedgerId?: string | null;
   @IsArray() @ArrayMaxSize(50) @IsUUID('all', { each: true }) bankLedgerIds: string[];
   @IsArray() @ArrayMaxSize(50) @IsUUID('all', { each: true }) cashLedgerIds: string[];
   /** Books locked up to and including this date; null opens them. */

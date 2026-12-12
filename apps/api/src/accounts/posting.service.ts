@@ -42,7 +42,9 @@ export class PostingService {
   /** The company's ledger mapping (made with the company; an empty one when missing). */
   async mapping(db: Db, tenantId: string) {
     return (await db.ledgerMapping.findUnique({ where: { tenantId } }))
-      ?? { tenantId, salesLedgerId: null, cgstLedgerId: null, sgstLedgerId: null, igstLedgerId: null, roundOffLedgerId: null, receivableLedgerId: null, bankLedgerIds: [] as string[], cashLedgerIds: [] as string[], lockedUntil: null as Date | null, rowVersion: 0 };
+      ?? { tenantId, salesLedgerId: null, cgstLedgerId: null, sgstLedgerId: null, igstLedgerId: null, roundOffLedgerId: null, receivableLedgerId: null,
+      purchaseLedgerId: null, cgstInLedgerId: null, sgstInLedgerId: null, igstInLedgerId: null, payableLedgerId: null, tdsPayableLedgerId: null, openingSuspenseLedgerId: null,
+      bankLedgerIds: [] as string[], cashLedgerIds: [] as string[], lockedUntil: null as Date | null, rowVersion: 0 };
   }
 
   /** An accounting voucher type by code; refused when missing or inactive. */

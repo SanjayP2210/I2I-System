@@ -17,9 +17,20 @@ import { OpenItemService } from './open-items.service';
 import { ReceiptService } from './receipt.service';
 import { JournalService } from './journal.service';
 import { AccountsReportService, LedgerViewRow, PartyBalanceRow, ReceivableRow } from './reports.service';
+import { TdsService } from './tds.service';
+import { VendorBillService } from './vendor-bill.service';
+import { PaymentService } from './payment.service';
+import { NoteService } from './note.service';
+import { OpeningService } from './opening.service';
+import { PayablesReportService } from './payables-reports.service';
+import { NotesController, OpeningBalancesController, PayablesReportsController, PaymentsController, TdsSectionsController, VendorBillsController } from './payables.controller';
 
 const MAPPING = 'acc.ledger_mapping';
-const SINGLE = ['salesLedgerId', 'cgstLedgerId', 'sgstLedgerId', 'igstLedgerId', 'roundOffLedgerId', 'receivableLedgerId'] as const;
+const SINGLE = [
+  'salesLedgerId', 'cgstLedgerId', 'sgstLedgerId', 'igstLedgerId', 'roundOffLedgerId', 'receivableLedgerId',
+  // 4b
+  'purchaseLedgerId', 'cgstInLedgerId', 'sgstInLedgerId', 'igstInLedgerId', 'payableLedgerId', 'tdsPayableLedgerId', 'openingSuspenseLedgerId',
+] as const;
 const LEDGER = { select: { id: true, code: true, name: true, group: true } } as const;
 
 /**
@@ -34,7 +45,10 @@ export class LedgerMappingService {
   async get(u: AuthUser) {
     const m = await this.prisma.ledgerMapping.findUnique({
       where: { tenantId: u.tenantId },
-      include: { salesLedger: LEDGER, cgstLedger: LEDGER, sgstLedger: LEDGER, igstLedger: LEDGER, roundOffLedger: LEDGER, receivableLedger: LEDGER },
+      include: {
+        salesLedger: LEDGER, cgstLedger: LEDGER, sgstLedger: LEDGER, igstLedger: LEDGER, roundOffLedger: LEDGER, receivableLedger: LEDGER,
+        purchaseLedger: LEDGER, cgstInLedger: LEDGER, sgstInLedger: LEDGER, igstInLedger: LEDGER, payableLedger: LEDGER, tdsPayableLedger: LEDGER, openingSuspenseLedger: LEDGER,
+      },
     });
     const ids = [...(m?.bankLedgerIds ?? []), ...(m?.cashLedgerIds ?? [])];
     const ledgers = ids.length ? await this.prisma.ledger.findMany({ where: { tenantId: u.tenantId, id: { in: ids } }, select: LEDGER.select }) : [];
@@ -49,7 +63,8 @@ export class LedgerMappingService {
       const ids = [...SINGLE.map((k) => dto[k]).filter((x): x is string => !!x), ...dto.bankLedgerIds, ...dto.cashLedgerIds];
       for (const id of new Set(ids)) await this.masters.assertUsable(tx, 'ledger', u.tenantId, id);
       const data = {
-        ...Object.fromEntries(SINGLE.map((k) => [k, dto[k] ?? null])),
+        // A ledger left out keeps its mapping (a client written before 4b sends only its own fields); null clears it.
+        ...Object.fromEntries(SINGLE.map((k) => [k, dto[k] === undefined ? (before?.[k] ?? null) : dto[k]])),
         bankLedgerIds: [...new Set(dto.bankLedgerIds)], cashLedgerIds: [...new Set(dto.cashLedgerIds)], lockedUntil: dto.lockedUntil ? day(dto.lockedUntil) : null,
       } as Prisma.LedgerMappingUncheckedUpdateInput;
       if (!before) {
@@ -150,12 +165,21 @@ export class AccountsReportsController {
 /**
  * AccountsModule (04, G; Phase 4a): the voucher engine (PostingService), open items and the sales posting of issued
  * invoices (OpenItemService, exported to Dispatch for cancellations and to Orders for Invoice Clearance), receipts
- * with allocation, journals, ledger mapping and the receivables, party balance and ledger reports.
+ * with allocation, journals, ledger mapping and the receivables, party balance and ledger reports. Phase 4b: TDS
+ * sections, vendor bills (three-way match), vendor payments, debit and credit notes, opening balances and the payables
+ * reports.
  */
 @Module({
   imports: [MastersModule],
-  providers: [PostingService, OpenItemService, ReceiptService, JournalService, LedgerMappingService, AccountsReportService],
-  controllers: [LedgerMappingController, ReceiptsController, JournalsController, AccountsReportsController],
+  providers: [
+    PostingService, OpenItemService, ReceiptService, JournalService, LedgerMappingService, AccountsReportService,
+    // 4b
+    TdsService, VendorBillService, PaymentService, NoteService, OpeningService, PayablesReportService,
+  ],
+  controllers: [
+    LedgerMappingController, ReceiptsController, JournalsController, AccountsReportsController,
+    TdsSectionsController, VendorBillsController, PaymentsController, NotesController, OpeningBalancesController, PayablesReportsController,
+  ],
   exports: [PostingService, OpenItemService],
 })
 export class AccountsModule {}
