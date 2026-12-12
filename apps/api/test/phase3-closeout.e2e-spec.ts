@@ -103,7 +103,8 @@ describe('Phase 3 close-out: indent to production return (e2e)', () => {
     expect((await ledger(gear)).filter((r) => r.stockType === 'QC_HOLD').reduce((s, r) => s + r.qtyIn - r.qtyOut, 0)).toBe(20);
 
     // 4. QC: 18 accepted to fresh stock, 2 rejected to the rejected bay.
-    const reason = await post('/quality/rejection-reasons', { code: 'DIM', name: 'Sample: tooth profile out of tolerance' });
+    // DIM is one of the standard rejection reasons every company gets (3e migration and provisioning).
+    const reason = await t.prisma.rejectionReason.findFirstOrThrow({ where: { tenantId: co.id, code: 'DIM' } });
     await authorise('/quality/inward', await post('/quality/inward', {
       docDate: '2026-07-11', grnId: grn.id, rejectedLocationId: rej, lines: [{ grnLineId: grn.lines[0].id, acceptedQty: 18, rejectedQty: 2, rejectionReasonId: reason.id }],
     }));
