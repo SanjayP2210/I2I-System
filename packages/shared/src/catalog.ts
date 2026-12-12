@@ -95,6 +95,8 @@ export const MODULES: readonly CatalogModule[] = [
     res('stock_journal', 'Stock Journal', DOCUMENT),
     // Requisition (3b): Production asks Stores for material. No approval step; cancel needs a reason.
     res('requisition', 'Requisition', ['view', 'create', 'edit', 'cancel', 'export', 'print']),
+    // 3f-2: Stock Valuation, Stock Ageing, Non-moving Stock, Item Consumption and Min/Max reports (read only).
+    res('stock_report', 'Stock Reports', ['view', 'export', 'print']),
   ] },
   { key: 'qc', label: 'Quality', resources: [
     res('inward', 'QC Inward', DOCUMENT),

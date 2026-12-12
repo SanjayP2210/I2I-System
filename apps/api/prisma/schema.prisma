@@ -55,6 +55,7 @@ model Branch {
   issues          Issue[]
   issueReturns    IssueReturn[]
   jobCards        JobCard[]
+  qcInspections   QcInspection[]
   createdAt       DateTime        @default(now()) @map("created_at")
   createdBy       String?         @map("created_by") @db.Uuid
   updatedAt       DateTime        @default(now()) @updatedAt @map("updated_at")
@@ -510,7 +511,9 @@ model Item {
   indentLines       IndentLine[]
   requisitionLines  RequisitionLine[]
   issueLines        IssueLine[]
-  issueReturnLines  IssueReturnLine[]
+  issueReturnLines  IssueReturnLine[]   @relation("ReturnLineItem")
+  scrapReturnLines  IssueReturnLine[]   @relation("ReturnLineScrapOf")
+  qcInspections     QcInspection[]
   jobCards          JobCard[]
   jobCardMaterials  JobCardMaterial[]
   vendorPrices      VendorPrice[]
@@ -839,19 +842,20 @@ model Godown {
 }
 
 model Machine {
-  id             String    @id @default(uuid()) @db.Uuid
-  tenantId       String    @map("tenant_id") @db.Uuid
+  id             String         @id @default(uuid()) @db.Uuid
+  tenantId       String         @map("tenant_id") @db.Uuid
   model          String // the product model, unique per company
   name           String
   category       String?
-  warrantyMonths Int?      @map("warranty_months")
+  warrantyMonths Int?           @map("warranty_months")
   jobCards       JobCard[]
-  isActive       Boolean   @default(true) @map("is_active")
-  createdAt      DateTime  @default(now()) @map("created_at")
-  createdBy      String?   @map("created_by") @db.Uuid
-  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at")
-  updatedBy      String?   @map("updated_by") @db.Uuid
-  rowVersion     Int       @default(1) @map("row_version")
+  qcInspections  QcInspection[]
+  isActive       Boolean        @default(true) @map("is_active")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  createdBy      String?        @map("created_by") @db.Uuid
+  updatedAt      DateTime       @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?        @map("updated_by") @db.Uuid
+  rowVersion     Int            @default(1) @map("row_version")
 
   @@unique([tenantId, model])
   @@map("mst_machine")
@@ -1381,6 +1385,7 @@ model OrderBomLine {
 /// the last completes it and raises production.completed.
 model ProdOrder {
   id            String         @id @default(uuid()) @db.Uuid
+  inspections   QcInspection[]
   tenantId      String         @map("tenant_id") @db.Uuid
   branchId      String         @map("branch_id") @db.Uuid
   branch        Branch         @relation(fields: [branchId], references: [id])
@@ -2425,36 +2430,41 @@ model IssueReturn {
 }
 
 model IssueReturnLine {
-  id          String      @id @default(uuid()) @db.Uuid
-  tenantId    String      @map("tenant_id") @db.Uuid
-  docId       String      @map("doc_id") @db.Uuid
-  doc         IssueReturn @relation(fields: [docId], references: [id], onDelete: Cascade)
-  seq         Int
-  purpose     String // RETURN_PURPOSE_CODES: MATERIAL (IR), FINISHED or SCRAP (PR) (check)
-  issueLineId String?     @map("issue_line_id") @db.Uuid // required for MATERIAL (check)
-  issueLine   IssueLine?  @relation(fields: [issueLineId], references: [id])
-  itemId      String      @map("item_id") @db.Uuid
-  item        Item        @relation(fields: [itemId], references: [id])
-  uomId       String      @map("uom_id") @db.Uuid
-  uom         Uom         @relation(fields: [uomId], references: [id])
-  locationId  String?     @map("location_id") @db.Uuid
-  location    Location?   @relation(fields: [locationId], references: [id])
-  qty         Decimal     @db.Decimal(18, 4)
-  rate        Decimal     @default(0) @db.Decimal(18, 4) // MATERIAL: the issue's cost; FINISHED: the job card's cost per unit; SCRAP: as entered (hideable)
-  value       Decimal     @default(0) @db.Decimal(18, 2)
-  remarks     String?
-  isActive    Boolean     @default(true) @map("is_active")
-  createdAt   DateTime    @default(now()) @map("created_at")
-  createdBy   String?     @map("created_by") @db.Uuid
-  updatedAt   DateTime    @default(now()) @updatedAt @map("updated_at")
-  updatedBy   String?     @map("updated_by") @db.Uuid
-  rowVersion  Int         @default(1) @map("row_version")
+  id            String      @id @default(uuid()) @db.Uuid
+  tenantId      String      @map("tenant_id") @db.Uuid
+  docId         String      @map("doc_id") @db.Uuid
+  doc           IssueReturn @relation(fields: [docId], references: [id], onDelete: Cascade)
+  seq           Int
+  purpose       String // RETURN_PURPOSE_CODES: MATERIAL (IR), FINISHED or SCRAP (PR) (check)
+  issueLineId   String?     @map("issue_line_id") @db.Uuid // required for MATERIAL (check)
+  issueLine     IssueLine?  @relation(fields: [issueLineId], references: [id])
+  itemId        String      @map("item_id") @db.Uuid
+  item          Item        @relation("ReturnLineItem", fields: [itemId], references: [id])
+  uomId         String      @map("uom_id") @db.Uuid
+  uom           Uom         @relation(fields: [uomId], references: [id])
+  locationId    String?     @map("location_id") @db.Uuid
+  location      Location?   @relation(fields: [locationId], references: [id])
+  qty           Decimal     @db.Decimal(18, 4)
+  // 3f-2, SCRAP only: the material the scrap came from and how much of it was scrapped (takes it out of Stock in WIP).
+  scrapOfItemId String?     @map("scrap_of_item_id") @db.Uuid
+  scrapOfItem   Item?       @relation("ReturnLineScrapOf", fields: [scrapOfItemId], references: [id])
+  scrapOfQty    Decimal?    @map("scrap_of_qty") @db.Decimal(18, 4)
+  rate          Decimal     @default(0) @db.Decimal(18, 4) // MATERIAL: the issue's cost; FINISHED: the job card's cost per unit; SCRAP: as entered (hideable)
+  value         Decimal     @default(0) @db.Decimal(18, 2)
+  remarks       String?
+  isActive      Boolean     @default(true) @map("is_active")
+  createdAt     DateTime    @default(now()) @map("created_at")
+  createdBy     String?     @map("created_by") @db.Uuid
+  updatedAt     DateTime    @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?     @map("updated_by") @db.Uuid
+  rowVersion    Int         @default(1) @map("row_version")
 
   @@unique([docId, seq])
   @@index([issueLineId])
   @@index([itemId])
   @@index([uomId])
   @@index([locationId])
+  @@index([scrapOfItemId])
   @@map("sto_issue_return_line")
 }
 
@@ -2464,6 +2474,7 @@ model IssueReturnLine {
 /// in its full quantity.
 model JobCard {
   id                String            @id @default(uuid()) @db.Uuid
+  inspections       QcInspection[]
   tenantId          String            @map("tenant_id") @db.Uuid
   branchId          String            @map("branch_id") @db.Uuid
   branch            Branch            @relation(fields: [branchId], references: [id])
@@ -3529,4 +3540,84 @@ model Allocation {
   @@index([openItemId])
   @@index([tenantId, status])
   @@map("acc_allocation")
+}
+
+/// Daily Inspection ({T}/{B}/DI/nnnnn/{FY}, 3f-2; 12 Stores "DAILY INSPECTION"): a day's inspection of an item, a process
+/// or a machine on a shift, by an inspector, with parameter results (pass or fail with the value measured). Linked to a
+/// job card or production order when it was made for one; failed inspections show on the job card. Approval qc.inspection.
+model QcInspection {
+  id           String     @id @default(uuid()) @db.Uuid
+  tenantId     String     @map("tenant_id") @db.Uuid
+  branchId     String     @map("branch_id") @db.Uuid
+  branch       Branch     @relation(fields: [branchId], references: [id])
+  fyCode       String     @map("fy_code")
+  docNo        String     @map("doc_no")
+  docDate      DateTime   @map("doc_date") @db.Date
+  shift        String     @default("GENERAL") // INSPECTION_SHIFT_CODES (check)
+  subject      String     @default("ITEM") // INSPECTION_SUBJECT_CODES (check): ITEM, PROCESS or MACHINE
+  itemId       String?    @map("item_id") @db.Uuid
+  item         Item?      @relation(fields: [itemId], references: [id])
+  process      String?
+  machineId    String?    @map("machine_id") @db.Uuid
+  machine      Machine?   @relation(fields: [machineId], references: [id])
+  jobCardId    String?    @map("job_card_id") @db.Uuid
+  jobCard      JobCard?   @relation(fields: [jobCardId], references: [id])
+  prodOrderId  String?    @map("prod_order_id") @db.Uuid
+  prodOrder    ProdOrder? @relation(fields: [prodOrderId], references: [id])
+  // The inspector (a user of the company); also the entry user for maker-checker.
+  inspectorId  String     @map("inspector_id") @db.Uuid
+  qty          Decimal    @default(0) @db.Decimal(18, 4) // quantity inspected (0 for a process or machine check)
+  result       String     @default("PASS") // INSPECTION_RESULT_CODES (check): FAIL when any parameter fails
+  failedCount  Int        @default(0) @map("failed_count")
+  remarks      String?
+  status       String     @default("DR") // INSPECTION_STATUSES (check)
+  reason       String?
+  cancelledBy  String?    @map("cancelled_by") @db.Uuid
+  cancelledAt  DateTime?  @map("cancelled_at")
+  enteredBy    String?    @map("entered_by") @db.Uuid
+  submittedAt  DateTime?  @map("submitted_at")
+  approvalStep Int?       @map("approval_step")
+  approverIds  String[]   @default([]) @map("approver_ids") @db.Uuid
+  authBy       String?    @map("auth_by") @db.Uuid
+  authAt       DateTime?  @map("auth_at")
+  isActive     Boolean    @default(true) @map("is_active")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  createdBy    String?    @map("created_by") @db.Uuid
+  updatedAt    DateTime   @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?    @map("updated_by") @db.Uuid
+  rowVersion   Int        @default(1) @map("row_version")
+
+  lines QcInspectionLine[]
+
+  @@unique([tenantId, branchId, docNo])
+  @@index([tenantId, branchId, fyCode, status])
+  @@index([branchId])
+  @@index([itemId])
+  @@index([machineId])
+  @@index([jobCardId])
+  @@index([prodOrderId])
+  @@map("qc_inspection")
+}
+
+/// One parameter checked on a daily inspection: its specification, the value measured and pass or fail.
+model QcInspectionLine {
+  id            String       @id @default(uuid()) @db.Uuid
+  tenantId      String       @map("tenant_id") @db.Uuid
+  docId         String       @map("doc_id") @db.Uuid
+  doc           QcInspection @relation(fields: [docId], references: [id], onDelete: Cascade)
+  seq           Int
+  parameter     String
+  specification String?
+  value         String?
+  result        String // INSPECTION_RESULT_CODES (check)
+  remarks       String?
+  isActive      Boolean      @default(true) @map("is_active")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  createdBy     String?      @map("created_by") @db.Uuid
+  updatedAt     DateTime     @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?      @map("updated_by") @db.Uuid
+  rowVersion    Int          @default(1) @map("row_version")
+
+  @@unique([docId, seq])
+  @@map("qc_inspection_line")
 }

@@ -131,12 +131,45 @@ export function produceRefusal(qty: number, completedQty: number, jobQty: number
  * Stock in WIP of one item on a job card or production order: issued less returned less consumed. Consumed is what
  * the quantity produced used up by the BOM (required per unit x produced, with scrap), never more than is out on the
  * floor.
+ * 3f-2: `scrapped` is material recorded as scrap on posted production returns (a scrap line names the material it came
+ * from). Recorded scrap takes the place of the BOM's scrap allowance, so the two are not counted twice: used =
+ * per unit x produced + the larger of the allowance and the recorded scrap.
  */
-export function wipQty(w: { issued: number; returned: number; perUnit: number; scrapPct?: number; produced: number }) {
+export function wipQty(w: { issued: number; returned: number; perUnit: number; scrapPct?: number; produced: number; scrapped?: number }) {
   const net = Math.max(0, r4(w.issued - w.returned));
-  const used = r4(w.perUnit * w.produced * (1 + (w.scrapPct ?? 0) / 100));
-  const consumed = Math.min(net, Math.max(0, used));
+  const base = Math.max(0, w.perUnit * w.produced);
+  const allowance = base * ((w.scrapPct ?? 0) / 100);
+  const used = r4(base + Math.max(allowance, Math.max(0, w.scrapped ?? 0)));
+  const consumed = Math.min(net, used);
   return { net, consumed: r4(consumed), wip: r4(net - consumed) };
+}
+
+/** Why a scrap line's material quantity is refused, or null: more than zero and within what of the material is still out. */
+export function scrapMaterialRefusal(qty: number, out: number): string | null {
+  if (!(qty > 0)) return 'The material quantity scrapped must be more than zero';
+  if (qty > r4(out)) return `Only ${Math.max(0, r4(out))} of this material is out on the shop floor; ${qty} cannot be scrapped`;
+  return null;
+}
+
+/**
+ * Issue Return All (3f-2, the job card's button): what of each material still in WIP comes back, spread over the
+ * posted issue lines of that item (newest issue first, each within what it may still take back). Returns the lines
+ * per issue; items with nothing in WIP are left out.
+ */
+export function returnAllLines(
+  wip: Readonly<Record<string, number>>,
+  issueLines: readonly { issueId: string; issueLineId: string; itemId: string; left: number }[],
+): { issueId: string; lines: { issueLineId: string; itemId: string; qty: number }[] }[] {
+  const need: Record<string, number> = { ...wip };
+  const byIssue = new Map<string, { issueLineId: string; itemId: string; qty: number }[]>();
+  for (const l of issueLines) {
+    const want = r4(need[l.itemId] ?? 0);
+    if (want <= 0 || l.left <= 0) continue;
+    const qty = r4(Math.min(want, l.left));
+    need[l.itemId] = r4(want - qty);
+    byIssue.set(l.issueId, [...(byIssue.get(l.issueId) ?? []), { issueLineId: l.issueLineId, itemId: l.itemId, qty }]);
+  }
+  return [...byIssue.entries()].map(([issueId, lines]) => ({ issueId, lines }));
 }
 
 // ---------------------------------------------------------------- costing

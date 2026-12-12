@@ -64,6 +64,10 @@ export class IssueReturnLineDto {
   @IsNumber() @IsPositive() qty: number;
   /** Scrap only: its value per unit (0 when none). */
   @IsOptional() @IsNumber() @Min(0) rate?: number;
+  /** Scrap only (3f-2): the material it came from, issued to the same job card or production order; takes it out of WIP. */
+  @IsOptional() @IsUUID() scrapOfItemId?: string;
+  /** Scrap only: how much of that material was scrapped (default: the scrap quantity). */
+  @IsOptional() @IsNumber() @IsPositive() scrapOfQty?: number;
   @IsOptional() @IsString() @MaxLength(500) remarks?: string;
 }
 
@@ -86,6 +90,12 @@ export class ProduceDto {
   @IsNumber() @IsPositive() qty: number;
   @IsOptional() @IsDateString() docDate?: string;
   @IsOptional() @IsUUID() godownId?: string;
+}
+
+/** Issue Return All on a job card (3f-2): draft issue returns for all material still in WIP. */
+export class ReturnAllDto {
+  @IsUUID() jobCardId: string;
+  @IsOptional() @IsDateString() docDate?: string;
 }
 
 export class IssueReturnListQuery extends ListQuery {

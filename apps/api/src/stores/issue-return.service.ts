@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
-import { ISSUE_RETURN_DOC, IssueAction, issueActionRefusal, IssueStatus, produceRefusal, returnableQty, returnQtyRefusal, round, VOUCHER } from '@erp/shared';
+import { ISSUE_RETURN_DOC, IssueAction, issueActionRefusal, IssueStatus, produceRefusal, returnableQty, returnAllLines, returnQtyRefusal, round, scrapMaterialRefusal, VOUCHER } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, WorkContext } from '../common/auth';
@@ -15,7 +15,8 @@ import { PRODUCTION_COMPLETED, ProdOrderService, ProductionCompletedEvent } from
 import { StockLedgerService } from './stock-ledger.service';
 import { hidesCost } from './opening-stock.service';
 import { fail } from './gate-pass.service';
-import type { IssueActDto, IssueReturnDto, IssueReturnListQuery, ProduceDto, UpdateIssueReturnDto } from './issue.dto';
+import { WipService } from './wip.service';
+import type { IssueActDto, IssueReturnDto, IssueReturnListQuery, ProduceDto, ReturnAllDto, UpdateIssueReturnDto } from './issue.dto';
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | PrismaService;
@@ -44,6 +45,7 @@ export class IssueReturnService {
   constructor(
     private prisma: PrismaService, private audit: AuditService, private numbering: NumberingService, private approvals: ApprovalService,
     private masters: MasterApprovalService, private ledger: StockLedgerService, private jobCards: JobCardService, private prodOrders: ProdOrderService,
+    private wip: WipService,
     private events: EventEmitter2,
   ) {}
 
@@ -136,6 +138,20 @@ export class IssueReturnService {
   }
 
   /**
+   * What of a material is out on a job card (or a production order issued to without a job card): posted issues less
+   * posted issue returns less scrap of it on other live production returns (3f-2).
+   */
+  async materialOut(db: Db, src: { jobCardId: string | null; prodOrderId: string | null }, itemId: string, exceptId?: string) {
+    const issueSrc = src.jobCardId ? { jobCardId: src.jobCardId } : { prodOrderId: src.prodOrderId, jobCardId: null };
+    const [issued, returned, scrap] = await Promise.all([
+      db.issueLine.aggregate({ where: { itemId, doc: { ...issueSrc, status: 'AU' } }, _sum: { qty: true } }),
+      db.issueReturnLine.aggregate({ where: { purpose: 'MATERIAL', itemId, doc: { status: 'AU' }, issueLine: { doc: issueSrc } }, _sum: { qty: true } }),
+      db.issueReturnLine.aggregate({ where: { purpose: 'SCRAP', scrapOfItemId: itemId, doc: { ...LIVE, ...issueSrc, ...(exceptId ? { id: { not: exceptId } } : {}) } }, _sum: { scrapOfQty: true } }),
+    ]);
+    return round(num(issued._sum.qty) - num(returned._sum.qty) - num(scrap._sum.scrapOfQty), 4);
+  }
+
+  /**
    * Checks a return: the date in the year; for IR a posted issue of the branch and its lines within what is still
    * out; for PR an authorised job card or production order of the branch, the finished item within what is still to
    * produce, scrap of an approved item; a usable godown and location of the branch.
@@ -196,6 +212,7 @@ export class IssueReturnService {
       const src = await this.produceLeft(tx, { jobCardId, prodOrderId }, exceptId);
       const unitCost = jobCardId ? await this.jobCards.costPerUnit(tx, jobCardId) : 0;
       let finished = 0;
+      const scrapped = new Map<string, number>();
       for (const [i, l] of dto.lines.entries()) {
         const at = `Line ${i + 1}`;
         if (l.purpose === 'MATERIAL') throw fail('RETURN_LINE', `${at}: unused material comes back on an issue return`, 'lines');
@@ -209,11 +226,22 @@ export class IssueReturnService {
           finished = round(finished + l.qty, 4);
         }
         if (l.locationId) await this.ledger.assertPlace(tx, tenantId, ctx.branchId, godownId, l.locationId, at, true);
+        let scrapOf: { scrapOfItemId: string; scrapOfQty: number } | null = null;
+        if (l.purpose !== 'SCRAP' && (l.scrapOfItemId || l.scrapOfQty)) throw fail('SCRAP_OF_ONLY_SCRAP', `${at}: only a scrap line names the material it came from`, 'lines');
+        if (l.purpose === 'SCRAP' && l.scrapOfItemId) {
+          // 3f-2: the material the scrap came from leaves Stock in WIP; it must be out on this job card or production order.
+          const qty = l.scrapOfQty ?? l.qty;
+          const left = round((await this.materialOut(tx, { jobCardId, prodOrderId }, l.scrapOfItemId, exceptId)) - (scrapped.get(l.scrapOfItemId) ?? 0), 4);
+          const why = scrapMaterialRefusal(qty, left);
+          if (why) throw fail('SCRAP_ABOVE_ISSUED', `${at}: ${why}`, 'lines');
+          scrapped.set(l.scrapOfItemId, round((scrapped.get(l.scrapOfItemId) ?? 0) + qty, 4));
+          scrapOf = { scrapOfItemId: l.scrapOfItemId, scrapOfQty: qty };
+        }
         const item = await tx.item.findFirstOrThrow({ where: { id: itemId, tenantId }, select: { uomId: true } });
         const rate = l.purpose === 'FINISHED' ? unitCost : l.rate ?? 0;
         lines.push({
           tenantId, seq: i + 1, purpose: l.purpose, itemId, uomId: item.uomId, locationId: l.locationId ?? null, qty: l.qty, rate, value: round(l.qty * rate, 2),
-          remarks: l.remarks?.trim() || null, createdBy: u.userId, updatedBy: u.userId,
+          ...(scrapOf ?? {}), remarks: l.remarks?.trim() || null, createdBy: u.userId, updatedBy: u.userId,
         });
       }
     }
@@ -244,6 +272,34 @@ export class IssueReturnService {
   }
 
   /** Produce item (the job card's button): a draft production return of the finished item for the quantity given. */
+  /**
+   * Issue Return All (3f-2, the job card's button): draft issue returns for all the job card's material still in WIP
+   * (issued less posted returns less what production consumed and scrap), one per posted issue, newest issue first,
+   * each line within what the issue may still take back (drafts of other returns count). NOTHING_TO_RETURN when none.
+   */
+  returnAll(u: AuthUser, ctx: WorkContext, dto: ReturnAllDto) {
+    return this.prisma.$transaction(async (tx) => {
+      const jc = await this.jobCards.liveCard(tx, u, ctx.branchId, dto.jobCardId);
+      const wip: Record<string, number> = {};
+      for (const r of await this.wip.rows(u, ctx, { jobCardId: jc.id }, tx)) if (r.source === 'JOB_CARD' && r.wip > 0) wip[r.itemId] = round((wip[r.itemId] ?? 0) + r.wip, 4);
+      const issues = await tx.issue.findMany({ where: { tenantId: u.tenantId, branchId: ctx.branchId, jobCardId: jc.id, status: 'AU' }, orderBy: [{ docDate: 'desc' }, { createdAt: 'desc' }], select: { id: true } });
+      const lines: { issueId: string; issueLineId: string; itemId: string; left: number }[] = [];
+      for (const i of issues) for (const r of (await this.issueReturnable(tx, i.id)).values()) lines.push({ issueId: i.id, issueLineId: r.line.id, itemId: r.line.itemId, left: r.left });
+      const plan = returnAllLines(wip, lines);
+      if (!plan.length) throw fail('NOTHING_TO_RETURN', `Job card ${jc.docNo} has no material in WIP that its issues can take back`);
+      const docDate = dto.docDate ?? new Date().toISOString().slice(0, 10);
+      const made = [];
+      for (const p of plan) {
+        const row = await this.createIn(tx, u, ctx, {
+          kind: 'IR', docDate, issueId: p.issueId, returnFrom: 'Production', remarks: `Issue Return All on job card ${jc.docNo}`,
+          lines: p.lines.map((l) => ({ purpose: 'MATERIAL' as const, issueLineId: l.issueLineId, qty: l.qty })),
+        });
+        made.push({ id: row.id, docNo: row.docNo });
+      }
+      return { jobCardId: jc.id, returns: made };
+    });
+  }
+
   produce(u: AuthUser, ctx: WorkContext, dto: ProduceDto) {
     return this.prisma.$transaction(async (tx) => {
       const jc = await this.jobCards.liveCard(tx, u, ctx.branchId, dto.jobCardId);

@@ -9,7 +9,7 @@ import { IssueService } from './issue.service';
 import { IssueReturnService } from './issue-return.service';
 import { WipRow, WipService } from './wip.service';
 import {
-  IssueActDto, IssueDto, IssueListQuery, IssueReturnDto, IssueReturnListQuery, PendingRequisitionQuery, ProduceDto, UpdateIssueDto, UpdateIssueReturnDto, WipQuery,
+  IssueActDto, IssueDto, IssueListQuery, IssueReturnDto, IssueReturnListQuery, PendingRequisitionQuery, ProduceDto, ReturnAllDto, UpdateIssueDto, UpdateIssueReturnDto, WipQuery,
 } from './issue.dto';
 
 type Id = string;
@@ -44,6 +44,8 @@ export class IssueReturnController {
   @Get() @RequirePerm('sto.issue_return.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: IssueReturnListQuery) { return this.svc.list(u, ctx, q); }
   /** Produce item on a job card: a draft production return of the finished item. */
   @Post('produce') @RequirePerm('sto.issue_return.create') produce(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Body() d: ProduceDto) { return this.svc.produce(u, ctx, d); }
+  /** Issue Return All on a job card: draft issue returns for all its material still in WIP (one per issue). */
+  @Post('return-all') @RequirePerm('sto.issue_return.create') returnAll(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Body() d: ReturnAllDto) { return this.svc.returnAll(u, ctx, d); }
   @Get(':id') @RequirePerm('sto.issue_return.view') get(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @id() i: Id) { return this.svc.get(u, ctx, i); }
   @Post() @RequirePerm('sto.issue_return.create') create(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Body() d: IssueReturnDto) { return this.svc.create(u, ctx, d); }
   @Put(':id') @RequirePerm('sto.issue_return.edit') update(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @id() i: Id, @Body() d: UpdateIssueReturnDto) { return this.svc.update(u, ctx, i, d); }
