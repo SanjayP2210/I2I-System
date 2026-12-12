@@ -80,7 +80,7 @@ export const issueActions = (user: PermissionHolder | null | undefined, d: Pick<
 // ---------------------------------------------------------------- issue return and production return (3f-1)
 
 export interface IssueReturnLine {
-  id: string; seq: number; purpose: ReturnPurpose; issueLineId: string | null; itemId: string; locationId: string | null; qty: string; rate?: string; value?: string; remarks: string | null;
+  id: string; seq: number; purpose: ReturnPurpose; issueLineId: string | null; itemId: string; locationId: string | null; qty: string; scrapOfItemId?: string | null; scrapOfQty?: string | null; rate?: string; value?: string; remarks: string | null;
   item: Ref; uom: { code: string }; location: Ref | null;
 }
 export interface IssueReturn {
@@ -91,7 +91,7 @@ export interface IssueReturn {
 }
 export type IssueReturnRow = Omit<IssueReturn, 'lines' | 'branch' | 'voucherType' | 'godown' | 'jobCard'> & { godown: { code: string }; jobCard: DocRef | null };
 
-export interface ReturnFormLine { purpose: ReturnPurpose; issueLineId: string; itemId: string; locationId: string; qty: string; rate: string; remarks: string; label?: string; max?: number }
+export interface ReturnFormLine { purpose: ReturnPurpose; issueLineId: string; itemId: string; locationId: string; qty: string; rate: string; remarks: string; label?: string; max?: number; scrapOfItemId?: string; scrapOfQty?: string }
 export interface ReturnForm { kind: ReturnKind; docDate: string; issueId: string; jobCardId: string; prodOrderId: string; godownId: string; returnFrom: string; remarks: string; lines: ReturnFormLine[] }
 export const emptyReturnLine = (purpose: ReturnPurpose = 'MATERIAL'): ReturnFormLine => ({ purpose, issueLineId: '', itemId: '', locationId: '', qty: '', rate: '', remarks: '' });
 export const emptyReturnForm = (kind: ReturnKind = 'IR', today = new Date().toISOString().slice(0, 10)): ReturnForm => ({
@@ -99,7 +99,7 @@ export const emptyReturnForm = (kind: ReturnKind = 'IR', today = new Date().toIS
 });
 export const formFromReturn = (d: IssueReturn): ReturnForm => ({
   kind: d.kind, docDate: d.docDate.slice(0, 10), issueId: d.issueId ?? '', jobCardId: d.jobCardId ?? '', prodOrderId: d.prodOrderId ?? '', godownId: d.godownId, returnFrom: d.returnFrom ?? '', remarks: d.remarks ?? '',
-  lines: d.lines.map((l) => ({ purpose: l.purpose, issueLineId: l.issueLineId ?? '', itemId: l.itemId, locationId: l.locationId ?? '', qty: String(Number(l.qty)), rate: l.rate ? String(Number(l.rate)) : '', remarks: l.remarks ?? '', label: `${l.item.code} · ${l.item.name}` })),
+  lines: d.lines.map((l) => ({ purpose: l.purpose, issueLineId: l.issueLineId ?? '', itemId: l.itemId, locationId: l.locationId ?? '', qty: String(Number(l.qty)), rate: l.rate ? String(Number(l.rate)) : '', remarks: l.remarks ?? '', scrapOfItemId: l.scrapOfItemId ?? '', scrapOfQty: l.scrapOfQty ? String(Number(l.scrapOfQty)) : '', label: `${l.item.code} · ${l.item.name}` })),
 });
 /** The lines of a posted issue that may still come back, as return lines (quantity left blank: the user says what came back). */
 export const linesFromIssue = (lines: IssueLine[]): ReturnFormLine[] =>
@@ -111,7 +111,7 @@ export function returnBody(f: ReturnForm, rowVersion?: number) {
     kind: f.kind, docDate: f.docDate, ...opt('issueId', f.issueId), ...opt('jobCardId', f.jobCardId), ...opt('prodOrderId', f.prodOrderId), ...opt('godownId', f.godownId),
     ...opt('returnFrom', f.returnFrom), ...opt('remarks', f.remarks),
     lines: f.lines.filter((l) => Number(l.qty) > 0).map((l) => ({
-      purpose: l.purpose, qty: Number(l.qty), ...opt('issueLineId', l.issueLineId), ...(l.purpose === 'SCRAP' ? { itemId: l.itemId, ...(l.rate ? { rate: Number(l.rate) } : {}) } : {}),
+      purpose: l.purpose, qty: Number(l.qty), ...opt('issueLineId', l.issueLineId), ...(l.purpose === 'SCRAP' ? { itemId: l.itemId, ...(l.rate ? { rate: Number(l.rate) } : {}), ...(l.scrapOfItemId ? { scrapOfItemId: l.scrapOfItemId, ...(l.scrapOfQty ? { scrapOfQty: Number(l.scrapOfQty) } : {}) } : {}) } : {}),
       ...opt('locationId', l.locationId), ...opt('remarks', l.remarks),
     })),
     ...(rowVersion !== undefined ? { rowVersion } : {}),

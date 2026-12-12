@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, Fragment } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ISSUE_STATUS_LABEL, issueActionRefusal, RETURN_KIND_CODES, RETURN_KINDS, RETURN_PURPOSES, ReturnKind, ReturnPurpose } from '@erp/shared';
@@ -97,7 +97,8 @@ export default function IssueReturnPage() {
           <Card className="space-y-3">
             {form.kind === 'IR' && !form.lines.some((l) => l.issueLineId) && <p className="text-sm text-muted-foreground">Choose a posted issue: its lines with material still out appear here.</p>}
             {form.lines.map((l, i) => (
-              <div key={i} className="grid items-end gap-2 lg:grid-cols-[9rem_2fr_1fr_7rem_7rem_2fr_auto]">
+              <Fragment key={i}>
+              <div className="grid items-end gap-2 lg:grid-cols-[9rem_2fr_1fr_7rem_7rem_2fr_auto]">
                 <Field label="What" htmlFor={`purpose-${i}`}>
                   <Select id={`purpose-${i}`} disabled={form.kind === 'IR'} value={l.purpose} onChange={(e) => setLine(i, { purpose: e.target.value as ReturnPurpose, itemId: '' })}>
                     {(form.kind === 'IR' ? ['MATERIAL'] : ['FINISHED', 'SCRAP']).map((p) => <option key={p} value={p}>{RETURN_PURPOSES[p as ReturnPurpose]}</option>)}
@@ -118,6 +119,16 @@ export default function IssueReturnPage() {
                 <Field label="Remarks" htmlFor={`rem-${i}`}><Input id={`rem-${i}`} maxLength={500} value={l.remarks} onChange={(e) => setLine(i, { remarks: e.target.value })} /></Field>
                 <Button type="button" variant="ghost" size="sm" disabled={form.lines.length < 2} onClick={() => setForm({ ...form, lines: form.lines.filter((_, j) => j !== i) })}>Remove</Button>
               </div>
+              {l.purpose === 'SCRAP' && (
+                <div className="grid items-end gap-2 pl-4 lg:grid-cols-[2fr_1fr_3fr]">
+                  <Field label="Scrap of material (leaves Stock in WIP)" htmlFor={`scrapOf-${i}`}>
+                    <RefSelect<Ref> id={`scrapOf-${i}`} endpoint="/masters/items" searchable allowEmpty emptyLabel="Not from a material" value={l.scrapOfItemId} label={(r) => `${r.code} · ${r.name}`} onChange={(v) => setLine(i, { scrapOfItemId: v ?? '' })} />
+                  </Field>
+                  {l.scrapOfItemId ? <Field label="Material scrapped" htmlFor={`scrapOfQty-${i}`}><Input id={`scrapOfQty-${i}`} type="number" min={0} step="0.0001" placeholder="Scrap quantity" value={l.scrapOfQty ?? ''} onChange={(e) => setLine(i, { scrapOfQty: e.target.value })} /></Field> : <span />}
+                  <span className="pb-2 text-xs text-muted-foreground">Name the material the scrap came from (issued to this job card or production order) so it leaves Stock in WIP.</span>
+                </div>
+              )}
+              </Fragment>
             ))}
             {form.kind === 'PR' && <Button type="button" variant="secondary" size="sm" onClick={() => setForm({ ...form, lines: [...form.lines, emptyReturnLine('SCRAP')] })}>Add scrap line</Button>}
           </Card>

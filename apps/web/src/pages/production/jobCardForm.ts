@@ -9,7 +9,11 @@ export interface JobCardMaterial {
   origin: 'BOM' | 'ISSUE'; item: Ref; uom: { code: string };
 }
 export interface JobCardProcess { id: string; seq: number; process: string; startAt: string | null; endAt: string | null; hours: string; costRate: string; amount: string; remarks: string | null }
+/** A failed daily inspection made for the job card (3f-2). */
+export interface FailedInspection { id: string; docNo: string; docDate: string; shift: string; subject: string; status: string; failedCount: number; remarks: string | null; lines: { parameter: string; specification: string | null; value: string | null }[] }
+
 export interface JobCard {
+  inspections?: FailedInspection[];
   id: string; rowVersion: number; docNo: string; docDate: string; status: JobCardStatus; jcType: JobCardType; prodOrderId: string; parentProdOrderId: string | null; orderId: string;
   itemId: string; bomId: string | null; machineId: string | null; godownId: string | null; qty: string; completedQty: string; pendingQty: number; remarks: string | null; reason: string | null;
   materialAmount?: string; processAmount: string; totalAmount?: string; estimatedAmount?: string; materialPerUnit?: number; processPerUnit: number; costPerUnit?: number;

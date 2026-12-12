@@ -1,4 +1,4 @@
-import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale, PackageSearch, ClipboardPen, Gauge, HandHelping, ShoppingBag, Stamp, ListPlus, TableProperties, BadgeIndianRupee, DoorOpen, PackageCheck, Hourglass, Microscope, TimerReset, MessageSquareWarning, FileX2, BarChart3, Wallet, NotebookPen, CalendarClock, Landmark, BookText, Workflow, PackageMinus, Undo2, Wrench } from 'lucide-react';
+import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale, PackageSearch, ClipboardPen, Gauge, HandHelping, ShoppingBag, Stamp, ListPlus, TableProperties, BadgeIndianRupee, DoorOpen, PackageCheck, Hourglass, Microscope, TimerReset, MessageSquareWarning, FileX2, BarChart3, Wallet, NotebookPen, CalendarClock, Landmark, BookText, Workflow, PackageMinus, Undo2, Wrench, Calculator, CalendarDays, PackageX, Flame, ArrowDownUp, SearchCheck, Construction } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
 /** One sidebar entry. `permission` is what the route needs (a list: any one of them); the sidebar, Ctrl+K and route guard all read it. */
@@ -75,7 +75,12 @@ export const NAV: NavGroup[] = [
       { label: 'Requisitions', path: '/stores/requisitions', permission: 'sto.requisition.view', icon: HandHelping, keywords: 'requisition material request production issue indent job card req' },
       { label: 'Issue to Production', path: '/stores/issues', permission: 'sto.issue.view', icon: PackageMinus, keywords: 'issue production isp material shop floor requisition job card' },
       { label: 'Issue and Production Returns', path: '/stores/issue-returns', permission: 'sto.issue_return.view', icon: Undo2, keywords: 'issue return production return ir pr unused material finished scrap' },
-      { label: 'Stock in WIP', path: '/stores/wip', permission: 'sto.stock.view', icon: Cog, keywords: 'wip work in progress shop floor issued consumed job card' },
+      { label: 'Stock in WIP', path: '/stores/wip', permission: 'sto.stock.view', icon: Construction, keywords: 'wip work in progress shop floor issued consumed job card' },
+      { label: 'Stock Valuation', path: '/stores/stock/valuation', permission: 'sto.stock_report.view', icon: Calculator, keywords: 'stock valuation value fifo weighted average as on date report' },
+      { label: 'Stock Ageing', path: '/stores/stock/ageing', permission: 'sto.stock_report.view', icon: CalendarDays, keywords: 'stock ageing age buckets days old receipt report' },
+      { label: 'Non-moving Stock', path: '/stores/stock/non-moving', permission: 'sto.stock_report.view', icon: PackageX, keywords: 'non moving slow dead stock idle no movement days report' },
+      { label: 'Item Consumption', path: '/stores/stock/consumption', permission: 'sto.stock_report.view', icon: Flame, keywords: 'item consumption issued production period job card order report' },
+      { label: 'Min and Max Report', path: '/stores/stock/min-max', permission: 'sto.stock_report.view', icon: ArrowDownUp, keywords: 'min max minimum maximum reorder level below suggested order indent report' },
     ],
   },
   {
@@ -85,6 +90,7 @@ export const NAV: NavGroup[] = [
       { label: 'QC Inward', path: '/quality/inward', permission: 'qc.inward.view', icon: Microscope, keywords: 'qc inward gam goods acceptance memo inspect accept reject qc hold grn' },
       { label: 'QC Pending', path: '/quality/pending', permission: 'qc.inward.view', icon: TimerReset, keywords: 'qc pending waiting inspection grn age gam pending' },
       { label: 'Rejection Memos', path: '/quality/rejection-memos', permission: 'qc.rejection_memo.view', icon: FileX2, keywords: 'rejection memo rejected goods return vendor gate pass reopen po replacement' },
+      { label: 'Daily Inspection', path: '/quality/daily-inspection', permission: 'qc.inspection.view', icon: SearchCheck, keywords: 'daily inspection shift parameter pass fail item process machine job card quality' },
       { label: 'Supplier Rejections', path: '/quality/supplier-rejections', permission: 'qc.rejection_memo.view', icon: BarChart3, keywords: 'supplier rejection summary vendor item reason report quality rating' },
       { label: 'Rejection Reasons', path: '/quality/rejection-reasons', permission: 'qc.rejection_reason.view', icon: MessageSquareWarning, keywords: 'rejection reason master qc reject code' },
     ],

@@ -52,16 +52,17 @@ describe('navigation', () => {
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(NAV.map((g) => g.label)).toEqual(['Sales', 'Orders', 'Purchase', 'Stores', 'Quality', 'Production', 'Dispatch', 'Accounts', 'Masters', 'System']);
-    expect(NAV.find((g) => g.label === 'Quality')!.items.map((i) => i.path)).toEqual(['/quality/inward', '/quality/pending', '/quality/rejection-memos', '/quality/supplier-rejections', '/quality/rejection-reasons']);
+    expect(NAV.find((g) => g.label === 'Quality')!.items.map((i) => i.path)).toEqual(['/quality/inward', '/quality/pending', '/quality/rejection-memos', '/quality/daily-inspection', '/quality/supplier-rejections', '/quality/rejection-reasons']);
     expect(NAV.find((g) => g.label === 'Purchase')!.items.map((i) => i.path)).toEqual([
       '/purchase/shortage', '/purchase/indents', '/purchase/stock-levels', '/purchase/orders', '/purchase/orders/pending', '/purchase/orders/from-indents', '/purchase/po-lines',
     ]);
-    expect(NAV.find((g) => g.label === 'Stores')!.items.map((i) => i.path)).toEqual(['/stores/stock-statement', '/stores/item-ledger', '/stores/stock-journal', '/stores/opening-stock', '/stores/gate-passes', '/stores/grn', '/stores/grn-pending', '/stores/requisitions']);
+    expect(NAV.find((g) => g.label === 'Stores')!.items.map((i) => i.path)).toEqual(['/stores/stock-statement', '/stores/item-ledger', '/stores/stock-journal', '/stores/opening-stock', '/stores/gate-passes', '/stores/grn', '/stores/grn-pending', '/stores/requisitions',
+      '/stores/issues', '/stores/issue-returns', '/stores/wip', '/stores/stock/valuation', '/stores/stock/ageing', '/stores/stock/non-moving', '/stores/stock/consumption', '/stores/stock/min-max']);
     expect(NAV.find((g) => g.label === 'Accounts')!.items.map((i) => i.path)).toEqual([
       '/accounts/receipts', '/accounts/journals', '/accounts/receivables', '/accounts/party-balance', '/accounts/ledger', '/accounts/ledger-mapping',
       '/masters/ledgers', '/masters/currencies', '/masters/payment-terms',
     ]);
-    expect(NAV.find((g) => g.label === 'Production')!.items.map((i) => i.path)).toEqual(['/production/boms', '/production/order-boms', '/production/orders']);
+    expect(NAV.find((g) => g.label === 'Production')!.items.map((i) => i.path)).toEqual(['/production/boms', '/production/order-boms', '/production/orders', '/production/job-cards']);
   });
   it('shows Pending Approvals to an approver of parties, items or ledgers, and to nobody else', () => {
     const paths = (permissions: string[]) => visibleNav({ permissions, hiddenFields: [] }).flatMap((g) => g.items.map((i) => i.path));
