@@ -210,3 +210,17 @@ Must be designed and built before a company starts its second financial year. To
 - Valuation across the year boundary: does the new year start from the closing FIFO layers or weighted-average rate of the old one?
 - How are pending documents handled at year-end (drafts and submitted journals, blocks of open orders, challans not yet invoiced)?
 - The accounting side (Phase 4) closes the books at the same time: the stock value must agree with the closing stock in the accounts.
+- Design written (slice 4c-2, 2026-12-12): docs/17_YEAR_END_CLOSING.md. Its questions for the owner:
+  1. Stock at the boundary: balances keep running with a frozen snapshot (proposed), or an OS opening voucher per godown and item?
+  2. Where the year's profit goes: a Profit and loss account ledger, a reserves ledger, or partners' capital by ratio (a setting)?
+  3. Valuation: continue the old FIFO layers and weighted-average rate (proposed), or restart from the closing value?
+  4. Closing stock journal at year end (and reversed on the first day) posted by the system, or by the clients' CAs?
+  5. Who closes and re-opens a year: Admin only (proposed), or an Accounts head with its own key?
+  6. Pending old-year documents: refuse the close until they are posted or cancelled (proposed), or move them to the new year?
+  7. One close per company (proposed), or per branch?
+
+## Accounts reports (slice 4c-2, 2026-12-12)
+
+- Opening balances and earlier years: the reports treat the OPB voucher as the year's opening, and income and expense ledgers start each year at zero with earlier years' profit on one "not closed" line until year-end closing exists (17). Confirm.
+- GST summary is read from the GST ledgers of the Ledger Mapping (agrees with the books), not the invoice tax lines; it shows tax only, no taxable value. Is taxable value by rate needed before the GSTR returns (Phase 5)?
+- The Owner role starts with the Trial Balance, Profit and Loss, Balance Sheet, GST summary and the books check (not the Day Book or the Cash and Bank Book). Confirm.

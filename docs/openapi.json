@@ -8749,6 +8749,188 @@
         ]
       }
     },
+    "/api/v1/accounts/books/trial-balance": {
+      "get": {
+        "operationId": "BooksController_trialBalance",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/books/trial-balance/export": {
+      "get": {
+        "operationId": "BooksController_exportTrialBalance",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/books/day-book": {
+      "get": {
+        "operationId": "BooksController_dayBook",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/books/day-book/export": {
+      "get": {
+        "operationId": "BooksController_exportDayBook",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/books/cash-bank": {
+      "get": {
+        "operationId": "BooksController_cashBank",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/books/cash-bank/export": {
+      "get": {
+        "operationId": "BooksController_exportCashBank",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/books/profit-loss": {
+      "get": {
+        "operationId": "BooksController_profitLoss",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/books/profit-loss/export": {
+      "get": {
+        "operationId": "BooksController_exportProfitLoss",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/books/balance-sheet": {
+      "get": {
+        "operationId": "BooksController_balanceSheet",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/books/balance-sheet/export": {
+      "get": {
+        "operationId": "BooksController_exportBalanceSheet",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/books/gst-summary": {
+      "get": {
+        "operationId": "BooksController_gst",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/books/gst-summary/export": {
+      "get": {
+        "operationId": "BooksController_exportGst",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/books/check": {
+      "get": {
+        "operationId": "BooksController_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
     "/api/v1/settings/gsp-credentials": {
       "get": {
         "operationId": "GspCredentialsController_get",
