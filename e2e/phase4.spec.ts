@@ -227,6 +227,10 @@ test('Phase 3 stock reports: valuation, item consumption, min and max', async ({
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Min and Max Report');
     const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: /· Sample Impeller$/ }) });
     await expect(row).toHaveCount(1);
+    // Without a godown filter the levels are summed per item (Godown "All"); with MAIN chosen, MAIN's own row.
+    await expect(row.getByRole('cell', { name: 'All', exact: true })).toBeVisible();
+    await pick(page, '#godownId', 'MAIN');
+    await expect(row).toHaveCount(1);
     await expect(row.getByRole('cell', { name: 'MAIN', exact: true })).toBeVisible();
     await expect(page.getByLabel('Totals')).toContainText('Below minimum');
   });
