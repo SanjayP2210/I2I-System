@@ -99,7 +99,8 @@ describe('Phase 4 close-out: quotation to receipt, indent to payment, books agre
     const row = await t.prisma.order.findFirstOrThrow({ where: { tenantId: co.id, quotationId: q.id } });
     let o = await get(`/orders/${row.id}`);
     o = await send('put', `/orders/${o.id}`, {
-      docDate: o.docDate.slice(0, 10), deliveryDate: o.deliveryDate.slice(0, 10), partyId: customer, poNo: 'PO-SAMPLE-P4', poDate: o.docDate.slice(0, 10), orderType: 'PR_STD',
+      // The draft from the accepted quotation is dated today; the order is booked on the chain's date.
+      docDate: '2026-07-02', deliveryDate: '2026-07-22', partyId: customer, poNo: 'PO-SAMPLE-P4', poDate: '2026-07-01', orderType: 'PR_STD',
       paymentTermId: term30, creditDays: 30, terms: o.terms, lines: [{ itemId: pump, qty: 2 }], rowVersion: o.rowVersion,
     });
     o = await post(`/orders/${o.id}/book`, { rowVersion: o.rowVersion });
