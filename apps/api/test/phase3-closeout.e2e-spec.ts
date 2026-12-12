@@ -128,7 +128,14 @@ describe('Phase 3 close-out: indent to production return (e2e)', () => {
     let req = await post('/stores/requisitions', { docDate: '2026-07-21', jobCardId: jc.id, godownId: main, lines: [{ itemId: gear, qty: 8 }] });
     req = await post(`/stores/requisitions/${req.id}/submit`, { rowVersion: req.rowVersion });
     req = await post(`/stores/requisitions/${req.id}/issue`, { rowVersion: req.rowVersion });
-    const issue = await authorise('/stores/issues', await get(`/stores/issues/${req.issues[0].id}`));
+    // The Issue button makes a draft dated today; the storekeeper dates it to the day the material went out, as here.
+    const draft = await get(`/stores/issues/${req.issues[0].id}`);
+    const dated = await t.http().put(`/api/v1/stores/issues/${draft.id}`).set(H(maker)).send({
+      docDate: '2026-07-21', godownId: main, requisitionId: req.id, jobCardId: jc.id, rowVersion: draft.rowVersion,
+      lines: draft.lines.map((l: Doc) => ({ itemId: l.itemId, qty: Number(l.qty), requisitionLineId: l.requisitionLineId })),
+    });
+    expect([dated.status, dated.body.code]).toEqual([200, undefined]);
+    const issue = await authorise('/stores/issues', dated.body);
     expect(issue.lines[0]).toMatchObject({ itemId: gear, qty: '8' });
 
     // 8. Production return: 1 mixer made (uses 4 gears), 1 gear scrapped as turnings.
