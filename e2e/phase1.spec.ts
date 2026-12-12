@@ -674,3 +674,43 @@ test('Phase 3d: PO to GRN, received on QC hold, PO closed', async ({ page }) => 
     await expect(page.getByRole('row').filter({ hasText: /Sample Impeller/ })).toContainText('4');
   });
 });
+
+/**
+ * Phase 3e step: GRN to QC. The admin opens QC Pending, starts a goods acceptance memo from the GRN of 3d, accepts 3
+ * impellers and rejects 1 for a reason into the rejected-stock bay, and submits it (QC By); the second user approves it
+ * (Auth By). The accepted goods are fresh stock, the rejected one rejected stock with a draft rejection memo, and
+ * nothing waits for QC any more.
+ */
+test('Phase 3e: GRN to QC, accepted to stock, rejected to a memo', async ({ page }) => {
+  let gamUrl = '';
+  await test.step('the admin inspects the GRN from QC Pending and submits the GAM', async () => {
+    await signIn(page, 'admin', process.env.UI_ADMIN_PASSWORD!);
+    await page.goto('/quality/pending');
+    const row = page.getByRole('row').filter({ hasText: /Sample Impeller/ });
+    await expect(row).toContainText('4');
+    await row.getByRole('link', { name: 'Inspect (new GAM)' }).click();
+    await expect(page.locator('#acc-0')).toHaveValue('4');
+    await page.locator('#acc-0').fill('3');
+    await page.locator('#rej-0').fill('1');
+    await page.locator('#reason-0').selectOption({ label: 'DIM · Dimension out of tolerance' });
+    await expect(page.locator('#rejectedLocationId')).toHaveValue(/[0-9a-f-]{36}/);
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page).toHaveURL(/\/quality\/inward\/[0-9a-f-]{36}$/);
+    gamUrl = new URL(page.url()).pathname;
+    await expect(page.getByRole('heading', { name: new RegExp(`GAM ${process.env.UI_TENANT}/WK/QC/\\d{5}/2627`) })).toBeVisible();
+    await page.getByRole('button', { name: 'Submit for approval (QC By)' }).click();
+    await expect(page.getByText('Pending authorisation', { exact: true }).first()).toBeVisible();
+  });
+
+  await test.step('the second user approves it: accepted to stock, the rejection on a memo, nothing waits for QC', async () => {
+    await signIn(page, 'checker', process.env.UI_CHECKER_PASSWORD!);
+    await page.goto(gamUrl);
+    await page.getByRole('button', { name: 'Approve (Auth By)' }).click();
+    await expect(page.getByText('Authorised', { exact: true }).first()).toBeVisible();
+    await page.getByRole('link', { name: new RegExp(`${process.env.UI_TENANT}/WK/RJM/\\d{5}/2627`) }).click();
+    await expect(page.getByRole('heading', { name: /Rejection memo/ })).toBeVisible();
+    await expect(page.getByText('DIM · Dimension out of tolerance')).toBeVisible();
+    await page.goto('/quality/pending');
+    await expect(page.getByRole('row').filter({ hasText: /Sample Impeller/ })).toHaveCount(0);
+  });
+});

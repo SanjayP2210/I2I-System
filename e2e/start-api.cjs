@@ -49,7 +49,10 @@ async function main() {
   // Phase 3c: a supplier in the branches' state (CGST and SGST on its purchase orders).
   await db.party.create({ data: { tenantId: tenant.id, code: 'SMP-VEND', name: 'Sample Castings Supplier', type: 'VENDOR', stateId: gujarat.id, gstin: '24AABCS8888L1Z2' } });
   // Phase 3a sample data: a godown in the Sample Works branch, for the opening stock the dispatch steps take from.
-  await db.godown.create({ data: { tenantId: tenant.id, branchId: works.id, code: 'MAIN', name: 'Sample Main Store' } });
+  const main = await db.godown.create({ data: { tenantId: tenant.id, branchId: works.id, code: 'MAIN', name: 'Sample Main Store' } });
+  // Phase 3e: a rejected-stock bay in MAIN, where QC puts rejected goods (never usable stock).
+  const bin = await db.locationType.findFirstOrThrow({ where: { tenantId: tenant.id, code: 'BIN' } });
+  await db.location.create({ data: { tenantId: tenant.id, godownId: main.id, locationTypeId: bin.id, code: 'REJ', name: 'Sample Rejected Bay', isRejected: true } });
   const adminRole = await db.role.findFirstOrThrow({ where: { tenantId: tenant.id, key: 'admin' } });
   const bcrypt = require('bcryptjs');
   const branches = await db.branch.findMany({ where: { tenantId: tenant.id }, select: { id: true } });
