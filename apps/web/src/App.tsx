@@ -125,6 +125,13 @@ const TdsReport = lazy(() => import('@/pages/accounts/TdsReport'));
 const TdsChallanList = lazy(() => import('@/pages/accounts/TdsChallanList'));
 const TdsChallanPage = lazy(() => import('@/pages/accounts/TdsChallanPage'));
 const TdsReturn = lazy(() => import('@/pages/accounts/TdsReturn'));
+const TrialBalance = lazy(() => import('@/pages/accounts/TrialBalance'));
+const DayBook = lazy(() => import('@/pages/accounts/DayBook'));
+const CashBankBook = lazy(() => import('@/pages/accounts/CashBankBook'));
+const ProfitLoss = lazy(() => import('@/pages/accounts/ProfitLoss'));
+const BalanceSheet = lazy(() => import('@/pages/accounts/BalanceSheet'));
+const GstSummary = lazy(() => import('@/pages/accounts/GstSummary'));
+const BooksCheck = lazy(() => import('@/pages/accounts/BooksCheck'));
 const PoList = lazy(() => import('@/pages/purchase/PoList'));
 const PoPage = lazy(() => import('@/pages/purchase/PoPage'));
 const PendingIndents = lazy(() => import('@/pages/purchase/PendingIndents'));
@@ -255,6 +262,13 @@ export default function App() {
         <Route path="accounts/tds-challans" element={guard('acc.tds_challan.view', <TdsChallanList />)} />
         <Route path="accounts/tds-challans/:id" element={guard('acc.tds_challan.view', <TdsChallanPage />)} />
         <Route path="accounts/tds-return" element={guard('acc.tds_return.view', <TdsReturn />)} />
+        <Route path="accounts/trial-balance" element={guard('acc.trial_balance.view', <TrialBalance />)} />
+        <Route path="accounts/day-book" element={guard('acc.day_book.view', <DayBook />)} />
+        <Route path="accounts/cash-bank-book" element={guard('acc.cash_bank_book.view', <CashBankBook />)} />
+        <Route path="accounts/profit-loss" element={guard('acc.profit_loss.view', <ProfitLoss />)} />
+        <Route path="accounts/balance-sheet" element={guard('acc.balance_sheet.view', <BalanceSheet />)} />
+        <Route path="accounts/gst-summary" element={guard('acc.gst_summary.view', <GstSummary />)} />
+        <Route path="accounts/books-check" element={guard('acc.books_check.view', <BooksCheck />)} />
         <Route path="purchase/orders" element={guard('pur.po.view', <PoList />)} />
         <Route path="purchase/orders/pending" element={<Navigate to="/purchase/orders?status=SB" replace />} />
         <Route path="purchase/orders/from-indents" element={guard('pur.po.create', <PendingIndents />)} />
