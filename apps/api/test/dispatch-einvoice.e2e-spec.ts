@@ -361,6 +361,75 @@ describe('Dispatch Challan, serials and e-invoice (e2e)', () => {
       expect(issued.einvoiceStatus).toBe('NOT_REQUIRED');
       expect(await t.prisma.einvoiceLog.count({ where: { invoiceId: issued.id } })).toBe(0);
     });
+
+    // ---------------------------------------------------------------- 4c-1: credit note e-invoice
+    const noteStatus = async (id: string) => (await t.prisma.note.findUniqueOrThrow({ where: { id } })).einvoiceStatus;
+    /** A credit note against an issued invoice, made by accounts and posted by another user (maker-checker). */
+    const postedCreditNote = async (invoiceId: string): Promise<Doc> => {
+      const head = await makeRole(t.prisma, co.id, ['acc.note.view', 'acc.note.approve', 'acc.note.cancel'], { name: `Notes head ${Date.now()}` });
+      const checker = (await signIn(t, co.code, await makeUser(t.prisma, co.id, [head], 'noteshead'))).accessToken;
+      const src = await api(accounts).get(`/accounts/notes/sources/CREDIT/${invoiceId}`);
+      expect(src.status).toBe(200);
+      const d = await api(accounts).post('/accounts/notes', { kind: 'CREDIT', docDate: '2026-07-25', sourceId: invoiceId, noteReason: 'DISCOUNT', lines: [{ sourceLineId: src.body.lines[0].id, qty: 1, rate: 100 }] });
+      expect(d.status).toBe(201);
+      expect(d.body.einvoiceStatus).toBe('NOT_REQUIRED');
+      const s = await api(accounts).post(`/accounts/notes/${d.body.id}/submit`, { rowVersion: d.body.rowVersion });
+      expect(s.status).toBe(200);
+      expect((await api(accounts).post(`/accounts/notes/${d.body.id}/approve`, { rowVersion: s.body.rowVersion })).status).toBe(403);
+      const a = await api(checker).post(`/accounts/notes/${d.body.id}/approve`, { rowVersion: s.body.rowVersion });
+      expect(a.status).toBe(200);
+      expect(a.body.status).toBe('AU');
+      return { ...a.body, checker };
+    };
+
+    it('a posted credit note of a registered customer gets its IRN as a CRN with the invoice; cancel cancels it (4c-1)', async () => {
+      await configure({});
+      const order = await released();
+      const issued = await issueInvoice((await api(billing).post('/dispatch/invoices', { orderId: order.id, invoiceType: 'GST_TAX', docDate: '2026-07-20', lines: [{ orderLineId: order.lines[0].id, qty: 1 }] })).body);
+      await until(async () => (await einvoiceStatus(issued.id)) === 'GENERATED');
+      const note = await postedCreditNote(issued.id);
+      expect(['PENDING', 'GENERATED']).toContain(note.einvoiceStatus);
+      await until(async () => (await noteStatus(note.id)) === 'GENERATED');
+      const n = (await api(accounts).get(`/accounts/notes/${note.id}`)).body;
+      expect(n.irn).toMatch(/^[0-9a-f]{64}$/);
+      expect(n.ackNo).toMatch(/^\d{15}$/);
+      const jobs = await api(accounts).get(`/accounts/notes/${note.id}/einvoice`);
+      expect(jobs.status).toBe(200);
+      expect(jobs.body).toHaveLength(1);
+      expect(jobs.body[0]).toMatchObject({ operation: 'GENERATE', provider: 'FAKE', status: 'SUCCESS', noteId: note.id, invoiceId: null });
+      expect(jobs.body[0].request).toMatchObject({ DocDtls: { Typ: 'CRN', No: note.docNo }, RefDtls: { PrecDocDtls: [{ InvNo: issued.docNo }] }, BuyerDtls: { Gstin: '24AABCS9999K1Z1' }, SellerDtls: { Gstin: '24AAACS1234F1Z5' } });
+      expect(jobs.body[0].request.EwbDtls).toBeUndefined();
+      expect(await t.prisma.auditLog.count({ where: { tenantId: co.id, entityId: note.id, entity: 'acc.note_einvoice', action: { in: ['EINVOICE_QUEUED', 'IRN_GENERATED'] } } })).toBe(2);
+      // Nothing to retry once generated; the dispatch viewer has no right to the note's jobs; another company sees nothing.
+      expect((await api(accounts).post(`/accounts/notes/${note.id}/einvoice/retry`, { rowVersion: n.rowVersion })).body.code).toBe('INVALID_STATUS');
+      expect((await api(viewer).get(`/accounts/notes/${note.id}/einvoice`)).status).toBe(403);
+      expect((await api(other.admin).get(`/accounts/notes/${note.id}/einvoice`)).status).toBe(404);
+      expect((await api(other.admin).post(`/accounts/notes/${note.id}/einvoice/retry`, { rowVersion: n.rowVersion })).status).toBe(404);
+
+      const c = await api(note.checker).post(`/accounts/notes/${note.id}/cancel`, { rowVersion: n.rowVersion, reason: 'Sample: raised in error' });
+      expect(c.status).toBe(200);
+      await until(async () => (await noteStatus(note.id)) === 'CANCELLED');
+      expect(await t.prisma.einvoiceLog.count({ where: { noteId: note.id, operation: 'CANCEL', status: 'SUCCESS' } })).toBe(1);
+    });
+
+    it('a failing GSP leaves the credit note posted with FAILED; a permitted user retries with the current rowVersion (4c-1)', async () => {
+      await configure({});
+      const order = await released();
+      const issued = await issueInvoice((await api(billing).post('/dispatch/invoices', { orderId: order.id, invoiceType: 'GST_TAX', docDate: '2026-07-20', lines: [{ orderLineId: order.lines[0].id, qty: 1 }] })).body);
+      await until(async () => (await einvoiceStatus(issued.id)) === 'GENERATED');
+      await configure({ provider: 'FAKE_FAIL' });
+      const note = await postedCreditNote(issued.id);
+      await until(async () => (await noteStatus(note.id)) === 'FAILED');
+      const n = (await api(accounts).get(`/accounts/notes/${note.id}`)).body;
+      expect(n).toMatchObject({ status: 'AU', einvoiceStatus: 'FAILED', irn: null });
+      await configure({ provider: 'FAKE' });
+      expect((await api(accounts).post(`/accounts/notes/${note.id}/einvoice/retry`, { rowVersion: n.rowVersion - 1 })).status).toBe(409);
+      const r = await api(accounts).post(`/accounts/notes/${note.id}/einvoice/retry`, { rowVersion: n.rowVersion });
+      expect(r.status).toBe(200);
+      await until(async () => (await noteStatus(note.id)) === 'GENERATED');
+      expect(await t.prisma.einvoiceLog.count({ where: { noteId: note.id } })).toBe(2);
+      expect(await t.prisma.auditLog.count({ where: { tenantId: co.id, entityId: note.id, action: { in: ['EINVOICE_FAILED', 'EINVOICE_RETRY'] } } })).toBe(2);
+    });
   });
 
   describe('Tenant isolation', () => {
