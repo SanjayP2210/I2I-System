@@ -87,7 +87,26 @@ export interface InvoiceClearanceInput {
   /** Order Clearance (gate 1) done. */
   orderCleared: boolean;
   creditDays: number;
+  /** The manual marker: a labelled fallback since Phase 4a (receipts are the source). */
   paymentStatus: PaymentStatus;
+  /** Phase 4a: what an advance client's order needs (advanceRequired) and what posted receipts cover (allocations and advances). */
+  advanceRequired?: number;
+  advanceCovered?: number;
+}
+
+/** What let an order through the payment stop: receipts, the manual marker (fallback), credit terms, or no payment step. */
+export type ClearancePaymentBasis = 'RECEIPTS' | 'MANUAL_MARKER' | 'CREDIT_TERMS' | 'NO_PAYMENT_STEP';
+
+/** Receipts cover an advance client's order when what they cover reaches what the order needs. */
+export const receiptsCover = (c: Pick<InvoiceClearanceInput, 'advanceRequired' | 'advanceCovered'>) =>
+  c.advanceRequired !== undefined && c.advanceCovered !== undefined && Math.round(c.advanceCovered * 100) >= Math.round(c.advanceRequired * 100);
+
+/** The basis a release would use (null while the payment stop holds). */
+export function clearancePaymentBasis(c: InvoiceClearanceInput): ClearancePaymentBasis | null {
+  if (isFreeReplacementOrder(c.orderType)) return 'NO_PAYMENT_STEP';
+  if (isCreditClient(c.creditDays)) return c.paymentStatus === 'PENDING' ? null : 'CREDIT_TERMS';
+  if (receiptsCover(c)) return 'RECEIPTS';
+  return c.paymentStatus === 'RECEIVED' ? 'MANUAL_MARKER' : null;
 }
 
 /**
@@ -105,7 +124,11 @@ export function invoiceClearanceRefusal(c: InvoiceClearanceInput, opts: { overri
       ? { code: 'CREDIT_TERMS_NOT_MET', message: `Credit client (${c.creditDays} days): the credit terms are not confirmed as met` }
       : null;
   }
-  return c.paymentStatus === 'RECEIVED' ? null : { code: 'PAYMENT_NOT_RECEIVED', message: 'Advance client: the payment is not confirmed as received' };
+  // Phase 4a: posted receipts (allocated to the order's bills or held as its advance) are the source; the manual marker
+  // stays as a labelled fallback, audited when set.
+  if (receiptsCover(c) || c.paymentStatus === 'RECEIVED') return null;
+  const covered = c.advanceRequired !== undefined ? `: receipts cover ${(c.advanceCovered ?? 0).toFixed(2)} of the ${c.advanceRequired.toFixed(2)} needed` : '';
+  return { code: 'PAYMENT_NOT_RECEIVED', message: `Advance client: the payment is not received${covered}` };
 }
 
 // ---------------------------------------------------------------- Invoice Entry

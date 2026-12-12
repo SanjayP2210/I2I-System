@@ -33,6 +33,9 @@ export const DEFAULT_SERIES: Readonly<Record<string, string>> = {
   IR: '{T}/{B}/IR/{N:5}/{FY}',
   PR: '{T}/{B}/PR/{N:5}/{FY}',
   AD: '{T}/{B}/AD/{N:5}/{FY}',
+  // Accounting vouchers (Phase 4a) run per branch: receipts and journals. A sales voucher takes the invoice's number.
+  RCT: '{T}/{B}/RCT/{N:5}/{FY}',
+  JV: '{T}/{B}/JV/{N:5}/{FY}',
   // Each company sets these in Settings (01_DECISIONS #31). The defaults are neutral: no company code, and invoice
   // numbers stay within the 16 characters GST allows.
   INV: 'INV/{FY}/{N:4}',
@@ -49,6 +52,7 @@ export const SERIES_LABELS: Readonly<Record<string, string>> = {
   DC: 'Dispatch challan', SRT: 'Sales return', INV: 'Goods invoice', SINV: 'Service invoice', FOC: 'Free replacement invoice',
   RGP: 'Returnable gate pass', NGP: 'Non-returnable gate pass',
   OS: 'Opening stock', ISP: 'Issue for production', IR: 'Issue return', PR: 'Production return', AD: 'Stock journal',
+  RCT: 'Receipt', JV: 'Journal voucher',
 };
 
 /**

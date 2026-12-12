@@ -256,10 +256,15 @@ export interface EligibleOrder { id: string; docNo: string; productionStart: str
 
 export type InvoiceClearanceStatusCode = 'PENDING' | 'RELEASED' | 'OVERRIDDEN';
 export type PaymentStatusCode = 'PENDING' | 'RECEIVED' | 'CREDIT_OK';
+export type ClearancePaymentBasisCode = 'RECEIPTS' | 'MANUAL_MARKER' | 'CREDIT_TERMS' | 'NO_PAYMENT_STEP';
 export interface InvoiceClearanceRow {
   id: string; orderId: string; status: InvoiceClearanceStatusCode; rowVersion: number; requestedAt: string;
   productionCompletedAt: string | null; override: boolean; overrideReason: string | null; releasedBy: string | null; releasedAt: string | null;
   basis: 'ADVANCE' | 'CREDIT' | 'FREE_REPLACEMENT'; invoicedTotal: string; stop: { code: string; message: string } | null;
+  /** 4a: what the advance needs and what posted receipts cover; wouldPassBy is the basis a release now would record. */
+  payment?: { required: string; covered: string; coveredAt: string | null; wouldPassBy: ClearancePaymentBasisCode | null };
+  /** The basis the release recorded (null when overridden or released before 4a). */
+  paymentBasis?: ClearancePaymentBasisCode | null;
   order: {
     id: string; docNo: string; docDate: string; deliveryDate: string | null; status: Order['status']; orderType: string; creditDays: number; advancePct: string;
     grandTotal: string; confirmedAmount: string | null; clearedAt: string | null; paymentStatus: PaymentStatusCode; paymentStatusAt: string | null;
@@ -339,3 +344,81 @@ export interface InvoiceFromOrder {
   lines: { id: string; seq: number; itemId: string; item: { code: string; name: string }; uom: { code: string }; hsn: { code: string }; qty: string; listRate: string; discPct: string; rate: string; taxCategory: TaxCategoryCode; invoiced: number; pending: number }[];
 }
 export interface OverrideRow { id: string; rule: string; entity: string; entityId: string; docNo: string | null; approver: string | null; reason: string; at: string }
+
+// ---------------------------------------------------------------- accounts (Phase 4a)
+
+export type AccDocStatusCode = 'DR' | 'SB' | 'AU' | 'RJ' | 'CN';
+export interface AccRef { id: string; code: string; name: string }
+export interface BankDetails { instrumentNo: string | null; instrumentDate: string | null; bankName: string | null }
+export interface ReceiptRow {
+  id: string; docNo: string | null; docDate: string; status: AccDocStatusCode; rowVersion: number; mode: string | null;
+  party: AccRef; ledger: AccRef; order: { id: string; docNo: string } | null;
+  amount: string; allocatedAmount: string; advance: string;
+  /** Absent for a role that hides bank_details. */
+  bankDetails?: BankDetails;
+}
+export interface Posting { id: string; txnDate: string; ledgerId: string; ledgerCode: string; ledgerName: string; debit: string; credit: string; reversal: boolean; narration: string | null }
+export interface ReceiptAllocation {
+  id: string; openItemId: string; amount: string; status: 'PLANNED' | 'ACTIVE' | 'RELEASED';
+  openItem: { id: string; docNo: string | null; docDate: string; dueDate: string; amount: string; settledAmount: string; status: string; orderId: string | null };
+}
+export interface Receipt extends ReceiptRow {
+  partyId: string; ledgerId: string; orderId: string | null; voucherId: string | null; remarks: string | null; reason: string | null;
+  enteredByName: string | null; authByName: string | null; allocations: ReceiptAllocation[]; postings: Posting[];
+}
+export interface OpenBill { id: string; docNo: string | null; docDate: string; dueDate: string; amount: string; settledAmount: string; outstanding: string; orderId: string | null }
+export interface OpenItemsForParty { items: OpenBill[]; suggestion: { openItemId: string; amount: number }[]; advance: number; partyAdvance: string }
+
+export interface JournalRow {
+  id: string; docNo: string | null; docDate: string; status: AccDocStatusCode; rowVersion: number;
+  adjustReason: string; narration: string | null; refNo: string | null; totalDebit: string; totalCredit: string;
+}
+export interface JournalLine { id?: string; ledgerId: string; ledger: AccRef; debit: string; credit: string; remarks: string | null }
+export interface Journal extends JournalRow {
+  lines: JournalLine[]; postings: Posting[]; reason: string | null; enteredByName: string | null; authByName: string | null;
+}
+
+export interface AgeingBucketDef { key: string; label: string }
+export interface ReceivableRow {
+  partyId: string; partyCode: string; partyName: string; bills: number; oldestDue: string | null;
+  outstanding: number; overdue: number; buckets: Record<string, number>; advance: number; net: number;
+}
+export interface ReceivablesPage extends Page<ReceivableRow> {
+  summary: { asOf: string; buckets: AgeingBucketDef[]; totals: Record<string, number>; outstanding: number; overdue: number; advance: number; net: number };
+}
+export interface ReceivableBill {
+  id: string; docNo: string | null; docDate: string; dueDate: string; amount: number; settledAmount: number; outstanding: number; daysPastDue: number; bucketLabel: string;
+}
+
+export interface PartyBalanceRow {
+  partyId: string; partyCode: string; partyName: string; ledgerId: string | null; ledgerCode: string | null;
+  debit: number; credit: number; balance: number; balanceLabel: string; outstanding: number; advance: number;
+}
+export interface PartyBalancePage extends Page<PartyBalanceRow> {
+  summary: { debit: number; credit: number; balance: number; outstanding: number; advance: number };
+}
+
+export interface LedgerViewRow {
+  id: string; txnDate: string; voucherCode: string; voucherName: string; docType: string; docId: string; docNo: string | null;
+  partyName: string | null; narration: string | null; debit: number; credit: number; balance: number; balanceLabel: string; reversal: boolean;
+}
+export interface LedgerViewPage extends Page<LedgerViewRow> {
+  summary: {
+    ledger: AccRef & { group: string }; from: string; to: string;
+    /** Absent when the role hides opening_balance: then no opening row is shown. */
+    openingBalance?: number; openingLabel?: string;
+    totalDebit: number; totalCredit: number; closingBalance: number; closingLabel: string;
+  };
+}
+
+export const MAPPING_LEDGERS = [
+  ['salesLedgerId', 'salesLedger', 'Sales'], ['cgstLedgerId', 'cgstLedger', 'CGST output'], ['sgstLedgerId', 'sgstLedger', 'SGST output'],
+  ['igstLedgerId', 'igstLedger', 'IGST output'], ['roundOffLedgerId', 'roundOffLedger', 'Round off'], ['receivableLedgerId', 'receivableLedger', 'Receivable control (debtors)'],
+] as const;
+export type MappingLedgerKey = (typeof MAPPING_LEDGERS)[number][0];
+export type LedgerMapping = { [K in MappingLedgerKey]: string | null } & {
+  rowVersion: number; bankLedgerIds: string[]; cashLedgerIds: string[]; lockedUntil: string | null;
+  bankLedgers: AccRef[]; cashLedgers: AccRef[];
+  salesLedger?: AccRef | null; cgstLedger?: AccRef | null; sgstLedger?: AccRef | null; igstLedger?: AccRef | null; roundOffLedger?: AccRef | null; receivableLedger?: AccRef | null;
+};
+export interface PostPendingResult { posted: number; failed: { docNo: string | null; reason: string }[] }

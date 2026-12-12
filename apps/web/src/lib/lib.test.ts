@@ -57,7 +57,10 @@ describe('navigation', () => {
       '/purchase/shortage', '/purchase/indents', '/purchase/stock-levels', '/purchase/orders', '/purchase/orders/pending', '/purchase/orders/from-indents', '/purchase/po-lines',
     ]);
     expect(NAV.find((g) => g.label === 'Stores')!.items.map((i) => i.path)).toEqual(['/stores/stock-statement', '/stores/item-ledger', '/stores/stock-journal', '/stores/opening-stock', '/stores/gate-passes', '/stores/grn', '/stores/grn-pending', '/stores/requisitions']);
-    expect(NAV.find((g) => g.label === 'Accounts')!.items.map((i) => i.path)).toEqual(['/masters/ledgers', '/masters/currencies', '/masters/payment-terms']);
+    expect(NAV.find((g) => g.label === 'Accounts')!.items.map((i) => i.path)).toEqual([
+      '/accounts/receipts', '/accounts/journals', '/accounts/receivables', '/accounts/party-balance', '/accounts/ledger', '/accounts/ledger-mapping',
+      '/masters/ledgers', '/masters/currencies', '/masters/payment-terms',
+    ]);
     expect(NAV.find((g) => g.label === 'Production')!.items.map((i) => i.path)).toEqual(['/production/boms', '/production/order-boms', '/production/orders']);
   });
   it('shows Pending Approvals to an approver of parties, items or ledgers, and to nobody else', () => {
@@ -107,6 +110,21 @@ describe('Indian formatting', () => {
   it('shows dates as DD-MM-YYYY', () => {
     expect(formatDate(new Date(2026, 11, 8))).toBe('08-12-2026');
     expect(formatDate('not a date')).toBe('');
+  });
+});
+
+describe('accounts pages in the sidebar (Phase 4a)', () => {
+  it('each page behind its own view right; Ledger View and Ledger Mapping are told apart', () => {
+    expect(navItemFor('/accounts/receipts/new')?.label).toBe('Receipts');
+    expect(navItemFor('/accounts/journals/abc')?.label).toBe('Journals');
+    expect(navItemFor('/accounts/ledger')?.label).toBe('Ledger View');
+    expect(navItemFor('/accounts/ledger-mapping')?.label).toBe('Ledger Mapping');
+    const cashier = { permissions: ['acc.receipt.view', 'acc.receipt.create'], hiddenFields: [] };
+    expect(visibleNav(cashier).map((g) => [g.label, g.items.map((i) => i.path)])).toEqual([['Accounts', ['/accounts/receipts']]]);
+    expect(landingPath(cashier, '/accounts/receipts/abc')).toBe('/accounts/receipts/abc');
+    expect(landingPath(cashier, '/accounts/ledger-mapping')).toBe('/');
+    const reports = { permissions: ['acc.open_item.view'], hiddenFields: [] };
+    expect(visibleNav(reports).flatMap((g) => g.items.map((i) => i.path))).toEqual(['/accounts/receivables', '/accounts/party-balance']);
   });
 });
 

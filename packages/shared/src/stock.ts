@@ -48,6 +48,10 @@ export const STANDARD_VOUCHER_TYPES: readonly StandardVoucherType[] = [
   { code: 'SSI', name: 'Service invoice', seriesCode: 'SINV', docType: 'dis.invoice', stockEffect: '0' },
   { code: 'AD', name: 'Stock journal (adjustment)', seriesCode: 'AD', docType: 'sto.stock_journal', stockEffect: 'ADJ' },
   { code: 'RJC', name: 'Repair job card', seriesCode: 'RJC', docType: 'ser.repair_jobcard', stockEffect: '0' },
+  // Accounting voucher types (Phase 4a): no stock effect. A sales voucher is numbered by its invoice (no series).
+  { code: 'SV', name: 'Sales voucher', seriesCode: null, docType: 'dis.invoice', stockEffect: '0' },
+  { code: 'RCT', name: 'Receipt', seriesCode: 'RCT', docType: 'acc.receipt', stockEffect: '0' },
+  { code: 'JV', name: 'Journal', seriesCode: 'JV', docType: 'acc.journal', stockEffect: '0' },
 ];
 
 /** Voucher type codes the built documents post through. */

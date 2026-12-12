@@ -12,6 +12,7 @@ import {
 import { InvoiceClearanceListener, InvoiceClearanceService } from './invoice-clearance.service';
 import { OrdersService, QuotationHandoff } from './orders.service';
 import { StockService } from './stock.service';
+import { AccountsModule } from '../accounts/accounts.module';
 
 const EXPORT: ExportColumn[] = [
   { header: 'Number', field: 'docNo' }, { header: 'Date', field: 'docDate' }, { header: 'Party', field: 'party' }, { header: 'Customer PO', field: 'poNo' },
@@ -82,7 +83,7 @@ export class OrdersController {
 }
 
 @Module({
-  imports: [MastersModule, StoresModule],
+  imports: [MastersModule, StoresModule, AccountsModule],
   providers: [OrdersService, StockService, QuotationHandoff, SavedFiltersService, InvoiceClearanceService, InvoiceClearanceListener],
   controllers: [OrdersController],
   exports: [OrdersService, StockService, InvoiceClearanceService],
