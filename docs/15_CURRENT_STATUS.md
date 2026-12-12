@@ -1,6 +1,6 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-12 (Phase 3 slice 3e, QC inward and rejection, on branch `feat/phase3e-qc-rejection` with main merged in, waiting for review and merge; slice 4a and slices 3b, 3c and 3d are merged, PR #23, #20, #21 and #22). **Phase 1 is closed. Phase 2 is closed** (the "done when" holds; see Summary). Every Phase 2 slice (2a, 2b, 2c, 2d-1, 2d-2) is merged to main (PR #9 to #16). Manual test guide: `docs/MANUAL_TEST_GUIDE.md`; demos: `docs/DEMO_PHASE1.md`, `docs/DEMO_PHASE2.md` (`npm run seed:demo`).
+Last updated 2026-12-12 (Phase 4 slice 4b, bills, payments, notes and opening balances, on branch `feat/phase4b-bills-payments`, waiting for review and merge; slices 4a, 3e, 3f-1 and 3f-2 are merged, PR #23 to #26). **Phase 1 is closed. Phase 2 is closed** (the "done when" holds; see Summary). Every Phase 2 slice (2a, 2b, 2c, 2d-1, 2d-2) is merged to main (PR #9 to #16). Manual test guide: `docs/MANUAL_TEST_GUIDE.md`; demos: `docs/DEMO_PHASE1.md`, `docs/DEMO_PHASE2.md` (`npm run seed:demo`).
 
 ## Summary
 
@@ -10,7 +10,7 @@ Last updated 2026-12-12 (Phase 3 slice 3e, QC inward and rejection, on branch `f
 | 1 | **Closed 2026-12-10.** Every Phase 1 "done when" in `14_BUILD_PLAN.md` holds: masters are created, approved (maker-checker) and imported; permissions hide screens and the server refuses the rest. Phase-end checks pass: unit and API tests, the Playwright path, the Swagger export `docs/openapi.json`, the demo guide `docs/DEMO_PHASE1.md`. Carried on: Sales' own-party scope (Phase 2), godown storage locations (Phase 3) |
 | 2 | **Closed 2026-12-11** (branch `feat/phase2-closeout`). The "done when" in `14_BUILD_PLAN.md` holds: one order runs from quotation to invoice end to end, checked step by step against the code and run in the browser by `e2e/phase1.spec.ts` (one order: quotation, acceptance, draft order, booking, approval, gate 1, planning, BOM, production order, gate 2, challan with serials, invoice, IRN through the test GSP, order Executed; then Ctrl+K and Search find its documents). Phase-end checks: unit and API tests, the Playwright path, `docs/openapi.json` (193 paths), `docs/DEMO_PHASE2.md`. Not in the "done when", carried on: a real GSP adapter (next), stock (Phase 3), receipts and the open item (Phase 4). History: slice 2a built and tested: Quotation and Proforma (numbering, GST rate by date, totals, maker-checker approval, statuses with reasons, revisions, quotation.accepted), Sales own-party scope, My work (first version). Slice 2b built and tested: Order Entry, Order Clearance (gate 1), Order Stock Block (partly: stock reads zero until Phase 3), split, revisions, {B} in default patterns. Slice 2c built and tested: order edit path (hold, edit, approve again), part codes, master BOM, order BOM, planning dates, production order. Slice 2d-1 built and tested: payment status, Invoice Clearance (gate 2) with override log, Invoice Entry, their pages, and the addendum (Support books orders, proforma from an order, tax category). Slice 2d-2 built and tested: Dispatch Challan, dispatch serial register, e-invoice and e-way bill jobs through a GSP adapter (FAKE test provider), GSP credentials encrypted in Settings. Close-out: global search and Ctrl+K document search; every Phase 2 event checked |
 | 3 | **Built, close-out written (branch `feat/phase3f2-reports-closeout`, 2026-12-12); closes when its CI run is green and the PR is merged.** The "done when" runs as one e2e (`apps/api/test/phase3-closeout.e2e-spec.ts`): minimum stock level to indent (from the Min/Max report), PO, GRN on QC hold, QC accept and reject, returnable gate pass and its return GRN, job card, requisition, issue, production return with scrap, Issue Return All, and checks that the stock ledger, Stock Statement, Stock Valuation, Stock in WIP, Item Consumption and the job card cost agree. Slices: 3a stock foundation, 3a-2 godown and journal, 3b shortage and indent, 3c purchase order, 3d gate pass and GRN, 3e QC and rejection, 3f-1 issue and job card (PR #25), 3f-2 reports, Daily Inspection and close-out |
-| 4 | In progress. Slice 4a built (branch `feat/phase4a-receipts-openitems`): voucher engine with append-only balanced ledger, ledger mapping, party ledgers, open items from issued invoices, receipts with allocation and advances, journals, receivables, party balance, ledger view; Invoice Clearance reads posted receipts |
+| 4 | In progress. Slice 4a merged (PR #23): voucher engine, ledger mapping, party ledgers, open items, receipts, journals, receivables, party balance, ledger view. Slice 4b built (branch `feat/phase4b-bills-payments`): opening balances, vendor bills with three-way match, vendor payments, debit and credit notes, TDS, payables reports, credit-client clearance |
 | 5 to 6 | Not started |
 
 ## What is built
@@ -46,6 +46,34 @@ Last updated 2026-12-12 (Phase 3 slice 3e, QC inward and rejection, on branch `f
 **Local dev database** (invented data, not in the repo or the seed; safe to delete). Each tenant has one branch, HO, and every user works there (migration branch_and_fy). Tenants DEMO, TESTB and UI<hex> (browser checks); in DEMO, role Clerk, users clerk1 / clerk<digits>, parties SMOKE1 / SMK<digits>, items SMOKE-I1 / IMP<digits>A.
 
 **Repository.** `origin` is github.com/SanjayP2210/I2I-System, branch `main`. `.env` is ignored and untracked; the only env file tracked is `.env.example`, which holds no secrets.
+
+## Done: Phase 4 slice 4b, bills, payments, notes and opening balances (branch `feat/phase4b-bills-payments`, 2026-12-12)
+
+### Done
+- Migration `20261227090000_phase4b_bills_payments`: acc_tds_section, acc_vendor_bill (+ lines), acc_payment, acc_note (+ lines; debit and credit notes in one table), acc_opening_balance (+ lines; lock trigger); acc_open_item.side (R, P); acc_allocation.payment_id and note_id (exactly one source: check); mst_party.credit_limit and tds_section_id; ledger mapping for purchase, input GST, creditors, TDS payable, opening suspense with those standard ledgers for every company; voucher types PB, PMT, DN, CRN, OPB; checks (statuses, match, totals, maker-checker), partial unique indexes (vendor invoice per vendor and year; one live opening entry per branch and year); grants (Admin every new key; Accounts its working actions; Owner the payables reports).
+- API (docs/04 "AccountsModule (built in Phase 4b)"): TDS sections; vendor bills with the three-way match, duplicate check, HSN and tax category rules through the shared line-tax rule, TDS, posting, payable open item, billed quantity on the GRN line, Admin override in sys_override_log; vendor payments with allocation, advances, TDS and cancel reversal; debit and credit notes with tax, posting and open-item adjustment, drafts from QC rejection memos; opening balances posted on the year's first day against the suspense ledger; payables reports (Vendor Outstanding, Payables Ageing, Vendor Ledger, Bill-wise Settlement, TDS report) with exports; credit-client hard stop at Invoice Clearance from overdue open items and the credit limit; vendor ledgers on approval; My work lists vendor bills, payments, notes and opening balances.
+- Web: Vendor Bills, Vendor Payments, Notes, Opening Balances, TDS Sections, the five payables reports; Ledger Mapping, Settings, Party Master and Invoice Clearance extended; nav and routes.
+- Tests: unit `apps/api/src/accounts/payables.spec.ts` (three-way match, tolerance, TDS, totals, postings, allocation, note effects, opening, credit stop, keys); e2e `apps/api/test/payables.e2e-spec.ts` (18: TDS approval and overlap, match and hard stop, override, tolerance, duplicate bill, maker-checker, posting with TDS, allocation, stale rowVersion, cancel reversal, payment TDS and later allocation, debit note and its cancel, opening balance lock, credit stop and override, branch scope, tenant isolation, permissions); web unit tests for the new form helpers.
+- Fixed on main's code: the 3f-1 migration re-added `sto_issue_line_qty_check` that 3b had made, so `prisma migrate deploy` failed on any fresh database (every CI e2e run since 3f-1); two 3f-1 foreign keys had no index (schema rule).
+- Docs 03, 04, 05, 07 and `docs/openapi.json` updated.
+
+### Choices made in this slice (say if any should change)
+- A credit client is decided by its open bills, not the CREDIT_OK marker: any overdue bill, or what it owes plus the order's uninvoiced value above its credit limit (Party Master; empty = no limit), is a hard stop; the Invoice Clearance override passes it. Overdue counts the client's bills in every branch.
+- A bill line always names a GRN line: no bill without a GRN (services and expenses go through a journal for now). A bill dated before its GRN is accepted.
+- The match override needs a user other than the bill's maker, and any edit after it drops it. The match is checked again at approval with that moment's figures.
+- TDS on a payment is on the gross amount entered (the bank pays the net). TDS amounts are to the paisa (no rupee rounding).
+- A note settles its source up to what the source still owes; the rest stays unadjusted on the note and counts as the vendor's advance in the payables reports. It is not allocated to other bills yet.
+- The opening balance number series is OPB (OB is a legacy order status). An approved opening entry cannot be cancelled; corrections go through a journal.
+- A party line on the opening entry uses the party's own ledger (the API replaces the ledger given).
+
+### Checks run locally
+- Shared and API type checks; API unit tests (443 pass); e2e `payables` (18 pass), `accounts` and `invoices` (45 of 46 pass: see below), `schema`, `roles-and-admins`, `admin-grants`, `route-guards`, `api-shapes`, `master-approval` pass. All migrations apply on a fresh database with no drift. Web type check and the web unit tests for the touched files.
+- Two 4a tests were adjusted: a credit client released before any bill is overdue (setup order), and an invoice cancel that a whole-order invoice no longer allows (its order is set back to part executed in the test).
+
+### Known issues and what remains
+- `accounts.e2e-spec` "a voucher whose rows do not balance is refused at commit" fails locally: the deferred balance trigger is in place, but the commit error does not reach the interactive Prisma transaction in the test. Not changed by this slice; it could not run in CI since 3f-1 (migrations failed). Needs a look: the trigger, or the test written with raw SQL in one transaction.
+- Not built: e-invoice for notes (E-Note), a vendor bill without a GRN (services, expenses), allocating a note's unadjusted balance to another bill, TDS challan and return (26Q) output, rupee rounding of TDS, the ageing escalation job, the Playwright step for 4b, a demo guide for Phase 4.
+- The Playwright path and the full e2e suite run in CI only.
 
 ## Done: Phase 3 slice 3f-2, stock reports, Daily Inspection and Phase 3 close-out (branch `feat/phase3f2-reports-closeout`, 2026-12-12)
 
@@ -168,8 +196,8 @@ API and web type checks; unit tests for the changed areas (API quality, roles, n
 - Docs 03, 04, 05, 07 and `docs/openapi.json` updated.
 
 ### Known gaps and next
-- Opening balances (mst_ledger.opening_balance) are not posted to the ledger: an Opening Balance Entry comes later; the Ledger View opening is the sum of postings before the from date in the branch.
-- Credit clients still pass Invoice Clearance by the CREDIT_OK marker; working credit terms out from overdue open items is open.
+- Opening balances: built in 4b (Opening Balances page). mst_ledger.opening_balance is still not posted; the Ledger View opening is the sum of postings before the from date in the branch.
+- Credit clients: built in 4b (overdue open items and the credit limit).
 - Receivables age by due date as on a date, but outstanding is today's (no as-of reconstruction of allocations).
 - Later slices: vendor bills and payments (payables, three-way match), credit and debit notes through open items, ageing escalation job, owner role view of receivables.
 
@@ -566,11 +594,14 @@ Totals (84 pages, Home `/` not counted; recounted in 4a with Vendor Price Master
 | F Dispatch | Dispatch Challan | /dispatch/challans | 2 | Built | 2d-2: one click from a released order and to the invoice; setting `challanRequiredBeforeInvoice` enforced |
 | F Dispatch | Pending IRN | /dispatch/einvoice/pending | 2 | Built | 2d-2: invoices whose IRN or its cancel is pending or failed |
 | F Dispatch | Invoice Report | /reports/invoices | 6 | Not started | |
-| G Accounts | Vendor Bill | /accounts/vendor-bills | 4 | Not started | |
-| G Accounts | Payment | /accounts/payments | 4 | Not started | |
+| G Accounts | Vendor Bill | /accounts/vendor-bills | 4 | Built | 4b: GRN lines of a PO or GRN, three-way match (QC accepted quantity, PO rate, tolerances), hard stop, Admin override with reason, duplicate vendor invoice check, HSN tax, TDS, posting and payable open item, export |
+| G Accounts | Vendor Payment | /accounts/vendor-payments | 4 | Built | 4b: open bills oldest first or chosen, part payment, advance and later allocation, TDS, cheque details, approval, cancel reverses, export |
+| G Accounts | Opening Balances | /accounts/opening-balances | 4 | Built | 4b: ledger balances and open bills per branch and year, suspense, approval, locked by trigger, export |
+| G Accounts | TDS Sections | /accounts/tds-sections | 4 | Built | 4b: dated rates, approval (maker-checker), end a rate, export |
 | G Accounts | Receipt | /accounts/receipts | 4 | Built | 4a: party, bank or cash, allocation oldest first or chosen, advances and later allocation, approval and RCT numbering, cancel reverses, export |
 | G Accounts | Journal | /accounts/journals | 4 | Built | 4a: balanced lines, reason, approval, JV numbering, cancel reverses, export |
-| G Accounts | Debit and Credit Notes | /accounts/notes | 4 | Not started | |
+| G Accounts | Debit and Credit Notes | /accounts/notes | 4 | Built | 4b: against a bill or an invoice, QC rejection memos, tax, posting, open-item adjustment, cancel, export. Not yet: e-invoice of a note (E-Note) |
+| G Accounts | Vendor Outstanding, Payables Ageing, Vendor Ledger, Bill-wise Settlement, TDS Report | /accounts/vendor-outstanding and others | 4 | Built | 4b: filters, totals, export |
 | G Accounts | Ledger View | /accounts/ledger | 4 | Built | 4a: rows with running balance, date and voucher filters, export, hidden opening balance honoured. Missing: master opening balances (Opening Balance Entry) |
 | G Accounts | Ledger Mapping | /accounts/ledger-mapping | 4 | Built | 4a: posting ledgers, bank and cash ledgers, books lock date, post pending invoices |
 | G Accounts | Party Balance | /accounts/party-balance | 4 | Built | 4a: customer ledger balance, open bills, advance; export |
@@ -605,7 +636,7 @@ Totals (84 pages, Home `/` not counted; recounted in 4a with Vendor Price Master
 | I Admin and masters | Staff Expenses | /expenses | 5 | Not started | |
 
 ## Next
-0. Review and merge `feat/phase4a-receipts-openitems` (main merged in; CI runs unit, e2e and the Playwright path with the new Phase 4a step; the accounts e2e suite and the Playwright step were not run locally). Then: Phase 3 QC inward and rejection memo; Phase 4 vendor bills (filling `billed_qty`) and payments, credit and debit notes through open items, Opening Balance Entry, credit-terms check from overdue open items. Before a second financial year starts: design year-end closing and opening-stock carry-forward (16_OPEN_QUESTIONS).
+0. Review and merge `feat/phase4b-bills-payments` (CI runs unit, e2e and the Playwright path; the full e2e suite and Playwright were not run locally). Then: look at the 4a balance-trigger test (Known issues in 4b); a Phase 4 Playwright step and demo; notes' e-invoice; bills without a GRN; year-end closing and carry-forward before a second financial year (16_OPEN_QUESTIONS).
 2. Owner: choose the GSP (01 #10 names none) and get sandbox credentials; then build its adapter behind `GspAdapter` and test it against the sandbox. Until then production cannot issue IRNs (FAKE is refused there).
 3. Phase 3 (stores): stock ledger, so Order Stock Block has real stock, stock leaves on the challan, production shows material availability, and the serial register links to production orders; shortage, indent, PO, gate pass, GRN, QC.
 4. Phase 2 items left open (not in its "done when"): print of quotation, proforma, order, challan and invoice; record timeline of the whole chain; My work escalation and home summary; web unit tests for the sales, orders and production pages; BOM import, sub-BOMs, production order types Sub Production and Production Stock; returnable challan return flow; a separate e-way bill for a challan.
