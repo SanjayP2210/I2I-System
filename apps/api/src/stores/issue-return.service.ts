@@ -282,6 +282,9 @@ export class IssueReturnService {
       const jc = await this.jobCards.liveCard(tx, u, ctx.branchId, dto.jobCardId);
       const wip: Record<string, number> = {};
       for (const r of await this.wip.rows(u, ctx, { jobCardId: jc.id }, tx)) if (r.source === 'JOB_CARD' && r.wip > 0) wip[r.itemId] = round((wip[r.itemId] ?? 0) + r.wip, 4);
+      // Issue returns not posted yet (draft, submitted, rejected) already hold part of it.
+      const open = await tx.issueReturnLine.groupBy({ by: ['itemId'], where: { purpose: 'MATERIAL', doc: { jobCardId: jc.id, kind: 'IR', status: { in: ['DR', 'SB', 'RJ'] } } }, _sum: { qty: true } });
+      for (const o of open) if (wip[o.itemId] !== undefined) wip[o.itemId] = round(wip[o.itemId] - num(o._sum.qty), 4);
       const issues = await tx.issue.findMany({ where: { tenantId: u.tenantId, branchId: ctx.branchId, jobCardId: jc.id, status: 'AU' }, orderBy: [{ docDate: 'desc' }, { createdAt: 'desc' }], select: { id: true } });
       const lines: { issueId: string; issueLineId: string; itemId: string; left: number }[] = [];
       for (const i of issues) for (const r of (await this.issueReturnable(tx, i.id)).values()) lines.push({ issueId: i.id, issueLineId: r.line.id, itemId: r.line.itemId, left: r.left });
