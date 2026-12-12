@@ -29,6 +29,8 @@ export interface TenantSettings {
   invoiceRoundOff: boolean;
   /** GRN over-receipt tolerance: % above a PO line's quantity a GRN may receive in all (0 = none; Phase 3d). */
   grnOverReceiptPct: number;
+  /** Months of warranty of a machine whose item names none, counted from the invoice date (Phase 5a; 0 = none). */
+  defaultWarrantyMonths: number;
 }
 
 export const DEFAULT_SETTINGS: TenantSettings = {
@@ -45,4 +47,5 @@ export const DEFAULT_SETTINGS: TenantSettings = {
   loginLockMinutes: 15,
   invoiceRoundOff: true,
   grnOverReceiptPct: 0,
+  defaultWarrantyMonths: 12,
 };

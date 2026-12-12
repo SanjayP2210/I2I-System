@@ -40,6 +40,8 @@ class SettingsDto {
   @IsOptional() @IsBoolean() invoiceRoundOff?: boolean;
   /** GRN over-receipt tolerance, % of a PO line (0 to 100; 0 = no over-receipt). */
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(100) grnOverReceiptPct?: number;
+  /** Months of warranty of a machine whose item names none, from the invoice date (0 to 240; 0 = none). */
+  @IsOptional() @IsInt() @Min(0) @Max(240) defaultWarrantyMonths?: number;
   /** The rowVersion the client loaded; a mismatch means someone else saved first (409). */
   @IsInt() rowVersion: number;
 }

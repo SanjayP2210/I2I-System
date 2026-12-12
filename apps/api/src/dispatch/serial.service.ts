@@ -1,6 +1,6 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { parseSerials, serialCountRefusal } from '@erp/shared';
+import { DEFAULT_SETTINGS, parseSerials, serialCountRefusal, TenantSettings, warrantyEnd, warrantyMonthsFor } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, WorkContext } from '../common/auth';
@@ -130,8 +130,31 @@ export class SerialService {
       await tx.dispatchSerial.updateMany({ where: { challanLine: { docId }, status: 'LIVE' }, data: { status: 'RELEASED', releasedReason: reason, updatedBy: u.userId } });
       return;
     }
-    await tx.dispatchSerial.updateMany({ where: { invoiceLine: { docId }, challanLineId: { not: null }, status: 'LIVE' }, data: { invoiceLineId: null, updatedBy: u.userId } });
-    await tx.dispatchSerial.updateMany({ where: { invoiceLine: { docId }, challanLineId: null, status: 'LIVE' }, data: { status: 'RELEASED', releasedReason: reason, updatedBy: u.userId } });
+    // 5a: the warranty ran from the cancelled invoice, so it goes with it.
+    const noWarranty = { warrantyStart: null, warrantyEnd: null };
+    await tx.dispatchSerial.updateMany({ where: { invoiceLine: { docId }, challanLineId: { not: null }, status: 'LIVE' }, data: { invoiceLineId: null, ...noWarranty, updatedBy: u.userId } });
+    await tx.dispatchSerial.updateMany({ where: { invoiceLine: { docId }, challanLineId: null, status: 'LIVE' }, data: { status: 'RELEASED', releasedReason: reason, ...noWarranty, updatedBy: u.userId } });
+  }
+
+  /**
+   * Warranty (5a): every LIVE serial of an issued invoice without a warranty yet runs from the invoice date for its
+   * item's warrantyMonths, else the company's defaultWarrantyMonths (warrantyEnd in packages/shared). Called by
+   * ServiceModule on invoice.issued and when serials are added to an issued invoice. Returns how many were stamped.
+   */
+  async stampWarranty(tx: Tx, tenantId: string, invoiceId: string): Promise<number> {
+    const inv = await tx.invoice.findFirst({ where: { id: invoiceId, tenantId, status: 'AU' }, select: { docDate: true } });
+    if (!inv) return 0;
+    const rows = await tx.dispatchSerial.findMany({
+      where: { tenantId, invoiceLine: { docId: invoiceId }, status: 'LIVE', warrantyStart: null }, select: { id: true, item: { select: { warrantyMonths: true } } },
+    });
+    if (!rows.length) return 0;
+    const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { settings: true } });
+    const defaultMonths = ({ ...DEFAULT_SETTINGS, ...(t.settings as object) } as TenantSettings).defaultWarrantyMonths;
+    for (const r of rows) {
+      const end = warrantyEnd(inv.docDate, warrantyMonthsFor(r.item.warrantyMonths, defaultMonths));
+      await tx.dispatchSerial.update({ where: { id: r.id }, data: { warrantyStart: inv.docDate, warrantyEnd: end ? new Date(end) : null } });
+    }
+    return rows.length;
   }
 
   /** The register (/dispatch/serials): serials of the branch and year, searchable by serial, item, party or document number. */

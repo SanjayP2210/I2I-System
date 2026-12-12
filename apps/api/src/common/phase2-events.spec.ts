@@ -19,8 +19,8 @@ const EXPECTED: Record<string, string[]> = {
   'order.confirmed': ['IndentService.onOrderConfirmed', 'InvoiceClearanceListener.onConfirmed'],
   'production.completed': ['InvoiceClearanceListener.onProductionCompleted'],
   'invoice.cleared': [], // DispatchModule: Invoice Entry reads the release directly (04)
-  // 4a: AccountsModule posts the sales voucher and the open item (ServiceModule warranty comes in Phase 5); e-invoice is queued in the approval transaction.
-  'invoice.issued': ['OpenItemService.onInvoiceIssued'],
+  // 4a: AccountsModule posts the sales voucher and the open item; 5a: ServiceModule starts the warranty of its serials. E-invoice is queued in the approval transaction.
+  'invoice.issued': ['OpenItemService.onInvoiceIssued', 'WarrantyService.onInvoiceIssued'],
   // 4a: OrdersModule works out what receipts cover for the orders touched (Invoice Clearance).
   'receipt.allocated': ['InvoiceClearanceListener.onReceiptAllocated'],
   // Phase 3b events.
