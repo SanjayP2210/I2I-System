@@ -144,6 +144,14 @@ export const MODULES: readonly CatalogModule[] = [
     res('tds_return', 'TDS Return', REPORT),
     // 4c-1: the IRN of a posted credit note through the GSP (status, jobs, retry a failed job).
     res('note_einvoice', 'Credit Note E-invoice', ['view', 'create']),
+    // 4c-2: books of account, read from the ledger rows (the Ledger report stays acc.ledger_entry); the books check is view only.
+    res('trial_balance', 'Trial Balance', REPORT),
+    res('day_book', 'Day Book', REPORT),
+    res('cash_bank_book', 'Cash and Bank Book', REPORT),
+    res('profit_loss', 'Profit and Loss', REPORT),
+    res('balance_sheet', 'Balance Sheet', REPORT),
+    res('gst_summary', 'GST Summary', REPORT),
+    res('books_check', 'Books Check', ['view']),
   ] },
   { key: 'ser', label: 'After-sales', resources: [
     res('service_request', 'Service Request', DOCUMENT),

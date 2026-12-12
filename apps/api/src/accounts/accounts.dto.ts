@@ -126,4 +126,6 @@ export class LedgerViewQuery extends ListQuery {
   @IsOptional() @IsDateString() from?: string;
   @IsOptional() @IsDateString() to?: string;
   @IsOptional() @IsUUID() voucherTypeId?: string;
+  /** Every branch the user works in (default: the working branch only). */
+  @IsOptional() @IsIn(['true', 'false']) allBranches?: string;
 }
