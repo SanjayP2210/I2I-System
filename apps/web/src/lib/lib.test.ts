@@ -51,7 +51,8 @@ describe('navigation', () => {
     const order = NAV.map((g) => CLUSTERS.indexOf(g.label));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(NAV.map((g) => g.label)).toEqual(['Sales', 'Orders', 'Purchase', 'Stores', 'Production', 'Dispatch', 'Accounts', 'Masters', 'System']);
+    expect(NAV.map((g) => g.label)).toEqual(['Sales', 'Orders', 'Purchase', 'Stores', 'Quality', 'Production', 'Dispatch', 'Accounts', 'Masters', 'System']);
+    expect(NAV.find((g) => g.label === 'Quality')!.items.map((i) => i.path)).toEqual(['/quality/inward', '/quality/pending', '/quality/rejection-memos', '/quality/supplier-rejections', '/quality/rejection-reasons']);
     expect(NAV.find((g) => g.label === 'Purchase')!.items.map((i) => i.path)).toEqual([
       '/purchase/shortage', '/purchase/indents', '/purchase/stock-levels', '/purchase/orders', '/purchase/orders/pending', '/purchase/orders/from-indents', '/purchase/po-lines',
     ]);
