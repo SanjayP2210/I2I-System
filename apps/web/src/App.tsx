@@ -111,6 +111,30 @@ const Receivables = lazy(() => import('@/pages/accounts/Receivables'));
 const PartyBalance = lazy(() => import('@/pages/accounts/PartyBalance'));
 const LedgerView = lazy(() => import('@/pages/accounts/LedgerView'));
 const LedgerMapping = lazy(() => import('@/pages/accounts/LedgerMapping'));
+const VendorBillList = lazy(() => import('@/pages/accounts/VendorBillList'));
+const VendorBillPage = lazy(() => import('@/pages/accounts/VendorBillPage'));
+const PaymentList = lazy(() => import('@/pages/accounts/PaymentList'));
+const PaymentPage = lazy(() => import('@/pages/accounts/PaymentPage'));
+const NoteList = lazy(() => import('@/pages/accounts/NoteList'));
+const NotePage = lazy(() => import('@/pages/accounts/NotePage'));
+const OpeningList = lazy(() => import('@/pages/accounts/OpeningList'));
+const OpeningPage = lazy(() => import('@/pages/accounts/OpeningPage'));
+const TdsSectionList = lazy(() => import('@/pages/accounts/TdsSectionList'));
+const TdsSectionPage = lazy(() => import('@/pages/accounts/TdsSectionPage'));
+const Payables = lazy(() => import('@/pages/accounts/Payables'));
+const VendorLedger = lazy(() => import('@/pages/accounts/VendorLedger'));
+const BillSettlement = lazy(() => import('@/pages/accounts/BillSettlement'));
+const TdsReport = lazy(() => import('@/pages/accounts/TdsReport'));
+const TdsChallanList = lazy(() => import('@/pages/accounts/TdsChallanList'));
+const TdsChallanPage = lazy(() => import('@/pages/accounts/TdsChallanPage'));
+const TdsReturn = lazy(() => import('@/pages/accounts/TdsReturn'));
+const TrialBalance = lazy(() => import('@/pages/accounts/TrialBalance'));
+const DayBook = lazy(() => import('@/pages/accounts/DayBook'));
+const CashBankBook = lazy(() => import('@/pages/accounts/CashBankBook'));
+const ProfitLoss = lazy(() => import('@/pages/accounts/ProfitLoss'));
+const BalanceSheet = lazy(() => import('@/pages/accounts/BalanceSheet'));
+const GstSummary = lazy(() => import('@/pages/accounts/GstSummary'));
+const BooksCheck = lazy(() => import('@/pages/accounts/BooksCheck'));
 const PoList = lazy(() => import('@/pages/purchase/PoList'));
 const PoPage = lazy(() => import('@/pages/purchase/PoPage'));
 const PendingIndents = lazy(() => import('@/pages/purchase/PendingIndents'));
@@ -227,6 +251,31 @@ export default function App() {
         <Route path="accounts/party-balance" element={guard('acc.open_item.view', <PartyBalance />)} />
         <Route path="accounts/ledger" element={guard('acc.ledger_entry.view', <LedgerView />)} />
         <Route path="accounts/ledger-mapping" element={guard('acc.ledger_mapping.view', <LedgerMapping />)} />
+        <Route path="accounts/vendor-bills" element={guard('acc.vendor_bill.view', <VendorBillList />)} />
+        <Route path="accounts/vendor-bills/:id" element={guard('acc.vendor_bill.view', <VendorBillPage />)} />
+        <Route path="accounts/vendor-payments" element={guard('acc.payment.view', <PaymentList />)} />
+        <Route path="accounts/vendor-payments/:id" element={guard('acc.payment.view', <PaymentPage />)} />
+        <Route path="accounts/notes" element={guard('acc.note.view', <NoteList />)} />
+        <Route path="accounts/notes/:id" element={guard('acc.note.view', <NotePage />)} />
+        <Route path="accounts/opening-balances" element={guard('acc.opening_balance.view', <OpeningList />)} />
+        <Route path="accounts/opening-balances/:id" element={guard('acc.opening_balance.view', <OpeningPage />)} />
+        <Route path="accounts/tds-sections" element={guard('acc.tds_section.view', <TdsSectionList />)} />
+        <Route path="accounts/tds-sections/:id" element={guard('acc.tds_section.view', <TdsSectionPage />)} />
+        <Route path="accounts/vendor-outstanding" element={guard('acc.payable.view', <Payables />)} />
+        <Route path="accounts/payables-ageing" element={guard('acc.payable.view', <Payables ageing />)} />
+        <Route path="accounts/vendor-ledger" element={guard('acc.payable.view', <VendorLedger />)} />
+        <Route path="accounts/bill-settlement" element={guard('acc.payable.view', <BillSettlement />)} />
+        <Route path="accounts/tds-report" element={guard('acc.payable.view', <TdsReport />)} />
+        <Route path="accounts/tds-challans" element={guard('acc.tds_challan.view', <TdsChallanList />)} />
+        <Route path="accounts/tds-challans/:id" element={guard('acc.tds_challan.view', <TdsChallanPage />)} />
+        <Route path="accounts/tds-return" element={guard('acc.tds_return.view', <TdsReturn />)} />
+        <Route path="accounts/trial-balance" element={guard('acc.trial_balance.view', <TrialBalance />)} />
+        <Route path="accounts/day-book" element={guard('acc.day_book.view', <DayBook />)} />
+        <Route path="accounts/cash-bank-book" element={guard('acc.cash_bank_book.view', <CashBankBook />)} />
+        <Route path="accounts/profit-loss" element={guard('acc.profit_loss.view', <ProfitLoss />)} />
+        <Route path="accounts/balance-sheet" element={guard('acc.balance_sheet.view', <BalanceSheet />)} />
+        <Route path="accounts/gst-summary" element={guard('acc.gst_summary.view', <GstSummary />)} />
+        <Route path="accounts/books-check" element={guard('acc.books_check.view', <BooksCheck />)} />
         <Route path="purchase/orders" element={guard('pur.po.view', <PoList />)} />
         <Route path="purchase/orders/pending" element={<Navigate to="/purchase/orders?status=SB" replace />} />
         <Route path="purchase/orders/from-indents" element={guard('pur.po.create', <PendingIndents />)} />

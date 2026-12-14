@@ -17,9 +17,20 @@ export const ACC_ACT_LABEL: Record<AccAct, string> = { submit: 'Submit for appro
 export const ACC_REASON_ACTS: readonly AccAct[] = ['reject', 'cancel'];
 const ACT_RIGHT: Record<AccAct, string> = { submit: 'edit', approve: 'approve', reject: 'approve', cancel: 'cancel' };
 
-/** The actions the status allows and the user holds, for a receipt (acc.receipt) or a journal (acc.journal). */
-export const accActions = (user: PermissionHolder | null | undefined, resource: 'acc.receipt' | 'acc.journal', label: string, status: AccDocStatus) =>
-  (Object.keys(ACC_ACT_LABEL) as AccAct[]).filter((a) => !accDocActionRefusal(label, status, a) && can(user, `${resource}.${ACT_RIGHT[a]}`));
+/** The accounts documents that share the draft, submit, approve flow (4a receipts and journals; 4b bills, payments, notes, opening balances). */
+export type AccResource = 'acc.receipt' | 'acc.journal' | 'acc.vendor_bill' | 'acc.payment' | 'acc.note' | 'acc.opening_balance';
+/** Per document exceptions: the right an action needs, and actions it never has (an approved opening entry is locked: no cancel). */
+export interface AccActRules { rights?: Partial<Record<AccAct, string>>; never?: (status: AccDocStatus) => readonly AccAct[] }
+export const ACC_ACT_RULES: Partial<Record<AccResource, AccActRules>> = {
+  'acc.opening_balance': { rights: { cancel: 'edit' }, never: (status) => (status === 'AU' ? ['cancel'] : []) },
+};
+
+/** The actions the status allows and the user holds, for a receipt (acc.receipt), a journal (acc.journal) or a 4b document. */
+export const accActions = (user: PermissionHolder | null | undefined, resource: AccResource, label: string, status: AccDocStatus) => {
+  const rules = ACC_ACT_RULES[resource];
+  const never = rules?.never?.(status) ?? [];
+  return (Object.keys(ACC_ACT_LABEL) as AccAct[]).filter((a) => !never.includes(a) && !accDocActionRefusal(label, status, a) && can(user, `${resource}.${rules?.rights?.[a] ?? ACT_RIGHT[a]}`));
+};
 
 // ---------------------------------------------------------------- receipts
 

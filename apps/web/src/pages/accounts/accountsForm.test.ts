@@ -107,10 +107,12 @@ describe('ledger mapping', () => {
   it('sends blanks as null and the bank and cash lists without blanks or repeats', () => {
     const f = {
       salesLedgerId: 's', cgstLedgerId: '', sgstLedgerId: '', igstLedgerId: 'i', roundOffLedgerId: '', receivableLedgerId: 'r',
+      purchaseLedgerId: 'p', cgstInLedgerId: '', sgstInLedgerId: '', igstInLedgerId: '', payableLedgerId: 'c', tdsPayableLedgerId: 't', openingSuspenseLedgerId: '',
       bankLedgerIds: ['b1', '', 'b1', 'b2'], cashLedgerIds: [''], lockedUntil: '',
     };
     expect(mappingBody(f, 4)).toEqual({
       rowVersion: 4, salesLedgerId: 's', cgstLedgerId: null, sgstLedgerId: null, igstLedgerId: 'i', roundOffLedgerId: null, receivableLedgerId: 'r',
+      purchaseLedgerId: 'p', cgstInLedgerId: null, sgstInLedgerId: null, igstInLedgerId: null, payableLedgerId: 'c', tdsPayableLedgerId: 't', openingSuspenseLedgerId: null,
       bankLedgerIds: ['b1', 'b2'], cashLedgerIds: [], lockedUntil: null,
     });
   });

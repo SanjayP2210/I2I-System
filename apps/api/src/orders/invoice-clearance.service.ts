@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundEx
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import {
-  advanceRequired, clearancePaymentBasis, INVOICE_CLEARANCE_DOC, InvoiceClearanceInput, invoiceClearanceRefusal, isCreditClient, isFreeReplacementOrder, ORDER_DOC, OrderStatus, PaymentStatus,
+  advanceRequired, clearancePaymentBasis, CreditPosition, INVOICE_CLEARANCE_DOC, InvoiceClearanceInput, invoiceClearanceRefusal, isCreditClient, isFreeReplacementOrder, ORDER_DOC, OrderStatus, PaymentStatus,
   RECEIPT_ALLOCATED,
 } from '@erp/shared';
 import { OpenItemService, ReceiptAllocatedEvent } from '../accounts/open-items.service';
@@ -29,8 +29,9 @@ type OrderPay = {
   status: string; orderType: string; clearedAt: Date | null; creditDays: number; paymentStatus: string;
   advanceAmount: Prisma.Decimal; advancePct: Prisma.Decimal; confirmedAmount: Prisma.Decimal; grandTotal: Prisma.Decimal; receiptsCovered: Prisma.Decimal;
 };
-/** The gate's input for an order (4a: an advance client's required amount and what receipts cover). */
-const gateInput = (o: OrderPay, covered = num(o.receiptsCovered)): InvoiceClearanceInput => ({
+/** The gate's input for an order (4a: an advance client's required amount and what receipts cover; 4b: a credit client's position). */
+const gateInput = (o: OrderPay, covered = num(o.receiptsCovered), credit?: CreditPosition): InvoiceClearanceInput => ({
+  ...(credit ? { credit } : {}),
   orderStatus: o.status as OrderStatus, orderType: o.orderType, orderCleared: !!o.clearedAt, creditDays: o.creditDays, paymentStatus: o.paymentStatus as PaymentStatus,
   advanceRequired: advanceRequired({ advanceAmount: num(o.advanceAmount), advancePct: num(o.advancePct), confirmedAmount: num(o.confirmedAmount), grandTotal: num(o.grandTotal) }),
   advanceCovered: covered,
@@ -53,18 +54,18 @@ export class InvoiceClearanceService {
     order: {
       select: {
         id: true, docNo: true, docDate: true, deliveryDate: true, status: true, orderType: true, dispatchRemarks: true, creditDays: true, advancePct: true,
-        advanceAmount: true, receiptsCovered: true, receiptsCoveredAt: true, grandTotal: true, confirmedAmount: true, clearedAt: true, paymentStatus: true, paymentStatusAt: true, paymentStatusRemarks: true, enteredBy: true, rowVersion: true,
-        party: { select: { id: true, code: true, name: true } }, orderBy: { select: { fullName: true } },
+        advanceAmount: true, receiptsCovered: true, invoiceToId: true, receiptsCoveredAt: true, grandTotal: true, confirmedAmount: true, clearedAt: true, paymentStatus: true, paymentStatusAt: true, paymentStatusRemarks: true, enteredBy: true, rowVersion: true,
+        party: { select: { id: true, code: true, name: true, creditLimit: true } }, orderBy: { select: { fullName: true } },
         invoices: { where: { status: 'AU' }, select: { invoiceTotal: true } },
       },
     },
   } as const;
 
   /** A worklist row: the order, its payment basis, what invoiced so far, and why it cannot be released yet (or null). */
-  private row(r: Prisma.InvoiceClearanceGetPayload<{ include: InvoiceClearanceService['include'] }>) {
+  private row(r: Prisma.InvoiceClearanceGetPayload<{ include: InvoiceClearanceService['include'] }>, credit?: CreditPosition) {
     const { invoices, ...order } = r.order;
     const invoiced = invoices.reduce((s, i) => s.add(i.invoiceTotal), new Prisma.Decimal(0));
-    const g = gateInput(order);
+    const g = gateInput(order, undefined, credit);
     const stop = r.status === 'PENDING' ? invoiceClearanceRefusal(g) : null;
     return {
       ...r, order, invoicedTotal: invoiced.toFixed(2),
@@ -72,6 +73,30 @@ export class InvoiceClearanceService {
       stop,
       // 4a: receipts are the source for an advance client; the manual marker is the fallback.
       payment: { required: (g.advanceRequired ?? 0).toFixed(2), covered: (g.advanceCovered ?? 0).toFixed(2), coveredAt: order.receiptsCoveredAt, wouldPassBy: clearancePaymentBasis(g) },
+      // 4b: a credit client's overdue bills, what it owes, its limit and what this order adds.
+      credit: credit ?? null,
+    };
+  }
+
+  /**
+   * A credit client's position (4b): its open receivable bills in every branch (overdue: past their due date, which
+   * the payment term or credit days set), what it owes, its credit limit (Party Master) and the order's value not
+   * invoiced yet. Null for an advance client or a free replacement.
+   */
+  async creditPosition(db: Tx | PrismaService, tenantId: string, o: { orderType: string; creditDays: number; partyId?: string; invoiceToId: string | null; party: { id: string; creditLimit: Prisma.Decimal | null }; grandTotal: Prisma.Decimal; confirmedAmount: Prisma.Decimal; invoices: { invoiceTotal: Prisma.Decimal }[] }): Promise<CreditPosition | undefined> {
+    if (isFreeReplacementOrder(o.orderType) || !isCreditClient(o.creditDays)) return undefined;
+    const partyId = o.invoiceToId ?? o.party.id;
+    const items = await db.openItem.findMany({ where: { tenantId, partyId, side: 'R', status: 'OPEN' }, select: { amount: true, settledAmount: true, dueDate: true } });
+    const today = new Date().toISOString().slice(0, 10);
+    const owe = (i: { amount: Prisma.Decimal; settledAmount: Prisma.Decimal }) => num(i.amount) - num(i.settledAmount);
+    const overdue = items.filter((i) => i.dueDate.toISOString().slice(0, 10) < today);
+    const limitParty = partyId === o.party.id ? o.party : await db.party.findFirst({ where: { id: partyId, tenantId }, select: { creditLimit: true } });
+    const value = num(o.confirmedAmount) > 0 ? num(o.confirmedAmount) : num(o.grandTotal);
+    const invoiced = o.invoices.reduce((s, i) => s + num(i.invoiceTotal), 0);
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    return {
+      overdueBills: overdue.length, overdue: r2(overdue.reduce((s, i) => s + owe(i), 0)), outstanding: r2(items.reduce((s, i) => s + owe(i), 0)),
+      creditLimit: limitParty?.creditLimit === null || limitParty?.creditLimit === undefined ? null : num(limitParty.creditLimit), orderPending: r2(Math.max(0, value - invoiced)),
     };
   }
 
@@ -85,7 +110,9 @@ export class InvoiceClearanceService {
       this.prisma.invoiceClearance.findMany({ where, include: this.include, orderBy: { requestedAt: 'asc' }, take: p.take, skip: p.skip }),
       this.prisma.invoiceClearance.count({ where }),
     ]);
-    return listPage(items.map((r) => this.row(r)), total, p);
+    const rows = [];
+    for (const r of items) rows.push(this.row(r, r.status === 'PENDING' ? await this.creditPosition(this.prisma, u.tenantId, r.order) : undefined));
+    return listPage(rows, total, p);
   }
 
   /** The request of an order of the request's branch and year, in the user's scope; 404 otherwise. */
@@ -99,7 +126,7 @@ export class InvoiceClearanceService {
   async get(u: AuthUser, ctx: WorkContext, id: string) {
     const r = await this.load(this.prisma, u, ctx, id);
     const covered = await this.openItems.coverage(this.prisma, u.tenantId, r.orderId);
-    return this.row({ ...r, order: { ...r.order, receiptsCovered: new Prisma.Decimal(covered) } });
+    return this.row({ ...r, order: { ...r.order, receiptsCovered: new Prisma.Decimal(covered) } }, await this.creditPosition(this.prisma, u.tenantId, r.order));
   }
 
   /** Works out what receipts cover for an order and keeps it on the order (no new rowVersion: a derived figure). */
@@ -140,7 +167,8 @@ export class InvoiceClearanceService {
       const o = before.order;
       // 4a: what posted receipts cover now (kept on the order too).
       const { covered } = await this.refreshCover(tx, u.tenantId, o.id);
-      const g = gateInput(o, covered);
+      // 4b: a credit client is stopped by overdue bills or its credit limit (only the override passes).
+      const g = gateInput(o, covered, await this.creditPosition(tx, u.tenantId, o));
       const why = invoiceClearanceRefusal(g, { override });
       if (why) {
         await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'RELEASE_REFUSED', entity: INVOICE_CLEARANCE_DOC.docType, entityId: id, reason: why.message });

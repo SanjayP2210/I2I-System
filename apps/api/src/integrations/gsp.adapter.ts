@@ -12,11 +12,14 @@ export interface GspCredentials { username: string; password: string; clientId: 
 export interface EinvoicePayload {
   Version: '1.1';
   TranDtls: { TaxSch: 'GST'; SupTyp: 'B2B' };
-  DocDtls: { Typ: 'INV'; No: string; Dt: string };
+  /** INV: a sales invoice; CRN: a credit note (4c-1), with the invoice it reduces in RefDtls. */
+  DocDtls: { Typ: 'INV' | 'CRN'; No: string; Dt: string };
   SellerDtls: { Gstin: string };
   BuyerDtls: { Gstin: string; LglNm: string; Pos: string };
   ItemList: { SlNo: string; HsnCd: string; Qty: number; UnitPrice: number; AssAmt: number; GstRt: number; IgstAmt: number; CgstAmt: number; SgstAmt: number; TotItemVal: number }[];
   ValDtls: { AssVal: number; CgstVal: number; SgstVal: number; IgstVal: number; RndOffAmt: number; TotInvVal: number };
+  /** A credit note's preceding invoice (number and date). */
+  RefDtls?: { PrecDocDtls: { InvNo: string; InvDt: string }[] };
   /** Present when the invoice carries transport details: the e-way bill is generated with the IRN. */
   EwbDtls?: { TransName?: string; TransId?: string; TransMode?: string; VehNo?: string; TransDocNo?: string; TransDocDt?: string };
 }

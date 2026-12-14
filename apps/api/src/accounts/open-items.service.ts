@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
-import { ACC_VOUCHER, allocateOldestFirst, dueDateFor, INVOICE_ISSUED, RECEIPT_ALLOCATED, RECEIPT_DOC, SALES_POSTING, salesVoucherLines } from '@erp/shared';
+import { ACC_VOUCHER, allocateOldestFirst, OpenItemSide, dueDateFor, INVOICE_ISSUED, RECEIPT_ALLOCATED, RECEIPT_DOC, SALES_POSTING, salesVoucherLines } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import type { InvoiceIssuedEvent } from '../dispatch/invoice-events';
@@ -10,6 +10,9 @@ import { day, fail, num, Poster, PostingService, ymd } from './posting.service';
 type Tx = Prisma.TransactionClient;
 type Db = Tx | PrismaService;
 const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Who an allocation belongs to: a receipt (customer), a payment (vendor) or a note (either). */
+export interface AllocationSource { receiptId?: string; paymentId?: string; noteId?: string }
 
 /** Raised after the commit whenever allocations change (04 Events): OrdersModule refreshes what receipts cover. */
 export interface ReceiptAllocatedEvent {
@@ -40,15 +43,16 @@ export class OpenItemService {
    */
   async coverage(db: Db, tenantId: string, orderId: string): Promise<number> {
     const [allocated, held] = await Promise.all([
-      db.allocation.aggregate({ where: { tenantId, status: 'ACTIVE', openItem: { orderId } }, _sum: { amount: true } }),
+      // Receipts only: a credit note settling a bill is not money received.
+      db.allocation.aggregate({ where: { tenantId, status: 'ACTIVE', receiptId: { not: null }, openItem: { orderId } }, _sum: { amount: true } }),
       db.receipt.findMany({ where: { tenantId, orderId, status: 'AU' }, select: { amount: true, allocatedAmount: true } }),
     ]);
     return r2(num(allocated._sum.amount) + held.reduce((s, r) => s + num(r.amount) - num(r.allocatedAmount), 0));
   }
 
-  /** What each open item of a party still owes, for allocation (open items of the branch, any year). */
-  async outstanding(db: Db, tenantId: string, branchId: string, partyId: string) {
-    const items = await db.openItem.findMany({ where: { tenantId, branchId, partyId, status: 'OPEN' }, orderBy: [{ dueDate: 'asc' }, { docDate: 'asc' }, { docNo: 'asc' }] });
+  /** What each open item of a party still owes, for allocation (open items of the branch, any year): receivable (R) or payable (P). */
+  async outstanding(db: Db, tenantId: string, branchId: string, partyId: string, side: OpenItemSide = 'R') {
+    const items = await db.openItem.findMany({ where: { tenantId, branchId, partyId, side, status: 'OPEN' }, orderBy: [{ dueDate: 'asc' }, { docDate: 'asc' }, { docNo: 'asc' }] });
     return items.map((i) => ({ ...i, outstanding: r2(num(i.amount) - num(i.settledAmount)) }));
   }
 
@@ -56,7 +60,8 @@ export class OpenItemService {
    * Settles open items from a receipt (ACTIVE allocations). Each update is refused when it would take the open item
    * beyond what it owes or the item is no longer open (ABOVE_OUTSTANDING), so two receipts can never over-settle a bill.
    */
-  async apply(tx: Tx, u: Poster, receiptId: string, allocations: { openItemId: string; amount: number; id?: string }[], now = new Date()) {
+  async apply(tx: Tx, u: Poster, source: string | AllocationSource, allocations: { openItemId: string; amount: number; id?: string }[], now = new Date()) {
+    const src: AllocationSource = typeof source === 'string' ? { receiptId: source } : source;
     for (const a of allocations) {
       const n = await tx.$executeRaw`
         UPDATE "acc_open_item" SET "settled_amount" = "settled_amount" + ${a.amount}::numeric,
@@ -68,11 +73,14 @@ export class OpenItemService {
         throw fail('ABOVE_OUTSTANDING', it ? `Bill ${it.docNo} owes only ${r2(num(it.amount) - num(it.settledAmount)).toFixed(2)}${it.status !== 'OPEN' ? ` and is ${it.status.toLowerCase()}` : ''}: allocate ${a.amount.toFixed(2)} elsewhere` : 'The bill is not an open item of this party');
       }
       if (a.id) await tx.allocation.update({ where: { id: a.id }, data: { status: 'ACTIVE', allocatedAt: now, allocatedBy: u.userId, updatedBy: u.userId, rowVersion: { increment: 1 } } });
-      else await tx.allocation.create({ data: { tenantId: u.tenantId, receiptId, openItemId: a.openItemId, amount: a.amount, status: 'ACTIVE', allocatedAt: now, allocatedBy: u.userId, createdBy: u.userId, updatedBy: u.userId } });
+      else await tx.allocation.create({ data: { tenantId: u.tenantId, ...src, openItemId: a.openItemId, amount: a.amount, status: 'ACTIVE', allocatedAt: now, allocatedBy: u.userId, createdBy: u.userId, updatedBy: u.userId } });
     }
   }
 
-  /** Undoes ACTIVE allocations: the open items owe again (a cancelled one stays cancelled), the receipts hold the money as advance. */
+  /**
+   * Undoes ACTIVE allocations: the open items owe again (a cancelled one stays cancelled); receipts and payments hold
+   * the money as advance again, a note's adjustment goes back to unadjusted.
+   */
   async release(tx: Tx, u: Poster, where: Prisma.AllocationWhereInput, reason: string) {
     const rows = await tx.allocation.findMany({ where: { ...where, tenantId: u.tenantId, status: 'ACTIVE' }, include: { openItem: { select: { docNo: true, orderId: true } } } });
     const now = new Date();
@@ -83,7 +91,10 @@ export class OpenItemService {
           "updated_at" = now(), "updated_by" = ${u.userId}::uuid, "row_version" = "row_version" + 1
         WHERE "id" = ${a.openItemId}::uuid AND "tenant_id" = ${u.tenantId}::uuid`;
       await tx.allocation.update({ where: { id: a.id }, data: { status: 'RELEASED', releasedAt: now, releasedBy: u.userId, releaseReason: reason.slice(0, 500), updatedBy: u.userId, rowVersion: { increment: 1 } } });
-      await tx.receipt.update({ where: { id: a.receiptId }, data: { allocatedAmount: { decrement: a.amount }, updatedBy: u.userId, rowVersion: { increment: 1 } } });
+      const back = { updatedBy: u.userId, rowVersion: { increment: 1 } };
+      if (a.receiptId) await tx.receipt.update({ where: { id: a.receiptId }, data: { allocatedAmount: { decrement: a.amount }, ...back } });
+      else if (a.paymentId) await tx.payment.update({ where: { id: a.paymentId }, data: { allocatedAmount: { decrement: a.amount }, ...back } });
+      else if (a.noteId) await tx.note.update({ where: { id: a.noteId }, data: { adjustedAmount: { decrement: a.amount }, ...back } });
     }
     return rows;
   }
@@ -164,10 +175,11 @@ export class OpenItemService {
     const released = await this.release(tx, u, { openItemId: item.id }, `Invoice ${item.docNo} cancelled: ${reason}`);
     await tx.openItem.update({ where: { id: item.id }, data: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: reason.slice(0, 500), updatedBy: u.userId, rowVersion: { increment: 1 } } });
     await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CANCEL', entity: 'acc.open_item', entityId: item.id, before: { status: item.status, settledAmount: item.settledAmount }, after: { status: 'CANCELLED', released: released.length }, reason }, tx);
-    if (!released.length) return null;
+    const fromReceipts = released.filter((a): a is typeof a & { receiptId: string } => !!a.receiptId);
+    if (!fromReceipts.length) return null;
     return {
-      tenantId: u.tenantId, branchId: item.branchId, partyId: item.partyId, userId: u.userId, reason: 'INVOICE_CANCELLED', receiptIds: [...new Set(released.map((a) => a.receiptId))],
-      orderIds: item.orderId ? [item.orderId] : [], allocations: released.map((a) => ({ receiptId: a.receiptId, openItemId: a.openItemId, docNo: item.docNo, amount: num(a.amount).toFixed(2) })),
+      tenantId: u.tenantId, branchId: item.branchId, partyId: item.partyId, userId: u.userId, reason: 'INVOICE_CANCELLED', receiptIds: [...new Set(fromReceipts.map((a) => a.receiptId))],
+      orderIds: item.orderId ? [item.orderId] : [], allocations: fromReceipts.map((a) => ({ receiptId: a.receiptId, openItemId: a.openItemId, docNo: item.docNo, amount: num(a.amount).toFixed(2) })),
     };
   }
 

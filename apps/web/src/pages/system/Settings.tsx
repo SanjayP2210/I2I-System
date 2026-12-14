@@ -98,6 +98,12 @@ export default function Settings() {
             <Field label="Default warranty (months)" htmlFor="defaultWarrantyMonths" hint="Warranty of a machine whose item names none, counted from the invoice date (0 to 240). 0: no warranty.">
               <Input id="defaultWarrantyMonths" type="number" min={0} max={240} step="1" className="max-w-xs" {...register('defaultWarrantyMonths', { valueAsNumber: true })} />
             </Field>
+            <Field label="Vendor bill quantity tolerance (%)" htmlFor="billQtyTolerancePct" hint="Three-way match: how much more than the QC accepted quantity a vendor bill may charge for, as a % (0 to 100). 0: never more than accepted.">
+              <Input id="billQtyTolerancePct" type="number" min={0} max={100} step="0.01" className="max-w-xs" {...register('billQtyTolerancePct', { valueAsNumber: true })} />
+            </Field>
+            <Field label="Vendor bill rate tolerance (%)" htmlFor="billRateTolerancePct" hint="Three-way match: how much above the PO rate a vendor bill's rate may be, as a % (0 to 100). 0: never above the PO rate.">
+              <Input id="billRateTolerancePct" type="number" min={0} max={100} step="0.01" className="max-w-xs" {...register('billRateTolerancePct', { valueAsNumber: true })} />
+            </Field>
           </Card>
 
           <Card className="space-y-4">

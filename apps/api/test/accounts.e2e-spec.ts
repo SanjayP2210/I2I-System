@@ -1,4 +1,5 @@
 import * as ExcelJS from 'exceljs';
+import { toErrorBody } from '../src/common/errors';
 import { allowDispatchWithoutStock, bearer, createTestApp, makeRole, makeTenant, makeUser, signIn, TestApp, TestTenant } from './helpers';
 
 /**
@@ -217,14 +218,17 @@ describe('Accounts: vouchers, open items, receipts and clearance (e2e)', () => {
     let item2: string;
 
     beforeAll(async () => {
-      // Credit client (30 days): released on credit terms, two invoices of 2360 due 30 days after their dates.
-      for (const date of ['2026-05-10', '2026-06-15']) {
+      // Credit client (30 days): released on credit terms, two invoices of 2360 due 30 days after their dates. Both are
+      // released before either is issued: since 4b an overdue bill stops the client's next release (CREDIT_OVERDUE).
+      const orders = [];
+      for (let k = 0; k < 2; k++) {
         const o = await confirmed(creditor, { docDate: '2026-04-15', poDate: '2026-04-10', creditDays: 30, paymentTermId: (await t.prisma.paymentTerm.findFirstOrThrow({ where: { tenantId: co.id, code: 'CR30' } })).id });
         await markReceived(o.id, 'CREDIT_OK');
         expect((await release(o.id)).status).toBe(200);
-        const inv = await issue(o.id, date);
-        if (date === '2026-05-10') inv1 = inv; else inv2 = inv;
+        orders.push(o);
       }
+      inv1 = await issue(orders[0].id, '2026-05-10');
+      inv2 = await issue(orders[1].id, '2026-06-15');
       item1 = (await openItemOf(inv1.id)).id;
       item2 = (await openItemOf(inv2.id)).id;
     });
@@ -271,6 +275,9 @@ describe('Accounts: vouchers, open items, receipts and clearance (e2e)', () => {
 
     it('a cancelled invoice is reversed: its allocations become advances again, the open item is cancelled', async () => {
       const inv = (await api(billing).get(`/dispatch/invoices/${inv2.id}`)).body;
+      // A whole-order invoice executes the order, and an executed order's invoice is reversed by a credit note; this
+      // test is about the reversal of a cancellable invoice, so the order is set back to part executed.
+      await t.prisma.order.update({ where: { id: inv.orderId }, data: { status: 'PE' } });
       const c = await api(admin).post(`/dispatch/invoices/${inv2.id}/cancel`, { rowVersion: inv.rowVersion, reason: 'Sample: billed in error' });
       expect(c.status).toBe(200);
       const item = await openItemOf(inv2.id);
@@ -389,9 +396,24 @@ describe('Accounts: vouchers, open items, receipts and clearance (e2e)', () => {
     it('a voucher whose rows do not balance is refused at commit', async () => {
       const v = await t.prisma.accVoucher.findFirstOrThrow({ where: { tenantId: co.id, status: 'AU' } });
       const before = await t.prisma.ledgerEntry.count({ where: { voucherId: v.id } });
-      await expect(t.prisma.$transaction(async (tx) => {
-        await tx.ledgerEntry.create({ data: { tenantId: co.id, branchId: v.branchId, fyCode: v.fyCode, txnDate: v.docDate, voucherId: v.id, voucherTypeId: v.voucherTypeId, docType: 'test', docId: v.id, ledgerId: cash, debit: 5 } });
-      })).rejects.toThrow(/does not balance/);
+      // One unbalanced row, written with plain SQL inside a transaction.
+      const insert = (tx: { $executeRawUnsafe: (q: string) => Promise<number> }) => tx.$executeRawUnsafe(
+        `INSERT INTO "acc_ledger_entry" ("id", "tenant_id", "branch_id", "fy_code", "txn_date", "voucher_id", "voucher_type_id", "doc_type", "doc_id", "ledger_id", "debit", "credit")
+         VALUES (gen_random_uuid(), '${co.id}', '${v.branchId}', '${v.fyCode}', '${v.docDate.toISOString().slice(0, 10)}', '${v.id}', '${v.voucherTypeId}', 'test', '${v.id}', '${cash}', 5, 0)`,
+      );
+      // The deferred check, run before commit as the posting service does: the database refuses the voucher.
+      const err = await t.prisma.$transaction(async (tx) => {
+        await insert(tx);
+        await tx.$executeRawUnsafe('SET CONSTRAINTS "acc_ledger_entry_balance" IMMEDIATE');
+      }).then(() => null, (e: unknown) => e);
+      expect(String((err as Error)?.message)).toMatch(/does not balance/);
+      // The API answers it in the standard error shape: 422 with a code and the correlation id, never a 500.
+      expect(toErrorBody(err, 'corr-balance-1')).toMatchObject({ statusCode: 422, code: 'VOUCHER_NOT_BALANCED', correlationId: 'corr-balance-1' });
+      expect(await t.prisma.ledgerEntry.count({ where: { voucherId: v.id } })).toBe(before);
+      // Left deferred to commit, the database still refuses it: nothing is kept. (Prisma 5 may not pass a commit-time
+      // error back to the caller; whatever it reports must be the balance refusal.)
+      const atCommit = await t.prisma.$transaction(async (tx) => { await insert(tx); }).then(() => null, (e: unknown) => e);
+      if (atCommit) expect(String((atCommit as Error).message)).toMatch(/does not balance/);
       expect(await t.prisma.ledgerEntry.count({ where: { voucherId: v.id } })).toBe(before);
       await expect(t.prisma.accVoucher.update({ where: { id: v.id }, data: { totalDebit: 1 } })).rejects.toThrow();
     });

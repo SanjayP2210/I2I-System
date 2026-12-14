@@ -6,6 +6,7 @@
 import { canMoveOrder, OrderStatus } from './statuses';
 import { round } from './sales';
 import { lineTaxTotals, TaxedDocTotals, TaxedLineInput } from './line-tax';
+import { CreditPosition, creditRefusal } from './payables';
 
 /**
  * Invoice types (12 Sales reference 6B "Invoice types seen"). GST_TAX is a goods invoice within the state (CGST and
@@ -92,6 +93,8 @@ export interface InvoiceClearanceInput {
   /** Phase 4a: what an advance client's order needs (advanceRequired) and what posted receipts cover (allocations and advances). */
   advanceRequired?: number;
   advanceCovered?: number;
+  /** Phase 4b: a credit client's overdue bills, what it owes and its limit. Given, it decides a credit client (the CREDIT_OK marker is no longer needed). */
+  credit?: CreditPosition;
 }
 
 /** What let an order through the payment stop: receipts, the manual marker (fallback), credit terms, or no payment step. */
@@ -104,7 +107,10 @@ export const receiptsCover = (c: Pick<InvoiceClearanceInput, 'advanceRequired' |
 /** The basis a release would use (null while the payment stop holds). */
 export function clearancePaymentBasis(c: InvoiceClearanceInput): ClearancePaymentBasis | null {
   if (isFreeReplacementOrder(c.orderType)) return 'NO_PAYMENT_STEP';
-  if (isCreditClient(c.creditDays)) return c.paymentStatus === 'PENDING' ? null : 'CREDIT_TERMS';
+  if (isCreditClient(c.creditDays)) {
+    if (c.credit) return creditRefusal(c.credit) ? null : 'CREDIT_TERMS';
+    return c.paymentStatus === 'PENDING' ? null : 'CREDIT_TERMS';
+  }
   if (receiptsCover(c)) return 'RECEIPTS';
   return c.paymentStatus === 'RECEIVED' ? 'MANUAL_MARKER' : null;
 }
@@ -120,6 +126,8 @@ export function invoiceClearanceRefusal(c: InvoiceClearanceInput, opts: { overri
   if (!c.orderCleared) return { code: 'ORDER_NOT_CLEARED', message: 'The order has not passed Order Clearance (gate 1)' };
   if (opts.override || isFreeReplacementOrder(c.orderType)) return null;
   if (isCreditClient(c.creditDays)) {
+    // 4b: overdue open bills or the credit limit decide (a hard stop only the override passes).
+    if (c.credit) return creditRefusal(c.credit);
     return c.paymentStatus === 'PENDING'
       ? { code: 'CREDIT_TERMS_NOT_MET', message: `Credit client (${c.creditDays} days): the credit terms are not confirmed as met` }
       : null;

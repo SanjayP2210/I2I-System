@@ -133,7 +133,12 @@ describe('Gate pass and GRN (e2e)', () => {
     it('a stale rowVersion is refused', async () => {
       const s = await act(stores, '/stores/grn', first, 'submit');
       expect(s.status).toBe(200);
-      expect((await act(stores, '/stores/grn', first, 'submit')).status).toBe(409);
+      // Submitting again is refused for its status (checked before the version): it is already submitted.
+      expect((await act(stores, '/stores/grn', first, 'submit')).body.code).toBe('INVALID_STATUS');
+      // An action the status allows, sent with the version from before the submit, is refused as stale and changes nothing.
+      const stale = await act(checker, '/stores/grn', first, 'reject', { reason: 'Sample: stale screen' });
+      expect([stale.status, stale.body.code]).toEqual([409, 'VERSION_CONFLICT']);
+      expect((await api(stores).get(`/stores/grn/${first.id}`)).body).toMatchObject({ status: 'SB', rowVersion: s.body.rowVersion });
       first = s.body;
     });
 

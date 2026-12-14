@@ -122,7 +122,8 @@ export const MODULES: readonly CatalogModule[] = [
     res('einvoice', 'E-invoice (IRN)', ['view', 'create', 'cancel']),
   ] },
   { key: 'acc', label: 'Accounts', resources: [
-    res('vendor_bill', 'Vendor Bill', DOCUMENT),
+    // 4b: override = pass a three-way match mismatch with a reason (sys_override_log); Admin only by default.
+    res('vendor_bill', 'Vendor Bill', [...DOCUMENT, 'override']),
     res('payment', 'Payment', DOCUMENT),
     res('receipt', 'Receipt', DOCUMENT),
     res('journal', 'Journal', DOCUMENT),
@@ -132,6 +133,25 @@ export const MODULES: readonly CatalogModule[] = [
     res('ledger_entry', 'Ledger View', REPORT),
     // 4a: the company's posting ledgers (sales, GST, round-off, receivable control, bank and cash) and the books lock date.
     res('ledger_mapping', 'Ledger Mapping', ['view', 'edit']),
+    // 4b: opening ledger balances and open bills per branch and year (locked once approved).
+    res('opening_balance', 'Opening Balances', ['view', 'create', 'edit', 'approve', 'export', 'print']),
+    // 4b: TDS sections and their dated rates (approved before use).
+    res('tds_section', 'TDS Sections', MASTER),
+    // 4b: Vendor Outstanding, Vendor Ledger, Payables Ageing, Bill-wise Settlement and the TDS report.
+    res('payable', 'Payables reports', REPORT),
+    // 4c-1: TDS challans as paid (challan no, date, BSR code, paid on), kept by hand; the TDS return built from them.
+    res('tds_challan', 'TDS Challans', RECORD),
+    res('tds_return', 'TDS Return', REPORT),
+    // 4c-1: the IRN of a posted credit note through the GSP (status, jobs, retry a failed job).
+    res('note_einvoice', 'Credit Note E-invoice', ['view', 'create']),
+    // 4c-2: books of account, read from the ledger rows (the Ledger report stays acc.ledger_entry); the books check is view only.
+    res('trial_balance', 'Trial Balance', REPORT),
+    res('day_book', 'Day Book', REPORT),
+    res('cash_bank_book', 'Cash and Bank Book', REPORT),
+    res('profit_loss', 'Profit and Loss', REPORT),
+    res('balance_sheet', 'Balance Sheet', REPORT),
+    res('gst_summary', 'GST Summary', REPORT),
+    res('books_check', 'Books Check', ['view']),
   ] },
   { key: 'ser', label: 'After-sales', resources: [
     res('service_request', 'Service Request', DOCUMENT),

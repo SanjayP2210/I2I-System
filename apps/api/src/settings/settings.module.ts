@@ -42,6 +42,9 @@ class SettingsDto {
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(100) grnOverReceiptPct?: number;
   /** Months of warranty of a machine whose item names none, from the invoice date (0 to 240; 0 = none). */
   @IsOptional() @IsInt() @Min(0) @Max(240) defaultWarrantyMonths?: number;
+  /** 4b: vendor bill three-way match tolerances, % above the QC accepted quantity and above the PO rate (0 = none). */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(100) billQtyTolerancePct?: number;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(100) billRateTolerancePct?: number;
   /** The rowVersion the client loaded; a mismatch means someone else saved first (409). */
   @IsInt() rowVersion: number;
 }

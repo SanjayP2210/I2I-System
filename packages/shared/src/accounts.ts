@@ -13,7 +13,7 @@ const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
  * Accounting voucher types (sys_voucher_type rows with no stock effect): prefix and restart rule come from the number
  * series named by the type, as for stock vouchers. A sales voucher takes the invoice's number, so it has no series.
  */
-export const ACC_VOUCHER = { SALES: 'SV', RECEIPT: 'RCT', JOURNAL: 'JV' } as const;
+export const ACC_VOUCHER = { SALES: 'SV', RECEIPT: 'RCT', JOURNAL: 'JV', PURCHASE: 'PB', PAYMENT: 'PMT', DEBIT_NOTE: 'DN', CREDIT_NOTE: 'CRN', OPENING: 'OPB' } as const;
 export type AccVoucherCode = (typeof ACC_VOUCHER)[keyof typeof ACC_VOUCHER];
 
 export const RECEIPT_DOC = { docType: 'acc.receipt', label: 'Receipt', voucher: ACC_VOUCHER.RECEIPT } as const;
@@ -66,10 +66,19 @@ export const STANDARD_LEDGERS: readonly { code: string; name: string; group: 'AS
   { code: 'DEBTORS', name: 'Sundry debtors (control)', group: 'ASSET' },
   { code: 'CASH', name: 'Cash in hand', group: 'ASSET' },
   { code: 'BANK', name: 'Bank account', group: 'ASSET' },
+  // 4b: purchases, input GST, the payable control, TDS payable and the opening balance suspense.
+  { code: 'PURCHASE', name: 'Purchases', group: 'EXPENSE' },
+  { code: 'CGST-IN', name: 'CGST input', group: 'ASSET' },
+  { code: 'SGST-IN', name: 'SGST input', group: 'ASSET' },
+  { code: 'IGST-IN', name: 'IGST input', group: 'ASSET' },
+  { code: 'CREDITORS', name: 'Sundry creditors (control)', group: 'LIABILITY' },
+  { code: 'TDS-PAYABLE', name: 'TDS payable', group: 'LIABILITY' },
+  { code: 'OPENING-SUSPENSE', name: 'Opening balance suspense', group: 'LIABILITY' },
 ];
 /** Which standard ledger each mapping entry starts with. */
 export const STANDARD_LEDGER_MAPPING = {
   sales: 'SALES', cgst: 'CGST-OUT', sgst: 'SGST-OUT', igst: 'IGST-OUT', roundOff: 'ROUND-OFF', receivable: 'DEBTORS', bank: 'BANK', cash: 'CASH',
+  purchase: 'PURCHASE', cgstIn: 'CGST-IN', sgstIn: 'SGST-IN', igstIn: 'IGST-IN', payable: 'CREDITORS', tdsPayable: 'TDS-PAYABLE', openingSuspense: 'OPENING-SUSPENSE',
 } as const;
 
 // ---------------------------------------------------------------- double entry

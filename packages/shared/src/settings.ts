@@ -31,6 +31,10 @@ export interface TenantSettings {
   grnOverReceiptPct: number;
   /** Months of warranty of a machine whose item names none, counted from the invoice date (Phase 5a; 0 = none). */
   defaultWarrantyMonths: number;
+  /** Vendor bill three-way match (4b): % above the QC accepted quantity a bill may charge for (0 = none). */
+  billQtyTolerancePct: number;
+  /** Vendor bill three-way match (4b): % above the PO's net rate a bill's rate may be (0 = none). */
+  billRateTolerancePct: number;
 }
 
 export const DEFAULT_SETTINGS: TenantSettings = {
@@ -48,4 +52,6 @@ export const DEFAULT_SETTINGS: TenantSettings = {
   invoiceRoundOff: true,
   grnOverReceiptPct: 0,
   defaultWarrantyMonths: 12,
+  billQtyTolerancePct: 0,
+  billRateTolerancePct: 0,
 };

@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { ageingBucket, ageingBuckets, AgeingBucket, ageingTotals, daysPastDue, drCr, parseAgeingBuckets } from '@erp/shared';
+import { ageingBucket, ageingBuckets, CUSTOMER_PARTY_TYPES, isProfitAndLoss, natureOf, OPENING_DOC_TYPE, OpenItemSide, AgeingBucket, ageingTotals, daysPastDue, drCr, parseAgeingBuckets } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, WorkContext } from '../common/auth';
@@ -43,11 +43,20 @@ export class AccountsReportService {
     return e;
   }
 
-  /** Unallocated money on posted receipts by party, in the branch. */
-  private async advances(tenantId: string, branchId: string, partyId?: string) {
-    const rs = await this.prisma.receipt.findMany({ where: { tenantId, branchId, status: 'AU', ...(partyId ? { partyId } : {}) }, select: { partyId: true, amount: true, allocatedAmount: true } });
+  /**
+   * Money on account by party, in the branch: unallocated posted receipts (R); unallocated posted payments and the
+   * unadjusted part of posted debit notes (P, what the vendor holds of ours).
+   */
+  async advances(tenantId: string, branchId: string, partyId?: string, side: OpenItemSide = 'R') {
+    const where = { tenantId, branchId, status: 'AU', ...(partyId ? { partyId } : {}) };
+    const rows: { partyId: string; amount: number }[] = side === 'R'
+      ? (await this.prisma.receipt.findMany({ where, select: { partyId: true, amount: true, allocatedAmount: true } })).map((r) => ({ partyId: r.partyId, amount: num(r.amount) - num(r.allocatedAmount) }))
+      : [
+        ...(await this.prisma.payment.findMany({ where, select: { partyId: true, amount: true, allocatedAmount: true } })).map((r) => ({ partyId: r.partyId, amount: num(r.amount) - num(r.allocatedAmount) })),
+        ...(await this.prisma.note.findMany({ where: { ...where, kind: 'DEBIT' }, select: { partyId: true, total: true, adjustedAmount: true } })).map((r) => ({ partyId: r.partyId, amount: num(r.total) - num(r.adjustedAmount) })),
+      ];
     const out = new Map<string, number>();
-    for (const r of rs) out.set(r.partyId, r2((out.get(r.partyId) ?? 0) + num(r.amount) - num(r.allocatedAmount)));
+    for (const r of rows) out.set(r.partyId, r2((out.get(r.partyId) ?? 0) + r.amount));
     return out;
   }
 
@@ -58,15 +67,16 @@ export class AccountsReportService {
 
   // ---------------------------------------------------------------- receivables
 
-  async receivables(u: AuthUser, ctx: WorkContext, q: ReceivablesQuery): Promise<{ rows: ReceivableRow[]; buckets: AgeingBucket[]; asOf: string }> {
+  /** Open items by party with ageing: receivables (R, the default) or payables (P, Payables Ageing and Vendor Outstanding). */
+  async receivables(u: AuthUser, ctx: WorkContext, q: ReceivablesQuery, side: OpenItemSide = 'R'): Promise<{ rows: ReceivableRow[]; buckets: AgeingBucket[]; asOf: string }> {
     const edges = this.edges(q);
     const asOf = (q.asOf ?? ymd(new Date())).slice(0, 10);
     const party = this.partyText(q.q);
     const items = await this.prisma.openItem.findMany({
-      where: { tenantId: u.tenantId, branchId: ctx.branchId, status: 'OPEN', ...(q.partyId ? { partyId: q.partyId } : {}), ...(party ? { party } : {}) },
+      where: { tenantId: u.tenantId, branchId: ctx.branchId, side, status: 'OPEN', ...(q.partyId ? { partyId: q.partyId } : {}), ...(party ? { party } : {}) },
       include: { party: { select: { id: true, code: true, name: true } } },
     });
-    const adv = await this.advances(u.tenantId, ctx.branchId, q.partyId);
+    const adv = await this.advances(u.tenantId, ctx.branchId, q.partyId, side);
     const byParty = new Map<string, ReceivableRow>();
     for (const it of items) {
       const row = byParty.get(it.partyId) ?? { partyId: it.partyId, partyCode: it.party.code, partyName: it.party.name, bills: 0, oldestDue: null, outstanding: 0, overdue: 0, buckets: {}, advance: 0, net: 0 };
@@ -96,9 +106,9 @@ export class AccountsReportService {
     return { rows, buckets: ageingBuckets(edges), asOf };
   }
 
-  async receivablesList(u: AuthUser, ctx: WorkContext, q: ReceivablesQuery) {
+  async receivablesList(u: AuthUser, ctx: WorkContext, q: ReceivablesQuery, side: OpenItemSide = 'R') {
     const p = paging(q);
-    const { rows, buckets, asOf } = await this.receivables(u, ctx, q);
+    const { rows, buckets, asOf } = await this.receivables(u, ctx, q, side);
     const totals: Record<string, number> = Object.fromEntries(buckets.map((b) => [b.key, r2(rows.reduce((s, r) => s + (r.buckets[b.key] ?? 0), 0))]));
     const sum = (f: 'outstanding' | 'overdue' | 'advance' | 'net') => r2(rows.reduce((s, r) => s + r[f], 0));
     return { ...listPage(rows.slice(p.skip, p.skip + p.take), rows.length, p), summary: { asOf, buckets, totals, outstanding: sum('outstanding'), overdue: sum('overdue'), advance: sum('advance'), net: sum('net') } };
@@ -114,11 +124,11 @@ export class AccountsReportService {
   }
 
   /** One party's open bills with what each owes, days past due and bucket. */
-  async receivableItems(u: AuthUser, ctx: WorkContext, q: ReceivablesQuery) {
+  async receivableItems(u: AuthUser, ctx: WorkContext, q: ReceivablesQuery, side: OpenItemSide = 'R') {
     if (!q.partyId) throw fail('PARTY_REQUIRED', 'Choose a party', 'partyId');
     const edges = this.edges(q);
     const asOf = (q.asOf ?? ymd(new Date())).slice(0, 10);
-    const items = await this.prisma.openItem.findMany({ where: { tenantId: u.tenantId, branchId: ctx.branchId, partyId: q.partyId, status: 'OPEN' }, orderBy: [{ dueDate: 'asc' }, { docDate: 'asc' }] });
+    const items = await this.prisma.openItem.findMany({ where: { tenantId: u.tenantId, branchId: ctx.branchId, partyId: q.partyId, side, status: 'OPEN' }, orderBy: [{ dueDate: 'asc' }, { docDate: 'asc' }] });
     const buckets = ageingBuckets(edges);
     return {
       asOf, buckets,
@@ -139,11 +149,12 @@ export class AccountsReportService {
     const { tenantId } = u;
     const party = this.partyText(q.q);
     const ledgers = await this.prisma.ledger.findMany({
-      where: { tenantId, partyId: q.partyId ? q.partyId : { not: null }, ...(party ? { party } : {}) },
+      // Customers' ledgers (vendors have theirs since 4b: Vendor Outstanding and Vendor Ledger show them).
+      where: { tenantId, partyId: q.partyId ? q.partyId : { not: null }, party: { type: { in: [...CUSTOMER_PARTY_TYPES] }, ...(party ?? {}) } },
       select: { id: true, code: true, partyId: true, party: { select: { id: true, code: true, name: true } } },
     });
     const sums = await this.prisma.ledgerEntry.groupBy({ by: ['ledgerId'], where: { tenantId, branchId: ctx.branchId, ledgerId: { in: ledgers.map((l) => l.id) } }, _sum: { debit: true, credit: true } });
-    const open = await this.prisma.openItem.findMany({ where: { tenantId, branchId: ctx.branchId, status: 'OPEN', partyId: { in: ledgers.map((l) => l.partyId!) } }, select: { partyId: true, amount: true, settledAmount: true } });
+    const open = await this.prisma.openItem.findMany({ where: { tenantId, branchId: ctx.branchId, side: 'R', status: 'OPEN', partyId: { in: ledgers.map((l) => l.partyId!) } }, select: { partyId: true, amount: true, settledAmount: true } });
     const adv = await this.advances(tenantId, ctx.branchId, q.partyId);
     const rows = ledgers.map((l): PartyBalanceRow => {
       const s = sums.find((x) => x.ledgerId === l.id);
@@ -173,6 +184,13 @@ export class AccountsReportService {
 
   // ---------------------------------------------------------------- ledger view
 
+  /**
+   * A ledger's statement (4c-2 rules, the Trial Balance's): the opening is every row before the from date (an income or
+   * expense ledger: from the year's first day only, as it starts each year at zero) plus the year's opening balance
+   * voucher rows; the rows are the period's, opening vouchers left out; a running balance and the closing. A role
+   * hiding opening_balance gets no opening: the balance runs from zero over the period's rows. ?allBranches=true reads
+   * every branch the user works in.
+   */
   async ledgerView(u: AuthUser, ctx: WorkContext, q: LedgerViewQuery) {
     const { tenantId } = u;
     const ledger = await this.prisma.ledger.findFirst({ where: { id: q.ledgerId, tenantId }, select: { id: true, code: true, name: true, group: true, partyId: true } });
@@ -181,12 +199,20 @@ export class AccountsReportService {
     const from = (q.from ?? (fy ? ymd(fy.startDate) : ymd(new Date()))).slice(0, 10);
     const to = (q.to ?? (fy ? ymd(fy.endDate) : ymd(new Date()))).slice(0, 10);
     if (from > to) throw fail('INVALID_DATES', 'The from date is after the to date', 'from');
-    const base: Prisma.LedgerEntryWhereInput = { tenantId, branchId: ctx.branchId, ledgerId: ledger.id, ...(q.voucherTypeId ? { voucherTypeId: q.voucherTypeId } : {}) };
+    const branchIds = q.allBranches === 'true' ? u.branches.map((b) => b.id) : [ctx.branchId];
+    const base: Prisma.LedgerEntryWhereInput = { tenantId, branchId: { in: branchIds }, ledgerId: ledger.id, ...(q.voucherTypeId ? { voucherTypeId: q.voucherTypeId } : {}) };
     const hideOpening = u.hiddenFields.includes(OPENING_FIELD);
-    const before = hideOpening ? null : await this.prisma.ledgerEntry.aggregate({ where: { ...base, txnDate: { lt: new Date(from) } }, _sum: { debit: true, credit: true } });
-    const opening = before ? r2(num(before._sum.debit) - num(before._sum.credit)) : 0;
+    let opening = 0;
+    if (!hideOpening) {
+      const yearOnly = isProfitAndLoss(natureOf(ledger.group)) && fy;
+      const [before, ob] = await Promise.all([
+        this.prisma.ledgerEntry.aggregate({ where: { ...base, txnDate: { lt: new Date(from), ...(yearOnly ? { gte: fy.startDate } : {}) } }, _sum: { debit: true, credit: true } }),
+        this.prisma.ledgerEntry.aggregate({ where: { ...base, docType: OPENING_DOC_TYPE, txnDate: { gte: new Date(from), lte: new Date(to) } }, _sum: { debit: true, credit: true } }),
+      ]);
+      opening = r2(num(before._sum.debit) - num(before._sum.credit) + num(ob._sum.debit) - num(ob._sum.credit));
+    }
     const entries = await this.prisma.ledgerEntry.findMany({
-      where: { ...base, txnDate: { gte: new Date(from), lte: new Date(to) } }, orderBy: [{ txnDate: 'asc' }, { seq: 'asc' }],
+      where: { ...base, docType: { not: OPENING_DOC_TYPE }, txnDate: { gte: new Date(from), lte: new Date(to) } }, orderBy: [{ txnDate: 'asc' }, { seq: 'asc' }],
       include: { voucherType: { select: { code: true, name: true } }, party: { select: { name: true } } },
     });
     let balance = opening;

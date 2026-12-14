@@ -51,6 +51,9 @@ export async function provisionStandardData(db: Db, tenantId: string): Promise<v
     create: {
       tenantId, salesLedgerId: ids[m.sales], cgstLedgerId: ids[m.cgst], sgstLedgerId: ids[m.sgst], igstLedgerId: ids[m.igst], roundOffLedgerId: ids[m.roundOff],
       receivableLedgerId: ids[m.receivable], bankLedgerIds: ids[m.bank] ? [ids[m.bank]] : [], cashLedgerIds: ids[m.cash] ? [ids[m.cash]] : [],
+      // 4b: purchases, input GST, the payable control, TDS payable and the opening suspense.
+      purchaseLedgerId: ids[m.purchase], cgstInLedgerId: ids[m.cgstIn], sgstInLedgerId: ids[m.sgstIn], igstInLedgerId: ids[m.igstIn],
+      payableLedgerId: ids[m.payable], tdsPayableLedgerId: ids[m.tdsPayable], openingSuspenseLedgerId: ids[m.openingSuspense],
     },
   });
 }

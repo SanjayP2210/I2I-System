@@ -1,4 +1,4 @@
-import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale, PackageSearch, ClipboardPen, Gauge, HandHelping, ShoppingBag, Stamp, ListPlus, TableProperties, BadgeIndianRupee, DoorOpen, PackageCheck, Hourglass, Microscope, TimerReset, MessageSquareWarning, FileX2, BarChart3, Wallet, NotebookPen, CalendarClock, Landmark, BookText, Workflow, PackageMinus, Undo2, Wrench, Calculator, CalendarDays, PackageX, Flame, ArrowDownUp, SearchCheck, Construction, Headset, ShieldPlus } from 'lucide-react';
+import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale, PackageSearch, ClipboardPen, Gauge, HandHelping, ShoppingBag, Stamp, ListPlus, TableProperties, BadgeIndianRupee, DoorOpen, PackageCheck, Hourglass, Microscope, TimerReset, MessageSquareWarning, FileX2, BarChart3, Wallet, NotebookPen, CalendarClock, Landmark, BookText, Workflow, PackageMinus, Undo2, Wrench, Calculator, CalendarDays, PackageX, Flame, ArrowDownUp, SearchCheck, Construction, ReceiptIndianRupee, CreditCard, FileDiff, Vault, BadgePercent, Briefcase, FileClock, BookUser, ArrowRightLeft, TicketPercent, Ticket, FileCheck2, SquareEqual, BookCopy, PiggyBank, TrendingUp, Columns2, Sigma, CheckCheck, Headset, ShieldPlus } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
 /** One sidebar entry. `permission` is what the route needs (a list: any one of them); the sidebar, Ctrl+K and route guard all read it. */
@@ -116,7 +116,8 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    // 07 section G (Phase 4a): receipts, journals and the receivables reports; Ledger Master, Currency Master and Payment Terms belong to Accounts.
+    // 07 section G (Phase 4a): receipts, journals and the receivables reports; (Phase 4b) vendor bills, payments, notes, opening balances, TDS and the
+    // payables reports; Ledger Master, Currency Master and Payment Terms belong to Accounts.
     label: 'Accounts',
     items: [
       { label: 'Receipts', path: '/accounts/receipts', permission: 'acc.receipt.view', icon: Wallet, keywords: 'receipt rct payment received money customer allocate advance bank cash cheque neft' },
@@ -124,7 +125,27 @@ export const NAV: NavGroup[] = [
       { label: 'Receivables', path: '/accounts/receivables', permission: 'acc.open_item.view', icon: CalendarClock, keywords: 'receivables outstanding ageing overdue debtors open bills due' },
       { label: 'Party Balance', path: '/accounts/party-balance', permission: 'acc.open_item.view', icon: Landmark, keywords: 'party balance customer ledger dr cr advance' },
       { label: 'Ledger View', path: '/accounts/ledger', permission: 'acc.ledger_entry.view', icon: BookText, keywords: 'ledger view account statement running balance opening closing' },
-      { label: 'Ledger Mapping', path: '/accounts/ledger-mapping', permission: 'acc.ledger_mapping.view', icon: Workflow, keywords: 'ledger mapping sales gst round off bank cash lock books post pending' },
+      { label: 'Ledger Mapping', path: '/accounts/ledger-mapping', permission: 'acc.ledger_mapping.view', icon: Workflow, keywords: 'ledger mapping sales gst round off bank cash lock books post pending purchase input payable tds suspense' },
+      { label: 'Vendor Bills', path: '/accounts/vendor-bills', permission: 'acc.vendor_bill.view', icon: ReceiptIndianRupee, keywords: 'vendor bill purchase invoice pb supplier three way match grn po tds payable' },
+      { label: 'Vendor Payments', path: '/accounts/vendor-payments', permission: 'acc.payment.view', icon: CreditCard, keywords: 'vendor payment pmt pay supplier bank cash cheque neft advance allocate tds' },
+      { label: 'Debit and Credit Notes', path: '/accounts/notes', permission: 'acc.note.view', icon: FileDiff, keywords: 'debit note credit note dn crn return rejection short supply rate difference discount' },
+      { label: 'Opening Balances', path: '/accounts/opening-balances', permission: 'acc.opening_balance.view', icon: Vault, keywords: 'opening balance ob year start suspense open bills migration' },
+      { label: 'TDS Sections', path: '/accounts/tds-sections', permission: 'acc.tds_section.view', icon: BadgePercent, keywords: 'tds section rate 194c 194j tax deducted at source' },
+      { label: 'Vendor Outstanding', path: '/accounts/vendor-outstanding', permission: 'acc.payable.view', icon: Briefcase, keywords: 'vendor outstanding payables creditors owe overdue advance' },
+      { label: 'Payables Ageing', path: '/accounts/payables-ageing', permission: 'acc.payable.view', icon: FileClock, keywords: 'payables ageing aging buckets overdue days creditors' },
+      { label: 'Vendor Ledger', path: '/accounts/vendor-ledger', permission: 'acc.payable.view', icon: BookUser, keywords: 'vendor ledger supplier statement running balance' },
+      { label: 'Bill-wise Settlement', path: '/accounts/bill-settlement', permission: 'acc.payable.view', icon: ArrowRightLeft, keywords: 'bill wise settlement paid notes outstanding vendor' },
+      { label: 'TDS Report', path: '/accounts/tds-report', permission: 'acc.payable.view', icon: TicketPercent, keywords: 'tds report deducted section pan' },
+      { label: 'TDS Challans', path: '/accounts/tds-challans', permission: 'acc.tds_challan.view', icon: Ticket, keywords: 'tds challan bsr code paid deposited' },
+      { label: 'TDS Return', path: '/accounts/tds-return', permission: 'acc.tds_return.view', icon: FileCheck2, keywords: 'tds return 26q quarterly challan deductee section' },
+      // 4c-2: books of account and the books check.
+      { label: 'Trial Balance', path: '/accounts/trial-balance', permission: 'acc.trial_balance.view', icon: SquareEqual, keywords: 'trial balance tb debit credit opening closing ledgers' },
+      { label: 'Day Book', path: '/accounts/day-book', permission: 'acc.day_book.view', icon: BookCopy, keywords: 'day book daybook vouchers postings journal register' },
+      { label: 'Cash and Bank Book', path: '/accounts/cash-bank-book', permission: 'acc.cash_bank_book.view', icon: PiggyBank, keywords: 'cash book bank book receipts payments balance' },
+      { label: 'Profit and Loss', path: '/accounts/profit-loss', permission: 'acc.profit_loss.view', icon: TrendingUp, keywords: 'profit and loss p&l pl income expenses net profit loss' },
+      { label: 'Balance Sheet', path: '/accounts/balance-sheet', permission: 'acc.balance_sheet.view', icon: Columns2, keywords: 'balance sheet bs assets liabilities capital' },
+      { label: 'GST Summary', path: '/accounts/gst-summary', permission: 'acc.gst_summary.view', icon: Sigma, keywords: 'gst summary output input net payable gstin month cgst sgst igst' },
+      { label: 'Books Check', path: '/accounts/books-check', permission: 'acc.books_check.view', icon: CheckCheck, keywords: 'books check agree trial balance balanced balance sheet party open items reconcile' },
       { label: 'Ledger Master', path: '/masters/ledgers', permission: 'mst.ledger.view', icon: BookOpen, keywords: 'account opening balance' },
       { label: 'Currency Master', path: '/masters/currencies', permission: 'mst.currency.view', icon: Coins, keywords: 'currency exchange rate inr usd' },
       { label: 'Payment Terms', path: '/masters/payment-terms', permission: 'mst.payment_term.view', icon: HandCoins, keywords: 'advance credit days terms' },

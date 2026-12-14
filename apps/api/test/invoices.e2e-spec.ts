@@ -142,12 +142,18 @@ describe('Invoice Clearance and Invoice Entry (e2e)', () => {
       expect((await api(releaser).post(`/orders/invoice-clearance/${r.id}/release`, { rowVersion: ok.body.rowVersion })).body.code).toBe('ALREADY_RELEASED');
     });
 
-    it('a credit client is released when the credit terms are met', async () => {
+    it('a credit client is released on its credit terms: no overdue bill, within its credit limit (4b)', async () => {
       const o = await confirmed({ creditDays: 30 });
       const r = await requestOf(o.id);
-      expect((await api(releaser).post(`/orders/invoice-clearance/${r.id}/release`, { rowVersion: r.rowVersion })).body.code).toBe('CREDIT_TERMS_NOT_MET');
-      await pay(o, 'CREDIT_OK');
-      expect((await api(releaser).post(`/orders/invoice-clearance/${r.id}/release`, { rowVersion: r.rowVersion })).body.status).toBe('RELEASED');
+      const party = (await t.prisma.order.findUniqueOrThrow({ where: { id: o.id } })).partyId;
+      await t.prisma.party.update({ where: { id: party }, data: { creditLimit: 1 } });
+      try {
+        expect((await api(releaser).post(`/orders/invoice-clearance/${r.id}/release`, { rowVersion: r.rowVersion })).body.code).toBe('CREDIT_LIMIT_EXCEEDED');
+      } finally {
+        await t.prisma.party.update({ where: { id: party }, data: { creditLimit: null } });
+      }
+      const ok = await api(releaser).post(`/orders/invoice-clearance/${r.id}/release`, { rowVersion: r.rowVersion });
+      expect(ok.body).toMatchObject({ status: 'RELEASED', paymentBasis: 'CREDIT_TERMS' });
     });
 
     it('01 #40: the payment-received marker on the order is what Invoice Clearance reads until Phase 4', async () => {
