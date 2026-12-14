@@ -47,6 +47,12 @@ Last updated 2026-12-12 (Phase 4 merged and closed: PR #32 fixed the tests that 
 
 **Repository.** `origin` is github.com/SanjayP2210/I2I-System, branch `main`. `.env` is ignored and untracked; the only env file tracked is `.env.example`, which holds no secrets.
 
+## Done: schema drift fix (branch `fix/schema-drift-proforma-restrict`, 2026-12-14)
+
+- `sal_proforma.quotation_id` and `order_id` were SET NULL in schema.prisma but RESTRICT in the migrations (`phase2a_quotation`, `phase2d1_addendum`). The schema now says `onDelete: Restrict`. No migration: the database already has RESTRICT; only the schema file was out of step.
+- CI has a new step, "Schema matches the migrations (no drift)", that runs `prisma migrate diff` from the migrations to the schema on a throwaway shadow database and fails on any difference.
+- Checked locally on main's full migration history (through `phase4c2_accounts_reports`): before the fix the diff was exactly these two foreign keys; after it, empty (exit 0). This is the unmerged commit `2244ae9` of `feat/phase2d2-dispatch-einvoice`, redone on main; that old branch can be deleted.
+
 ## Done: Phase 4 close-out (branch `feat/phase4d-closeout`, PR #31, merged 2026-12-12)
 
 Branched from `feat/phase4c2-accounts-reports` (which holds 4b-fix, 4c-1 and 4c-2). No production code, no migration: tests and docs only.
