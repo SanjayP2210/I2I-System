@@ -813,3 +813,52 @@ test('Phase 4a: receipt and receivables', async ({ page }) => {
     await expect(page.getByLabel('Totals')).toContainText('Closing 1000.00 Dr'); // the bank's only posting
   });
 });
+
+/**
+ * Phase 5a step: the pump dispatched in 2d-2 (serial SMP-SN-0001) took its warranty from the invoice date when the
+ * invoice was issued (the company default of 12 months: the item names none). The Warranty Register shows it in
+ * warranty; the admin finds the machine by its serial on a new service request, saves and submits it; the second user
+ * approves it (Assigned) and closes it with closing remarks.
+ */
+test('Phase 5a: warranty from the serial, service request assigned and closed', async ({ page }) => {
+  let requestUrl = '';
+  await test.step('the Warranty Register shows the dispatched pump in warranty', async () => {
+    await signIn(page, 'admin', process.env.UI_ADMIN_PASSWORD!);
+    await page.goto('/service/warranty');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Warranty Register');
+    const row = page.getByRole('row').filter({ hasText: 'SMP-SN-0001' });
+    await expect(row).toHaveCount(1);
+    await expect(row.getByText('In warranty', { exact: true })).toBeVisible();
+    await expect(row.getByText('Sample Textiles Pvt Ltd')).toBeVisible();
+  });
+
+  await test.step('the admin finds the machine by its serial, saves the request and submits it', async () => {
+    await page.goto('/service/requests/new');
+    await page.getByLabel('Serial no').fill('smp-sn-0001');
+    await page.getByRole('button', { name: 'Find machine' }).click();
+    await page.getByRole('button', { name: 'Use this machine' }).click();
+    await expect(page.getByText('In warranty', { exact: true }).first()).toBeVisible();
+    await pick(page, '#serviceById', 'Sample Checker');
+    await page.getByLabel('Complaint', { exact: true }).fill('Sample pump trips after ten minutes');
+    await page.getByLabel('Complaint by').fill('Sample Plant Head');
+    await page.getByLabel('Per day charges (₹)').fill('1500');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page).toHaveURL(/\/service\/requests\/[0-9a-f-]{36}$/);
+    requestUrl = new URL(page.url()).pathname;
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Service request .+\/SR\/\d{5}\/2627$/);
+    await page.getByRole('button', { name: 'Submit', exact: true }).click();
+    await expect(page.getByText('Pending authorisation', { exact: true }).first()).toBeVisible();
+  });
+
+  await test.step('the second user approves it (Assigned) and closes it with closing remarks', async () => {
+    await signIn(page, 'checker', process.env.UI_CHECKER_PASSWORD!);
+    await page.goto(requestUrl);
+    await page.getByRole('button', { name: 'Approve and assign' }).click();
+    await expect(page.getByText('Assigned', { exact: true }).first()).toBeVisible();
+    await page.getByLabel('Closing remarks').fill('Overload relay reset; pump runs normally');
+    await page.getByRole('button', { name: 'Close request' }).click();
+    await expect(page.getByText('Closed', { exact: true }).first()).toBeVisible();
+    await page.goto('/service/requests?q=trips');
+    await expect(page.getByRole('row').filter({ hasText: 'Sample Textiles Pvt Ltd' }).getByText('Closed', { exact: true })).toBeVisible();
+  });
+});
