@@ -24,6 +24,8 @@ const schema = z.object({
   itemType: z.string().trim().max(10),
   source: z.string(),
   taxCategory: z.string(),
+  // 5a: months of warranty from the invoice date; blank = the company's default (Settings).
+  warrantyMonths: z.string().trim().regex(/^\d{0,3}$/, 'Whole months, 0 to 240').refine((v) => !v || Number(v) <= 240, 'At most 240 months'),
   name: z.string().trim().min(1, 'Name is required').max(200),
   uomId: z.string().min(1, 'Choose a unit'),
   hsnId: z.string().nullable(),
@@ -34,7 +36,7 @@ const schema = z.object({
 type FormIn = z.input<typeof schema>;
 type FormOut = z.output<typeof schema>;
 
-const empty: FormIn = { code: '', itemGroup: '', itemType: '', source: '', taxCategory: '', name: '', uomId: '', hsnId: null, salesRate: '0', purchaseRate: '0', isActive: true };
+const empty: FormIn = { code: '', itemGroup: '', itemType: '', source: '', taxCategory: '', warrantyMonths: '', name: '', uomId: '', hsnId: null, salesRate: '0', purchaseRate: '0', isActive: true };
 
 /** Item Master: the unit and the HSN/SAC code come from their masters; the GST rate is the HSN code's rate. */
 export default function ItemForm() {
@@ -51,14 +53,14 @@ export default function ItemForm() {
   const { register, control, handleSubmit, formState: { errors } } = useForm<FormIn, unknown, FormOut>({
     // A hidden purchase rate keeps its '0' placeholder (valid) and is never sent; the server strips it for these roles anyway.
     resolver: zodResolver(schema),
-    values: it ? { code: it.code, itemGroup: it.itemGroup ?? '', itemType: it.itemType ?? '', source: it.source ?? '', taxCategory: it.taxCategory ?? '', name: it.name, uomId: it.uomId, hsnId: it.hsnId, salesRate: it.salesRate, purchaseRate: it.purchaseRate ?? '0', isActive: it.isActive } : empty,
+    values: it ? { code: it.code, itemGroup: it.itemGroup ?? '', itemType: it.itemType ?? '', source: it.source ?? '', taxCategory: it.taxCategory ?? '', warrantyMonths: it.warrantyMonths == null ? '' : String(it.warrantyMonths), name: it.name, uomId: it.uomId, hsnId: it.hsnId, salesRate: it.salesRate, purchaseRate: it.purchaseRate ?? '0', isActive: it.isActive } : empty,
   });
 
   if (!isNew && record.isLoading) return <Loading />;
   if (record.error) return <Alert>Item not found.</Alert>;
 
-  const submit = handleSubmit(({ purchaseRate, code, itemGroup, itemType, source, taxCategory, ...v }) => save.mutate({
-    ...v, ...(code ? { code } : {}), itemGroup: itemGroup || null, itemType: itemType || null, source: source || null, taxCategory: taxCategory || null, draft, ...(hideCost ? {} : { purchaseRate }), ...(it ? { rowVersion: it.rowVersion } : {}) }));
+  const submit = handleSubmit(({ purchaseRate, code, itemGroup, itemType, source, taxCategory, warrantyMonths, ...v }) => save.mutate({
+    ...v, ...(code ? { code } : {}), itemGroup: itemGroup || null, itemType: itemType || null, source: source || null, taxCategory: taxCategory || null, warrantyMonths: warrantyMonths ? Number(warrantyMonths) : null, draft, ...(hideCost ? {} : { purchaseRate }), ...(it ? { rowVersion: it.rowVersion } : {}) }));
 
   return (
     <>
@@ -81,6 +83,9 @@ export default function ItemForm() {
               <option value="">As the HSN code{it?.hsn?.taxCategory ? ` (${TAX_CATEGORIES[it.hsn.taxCategory as keyof typeof TAX_CATEGORIES]})` : ''}</option>
               {TAX_CATEGORY_CODES.map((k) => <option key={k} value={k}>{TAX_CATEGORIES[k]}</option>)}
             </Select>
+          </Field>
+          <Field label="Warranty (months)" htmlFor="warrantyMonths" error={errors.warrantyMonths?.message} hint="From the invoice date. Blank: the company's default (Settings)">
+            <Input id="warrantyMonths" type="number" min={0} max={240} step="1" {...register('warrantyMonths')} />
           </Field>
           <Field label="Unit" htmlFor="uomId" error={errors.uomId?.message}>
             <Controller control={control} name="uomId" render={({ field }) => (
