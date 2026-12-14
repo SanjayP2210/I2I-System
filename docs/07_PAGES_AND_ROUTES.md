@@ -127,7 +127,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 | Page | Route | Module | Role | Phase |
 |---|---|---|---|---|
-| Service Request | /service/requests | ServiceModule | service | 5 |
+| Service Request | /service/requests | ServiceModule | service | 5 (built 5a) |
+| Warranty Register | /service/warranty | ServiceModule | service, sales | 5 (built 5a) |
 | Free Replacement Req | /service/free-replacements | ServiceModule | service | 5 |
 | Repair JobCard | /service/repairs | ServiceModule | service | 5 |
 | Sales Return | /service/returns | ServiceModule | service, sales | 5 |
@@ -166,6 +167,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 
 ## What is built
+
+Phase 5a (built 2026-12-14, warranty and service request; ServiceModule): Service Requests `/service/requests` (req. no, date, customer, service type, product with serial, warranty, complaint by, service by, charges, close date, status; filters status, service type, type of service, warranty, dates; search; export), `/service/requests/new` and `/service/requests/:id` (find the machine by its serial number: product, customer, invoice, warranty on the request date and earlier requests; or choose the product; service type, type of service, complaint, complaint by and mobile, Service By, Request By, team, charges unless non-chargeable with the estimate, visits grid; the form while draft or rejected; the record with Submit, Approve and assign (not the entry user), Reject and Cancel with a reason; while assigned, the visits and Close with closing date and remarks). Warranty Register `/service/warranty` (serial, item, customer, invoice, warranty from and to, status on a chosen date; filter warranty, ending between; search; export). Item Master: Warranty (months). Settings: Default warranty (months). Sidebar group After-sales.
 
 Phase 3f-2 (built 2026-12-12, reports and close-out): Daily Inspection `/quality/daily-inspection` (number, date, shift, item, process or machine, job card or production order, inspector, quantity, result with failed count, auth by, status; filters status, result, subject, shift, dates; export), `/new?jobCardId=` and `/:id` (the form while draft or rejected: date, shift, what is inspected, job card or production order, inspector, quantity, remarks, parameter lines with specification, value measured, pass or fail, remarks; otherwise the record with Submit, Approve, Reject, Cancel). Stock reports `/stores/stock/valuation`, `/ageing`, `/non-moving`, `/consumption`, `/min-max` (filters godown, item, item group, as-on date or period, and each report's own; totals; export; rates hidden for roles that hide them; Min/Max raises a minimum-stock indent for the items below minimum). The job card shows failed inspections and has Issue Return All and New inspection; a scrap line of a production return names the material it came from.
 
