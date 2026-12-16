@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
+  CUSTOMER_GRN_VOUCHERS,
   ACC_DOC_STATUS_LABEL, ACC_VOUCHER, AccDocStatus, billLineKindRefusal, billLineTax, billLineTaxRefusal, billMatchStatus, billVoucherLines, DEFAULT_SETTINGS, dueDateFor, expenseLedgerRefusal,
   MATCH_OVERRIDE_RULE, MATCH_STATUSES, MatchLineInput, MatchStatus, matchLine, matchRefusal, normalBillNo, roundOffRefusal, TenantSettings, threeWayMatch, VENDOR_BILL_DOC, VENDOR_BILL_KINDS,
   VENDOR_PARTY_TYPES, VendorBillKind, vendorBillKind, vendorBillTotals,
@@ -169,7 +170,7 @@ export class VendorBillService {
   /** The vendor's authorised GRN lines in the branch (of a PO or a GRN) with what QC accepted and what is left to bill. */
   async billable(u: AuthUser, ctx: WorkContext, q: BillableQuery) {
     const rows = await this.prisma.grnLine.findMany({
-      where: { tenantId: u.tenantId, doc: { vendorId: q.vendorId, branchId: ctx.branchId, status: 'AU', ...(q.grnId ? { id: q.grnId } : {}) }, ...(q.poId ? { poLine: { docId: q.poId } } : {}) },
+      where: { tenantId: u.tenantId, doc: { vendorId: q.vendorId, branchId: ctx.branchId, status: 'AU', voucherType: { code: { notIn: [...CUSTOMER_GRN_VOUCHERS] } }, ...(q.grnId ? { id: q.grnId } : {}) }, ...(q.poId ? { poLine: { docId: q.poId } } : {}) },
       include: GRN_LINE_INCLUDE, orderBy: [{ doc: { docDate: 'asc' } }, { seq: 'asc' }],
     });
     const out = [];

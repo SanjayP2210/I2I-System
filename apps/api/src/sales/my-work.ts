@@ -1,7 +1,7 @@
 import { Controller, Get, Injectable } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
-import { ageInDays, NOTE_DOC, NOTE_KINDS, NoteKind, OPENING_DOC, PAYMENT_DOC, VENDOR_BILL_DOC, BOM_DOC, CHALLAN_DOC, GATE_PASS_DOC, GRN_DOC, INDENT_DOC, INVOICE_DOC, ISSUE_DOC, ISSUE_RETURN_DOC, JOB_CARD_DOC, ORDER_DOC, PO_DOC, PROD_ORDER_DOC, QC_INWARD_DOC, REJECTION_MEMO_DOC, SALES_DOCS, VENDOR_PRICE_DOC, withRevision } from '@erp/shared';
+import { ageInDays, BULK_MESSAGE_DOC, EXPENSE_CLAIM_TYPES, FREE_REPLACEMENT_DOC, REPAIR_DOC, SALES_RETURN_DOC, SERVICE_REQUEST_DOC, NOTE_DOC, NOTE_KINDS, NoteKind, OPENING_DOC, PAYMENT_DOC, VENDOR_BILL_DOC, BOM_DOC, CHALLAN_DOC, GATE_PASS_DOC, GRN_DOC, INDENT_DOC, INVOICE_DOC, ISSUE_DOC, ISSUE_RETURN_DOC, JOB_CARD_DOC, ORDER_DOC, PO_DOC, PROD_ORDER_DOC, QC_INWARD_DOC, REJECTION_MEMO_DOC, SALES_DOCS, VENDOR_PRICE_DOC, withRevision } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuthUser, CurrentUser } from '../common/auth';
 import { partyScope, scopeUserIds } from '../common/sales-scope';
@@ -316,7 +316,96 @@ export class MyWorkService {
         enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/accounts/opening-balances/${r.id}`,
       })),
     };
-    return [...docs, orders, boms, prodOrders, jobCards, invoices, challans, indents, pos, gatePasses, grns, gams, memos, issues, issueReturns, vendorBills, payments, notes, openings, ...masters, prices];
+    // Phase 5: after-sales documents waiting for approval, in the user's branches and party scope.
+    const serviceRequests: Source = {
+      docType: SERVICE_REQUEST_DOC.docType, label: 'Service requests',
+      load: async (u, scope) => (await this.prisma.serviceRequest.findMany({
+        where: { tenantId: u.tenantId, status: 'SB', isActive: true, branchId: branchIn(u), ...(scope ? { party: partyScope(scope) } : {}) },
+        include: { party: { select: { name: true } }, branch: { select: { code: true } } }, orderBy: { submittedAt: 'asc' }, take: 500,
+      })).map((r) => ({
+        id: r.id, number: r.docNo, party: r.party.name, branch: r.branch.code, amount: r.estimatedCharges, since: r.submittedAt ?? r.updatedAt,
+        enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/service/requests/${r.id}`,
+      })),
+    };
+    const freeReplacements: Source = {
+      docType: FREE_REPLACEMENT_DOC.docType, label: 'Free replacement requests',
+      load: async (u, scope) => (await this.prisma.freeReplacement.findMany({
+        where: { tenantId: u.tenantId, status: 'SB', isActive: true, branchId: branchIn(u), ...(scope ? { party: partyScope(scope) } : {}) },
+        include: { party: { select: { name: true } }, branch: { select: { code: true } } }, orderBy: { submittedAt: 'asc' }, take: 500,
+      })).map((r) => ({
+        id: r.id, number: r.docNo, party: r.party.name, branch: r.branch.code, amount: r.totalValue, since: r.submittedAt ?? r.updatedAt,
+        enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/service/free-replacements/${r.id}`,
+      })),
+    };
+    const repairs: Source = {
+      docType: REPAIR_DOC.docType, label: 'Repair job cards',
+      load: async (u, scope) => (await this.prisma.repairJobcard.findMany({
+        where: { tenantId: u.tenantId, status: 'SB', isActive: true, branchId: branchIn(u), ...(scope ? { party: partyScope(scope) } : {}) },
+        include: { party: { select: { name: true } }, branch: { select: { code: true } } }, orderBy: { submittedAt: 'asc' }, take: 500,
+      })).map((r) => ({
+        id: r.id, number: r.docNo, party: r.party.name, branch: r.branch.code, amount: r.totalCharges, since: r.submittedAt ?? r.updatedAt,
+        enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/service/repairs/${r.id}`,
+      })),
+    };
+    const salesReturns: Source = {
+      docType: SALES_RETURN_DOC.docType, label: 'Sales returns',
+      load: async (u, scope) => (await this.prisma.salesReturn.findMany({
+        where: { tenantId: u.tenantId, status: 'SB', isActive: true, branchId: branchIn(u), ...(scope ? { party: partyScope(scope) } : {}) },
+        include: { party: { select: { name: true } }, branch: { select: { code: true } } }, orderBy: { submittedAt: 'asc' }, take: 500,
+      })).map((r) => ({
+        id: r.id, number: r.docNo, party: r.party.name, branch: r.branch.code, amount: r.totalValue, since: r.submittedAt ?? r.updatedAt,
+        enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/service/returns/${r.id}`,
+      })),
+    };
+    // 5g: bulk messages waiting for another user's approval.
+    const bulkMessages: Source = {
+      docType: BULK_MESSAGE_DOC.docType, label: 'Bulk messages',
+      load: async (u) => (await this.prisma.bulkMessage.findMany({
+        where: { tenantId: u.tenantId, status: 'SB', isActive: true, branchId: branchIn(u) }, include: { branch: { select: { code: true } } }, orderBy: { submittedAt: 'asc' }, take: 500,
+      })).map((r) => ({
+        id: r.id, number: `${r.docNo} (${r.recipientCount} recipients)`, party: null, branch: r.branch.code, amount: new Prisma.Decimal(0), since: r.submittedAt ?? r.updatedAt,
+        enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/admin/communication/bulk/${r.id}`,
+      })),
+    };
+    // 5h: staff expense claims waiting for their reporting head (a claimant with no head: any approver), never the claimant.
+    const expenses = (Object.values(EXPENSE_CLAIM_TYPES)).map((t): Source => ({
+      docType: t.docType, label: t.plural,
+      load: async (u) => (await this.prisma.expenseClaim.findMany({
+        where: { tenantId: u.tenantId, claimType: Object.keys(EXPENSE_CLAIM_TYPES).find((k) => EXPENSE_CLAIM_TYPES[k as keyof typeof EXPENSE_CLAIM_TYPES].docType === t.docType), status: 'SB', isActive: true, branchId: branchIn(u), userId: { not: u.userId }, user: { OR: [{ reportsToId: u.userId }, { reportsToId: null }] } },
+        include: { user: { select: { fullName: true } }, branch: { select: { code: true } } }, orderBy: { submittedAt: 'asc' }, take: 500,
+      })).map((r) => ({
+        id: r.id, number: r.docNo, party: r.user.fullName, branch: r.branch.code, amount: r.total, since: r.submittedAt ?? r.updatedAt,
+        enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/expenses/${t.path}/${r.id}`,
+      })),
+    }));
+    return [...docs, orders, boms, prodOrders, jobCards, invoices, challans, indents, pos, gatePasses, grns, gams, memos, issues, issueReturns, vendorBills, payments, notes, openings, serviceRequests, freeReplacements, repairs, salesReturns, bulkMessages, ...expenses, ...masters, prices];
+  }
+
+  /**
+   * Sales activity that waits for the user (5f): their own inquiries and visits with a next action due, their lines
+   * that still need a quotation, and for the service desk the lines that ask for service. Nothing is approved here.
+   */
+  private async followUps(u: AuthUser, scope: string[] | null, now: Date): Promise<MyWorkGroup[]> {
+    const open = { tenantId: u.tenantId, status: 'OP', isActive: true, branchId: { in: u.branches.map((b) => b.id) } };
+    const include = { party: { select: { name: true } }, branch: { select: { code: true } } } as const;
+    const sees = (kind: string) => u.permissions.includes(kind === 'INQUIRY' ? 'sal.inquiry.view' : 'sal.visit.view');
+    const item = (r: { id: string; docNo: string; kind: string; prospectName: string | null; party: { name: string } | null; branch: { code: string } }, since: Date): MyWorkItem => ({
+      id: r.id, number: r.docNo, party: r.party?.name ?? r.prospectName, branch: r.branch.code, amount: '0.00', waitingSince: since, ageDays: ageInDays(since, now), step: null, link: `/sales/${r.kind === 'INQUIRY' ? 'inquiries' : 'visits'}/${r.id}`,
+    });
+    const out: MyWorkGroup[] = [];
+    const add = (type: string, label: string, items: MyWorkItem[]) => { if (items.length) out.push({ type, label, items }); };
+    const today = new Date(now.toISOString().slice(0, 10));
+    const due = await this.prisma.salesActivity.findMany({ where: { ...open, ownerId: u.userId, nextActionOn: { lte: today } }, include, orderBy: { nextActionOn: 'asc' }, take: 200 });
+    add('sal.follow_up', 'Follow-ups due', due.filter((r) => sees(r.kind)).map((r) => item(r, r.nextActionOn!)));
+    if (u.permissions.includes('sal.quotation.create')) {
+      const rows = await this.prisma.salesActivity.findMany({ where: { ...open, ownerId: u.userId, lines: { some: { quotationRequired: true, quotationId: null } } }, include, orderBy: { docDate: 'asc' }, take: 200 });
+      add('sal.to_quote', 'Quotations asked for', rows.filter((r) => sees(r.kind)).map((r) => item(r, r.docDate)));
+    }
+    if (u.permissions.includes('ser.service_request.create')) {
+      const rows = await this.prisma.salesActivity.findMany({ where: { ...open, ...(scope ? { party: partyScope(scope) } : {}), lines: { some: { serviceRequired: true, serviceRequestId: null } } }, include, orderBy: { docDate: 'asc' }, take: 200 });
+      add('ser.to_request', 'Service asked for by sales', rows.filter((r) => sees(r.kind)).map((r) => item(r, r.docDate)));
+    }
+    return out;
   }
 
   async list(u: AuthUser): Promise<{ groups: MyWorkGroup[]; total: number }> {
@@ -342,6 +431,7 @@ export class MyWorkService {
       }
       if (items.length) groups.push({ type: src.docType, label: src.label, items });
     }
+    groups.push(...(await this.followUps(u, scope, now)));
     return { groups, total: groups.reduce((n, g) => n + g.items.length, 0) };
   }
 }

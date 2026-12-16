@@ -41,6 +41,15 @@ const ApprovalRuleForm = lazy(() => import('@/pages/system/ApprovalRuleForm'));
 const Devices = lazy(() => import('@/pages/system/Devices'));
 const PendingApprovals = lazy(() => import('@/pages/masters/PendingApprovals'));
 const DeviceForm = lazy(() => import('@/pages/system/DeviceForm'));
+const ActivityList = lazy(() => import('@/pages/sales/ActivityList'));
+const ActivityPage = lazy(() => import('@/pages/sales/ActivityPage'));
+const MessageLog = lazy(() => import('@/pages/communication/MessageLog'));
+const TemplateList = lazy(() => import('@/pages/communication/Templates').then((m) => ({ default: m.TemplateList })));
+const TemplatePage = lazy(() => import('@/pages/communication/Templates').then((m) => ({ default: m.TemplatePage })));
+const BulkList = lazy(() => import('@/pages/communication/BulkMessages').then((m) => ({ default: m.BulkList })));
+const BulkPage = lazy(() => import('@/pages/communication/BulkMessages').then((m) => ({ default: m.BulkPage })));
+const ExpenseList = lazy(() => import('@/pages/expenses/ExpenseList'));
+const ExpensePage = lazy(() => import('@/pages/expenses/ExpensePage'));
 const SalesList = lazy(() => import('@/pages/sales/SalesList'));
 const SalesDocPage = lazy(() => import('@/pages/sales/SalesDocPage'));
 const MyWork = lazy(() => import('@/pages/MyWork'));
@@ -62,6 +71,7 @@ const InvoiceList = lazy(() => import('@/pages/dispatch/InvoiceList'));
 const InvoicePage = lazy(() => import('@/pages/dispatch/InvoicePage'));
 const ChallanList = lazy(() => import('@/pages/dispatch/ChallanList'));
 const ChallanPage = lazy(() => import('@/pages/dispatch/ChallanPage'));
+const ChallanReturns = lazy(() => import('@/pages/dispatch/ChallanReturns'));
 const SerialRegister = lazy(() => import('@/pages/dispatch/SerialRegister'));
 const PendingIrnList = lazy(() => import('@/pages/dispatch/PendingIrnList'));
 const OpeningStockList = lazy(() => import('@/pages/stores/OpeningStockList'));
@@ -83,6 +93,12 @@ const DailyInspectionList = lazy(() => import('@/pages/quality/DailyInspectionLi
 const DailyInspectionPage = lazy(() => import('@/pages/quality/DailyInspectionPage'));
 const ServiceRequestList = lazy(() => import('@/pages/service/ServiceRequestList'));
 const ServiceRequestPage = lazy(() => import('@/pages/service/ServiceRequestPage'));
+const FreeReplacementList = lazy(() => import('@/pages/service/FreeReplacementList'));
+const FreeReplacementPage = lazy(() => import('@/pages/service/FreeReplacementPage'));
+const RepairList = lazy(() => import('@/pages/service/RepairList'));
+const RepairPage = lazy(() => import('@/pages/service/RepairPage'));
+const SalesReturnList = lazy(() => import('@/pages/service/SalesReturnList'));
+const SalesReturnPage = lazy(() => import('@/pages/service/SalesReturnPage'));
 const WarrantyRegister = lazy(() => import('@/pages/service/WarrantyRegister'));
 const JobCardList = lazy(() => import('@/pages/production/JobCardList'));
 const JobCardPage = lazy(() => import('@/pages/production/JobCardPage'));
@@ -175,6 +191,22 @@ export default function App() {
         <Route path="profile" element={<Profile />} />
         <Route path="my-work" element={<MyWork />} />
         <Route path="search" element={<Search />} />
+        <Route path="admin/communication" element={guard('sys.message.view', <MessageLog />)} />
+        <Route path="admin/communication/templates" element={guard('sys.message_template.view', <TemplateList />)} />
+        <Route path="admin/communication/templates/new" element={guard('sys.message_template.create', <TemplatePage key="new" />)} />
+        <Route path="admin/communication/templates/:id" element={guard('sys.message_template.view', <TemplatePage />)} />
+        <Route path="admin/communication/bulk" element={guard('sys.bulk_message.view', <BulkList />)} />
+        <Route path="admin/communication/bulk/new" element={guard('sys.bulk_message.create', <BulkPage key="new" />)} />
+        <Route path="admin/communication/bulk/:id" element={guard('sys.bulk_message.view', <BulkPage />)} />
+        <Route path="expenses" element={<ExpenseList />} />
+        <Route path="expenses/:type/new" element={<ExpensePage key="new" />} />
+        <Route path="expenses/:type/:id" element={<ExpensePage />} />
+        <Route path="sales/inquiries" element={guard('sal.inquiry.view', <ActivityList key="inquiries" kind="INQUIRY" />)} />
+        <Route path="sales/inquiries/new" element={guard('sal.inquiry.create', <ActivityPage key="new-inquiry" kind="INQUIRY" />)} />
+        <Route path="sales/inquiries/:id" element={guard('sal.inquiry.view', <ActivityPage key="inquiry" kind="INQUIRY" />)} />
+        <Route path="sales/visits" element={guard('sal.visit.view', <ActivityList key="visits" kind="VISIT" />)} />
+        <Route path="sales/visits/new" element={guard('sal.visit.create', <ActivityPage key="new-visit" kind="VISIT" />)} />
+        <Route path="sales/visits/:id" element={guard('sal.visit.view', <ActivityPage key="visit" kind="VISIT" />)} />
         <Route path="sales/quotations" element={guard('sal.quotation.view', <SalesList kind="quotation" />)} />
         <Route path="sales/quotations/:id" element={guard('sal.quotation.view', <SalesDocPage kind="quotation" />)} />
         <Route path="sales/proformas" element={guard('sal.proforma.view', <SalesList kind="proforma" />)} />
@@ -198,6 +230,7 @@ export default function App() {
         <Route path="dispatch/invoices/:id" element={guard('dis.invoice.view', <InvoicePage />)} />
         <Route path="dispatch/challans" element={guard('dis.challan.view', <ChallanList />)} />
         <Route path="dispatch/challans/:id" element={guard('dis.challan.view', <ChallanPage />)} />
+        <Route path="dispatch/challan-returns" element={guard('dis.challan.view', <ChallanReturns />)} />
         <Route path="dispatch/serials" element={guard('dis.serial.view', <SerialRegister />)} />
         <Route path="dispatch/einvoice/pending" element={guard('dis.einvoice.view', <PendingIrnList />)} />
         <Route path="stores/opening-stock" element={guard('sto.opening_stock.view', <OpeningStockList />)} />
@@ -231,6 +264,15 @@ export default function App() {
         <Route path="service/requests" element={guard('ser.service_request.view', <ServiceRequestList />)} />
         <Route path="service/requests/new" element={guard('ser.service_request.create', <ServiceRequestPage key="new" />)} />
         <Route path="service/requests/:id" element={guard('ser.service_request.view', <ServiceRequestPage />)} />
+        <Route path="service/free-replacements" element={guard('ser.free_replacement.view', <FreeReplacementList />)} />
+        <Route path="service/free-replacements/new" element={guard('ser.free_replacement.create', <FreeReplacementPage key="new" />)} />
+        <Route path="service/free-replacements/:id" element={guard('ser.free_replacement.view', <FreeReplacementPage />)} />
+        <Route path="service/repairs" element={guard('ser.repair_jobcard.view', <RepairList />)} />
+        <Route path="service/repairs/new" element={guard('ser.repair_jobcard.create', <RepairPage key="new" />)} />
+        <Route path="service/repairs/:id" element={guard('ser.repair_jobcard.view', <RepairPage />)} />
+        <Route path="service/returns" element={guard('ser.sales_return.view', <SalesReturnList />)} />
+        <Route path="service/returns/new" element={guard('ser.sales_return.create', <SalesReturnPage key="new" />)} />
+        <Route path="service/returns/:id" element={guard('ser.sales_return.view', <SalesReturnPage />)} />
         <Route path="service/warranty" element={guard('ser.warranty.view', <WarrantyRegister />)} />
         <Route path="quality/inward/:id" element={guard('qc.inward.view', <QcInwardPage />)} />
         <Route path="quality/pending" element={guard('qc.inward.view', <QcPending />)} />

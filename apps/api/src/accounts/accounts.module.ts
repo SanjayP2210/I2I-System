@@ -192,6 +192,6 @@ export class AccountsReportsController {
     TdsChallansController, TdsReturnController,
     BooksController,
   ],
-  exports: [PostingService, OpenItemService],
+  exports: [PostingService, OpenItemService, NoteService],
 })
 export class AccountsModule {}

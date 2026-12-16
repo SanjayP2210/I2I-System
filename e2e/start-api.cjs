@@ -48,6 +48,8 @@ async function main() {
   await db.party.create({ data: { tenantId: tenant.id, code: 'SMP-CUST', name: 'Sample Textiles Pvt Ltd', type: 'CUSTOMER', stateId: gujarat.id, gstin: '24AABCS9999K1Z1' } });
   // Phase 3c: a supplier in the branches' state (CGST and SGST on its purchase orders).
   await db.party.create({ data: { tenantId: tenant.id, code: 'SMP-VEND', name: 'Sample Castings Supplier', type: 'VENDOR', stateId: gujarat.id, gstin: '24AABCS8888L1Z2' } });
+  // Phase 5h: an expense head for the staff expense claim of the browser path.
+  await db.ledger.create({ data: { tenantId: tenant.id, code: 'SMP-TRAVEL', name: 'Sample Travel Expense', group: 'EXPENSE' } });
   // Phase 3a sample data: a godown in the Sample Works branch, for the opening stock the dispatch steps take from.
   const main = await db.godown.create({ data: { tenantId: tenant.id, branchId: works.id, code: 'MAIN', name: 'Sample Main Store' } });
   // Phase 3e: a rejected-stock bay in MAIN, where QC puts rejected goods (never usable stock).

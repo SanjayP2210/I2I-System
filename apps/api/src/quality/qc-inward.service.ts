@@ -3,7 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import {
   grnQcQuantities, LIVE_QC_INWARD_STATUSES, QC_ACCEPTED, QC_INWARD_DOC, QC_INWARD_STATUS_LABEL, QC_REJECTED, QC_SOURCE_STOCK_TYPE, QcInwardAction, qcInwardActionRefusal,
-  QcInwardStatus, qcLineRefusal, qcStockMoves, qcTotals, qcWaiting, REJECTION_MEMO_DOC, round,
+  QcInwardStatus, qcLineRefusal, qcStockMoves, qcTotals, qcWaiting, REJECTION_MEMO_DOC, round, CUSTOMER_GRN_VOUCHERS,
 } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
@@ -182,6 +182,8 @@ export class QcInwardService {
     const grn = await tx.grn.findFirst({ where: { id: dto.grnId, tenantId, branchId: ctx.branchId }, include: { lines: true } });
     if (!grn) throw new NotFoundException('GRN not found');
     if (grn.status !== 'AU') throw fail('GRN_NOT_RECEIVED', `GRN ${grn.docNo} is not authorised: its goods are not on QC hold`, 'grnId');
+    // 5c: a customer's machine stays on hold until it goes back; its test is on the repair job card.
+    if ((await tx.voucherType.findUnique({ where: { id: grn.voucherTypeId }, select: { code: true } }))?.code === 'REP') throw fail('REPAIR_GRN', `GRN ${grn.docNo} is a customer's repairing material: it is tested on its repair job card`, 'grnId');
     await this.lock(tx, tenantId, grn.id);
     if (new Set(dto.lines.map((l) => l.grnLineId)).size !== dto.lines.length) throw fail('DUPLICATE_LINE', 'Each GRN line is inspected once on a GAM', 'lines');
     const left = await this.waiting(tx, dto.lines.map((l) => l.grnLineId), gamId);
@@ -375,8 +377,11 @@ export class QcInwardService {
   }
 
   /** One draft rejection memo per rejected line, numbered from the RJM series of the branch. Returns memo ids by GAM line. */
-  private async makeMemos(tx: Tx, u: AuthUser, gam: { id: string; branchId: string; fyCode: string; docDate: Date; docNo: string; vendorId: string; godownId: string; rejectedLocationId: string | null }, lines: { id: string; grnLineId: string; itemId: string; rejectedQty: Prisma.Decimal; rate: Prisma.Decimal; rejectionReasonId: string | null; remarks: string | null; grnLine: { poLineId: string | null } }[]) {
+  private async makeMemos(tx: Tx, u: AuthUser, gam: { id: string; grnId: string; branchId: string; fyCode: string; docDate: Date; docNo: string; vendorId: string; godownId: string; rejectedLocationId: string | null }, lines: { id: string; grnLineId: string; itemId: string; rejectedQty: Prisma.Decimal; rate: Prisma.Decimal; rejectionReasonId: string | null; remarks: string | null; grnLine: { poLineId: string | null } }[]) {
     const made = new Map<string, string>();
+    // 5d: goods a customer sent back are ours, not a vendor's: rejected ones stay in rejected stock with no memo to send back.
+    const grn = await tx.grn.findUniqueOrThrow({ where: { id: gam.grnId }, select: { voucherType: { select: { code: true } } } });
+    if (CUSTOMER_GRN_VOUCHERS.includes(grn.voucherType.code)) return made;
     for (const l of lines.filter((x) => num(x.rejectedQty) > 0)) {
       const docNo = await this.numbering.next({ tenantId: u.tenantId, branchId: gam.branchId, fyCode: gam.fyCode }, REJECTION_MEMO_DOC.series, tx);
       const qty = num(l.rejectedQty);

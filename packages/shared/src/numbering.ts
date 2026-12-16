@@ -5,6 +5,8 @@
  */
 export const DEFAULT_SERIES: Readonly<Record<string, string>> = {
   VR: '{T}/VR/{N:4}/{FY}',
+  // Inquiries (5f), per branch like visit reports.
+  INQ: '{T}/INQ/{N:4}/{FY}',
   // Quotation, proforma and order carry the branch code {B} by default: their series run per branch, so the code
   // tells two branches' numbers apart. Invoices never carry it (one series per GSTIN).
   QT: '{T}/{B}/QT/{N:5}/{FY}',
@@ -27,6 +29,12 @@ export const DEFAULT_SERIES: Readonly<Record<string, string>> = {
   DI: '{T}/{B}/DI/{N:5}/{FY}',
   RJC: '{T}/RJC/{N:5}/{FY}',
   SR: '{T}/SR/{N:5}/{FY}',
+  // Staff expense claims (5h), per branch.
+  EXP: '{T}/{B}/EXP/{N:5}/{FY}',
+  // Bulk messages (5g), per branch.
+  BM: '{T}/{B}/BM/{N:5}/{FY}',
+  // Free replacement requests (5b), per branch like service requests.
+  FR: '{T}/FR/{N:5}/{FY}',
   DC: '{T}/DC/{N:5}/{FY}',
   SRT: '{T}/SRT/{N:5}/{FY}',
   // Stores documents (Phase 3a) run per branch, so they carry {B}.
@@ -58,8 +66,8 @@ export const DEFAULT_SERIES: Readonly<Record<string, string>> = {
 
 /** What each series numbers, for the Number Series page. */
 export const SERIES_LABELS: Readonly<Record<string, string>> = {
-  VR: 'Visit report', QT: 'Quotation', PRO: 'Proforma invoice', OP: 'Order', PROD: 'Production order', IND: 'Indent', REQ: 'Requisition',
-  POI: 'Purchase order', GR: 'Goods receipt note', QC: 'QC inward (GAM)', RJM: 'Rejection memo', DI: 'Daily inspection',RJC: 'Repair job card', SR: 'Service request',
+  VR: 'Visit report', INQ: 'Inquiry', BM: 'Bulk message', EXP: 'Staff expense claim', QT: 'Quotation', PRO: 'Proforma invoice', OP: 'Order', PROD: 'Production order', IND: 'Indent', REQ: 'Requisition',
+  POI: 'Purchase order', GR: 'Goods receipt note', QC: 'QC inward (GAM)', RJM: 'Rejection memo', DI: 'Daily inspection',RJC: 'Repair job card', SR: 'Service request', FR: 'Free replacement request',
   DC: 'Dispatch challan', SRT: 'Sales return', INV: 'Goods invoice', SINV: 'Service invoice', FOC: 'Free replacement invoice',
   RGP: 'Returnable gate pass', NGP: 'Non-returnable gate pass',
   OS: 'Opening stock', ISP: 'Issue for production', IR: 'Issue return', PR: 'Production return', AD: 'Stock journal', JC: 'Manufacturing job card',

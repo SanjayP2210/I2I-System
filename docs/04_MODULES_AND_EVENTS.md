@@ -23,7 +23,7 @@ One module per business area. The cluster letter matches the functional document
 | ImportModule | I | none | Excel import of masters (`POST /import/:kind`) |
 | AttachmentsModule | all | sys_ | Files and comments on any record |
 | NotificationsModule | all | sys_ | In-app, email, WhatsApp and SMS alerts |
-| SalesModule | A | sal_ | Inquiry, visit, sales activity, quotation, proforma. Built (2a): quotation and proforma (`SalesDocsService`), My work first version (`MyWorkService`) |
+| SalesModule | A | sal_ | Inquiry, visit, sales activity, quotation, proforma. Built (2a): quotation and proforma (`SalesDocsService`), My work first version (`MyWorkService`) 5f: inquiries and visit reports (`SalesActivityService`); imports ServiceModule (`ServiceRequestService.createIn`) |
 | OrdersModule | B | ord_ | Order entry, clearance, stock block, planning, invoice clearance. Built (2b, 2c, 2d-1): order entry, clearance, stock block, planning, split, payment status, invoice clearance |
 | PurchaseModule | C | pur_ | Shortage, indent, purchase order. Built (3b): Material Shortage List (`ShortageService`), indents (`IndentService`), minimum stock levels, and Stores' requisitions (`RequisitionService`, routes under /stores; they make indents, so they live beside them). Built (3c): purchase orders (`PurchaseOrderService`), Pending indents to draft POs by vendor, Purchase Lines View |
 | StoresModule | D | sto_ | Gate pass, GRN, stock ledger, serial register. Built (3a): StockLedgerService (exported to Orders and Dispatch), Opening Stock, Stock Statement; voucher types and locations are reference masters. Built (3a-2): Stock Journal, Item Ledger. Built (3d): Gate Pass, Goods Receipt Note, GRN and Pending Views |
@@ -32,9 +32,9 @@ One module per business area. The cluster letter matches the functional document
 | ProductionModule | E | prd_ | BOM, production order, progress. Built (2c): master BOM, order BOM, production order (S.O. Production type) with progress |
 | DispatchModule | F | dis_ | Invoice, e-invoice and e-way bill, challan, dispatch serials. Built: Invoice Entry (2d-1); Dispatch Challan, dispatch serial register, e-invoice status and retry (2d-2) |
 | AccountsModule | G | acc_ | Ledgers, vendor bill, payment, receipt, journal, debit and credit notes, open items. Built (4a): voucher engine (PostingService), open items and sales posting (OpenItemService, exported to Dispatch and Orders), receipts, journals, ledger mapping, receivables, party balance, ledger view |
-| ServiceModule | H | ser_ | Service request, free replacement, repair job card, sales return. Built (5a): warranty from the dispatch serial register (`WarrantyService`: invoice.issued listener, Warranty Register, serial lookup) and Service Request (`ServiceRequestService`); imports DispatchModule (`SerialService.stampWarranty`) |
-| ExpenseModule | I | exp_ | Cash voucher, petrol, T.A., tour advance, events |
-| CommunicationModule | I | com_ | Email and SMS templates, bulk messages |
+| ServiceModule | H | ser_ | Service request, free replacement, repair job card, sales return. Built (5a): warranty from the dispatch serial register (`WarrantyService`: invoice.issued listener, Warranty Register, serial lookup) and Service Request (`ServiceRequestService`); imports DispatchModule (`SerialService.stampWarranty`) 5b: Free Replacement Request (`FreeReplacementService`), with `AfterSalesSource` (issued invoices, warranty, the order an approved document makes); imports OrdersModule (`OrdersService.createIn`) |
+| ExpenseModule | I | exp_ | Cash voucher, petrol, T.A., tour advance, events Built (5h): `ExpenseClaimService` with one controller per kind of claim; imports AccountsModule (`PostingService`) |
+| CommunicationModule | I | com_ | Email and SMS templates, bulk messages Built (5g): `MessageService` (templates, log, send, retry, the background job), `BulkMessageService`, `messageAdapterFor` with FAKE test providers |
 | ReportsModule | all | none | Read-only reports and the management dashboard (views and queries) |
 | IntegrationsModule | F, G | int_ | GST e-invoice and e-way bill provider, GSTIN lookup, WhatsApp provider. Built (2d-2): GSP adapter with FAKE test providers, encrypted credentials, BullMQ job queue, int_einvoice_log |
 
@@ -343,3 +343,75 @@ Rules shared with the web app are in packages/shared `service.ts` (`warrantyEnd`
 - **Rules**: numbered from the SR series of the branch in the save's transaction (a refused save takes no number); only an approved customer and product; a serial must be LIVE on an issued invoice of that customer and brings its product, invoice and warranty on the request date (kept on the request); approval through ApprovalService on doc type `ser.service_request` with the estimated charges as the amount (Approval Rules bands and role limits), never by the entry user; Assigned on the last approval. Branch and year scope on every route but the lookup; audit in the same transaction. No stock or accounts entries (a chargeable visit's service invoice comes later).
 - **Events**: listens to invoice.issued (above); raises none.
 - **Grants** (migration `phase5a_service_warranty`): ser.warranty.* and ser.service_request.* to Admin; Service gets the working actions on service requests and the register, and View of parties and items to pick them; Sales reads the register (seeded roles never saved in Role Master). Approve and cancel are granted in Role Master.
+
+## ServiceModule: Free Replacement Request (built in Phase 5b)
+
+Rules in packages/shared `aftersales.ts` (`FR_TYPES`, `frWarrantyRefusal`, `frQtyRefusal`, `frCancelRefusal`, `FREE_ORDER_DISC_PCT`).
+
+- **API** `/service/free-replacements` (`ser.free_replacement.*`): list (`status, frType, partyId, from, to, q`), export, `GET /invoices` (issued invoices of the company to pick from) and `GET /invoices/:id?on=` (its goods and serial numbers with their warranty), `GET /:id` (with `sentSerials`: the serial numbers sent in place of the old ones), `POST`, `PUT /:id`, `POST /:id/submit|approve|reject|cancel`.
+- **Rules**: an issued invoice of the company, any branch; a WARRANTY line needs its serial (or, without one, the invoice date plus the item's months) in warranty on the request date and a quantity within the invoice less other live requests; a serial is replaced once; ADDITIONAL supply takes any approved item. Checked on save, submit and approval under one lock per invoice.
+- **Approval**: Approval Rules on `ser.free_replacement` with the value of the goods. The last approval makes the order in the same transaction: type PR_FR, the goods at their rate less 100%, the request's number as the PO, the request's entry user as the order's maker. The order then passes approval, Order Clearance (no amount to confirm on an order worth 0), Invoice Clearance (no payment step) and a FREE_REPLACEMENT invoice on the FOC series. An invoice of no value posts nothing and queues no IRN.
+- **Cancel**: an authorised request only after its order is cancelled (ORDER_LIVE).
+- **My work**: submitted service requests and free replacement requests.
+
+## ServiceModule: Repair Job Card and service billing (built in Phase 5c)
+
+Rules in packages/shared `aftersales.ts` (`REPAIR_*`, `repairActionRefusal`, `repairWarrantyRefusal`, `repairBillable`, `repairCloseRefusal`, `serviceBillRefusal`, `isServiceHsn`).
+
+- **API** `/service/repairs` (`ser.repair_jobcard.*`): list, export, `GET /pending-grns` (JobCard Pending GRN: machines on authorised REP GRNs of the branch not on a job card), `GET /serial-lookup`, `GET /engineers`, `GET /:id`, `POST`, `PUT /:id`, `POST /:id/submit|approve|reject|cancel|done|bill|return|close`.
+- **Stock**: the customer's machine stays on QC hold from its repair GRN to its return, so it is never usable stock; QC inward refuses a REP GRN (REPAIR_GRN) and the Pending QC list leaves it out. It comes in at the item's present stock rate unless a rate is typed, so it changes no stock value. `done` issues the parts through voucher type RPI. The repair-return challan (`dis_challan.repair_jobcard_id`) takes the machine from QC hold when Dispatch issues it. A GRN on a live job card is not cancelled (GRN_ON_JOB_CARD).
+- **Approval**: Approval Rules on `ser.repair_jobcard` with the parts and labour. Changing a card in repair sends it back for approval. A warranty repair needs the machine in warranty on the date.
+- **Billing**: `bill` makes a Business Support order (BUS_SUP) with the parts and labour and the customer's payment terms; it passes approval, Order Clearance and Invoice Clearance and is invoiced as GST_SERVICE (SINV, no stock). A warranty or failed repair is never billed. `POST /service/requests/:id/bill` does the same for the charges of a closed, chargeable service request, under a service item (SAC code). A service invoice needs no challan even when the company requires one for goods.
+- **Close**: the machine is back with the customer and, when billable, the order is executed.
+
+## ServiceModule: Sales Return (built in Phase 5d)
+
+Rules in packages/shared `aftersales.ts` (`RETURN_*`, `returnSettleRefusal`, `returnCancelRefusal`, `returnVoucher`, `settledQty`) and `grn.ts` (`CUSTOMER_GRN_VOUCHERS`, `grnReferenceRefusal`).
+
+- **API** `/service/returns` (`ser.sales_return.*`): list, export, `GET /invoices` (issued by this branch), `GET /invoices/:id?on=`, `GET /:id` (per line received, accepted, rejected; `settleRefusal`: what it still waits for), `POST`, `PUT /:id`, `POST /:id/submit|approve|reject|cancel`, `POST /:id/receive` (key `sto.grn.create`: the draft return GRN), `POST /:id/settle`.
+- **Rules**: lines of one issued invoice of the branch, within the quantity other live returns leave; goods sold with serial numbers name the one that comes back; Approval Rules on `ser.sales_return` with the value before tax.
+- **Stock**: the return GRN (voucher SRN) puts the goods on QC hold at the cost they left at (the stock rows of the invoice or challan line). QC inward accepts them into fresh stock or rejects them; no rejection memo is made, since no vendor is involved. With the decision Repair the GRN is a repair one (REP): the machine stays the customer's on hold.
+- **Settle** (once, for what came in and passed QC): REPLACE makes a free-replacement order (as 5b); CREDIT makes a draft credit note against the invoice lines (`NoteService.createIn`), which Accounts approves: it reverses the receivable and the GST and queues its own e-invoice as in 4c-1; REPAIR makes a repair job card per line, under warranty when in it. Replace and credit may change places after QC. Replaced or credited serial numbers leave the register (RELEASED). If the outcome is cancelled the return may be settled again.
+
+## DispatchModule: challan returns (built in Phase 5e)
+
+Rules in packages/shared `dispatch.ts` (`isReturnableChallan`, `challanReturnDateRefusal`, `challanReturnState`, `challanReturnRefusal`).
+
+- **Expected return date**: required on a RETURNABLE challan, optional on a SAMPLE one (a sample given away has none), refused on others.
+- **Challan Returns** `GET /dispatch/challans/returns?state=PENDING|OVERDUE|RETURNED&partyId=&q=` and `/returns/export`: the lines of issued returnable and sample challans of the branch, any year, with sent, returned, still out and days late, overdue first. Such a challan of an earlier year can be read (`GET /:id`).
+- **Receive** `POST /dispatch/challans/:id/receive` (key `sto.grn.create`; lines with quantity and the serial numbers back): a draft GRN of voucher type CHR. Its approval puts the goods on QC hold at the cost they left at and takes their serial numbers off the dispatch register; QC inward then accepts or rejects them (no rejection memo). Cancelling the GRN puts the serial numbers out again. Never more than is out, over all live GRNs.
+- A challan with goods back on a live GRN is not cancelled (CHALLAN_RETURNED).
+
+## SalesModule: inquiries and visit reports (built in Phase 5f)
+
+Rules in packages/shared `activity.ts` (`ACTIVITY_KINDS`, `handoffRefusal`, `activityCloseRefusal`, `nextActionRefusal`).
+
+- **API** `/sales/inquiries` (`sal.inquiry.*`) and `/sales/visits` (`sal.visit.*`), the same shape: list (`status, source, visitType, partyId, ownerId, due=true, from, to, q`), export, `GET /people`, `GET /:id`, `POST`, `PUT /:id`, `POST /:id/quotation` (key `sal.quotation.create`), `POST /:id/service-request` (key `ser.service_request.create`; one line), `POST /:id/close`, `POST /:id/cancel`.
+- **Rules**: a customer, or a prospect's name that is not already a party's (PARTY_EXISTS); the next action goes with its date; active until closed (remarks, nothing waiting) or cancelled (reason). No approval step (06, step 1), so the `approve` keys of both resources are not used.
+- **Hand-off**: the lines ticked Quotation required become one draft quotation at the items' sales rates; a line ticked Service required becomes a draft service request. The line keeps the document, its product and its customer. A prospect is added to Party Master first.
+- **Scope**: branch and year; a Sales role with own parties sees its parties' activities and its own prospects.
+- **My work** (beside the approvals): follow-ups due (the owner's), quotations asked for (the owner's, with `sal.quotation.create`), service asked for by sales (users with `ser.service_request.create`).
+
+## CommunicationModule (built in Phase 5g)
+
+Rules in packages/shared `communication.ts` (`templateRefusal`, `recipientSkip`, `providerRefusal`, `bulkRefusal`, `normalMobile`, `normalEmail`).
+
+- **Templates** `/communication/templates` (`sys.message_template.view|create|edit|export|print`): company-wide; unique code; the channel is fixed; only the known fields.
+- **Message log** `/communication/messages` (`sys.message.view|create|export`): list of the branch, any year (`status, channel, partyId, bulkId, from, to, q`), export, `POST` (one message to a party from a template), `POST /:id/retry` (a failed one, or one stuck in the queue for ten minutes).
+- **Bulk messages** `/communication/bulk` (`sys.bulk_message.*`): `POST /preview` (who gets it, who is left out and why, the text), `POST`, `PUT /:id`, `POST /:id/submit|approve|reject|cancel`. Saving fixes the text and the recipients; another user approves (Approval Rules on `sys.bulk_message`, amount 0); the last approval writes one message per recipient and queues them. Cancel stops what is still queued.
+- **Sending**: the message is written QUEUED in the request's transaction and handed to its own queue (`MessageQueue`, the 2d-2 `JobQueue`: BullMQ with REDIS_URL, else in-process) after the commit. The job calls the adapter; a failure that may pass is retried with back-off up to the company's attempts, then FAILED with the error. Audited QUEUE, SENT, SEND_FAILED, RETRY.
+- **Providers**: the interface is `MessageAdapter` (`communication/message.adapter.ts`); only FAKE and FAKE_FAIL exist. They make no network call, so tests never send a real message, and they are refused in production when a message is queued and again when it is sent. Settings `messaging`: provider per channel, sender, attempts, most recipients of one bulk message.
+- **Who is never written to**: inactive parties, parties with no valid address, and for promotional messages a party marked No promotional messages in Party Master. One address gets a bulk message once.
+
+## ExpenseModule (built in Phase 5h)
+
+Rules in packages/shared `expenses.ts` (`EXPENSE_CLAIM_TYPES`, `claimLineAmount`, `claimLineRefusal`, `tourRefusal`, `reportingHeadRefusal`, `claimVoucherLines`, `claimCancelRefusal`, `paymentState`).
+
+- **API**, one prefix per kind, each its own permission resource: `/expenses/cash-vouchers` (`exp.cash_voucher.*`), `/petrol-bills` (`exp.petrol_bill.*`), `/ta-bills` (`exp.ta_bill.*`), `/tour-advances` (`exp.tour_advance.*`). Each: list (`status, mine, toApprove, userId, from, to, q`), export, `GET /open-advances` (the user's approved tour advances no live T.A. bill settles), `GET /:id`, `POST`, `PUT /:id`, `POST /:id/submit|approve|reject|cancel`.
+- **Who does what**: the claimant (the user who enters it; there is no entering for others) edits, submits and withdraws; the claimant's reporting head approves or rejects through the Approval Rules on the total (a claimant with no head: any holder of the approve key); the claimant never does (maker-checker). Refusals are audited outside the transaction (APPROVE_REFUSED, REJECT_REFUSED; NOT_REPORTING_HEAD, MAKER_CHECKER).
+- **Lines**: each is described and dated not after the claim, with its expense head (an approved expense or asset ledger that is not a party's or a posting control ledger); a petrol line is km times the rate per km; a tour advance is one amount and the tour dates, no head.
+- **Booking** (cash voucher, petrol bill, T.A. bill; on the last approval): a journal voucher Dr each expense head, Cr the employee's account (the payee party's ledger), and a payable open item (`acc_open_item` side P, doc type `exp.claim`) which Accounts pays with a **vendor payment** and its allocation (`/accounts/payments`). A tour advance books nothing: Accounts pays it as an advance and allocates it to the T.A. bill that settles it. The claim shows not, part or all paid.
+- **Cancel**: the claimant before approval; an approver (key `.cancel`) at any time; an approved one reverses its voucher and cancels what is owed, refused once Accounts paid any (CLAIM_PAID); a tour advance a live T.A. bill settles is not cancelled.
+- **Visibility**: own claims, those of everyone reporting to the user (the tree), and all of the kind to a holder of its approve key. Branch and year scope.
+- **My work**: the claims waiting for the user as reporting head (all four kinds).
+- **Grants** (migration `phase5h_staff_expenses`): all four resources to Admin; the working actions to every seeded role (05 base access). Approve and cancel are granted in Role Master.

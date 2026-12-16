@@ -1,6 +1,6 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-16 (Phase 5 started: slice 5a, warranty and Service Request, merged in PR #35; branch `fix/status-and-reject-checker` adds maker-checker on reject and folds the 5a notes in here. Before that: Phase 4 merged and closed: PR #32 fixed the tests that failed on main and brought in the voucher balance fix; then 4c-1 (PR #29), 4c-2 (PR #30) and the close-out (PR #31); PR #28 (4b-fix) was closed unmerged because #32 holds it. Main's CI on the last merge, `6ca6c2c`, is green: build, unit, e2e and the browser path. Slices 4a, 4b, 3e, 3f-1 and 3f-2 were merged earlier, PR #23 to #27). **Phases 1, 2, 3 and 4 are closed** (each "done when" holds; see Summary). Every Phase 2 slice (2a, 2b, 2c, 2d-1, 2d-2) is merged to main (PR #9 to #16). Manual test guide: `docs/MANUAL_TEST_GUIDE.md`; demos: `docs/DEMO_PHASE1.md`, `docs/DEMO_PHASE2.md`, `docs/DEMO_PHASE4.md` (`npm run seed:demo`).
+Last updated 2026-12-17 (Phase 5 built: 5a merged in PR #35; 5b to 5h in PRs #37 to #43; the close-out on `feat/phase5-closeout`: the done-when e2e, the Playwright path, docs/DEMO_PHASE5.md and the final docs. Before that: Phase 4 closed 2026-12-12, main green).
 
 ## Summary
 
@@ -11,7 +11,7 @@ Last updated 2026-12-16 (Phase 5 started: slice 5a, warranty and Service Request
 | 2 | **Closed 2026-12-11** (branch `feat/phase2-closeout`). The "done when" in `14_BUILD_PLAN.md` holds: one order runs from quotation to invoice end to end, checked step by step against the code and run in the browser by `e2e/phase1.spec.ts` (one order: quotation, acceptance, draft order, booking, approval, gate 1, planning, BOM, production order, gate 2, challan with serials, invoice, IRN through the test GSP, order Executed; then Ctrl+K and Search find its documents). Phase-end checks: unit and API tests, the Playwright path, `docs/openapi.json` (193 paths), `docs/DEMO_PHASE2.md`. Not in the "done when", carried on: a real GSP adapter (next), stock (Phase 3), receipts and the open item (Phase 4). History: slice 2a built and tested: Quotation and Proforma (numbering, GST rate by date, totals, maker-checker approval, statuses with reasons, revisions, quotation.accepted), Sales own-party scope, My work (first version). Slice 2b built and tested: Order Entry, Order Clearance (gate 1), Order Stock Block (partly: stock reads zero until Phase 3), split, revisions, {B} in default patterns. Slice 2c built and tested: order edit path (hold, edit, approve again), part codes, master BOM, order BOM, planning dates, production order. Slice 2d-1 built and tested: payment status, Invoice Clearance (gate 2) with override log, Invoice Entry, their pages, and the addendum (Support books orders, proforma from an order, tax category). Slice 2d-2 built and tested: Dispatch Challan, dispatch serial register, e-invoice and e-way bill jobs through a GSP adapter (FAKE test provider), GSP credentials encrypted in Settings. Close-out: global search and Ctrl+K document search; every Phase 2 event checked |
 | 3 | **Closed 2026-12-12.** Merged (PR #24 to #26); its "done when" e2e and browser steps first passed in CI on main at `6ca6c2c`, after PR #32 fixed the GRN, QC and close-out tests (they had not run in CI since 3f-1) and the GRN page's Pending PO items. The "done when" runs as one e2e (`apps/api/test/phase3-closeout.e2e-spec.ts`): minimum stock level to indent (from the Min/Max report), PO, GRN on QC hold, QC accept and reject, returnable gate pass and its return GRN, job card, requisition, issue, production return with scrap, Issue Return All, and checks that the stock ledger, Stock Statement, Stock Valuation, Stock in WIP, Item Consumption and the job card cost agree. Slices: 3a stock foundation, 3a-2 godown and journal, 3b shortage and indent, 3c purchase order, 3d gate pass and GRN, 3e QC and rejection, 3f-1 issue and job card (PR #25), 3f-2 reports, Daily Inspection and close-out |
 | 4 | **Closed 2026-12-12.** Merged in order: PR #32 (main's test fixes and the 4b-fix voucher balance check; PR #28 closed as included), #29 (4c-1), #30 (4c-2), #31 (close-out). Main's CI on `6ca6c2c` is green: build, unit, e2e (with the Phase 4 "done when") and the browser path (20 steps, with `e2e/phase4.spec.ts`). The "done when" (an invoice is collected and a bill is paid with allocation) runs as one e2e (`apps/api/test/phase4-closeout.e2e-spec.ts`): quotation, order, Order Clearance, Invoice Clearance (credit client), invoice, e-invoice through the FAKE GSP, receipt with allocation; indent, PO, GRN, QC, vendor bill with the three-way match and TDS, debit note, vendor payment with allocation; then the ledgers, open items, Trial Balance, Profit and Loss, Balance Sheet, Cash and Bank Book, Day Book, GST summary, TDS report and the books check agree with figures worked out by hand. Browser path `e2e/phase4.spec.ts`; demo `docs/DEMO_PHASE4.md`. Slices: 4a receipts and open items (PR #23), 4b bills, payments, notes, opening balances (PR #27), 4b-fix voucher balance check, 4c-1 expense bills, note leftovers, credit note e-invoice, TDS challans and return, 4c-2 books of account and the books check, 4d close-out. Year-end closing designed (docs/17), not built |
-| 5 | In progress. Slice 5a (warranty from serials, Warranty Register, Service Request) merged in PR #35, 2026-12-14. Next: 5b Free Replacement Request; the slice plan is under "Done: Phase 5 slice 5a" |
+| 5 | Built 2026-12-17: 5a merged in PR #35; 5b to 5h in PRs #37 to #43 (stacked, merge in order); close-out on `feat/phase5-closeout`. Closes when CI is green and they are merged. See "Done: Phase 5 close-out" |
 | 6 | Not started |
 
 ## What is built
@@ -56,6 +56,120 @@ Last updated 2026-12-16 (Phase 5 started: slice 5a, warranty and Service Request
 - Earlier on 2026-12-14 (PR #35): refusal audits written with the transaction client were rolled back with the refusal; `refuseAudited` (common/refusal.ts) writes them on their own connection (Daily Inspection and Service Request had the bug).
 - Tests: unit tests for the shared check (approval.spec); e2e "maker cannot reject" per document in payables, accounts, invoices, dispatch-einvoice, stock and stock-journal suites (written; CI runs them). openapi.json unchanged.
 
+## Done: Phase 5 close-out (branch `feat/phase5-closeout`, 2026-12-17)
+
+- **Done-when**: `apps/api/test/phase5-closeout.e2e-spec.ts` (see 14 "Phase 5 close-out"): sale with serials and warranty, service request, free replacement with its free order and FOC invoice, sales return with QC and a credit note, staff claim paid with allocation; then stock (pumps -4, valves -6 with 1 rejected), the ledgers (customer 5,310 = its open items; sales and output GST net of the return; the employee's account nil; every voucher balances), open items, maker-checker on each document and another company seeing nothing.
+- **Browser path**: `e2e/phase5.spec.ts` (runs after phase1 and phase4 on the same database; `e2e/start-api.cjs` adds the expense head SMP-TRAVEL).
+- **Demo**: `docs/DEMO_PHASE5.md`. **Docs**: 03, 04, 05, 07, 08, 14, 15, 16 and `openapi.json` (the slices updated 03, 04, 07, 08 and the pages table as they were built).
+- **Merge order**: #37 (5b), #38 (5c), #39 (5d), #40 (5e), #41 (5f), #42 (5g), #43 (5h), then the close-out. Each branch is based on the one before, so each pull request also shows the earlier slices until they are merged.
+- **Not run locally** (CLAUDE.md testing policy): the e2e and Playwright suites of 5b to 5h and this close-out. Locally each slice ran its type checks and the unit tests of the files it changed.
+
+Owner decisions that Phase 5 needs (also in 16):
+
+1. The email and SMS providers (and WhatsApp): only test providers exist; production sends nothing until an adapter is built.
+2. The option lists the legacy screens did not show: type of service, how an inquiry came, visit types, the item and dispatch types of a free replacement request.
+3. How an employee is paid: a vendor party chosen on each claim today; a link from the user to their account would remove the choice.
+4. Samples the customer keeps (to bill), input GST on goods given free, an inspection fee for a repair that fails.
+5. Daily Diary, Minutes of Meeting, the exhibition register and the legacy "Events" of staff expenses: build or drop.
+
+## Done: Phase 5 slice 5h, Staff Expenses (branch `feat/phase5h-staff-expenses`, 2026-12-17)
+
+- **API, pages and rules** as in 04 "ExpenseModule" and 07. Migration `20270106090000_phase5h_staff_expenses`. No new key (the `exp.*` keys have been in the catalog since Phase 1): granted to Admin, and the working actions to every seeded role, by migration.
+- **Tests**: unit `expense.spec`; e2e `expenses.e2e-spec` (kinds and money, expense head rules, reporting head only, booking, payment with allocation, cancel, tour advance and T.A. bill, visibility, scope); web `expenseForm.test`.
+
+Choices made in 5h (confirm or change):
+
+1. A claim is always the entering user's own: nobody enters for another person.
+2. The reporting head (Reports to in User Master) approves; with no head, any holder of the approve key except the claimant. Approval Rules still decide the steps and limits on the claim total.
+3. The employee's account is a vendor party chosen on the claim: there is no user-to-party link yet.
+4. The petrol rate per km is typed on each line (no company rate is stored); the Approval Rules and the head check it.
+5. A tour advance is an approval only. Accounts pays it as an advance and allocates it to the T.A. bill, so the claim itself is for the whole expense and the net is settled by allocation.
+6. No GST on staff claims: nothing is claimed as input credit.
+7. Claims are private: own, reports' and, with the approve key, all of that kind. "Events" from the legacy menu is not built (not in the permission catalog).
+
+## Done: Phase 5 slice 5g, Communication (branch `feat/phase5g-communication`, 2026-12-16)
+
+- **API, pages and rules** as in 04 "CommunicationModule" and 07. Migration `20270105090000_phase5g_communication`. New keys `sys.message_template.*`, `sys.message.*`, `sys.bulk_message.*`: Admin by migration, Sales the working actions.
+- **Tests**: unit `communication.spec` (with the job and its retries); e2e `communication.e2e-spec`; web `communicationForm.test`. Only the fake provider is used: nothing is sent.
+
+**Owner**: choose the email and SMS providers (16). Until an adapter for one is built, production sends nothing.
+
+Choices made in 5g (confirm or change):
+
+1. The keys sit under `sys`, because 01 #16 fixes the module prefixes and has none for communication.
+2. A bulk message is approved by another user before anything is sent; a single message to one party is not.
+3. Promotional and transactional messages are told apart, and a party can ask for no promotional ones.
+4. One bulk message has at most 1,000 recipients by default (Settings, up to 10,000).
+5. Templates are not approved; what goes out in bulk is, with its final text.
+
+## Done: Phase 5 slice 5f, Sales Activity (branch `feat/phase5f-sales-activity`, 2026-12-16)
+
+- **API, pages and rules** as in 04 "inquiries and visit reports" and 07. Migration `20270104090000_phase5f_sales_activity`. `SalesDocsService.createIn` and `ServiceRequestService.createIn` let a hand-off commit with its activity.
+- **Tests**: unit `activity.spec`; e2e `sales-activity.e2e-spec`; web `activityForm.test`.
+
+Choices made in 5f (confirm or change):
+
+1. No approval step on inquiries and visit reports, as 06 says; maker-checker starts at the quotation and the service request.
+2. One table holds both kinds, so the hand-offs, My work and the rules are the same.
+3. How an inquiry came (email, phone, verbal, website, exhibition, visit, reference, other) is a neutral first list: the legacy options were not captured.
+4. A hand-off makes a draft; the desk that owns the document finishes it.
+5. Daily Diary, Minutes of Meeting and the exhibition register (12 Sales 2.3, 2.4, 6) are not built: they were not in the slice.
+
+## Done: Phase 5 slice 5e, challan returns (branch `feat/phase5e-challan-return`, 2026-12-16)
+
+- **API, pages and rules** as in 04 "challan returns" and 07. Migration `20270103090000_phase5e_challan_return`. No new permission key: the list uses `dis.challan.view|export` and receiving `sto.grn.create`; the return GRN is the document in My work.
+- **Tests**: unit `challans.spec`; e2e `challan-return.e2e-spec`; web `challanForm.test`.
+
+Choices made in 5e (confirm or change):
+
+1. Goods back go through a GRN and QC inward like any other receipt, never straight into fresh stock.
+2. A returnable challan must name the date its goods are expected back; a sample may leave it out.
+3. A sample the customer keeps stays "Still out": billing it (an order and invoice) does not close the challan line yet.
+4. Returnable challans made before this slice have no date, so they show as out and never as overdue.
+
+## Done: Phase 5 slice 5d, Sales Return (branch `feat/phase5d-sales-return`, 2026-12-16)
+
+- **API, pages and rules** as in 04 "Sales Return" and 07. Migration `20270102090000_phase5d_sales_return`.
+- **Changed elsewhere**: GRN takes sales return lines (voucher SRN, or REP for a repair); QC inward makes no rejection memo for a customer's goods; vendor bills never offer lines of customer GRNs.
+- **Tests**: unit `aftersales.spec`; e2e `sales-return.e2e-spec`; web `returnForm.test`.
+
+Choices made in 5d (confirm or change):
+
+1. The return is made in the branch that issued the invoice, so its stock, receivable and GST stay together.
+2. The customer is credited (or given replacements) for everything that came in and was inspected, also what QC rejects: QC decides where the goods go, not what the customer gets.
+3. The credit note is a draft for Accounts to approve; the return shows Settled when it is made.
+4. Goods come back into stock at the cost they left at.
+5. A machine returned for repair stays the customer's and skips QC inward: its test is on the job card.
+6. An invoice worth nothing (free replacement) cannot be credited.
+
+## Done: Phase 5 slice 5c, Repair Job Card and service billing (branch `feat/phase5c-repair-jobcard`, 2026-12-16)
+
+- **API, pages and rules** as in 04 "Repair Job Card and service billing" and 07. Migration `20270101090000_phase5c_repair_jobcard`.
+- **Closes from 5a**: the service invoice for a chargeable visit.
+- **Tests**: unit `aftersales.spec`; e2e `repair-jobcard.e2e-spec`; web `repairForm.test`.
+
+Choices made in 5c (confirm or change):
+
+1. Chargeable repairs and visits are billed through a Business Support order, so they pass order approval and both clearances like any sale, instead of an invoice with no order.
+2. The customer's machine stays on QC hold all the time it is here, and its repair-return challan takes it from there.
+3. Parts are issued from stock when the work is recorded as done, at the quantities approved; using more means changing the card and approving it again.
+4. A repair that fails carries no charges and takes no parts. An inspection fee for a failed repair is not built.
+5. The machine may go back before the customer pays: only the close waits for the invoice.
+
+## Done: Phase 5 slice 5b, Free Replacement Request (branch `feat/phase5b-free-replacement`, 2026-12-16)
+
+- **API, pages and rules** as in 04 "Free Replacement Request" and 07. Migration `20261231090000_phase5b_free_replacement`. `OrdersService.createIn` lets an approval make its order in its own transaction.
+- **Changed elsewhere**: Order Clearance asks for no confirmed amount on an order worth 0; an invoice of no value queues no IRN; Order Entry shows the request it came from; service requests joined My work (left open in 5a).
+- **Tests**: unit `aftersales.spec`; e2e `free-replacement.e2e-spec` on a shared setup (`test/aftersales-setup.ts`: a company that has sold goods, and `expectDocumentRules` for maker-checker, stale rowVersion, branch, year and tenant scope); web `aftersalesForm.test`.
+
+Choices made in 5b (confirm or change):
+
+1. A request under warranty for goods out of warranty is refused, with no override: use Additional supply free of cost (which the approver sees as such) or a chargeable repair.
+2. The free order carries the goods at their rate less 100%, so the invoice total is 0 and nothing is posted to Accounts. Reversal of input GST on the goods given free is not worked out.
+3. The order is made by the approval itself, booked, with the request's entry user as its maker; it still needs the order approval and both clearances.
+4. The replacement machine's warranty starts afresh from its own FOC invoice, as for any invoice.
+5. FR numbers use a new series `{T}/FR/{N:5}/{FY}` per branch. The legacy Item Type and Dispatch Type lists were not captured (12 Sales 5.1), so those fields are left out.
+
 ## Done: Phase 5 slice 5a, warranty and Service Request (branch `feat/phase5a-service-warranty`, merged in PR #35, 2026-12-14)
 
 Phase 5 slices, in dependency order (5a needed nothing from Accounts, so it was built first):
@@ -63,13 +177,13 @@ Phase 5 slices, in dependency order (5a needed nothing from Accounts, so it was 
 | Slice | Build | Needs |
 |---|---|---|
 | **5a (built, PR #35)** | Warranty from the dispatch serial register (invoice.issued listener), Warranty Register, Service Request (serial lookup, warranty on the date, charges, visits, team, approval, close) | Phase 2 serials and invoices |
-| 5b | Free Replacement Request: warranty check from the serial, approval, free-replacement order (order type FR) and FOC invoice with no payment step; the replaced serial and the new one linked | 5a |
-| 5c | Repair Job Card (RJC): machine received on a REP GRN, chargeable or warranty, parts issued, chargeable ones invoiced on the SINV series, warranty ones closed without one; return on a repair-return challan | 5a, Phase 3 GRN and issue |
-| 5d | Sales Return (SRT): against an invoice with its serials, customer-return GRN, QC, decision replace (order), repair (5c job card) or credit (Phase 4 credit note) | 5b, 5c, Phase 4 notes |
-| 5e | Returnable and sample challan return: goods back into stock against the challan, overdue list | Phase 2d-2 challan, Phase 3 stock |
-| 5f | Sales Activity: Inquiry and Visit Report; a product line hands off to a quotation or a service request | 5a |
-| 5g | Communication: email and SMS templates, message log, bulk messages | none |
-| 5h | Staff Expenses: cash voucher, petrol bill, T.A. bill, tour advance, event; reporting-head approval; payment through Accounts | Phase 4 payments |
+| **5b (built, `feat/phase5b-free-replacement`)** | Free Replacement Request: warranty check from the serial, approval, free-replacement order (order type FR) and FOC invoice with no payment step; the replaced serial and the new one linked | 5a |
+| **5c (built, `feat/phase5c-repair-jobcard`)** | Repair Job Card (RJC): machine received on a REP GRN, chargeable or warranty, parts issued, chargeable ones invoiced on the SINV series, warranty ones closed without one; return on a repair-return challan | 5a, Phase 3 GRN and issue |
+| **5d (built, `feat/phase5d-sales-return`)** | Sales Return (SRT): against an invoice with its serials, customer-return GRN, QC, decision replace (order), repair (5c job card) or credit (Phase 4 credit note) | 5b, 5c, Phase 4 notes |
+| **5e (built, `feat/phase5e-challan-return`)** | Returnable and sample challan return: goods back into stock against the challan, overdue list | Phase 2d-2 challan, Phase 3 stock |
+| **5f (built, `feat/phase5f-sales-activity`)** | Sales Activity: Inquiry and Visit Report; a product line hands off to a quotation or a service request | 5a |
+| **5g (built, `feat/phase5g-communication`)** | Communication: email and SMS templates, message log, bulk messages | none |
+| **5h (built, `feat/phase5h-staff-expenses`)** | Staff Expenses: cash voucher, petrol bill, T.A. bill, tour advance, event; reporting-head approval; payment through Accounts | Phase 4 payments |
 | Close-out | Phase 5 "done when" check, Playwright path, demo, Swagger export | all |
 
 - **Warranty** on `dis_dispatch_serial` (warranty_start, warranty_end): from the issued invoice's date for the item's warranty months (new `mst_item.warranty_months`) or the company setting `defaultWarrantyMonths` (new, default 12; 0 = none); end = start + months - 1 day. Stamped by `WarrantyService.onInvoiceIssued` (invoice.issued; failure audited WARRANTY_FAILED, never undoes the issue) and when serials are added to an issued invoice; cleared when the invoice is cancelled; backfilled by the migration.
@@ -673,8 +787,8 @@ Totals (84 pages, Home `/` not counted; recounted in 4a with Vendor Price Master
 | Shell | Global search results | /search | 2 | Built | Phase 2 close-out: documents (quotation, proforma, order, production order, challan, invoice) by number or party, parties by code, name or GSTIN, items by code or name; each type only with its view right; documents in the chosen branch and year and the Sales scope; grouped by type with status and a link. Ctrl+K shows pages, then 3 records per type, then "See all results". Missing: other phases' documents as they are built, search by serial number (use the serial register) |
 | Shell | Profile and password | /profile | 1 | Built | Own name, username, email, branches and roles; change own password (current password checked, other sessions signed out, audited). An admin can still reset any password (Users) |
 | Shell | Management View | /dashboard/management | 6 | Not started | |
-| A Sales | Inquiry Entry | /sales/inquiries | 5 | Not started | |
-| A Sales | Visit Entry | /sales/visits | 5 | Not started | |
+| A Sales | Inquiry Entry | /sales/inquiries | 5 | Built | 5f: customer or prospect, source, products that hand off to a quotation or service request, owner and team, next action in My work, close and cancel, export. Missing: exhibition register, standard remarks |
+| A Sales | Visit Entry | /sales/visits | 5 | Built | 5f: visit type, team, link to the inquiry, products and hand-offs as on an inquiry, next action in My work, export. Missing: the Others grid (head and remarks), print |
 | A Sales | Sales Activity | /sales/activity | 5 | Not started | |
 | A Sales | Customer Quotation Entry | /sales/quotations | 2 | Built | List (status and customer filters, saved filters, export), form and record view: party (approved customers in scope), contact, items (unit, HSN, GST rate in force on the date), qty, list rate, discount, cost and margin (hideable), CGST/SGST or IGST by state, payment and delivery terms, business terms, validity, notes, totals; QT numbering per branch; submit, approve (maker-checker, limits, Approval Rules), reject and cancel with a reason, close, customer accepted (event), revise (R1, R2 ...). Missing: PDF print, inquiry link, currency, principal |
 | A Sales | Proforma Invoice | /sales/proformas | 2 | Built | Created from an accepted quotation (lines, terms, prices copied; GST at the proforma date), PRO numbering, customer PO, its own approval and statuses. Also from an order of an advance-payment customer (2d-1). Missing: advance received (Phase 4), print |
@@ -722,6 +836,7 @@ Totals (84 pages, Home `/` not counted; recounted in 4a with Vendor Price Master
 | F Dispatch | Invoice Entry | /dispatch/invoices | 2 | Built | 2d-1; 2d-2 adds the challan link, serials per line and the e-invoice panel with Retry |
 | F Dispatch | Dispatch Serial Numbers | /dispatch/serials | 2 | Built | 2d-2: register, search, dispatched or released |
 | F Dispatch | Dispatch Challan | /dispatch/challans | 2 | Built | 2d-2: one click from a released order and to the invoice; setting `challanRequiredBeforeInvoice` enforced |
+| F Dispatch | Challan Returns | /dispatch/challan-returns | 5 | Built | 5e: goods out on returnable and sample challans of any year, still out, overdue, returned; receive back into a return GRN on QC hold at cost, with serial numbers; export. Missing: billing a sample that is kept |
 | F Dispatch | Pending IRN | /dispatch/einvoice/pending | 2 | Built | 2d-2: invoices whose IRN or its cancel is pending or failed |
 | F Dispatch | Invoice Report | /reports/invoices | 6 | Not started | |
 | G Accounts | Vendor Bill | /accounts/vendor-bills | 4 | Built | 4b: GRN lines of a PO or GRN, three-way match (QC accepted quantity, PO rate, tolerances), hard stop, Admin override with reason, duplicate vendor invoice check, HSN tax, TDS, posting and payable open item, export. 4c-1: expense and service lines (expense ledger, SAC, no GRN) |
@@ -743,9 +858,9 @@ Totals (84 pages, Home `/` not counted; recounted in 4a with Vendor Price Master
 | G Accounts | Payment Terms | /masters/payment-terms | 1 | Built | Code, name, advance and balance % (add up to 100), trigger (order, dispatch, delivery, invoice), days |
 | H After-sales | Service Request | /service/requests | 5 | Built | 5a: find the machine by serial (product, customer, invoice, warranty on the date, earlier requests) or choose the product; service type and type of service, complaint, engineer and team, charges, visits; SR numbering, Approval Rules on the estimated charges, maker-checker; visits and Close while assigned; list with filters and export. Missing: My work, service invoice for a chargeable visit, print |
 | H After-sales | Warranty Register | /service/warranty | 5 | Built | 5a: machines sold from the branch on issued invoices with serial, customer, invoice and warranty dates; warranty on a chosen date, ending between, search, export. Warranty from the invoice date for the item's months or the company default (Settings) |
-| H After-sales | Free Replacement Req | /service/free-replacements | 5 | Not started | |
-| H After-sales | Repair JobCard | /service/repairs | 5 | Not started | |
-| H After-sales | Sales Return | /service/returns | 5 | Not started | |
+| H After-sales | Free Replacement Req | /service/free-replacements | 5 | Built | 5b: warranty check from the serial or the invoice date, quantity within the invoice, FR numbering, Approval Rules on the value, maker-checker; the approval makes the PR_FR order at 100% discount; FOC invoice with no payment step and no posting; new serial linked; My work. Missing: print |
+| H After-sales | Repair JobCard | /service/repairs | 5 | Built | 5c: machine from a repair GRN on QC hold, warranty from the serial or invoice, parts and labour with Approval Rules, maker-checker, work done with test report and parts issue, service order and SINV invoice when chargeable, repair-return challan, close; My work. Missing: print, photos |
+| H After-sales | Sales Return | /service/returns | 5 | Built | 5d: against an issued invoice of the branch with its serials, reason and decision, Approval Rules on the value, maker-checker, return GRN on QC hold at cost, QC inward, then credit note (with its e-invoice), free order or repair job card; My work. Missing: print |
 | I Admin and masters | Pending Approvals | /masters/approvals | 1 | Built | Submitted parties, items and ledgers; approve (maker-checker, Approval Rules) or reject with a reason; opens for anyone with Approve on any of the three and shows only the lists they may approve |
 | I Admin and masters | Party Master | /masters/parties | 1 | Partly built | Code, name, type (customer, vendor, both), GSTIN with format check, PAN, city, state (from the city or GSTIN; a mismatch is refused) and payment terms from their masters, phone, email; Excel import (cities created when missing). Missing: party roles (customer, supplier, principal, transporter, group company), addresses, contacts, category, region, industry, duplicate check on GSTIN and name, GSTIN lookup. Built since: marketing user (2a), maker-checker (master approval) |
 | I Admin and masters | Geography (country, state, city) | /masters/geography | 1 | Built | Tabs for states (GST state code), cities (STD code) and countries; India and its 37 states and UTs seeded; city import |
@@ -765,11 +880,11 @@ Totals (84 pages, Home `/` not counted; recounted in 4a with Vendor Price Master
 | I Admin and masters | Financial Years | /admin/financial-years | 1 | Built | 1 April to 31 March; one current year, which must be open; closing a year stops new numbers |
 | I Admin and masters | Settings | /admin/settings | 1 | Built | Challan before invoice, stock valuation, GSP provider, username, attempts and IRN cancel window, GSP credentials (encrypted, 2d-2), number patterns for invoices and gate passes, device and master approval, shortest password, failed sign-ins before a lock and its length |
 | I Admin and masters | Data Import | /admin/import | 1 | Built | Parties, items, ledgers, cities and HSN codes: dry run, row errors, duplicates, clean rows only; hidden fields dropped; imported masters submitted when master approval is on. BOM import comes with BOM (Phase 2) |
-| I Admin and masters | Communication | /admin/communication | 5 | Not started | |
-| I Admin and masters | Staff Expenses | /expenses | 5 | Not started | |
+| I Admin and masters | Communication | /admin/communication | 5 | Built | 5g: templates with fields, message log with retry, one message to a party, bulk messages with preview, approval by another user and progress; background queue; test providers only, refused in production. Missing: a real email and SMS provider (owner to choose), attachments, WhatsApp, scheduled sending |
+| I Admin and masters | Staff Expenses | /expenses | 5 | Built | 5h: four kinds (cash voucher, petrol bill, T.A. bill, tour advance) as the user's own claims, expense heads, petrol km times rate, tour advance settled by one T.A. bill, reporting head approves through Approval Rules (maker-checker), booked on approval and paid by Accounts vendor payment with allocation, cancel reverses, visibility by reporting tree, My work, export. Missing: the Events entry, receipts or attachments, a user-to-party link, print |
 
 ## Next
-- Phase 5: next slice 5b Free Replacement Request (warranty check from the serial, approval, free-replacement order and FOC invoice). Then 5c Repair Job Card, 5d Sales Return, 5e challan returns, 5f Sales Activity, 5g Communication, 5h Staff Expenses.
+- Phase 5: merge PRs #37 (5b), #38 (5c), #39 (5d), #40 (5e), #41 (5f), #42 (5g), #43 (5h), then the close-out, in that order (each branch includes the one before); fix what CI finds in the e2e and Playwright steps that were written without being run locally; the owner answers the Phase 5 questions in 16. Then Phase 6 (reports, Management View, ageing and escalation jobs).
 0. Review and merge `feat/phase4c1-expense-bills` (after `feat/phase4b-fix`; CI runs the e2e suites not run locally). Earlier: review and merge `feat/phase4b-bills-payments` (CI runs unit, e2e and the Playwright path; the full e2e suite and Playwright were not run locally). Then: look at the 4a balance-trigger test (Known issues in 4b); a Phase 4 Playwright step and demo; notes' e-invoice; bills without a GRN; year-end closing and carry-forward before a second financial year (16_OPEN_QUESTIONS).
 2. Owner: choose the GSP (01 #10 names none) and get sandbox credentials; then build its adapter behind `GspAdapter` and test it against the sandbox. Until then production cannot issue IRNs (FAKE is refused there).
 3. Phase 3 (stores): stock ledger, so Order Stock Block has real stock, stock leaves on the challan, production shows material availability, and the serial register links to production orders; shortage, indent, PO, gate pass, GRN, QC.

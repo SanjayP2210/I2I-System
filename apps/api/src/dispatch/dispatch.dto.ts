@@ -82,10 +82,28 @@ export class ChallanDto {
   @IsOptional() @IsDateString() lrDate?: string;
   @IsOptional() @Matches(/^[0-9]{12}$/, { message: 'An e-way bill number has 12 digits' }) ewayNo?: string;
   @IsOptional() @IsString() @MaxLength(1000) remarks?: string;
+  /** When the goods are expected back (required for RETURNABLE, optional for SAMPLE; 5e). */
+  @IsOptional() @IsDateString() expectedReturnDate?: string | null;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => ChallanLineDto) lines: ChallanLineDto[];
 }
 
 export class UpdateChallanDto extends ChallanDto { @IsInt() rowVersion: number; }
+
+/** Goods that come back against an issued returnable or sample challan (5e). */
+export class ChallanReturnLineDto {
+  @IsUUID() challanLineId: string;
+  @IsNumber({ maxDecimalPlaces: 4 }) @IsPositive() qty: number;
+  /** The serial numbers that come back, when the line has them. */
+  @IsOptional() @IsArray() @ArrayMaxSize(500) @IsString({ each: true }) serialNos?: string[];
+}
+export class ChallanReceiveDto {
+  @IsUUID() godownId: string;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => ChallanReturnLineDto) lines: ChallanReturnLineDto[];
+}
+export class ChallanReturnQuery extends ListQuery {
+  @IsOptional() @IsIn(['PENDING', 'OVERDUE', 'RETURNED']) state?: string;
+  @IsOptional() @IsUUID() partyId?: string;
+}
 
 export class ChallanListQuery extends ListQuery {
   @IsOptional() @IsIn(CHALLAN_STATUSES) status?: string;

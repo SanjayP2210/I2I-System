@@ -35,6 +35,10 @@ export const ADMIN_LOCKED_PERMISSIONS: readonly string[] = ['sys.role.edit', 'sy
 /** Which seeded roles work on each screen: the Role column of 07_PAGES_AND_ROUTES. Admin has every key. */
 const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'sys.audit': ['owner'],
+  // 5g: Sales writes templates and sends messages; a bulk message is approved by another user.
+  'sys.message_template': ['sales'],
+  'sys.message': ['sales'],
+  'sys.bulk_message': ['sales'],
   'mst.party': ['sales', 'accounts'],
   'mst.item': ['design', 'stores', 'purchase'],
   'mst.ledger': ['accounts'],
@@ -46,7 +50,8 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'mst.godown': ['stores'],
   'mst.machine': ['sales', 'service'],
   'sal.inquiry': ['sales'],
-  'sal.visit': ['sales'],
+  // 5f: service engineers write visit reports too.
+  'sal.visit': ['sales', 'service'],
   'sal.quotation': ['sales'],
   'sal.proforma': ['sales'],
   // Support (order control) books and edits orders; Sales views them (01 #38). Approval stays with another user.
@@ -126,7 +131,7 @@ const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   // 3d: Stores picks the vendor or party of a gate pass or GRN, the currency, and the PO it receives against; Quality sees GRNs waiting for QC.
   // (mst.party is listed below with Service added in 5a.)
   'pur.po': ['stores'],
-  'sto.grn': ['quality'],
+  'sto.grn': ['quality', 'service'],
   // 3e: Stores sees rejection memos to send the goods back on a return gate pass; Purchase sees them to decide on a reopen.
   'qc.rejection_memo': ['stores', 'purchase'],
   'qc.inward': ['stores', 'purchase'],
@@ -136,7 +141,15 @@ const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'mst.uom': ['sales', 'production', 'billing', 'quality'],
   'mst.tax': ['design', 'stores', 'purchase', 'sales', 'billing'],
   'mst.hsn': ['stores', 'purchase', 'sales', 'billing'],
-  'mst.godown': ['purchase', 'production', 'quality'],
+  // 5c: Service reads the repair GRN, the godowns its parts come from and the challan the machine goes back on; Stores reads the job card.
+  'mst.godown': ['purchase', 'production', 'quality', 'service'],
+  'dis.challan': ['service'],
+  // 5f: Service reads the inquiry that asks for service; Sales reads the request it led to, and picks the items of an inquiry.
+  'sal.inquiry': ['service'],
+  'ser.service_request': ['sales'],
+  'ser.repair_jobcard': ['stores'],
+  // 5d: Stores receives a sales return, Quality inspects it, Accounts credits it.
+  'ser.sales_return': ['stores', 'quality', 'accounts'],
   'mst.machine': ['order_control', 'production', 'billing'],
   'sys.voucher_type': ['stores', 'purchase', 'billing'],
   'sto.location': ['purchase', 'quality', 'production'],
@@ -153,7 +166,7 @@ const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'sto.stock_report': ['purchase', 'production', 'quality'],
   // 5a: Service picks the customer and the product of a service request.
   'mst.party': ['purchase', 'stores', 'service'],
-  'mst.item': ['service'],
+  'mst.item': ['service', 'sales'],
 };
 
 /** Every user has staff expenses (05: base access), so every seeded role gets them. */

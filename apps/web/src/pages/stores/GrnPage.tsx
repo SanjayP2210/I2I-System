@@ -74,7 +74,7 @@ export default function GrnPage() {
           <Card className="grid gap-3 sm:grid-cols-4">
             <Field label="Voucher type" htmlFor="voucher">
               <Select id="voucher" value={form.voucher} onChange={(e) => set({ voucher: e.target.value as GrnVoucher, lines: [] })}>
-                {GRN_VOUCHER_CODES.map((v) => <option key={v} value={v}>{GRN_VOUCHERS[v]}</option>)}
+                {GRN_VOUCHER_CODES.filter((v) => (v !== 'SRN' && v !== 'CHR') || form.voucher === v).map((v) => <option key={v} value={v}>{GRN_VOUCHERS[v]}</option>)}
               </Select>
             </Field>
             <Field label="Date" htmlFor="docDate"><Input id="docDate" type="date" value={form.docDate} onChange={(e) => set({ docDate: e.target.value })} /></Field>
@@ -132,7 +132,7 @@ export default function GrnPage() {
 
           <Card className="space-y-3">
             {form.lines.map((l, i) => {
-              const linked = !!(l.poLineId || l.gatePassLineId);
+              const linked = !!(l.poLineId || l.gatePassLineId || l.returnLineId || l.challanLineId);
               return (
                 <div key={i} className="grid items-end gap-2 lg:grid-cols-[2fr_1fr_6rem_6rem_7rem_7rem_7rem_auto]">
                   <Field label={`Item, line ${i + 1}${l.ref ? ` (${l.ref})` : ''}`} htmlFor={`item-${i}`}>
@@ -206,7 +206,9 @@ export default function GrnPage() {
                     <td className="px-3 py-2 text-right">{formatNumber(l.rejectedQty)}</td>
                     <td className="px-3 py-2 text-right">{l.poLineId || l.gatePassLineId ? formatNumber(l.pendingQty) : '—'}</td>
                     <td className="px-3 py-2">{l.poLine ? <Link className="font-mono text-xs underline" to={`/purchase/orders/${l.poLine.doc.id}`}>{l.poLine.doc.docNo}</Link>
-                      : l.gatePassLine ? <Link className="font-mono text-xs underline" to={`/stores/gate-passes/${l.gatePassLine.doc.id}`}>{l.gatePassLine.doc.docNo}</Link> : '—'}</td>
+                      : l.gatePassLine ? <Link className="font-mono text-xs underline" to={`/stores/gate-passes/${l.gatePassLine.doc.id}`}>{l.gatePassLine.doc.docNo}</Link>
+                      : l.salesReturnLine ? <Link className="font-mono text-xs underline" to={`/service/returns/${l.salesReturnLine.doc.id}`}>{l.salesReturnLine.doc.docNo}</Link>
+                      : l.challanLine ? <Link className="font-mono text-xs underline" to={`/dispatch/challans/${l.challanLine.doc.id}`}>{l.challanLine.doc.docNo}</Link> : '—'}</td>
                     <td className="px-3 py-2 text-right">{d.status === 'AU' ? formatNumber(l.qcPending) : '—'}</td>
                     {!hide && <><td className="px-3 py-2 text-right">{formatINR(l.rate)}</td><td className="px-3 py-2 text-right">{formatINR(l.amount)}</td></>}
                   </tr>

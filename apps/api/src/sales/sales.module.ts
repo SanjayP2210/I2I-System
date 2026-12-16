@@ -15,6 +15,10 @@ const EXPORT: ExportColumn[] = [
   { header: 'Taxable', field: 'taxableTotal' }, { header: 'Tax', field: 'taxTotal' }, { header: 'Total', field: 'grandTotal' },
 ];
 
+import { ServiceModule } from '../service/service.module';
+import { ActivityRow, SalesActivityService } from './activity.service';
+import { ActivityCloseDto, ActivityDto, ActivityListQuery, ActivityServiceDto, UpdateActivityDto } from './activity.dto';
+
 @ApiTags('sales')
 @Controller('sales/quotations')
 export class QuotationsController {
@@ -68,10 +72,54 @@ export class ProformasController {
   @Post(':id/close') @HttpCode(200) @RequirePerm('sal.proforma.edit') close(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: SalesActDto) { return this.svc.act(u, ctx, 'proforma', id, 'close', d); }
 }
 
-/** SalesModule (04): quotation and proforma; My work (first version) lives here until WorkflowModule owns approval requests. */
+/** Inquiry Entry at /sales/inquiries (sal.inquiry.*; 5f). */
+@ApiTags('sales')
+@Controller('sales/inquiries')
+export class InquiriesController {
+  constructor(private svc: SalesActivityService) {}
+
+  @Get() @RequirePerm('sal.inquiry.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: ActivityListQuery) { return this.svc.list(u, ctx, 'INQUIRY', q); }
+  @Get('export') @RequirePerm('sal.inquiry.export')
+  export(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: ActivityListQuery) { return exportList<ActivityRow>(this.svc.audit, u, 'inquiries', this.svc.columns('INQUIRY'), async (take) => this.svc.exportRows(u, ctx, 'INQUIRY', q, take), q); }
+  /** Active users working in the branch: the owner (visit by) and the team. */
+  @Get('people') @RequirePerm('sal.inquiry.view') people(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext) { return this.svc.people(u, ctx); }
+  @Get(':id') @RequirePerm('sal.inquiry.view') get(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string) { return this.svc.get(u, ctx, 'INQUIRY', id); }
+  @Post() @RequirePerm('sal.inquiry.create') create(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Body() d: ActivityDto) { return this.svc.create(u, ctx, 'INQUIRY', d); }
+  @Put(':id') @RequirePerm('sal.inquiry.edit') update(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: UpdateActivityDto) { return this.svc.update(u, ctx, 'INQUIRY', id, d); }
+  /** A draft quotation with every line that asks for one and has none yet. */
+  @Post(':id/quotation') @HttpCode(200) @RequirePerm('sal.quotation.create') quotation(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: SalesActDto) { return this.svc.makeQuotation(u, ctx, 'INQUIRY', id, d); }
+  /** A draft service request for one line that asks for service. */
+  @Post(':id/service-request') @HttpCode(200) @RequirePerm('ser.service_request.create') service(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: ActivityServiceDto) { return this.svc.makeServiceRequest(u, ctx, 'INQUIRY', id, d); }
+  @Post(':id/close') @HttpCode(200) @RequirePerm('sal.inquiry.edit') close(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: ActivityCloseDto) { return this.svc.close(u, ctx, 'INQUIRY', id, d); }
+  @Post(':id/cancel') @HttpCode(200) @RequirePerm('sal.inquiry.cancel') cancel(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: SalesActDto) { return this.svc.cancel(u, ctx, 'INQUIRY', id, d); }
+}
+
+/** Visit Entry at /sales/visits (sal.visit.*; 5f). */
+@ApiTags('sales')
+@Controller('sales/visits')
+export class VisitsController {
+  constructor(private svc: SalesActivityService) {}
+
+  @Get() @RequirePerm('sal.visit.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: ActivityListQuery) { return this.svc.list(u, ctx, 'VISIT', q); }
+  @Get('export') @RequirePerm('sal.visit.export')
+  export(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: ActivityListQuery) { return exportList<ActivityRow>(this.svc.audit, u, 'visit-reports', this.svc.columns('VISIT'), async (take) => this.svc.exportRows(u, ctx, 'VISIT', q, take), q); }
+  /** Active users working in the branch: the owner (visit by) and the team. */
+  @Get('people') @RequirePerm('sal.visit.view') people(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext) { return this.svc.people(u, ctx); }
+  @Get(':id') @RequirePerm('sal.visit.view') get(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string) { return this.svc.get(u, ctx, 'VISIT', id); }
+  @Post() @RequirePerm('sal.visit.create') create(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Body() d: ActivityDto) { return this.svc.create(u, ctx, 'VISIT', d); }
+  @Put(':id') @RequirePerm('sal.visit.edit') update(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: UpdateActivityDto) { return this.svc.update(u, ctx, 'VISIT', id, d); }
+  /** A draft quotation with every line that asks for one and has none yet. */
+  @Post(':id/quotation') @HttpCode(200) @RequirePerm('sal.quotation.create') quotation(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: SalesActDto) { return this.svc.makeQuotation(u, ctx, 'VISIT', id, d); }
+  /** A draft service request for one line that asks for service. */
+  @Post(':id/service-request') @HttpCode(200) @RequirePerm('ser.service_request.create') service(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: ActivityServiceDto) { return this.svc.makeServiceRequest(u, ctx, 'VISIT', id, d); }
+  @Post(':id/close') @HttpCode(200) @RequirePerm('sal.visit.edit') close(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: ActivityCloseDto) { return this.svc.close(u, ctx, 'VISIT', id, d); }
+  @Post(':id/cancel') @HttpCode(200) @RequirePerm('sal.visit.cancel') cancel(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: SalesActDto) { return this.svc.cancel(u, ctx, 'VISIT', id, d); }
+}
+
+/** SalesModule (04): inquiries and visit reports (5f); quotation and proforma; My work (first version) lives here until WorkflowModule owns approval requests. */
 @Module({
-  imports: [MastersModule],
-  providers: [SalesDocsService, SavedFiltersService, MyWorkService],
-  controllers: [QuotationsController, ProformasController, MyWorkController],
+  imports: [MastersModule, ServiceModule],
+  providers: [SalesActivityService, SalesDocsService, SavedFiltersService, MyWorkService],
+  controllers: [InquiriesController, VisitsController, QuotationsController, ProformasController, MyWorkController],
 })
 export class SalesModule {}

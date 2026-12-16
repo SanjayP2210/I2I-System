@@ -30,8 +30,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 | Page | Route | Module | Role | Phase |
 |---|---|---|---|---|
-| Inquiry Entry | /sales/inquiries | SalesModule | sales | 5 |
-| Visit Entry | /sales/visits | SalesModule | sales | 5 |
+| Inquiry Entry | /sales/inquiries | SalesModule | sales | 5 (built 5f) |
+| Visit Entry | /sales/visits | SalesModule | sales, service | 5 (built 5f) |
 | Sales Activity | /sales/activity | SalesModule | sales | 5 |
 | Customer Quotation Entry | /sales/quotations | SalesModule | sales | 2 |
 | Proforma Invoice | /sales/proformas | SalesModule | sales | 2 |
@@ -103,6 +103,7 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Invoice Entry (built 2d-1) | /dispatch/invoices | DispatchModule | billing | 2 |
 | Dispatch Serial Numbers (built 2d-2) | /dispatch/serials | DispatchModule | stores, billing | 2 |
 | Dispatch Challan (built 2d-2) | /dispatch/challans | DispatchModule | billing, stores | 2 |
+| Challan Returns (built 5e) | /dispatch/challan-returns | DispatchModule | billing, stores | 5 |
 | Pending IRN (built 2d-2) | /dispatch/einvoice/pending | DispatchModule, IntegrationsModule | billing | 2 |
 | Invoice Report | /reports/invoices | ReportsModule | billing, owner | 6 |
 
@@ -145,9 +146,9 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 |---|---|---|---|---|
 | Service Request | /service/requests | ServiceModule | service | 5 (built 5a) |
 | Warranty Register | /service/warranty | ServiceModule | service, sales | 5 (built 5a) |
-| Free Replacement Req | /service/free-replacements | ServiceModule | service | 5 |
-| Repair JobCard | /service/repairs | ServiceModule | service | 5 |
-| Sales Return | /service/returns | ServiceModule | service, sales | 5 |
+| Free Replacement Req | /service/free-replacements | ServiceModule | service | 5 (built 5b) |
+| Repair JobCard | /service/repairs | ServiceModule | service | 5 (built 5c) |
+| Sales Return | /service/returns | ServiceModule | service, sales | 5 (built 5d) |
 
 ### I. Admin and masters
 
@@ -178,11 +179,25 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Financial Years | /admin/financial-years | TenantModule | admin | 1 |
 | Settings | /admin/settings | SettingsModule | admin | 1 |
 | Data Import | /admin/import | ImportModule | admin | 1 |
-| Communication | /admin/communication | CommunicationModule | admin, sales | 5 |
-| Staff Expenses | /expenses | ExpenseModule | all users | 5 |
+| Communication | /admin/communication, /admin/communication/bulk, /admin/communication/templates | CommunicationModule | admin, sales | 5 (built 5g) |
+| Staff Expenses | /expenses, /expenses/:kind/new, /expenses/:kind/:id | ExpenseModule | all users | 5 (built 5h) |
 
 
 ## What is built
+
+Phase 5h (built 2026-12-17): Staff Expenses `/expenses` (a tab per kind: cash vouchers, petrol bills, T.A. bills, tour advances; filters, Mine only, For me to approve, export), `/expenses/:kind/new` and `/expenses/:kind/:id` (kinds `cash-vouchers`, `petrol-bills`, `ta-bills`, `tour-advances`): the claimant's form with the employee's account, purpose, lines with their expense heads (petrol: km and rate; T.A.: route and mode and the tour advance it settles); the record with Submit, Approve and Reject (the reporting head), Cancel, what Accounts has paid and the postings.
+
+Phase 5g (built 2026-12-16): Communication `/admin/communication` (message log, Send message to a party, Send again), `/admin/communication/bulk` with `/new` and `/:id` (template, audience, preview with who is left out, approval that sends, progress), `/admin/communication/templates` with `/new` and `/:id`. Settings has the email and SMS providers; Party Master has No promotional messages.
+
+Phase 5f (built 2026-12-16): Inquiries `/sales/inquiries` and Visit Reports `/sales/visits`, each with `/new` and `/:id`: customer or prospect, contact, products with Quotation required and Service required, conclusion, next action; Make quotation and Make service request above the form; Report a visit from an inquiry. My work shows follow-ups due and the hand-offs that wait.
+
+Phase 5e (built 2026-12-16): Challan Returns `/dispatch/challan-returns` (goods out on returnable and sample challans, overdue first, export); the challan form asks for the expected return date and an issued one shows Receive goods back (quantities, serial numbers, godown), which opens the draft return GRN.
+
+Phase 5d (built 2026-12-16): Sales Returns `/service/returns`, `/new` and `/:id`: the invoice's goods and serial numbers, reason, decision; after approval Receive goods (a draft return GRN), and after QC Make credit note, Make replacement order or Make repair job card. The GRN page links back to the return.
+
+Phase 5c (built 2026-12-16): Repair Job Cards `/service/repairs`, `/new` (also `?serviceRequestId=`) and `/:id`: the machine from its repair GRN, its serial number for the warranty, parts and labour; after approval the work done panel (result, test report, repaired and tested by), then Make service order, Make repair-return challan and Close. A closed, chargeable service request shows Make service order.
+
+Phase 5b (built 2026-12-16): Free Replacement Requests `/service/free-replacements` (list with filters and export), `/new` (also from a service request: `?serviceRequestId=`) and `/:id`: pick the invoice, its goods and serial numbers show with their warranty, add the faulty ones, submit; the approval makes the free order, linked both ways (Order Entry shows the request number).
 
 Phase 5a (built 2026-12-14, warranty and service request; ServiceModule): Service Requests `/service/requests` (req. no, date, customer, service type, product with serial, warranty, complaint by, service by, charges, close date, status; filters status, service type, type of service, warranty, dates; search; export), `/service/requests/new` and `/service/requests/:id` (find the machine by its serial number: product, customer, invoice, warranty on the request date and earlier requests; or choose the product; service type, type of service, complaint, complaint by and mobile, Service By, Request By, team, charges unless non-chargeable with the estimate, visits grid; the form while draft or rejected; the record with Submit, Approve and assign (not the entry user), Reject and Cancel with a reason; while assigned, the visits and Close with closing date and remarks). Warranty Register `/service/warranty` (serial, item, customer, invoice, warranty from and to, status on a chosen date; filter warranty, ending between; search; export). Item Master: Warranty (months). Settings: Default warranty (months). Sidebar group After-sales.
 

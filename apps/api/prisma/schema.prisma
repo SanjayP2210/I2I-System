@@ -26,22 +26,22 @@ model Tenant {
 }
 
 model Branch {
-  id              String          @id @default(uuid()) @db.Uuid
-  tenantId        String          @map("tenant_id") @db.Uuid
+  id              String           @id @default(uuid()) @db.Uuid
+  tenantId        String           @map("tenant_id") @db.Uuid
   code            String
   name            String
   gstin           String?
   // GST state code (two digits): the first two characters of the GSTIN when there is one.
-  stateCode       String?         @map("state_code")
+  stateCode       String?          @map("state_code")
   address         String?
-  isActive        Boolean         @default(true) @map("is_active")
-  tenant          Tenant          @relation(fields: [tenantId], references: [id])
+  isActive        Boolean          @default(true) @map("is_active")
+  tenant          Tenant           @relation(fields: [tenantId], references: [id])
   numberSeries    NumberSeries[]
   users           UserBranch[]
-  godowns         Godown[]        @relation("BranchGodowns")
+  godowns         Godown[]         @relation("BranchGodowns")
   // The branch's main godown: dispatch lines default to it (3a-2).
-  godownDefaultId String?         @map("godown_default_id") @db.Uuid
-  godownDefault   Godown?         @relation("BranchDefaultGodown", fields: [godownDefaultId], references: [id])
+  godownDefaultId String?          @map("godown_default_id") @db.Uuid
+  godownDefault   Godown?          @relation("BranchDefaultGodown", fields: [godownDefaultId], references: [id])
   openingStocks   OpeningStock[]
   stockJournals   StockJournal[]
   stockLedger     StockLedger[]
@@ -57,14 +57,14 @@ model Branch {
   jobCards        JobCard[]
   qcInspections   QcInspection[]
   serviceRequests ServiceRequest[]
-  createdAt       DateTime        @default(now()) @map("created_at")
-  createdBy       String?         @map("created_by") @db.Uuid
-  updatedAt       DateTime        @default(now()) @updatedAt @map("updated_at")
-  updatedBy       String?         @map("updated_by") @db.Uuid
-  rowVersion      Int             @default(1) @map("row_version")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  createdBy       String?          @map("created_by") @db.Uuid
+  updatedAt       DateTime         @default(now()) @updatedAt @map("updated_at")
+  updatedBy       String?          @map("updated_by") @db.Uuid
+  rowVersion      Int              @default(1) @map("row_version")
   // State from the state master; state_code keeps its GST code for printing
-  stateId         String?         @map("state_id") @db.Uuid
-  state           State?          @relation(fields: [stateId], references: [id])
+  stateId         String?          @map("state_id") @db.Uuid
+  state           State?           @relation(fields: [stateId], references: [id])
 
   quotations    Quotation[]
   proformas     Proforma[]
@@ -77,11 +77,18 @@ model Branch {
   openItems     OpenItem[]
   receipts      Receipt[]
 
-  vendorBills     VendorBill[]
-  payments        Payment[]
-  notes           Note[]
-  openingBalances OpeningBalance[]
-  tdsChallans     TdsChallan[]
+  vendorBills      VendorBill[]
+  payments         Payment[]
+  notes            Note[]
+  openingBalances  OpeningBalance[]
+  tdsChallans      TdsChallan[]
+  freeReplacements FreeReplacement[]
+  repairJobcards   RepairJobcard[]
+  salesReturns     SalesReturn[]
+  salesActivities  SalesActivity[]
+  bulkMessages     BulkMessage[]
+  messages         Message[]
+  expenseClaims    ExpenseClaim[]
 
   @@unique([tenantId, code])
   @@index([stateId])
@@ -131,13 +138,15 @@ model User {
   rowVersion        Int           @default(1) @map("row_version")
 
   // Reporting tree (08 User Master): Sales' own-party scope covers the user and everyone reporting to them, at any depth.
-  reportsToId      String?     @map("reports_to_id") @db.Uuid
-  reportsTo        User?       @relation("ReportsTo", fields: [reportsToId], references: [id])
-  reports          User[]      @relation("ReportsTo")
-  marketedParties  Party[]     @relation("MarketingUser")
-  quotationsQuoted Quotation[] @relation("QuoteBy")
-  ordersOwned      Order[]     @relation("OrderBy")
-  ordersSupported  Order[]     @relation("OrderBy2")
+  reportsToId      String?         @map("reports_to_id") @db.Uuid
+  reportsTo        User?           @relation("ReportsTo", fields: [reportsToId], references: [id])
+  reports          User[]          @relation("ReportsTo")
+  marketedParties  Party[]         @relation("MarketingUser")
+  quotationsQuoted Quotation[]     @relation("QuoteBy")
+  ordersOwned      Order[]         @relation("OrderBy")
+  ordersSupported  Order[]         @relation("OrderBy2")
+  ownedActivities  SalesActivity[]
+  expenseClaims    ExpenseClaim[]  @relation("ClaimUser")
 
   @@unique([tenantId, username])
   @@index([reportsToId])
@@ -411,6 +420,7 @@ model Party {
   pan            String?
   phone          String?
   email          String?
+  noPromotions   Boolean      @default(false) @map("no_promotions") // asked for no promotional messages (5g)
   // Master approval (05 Approval model): DRAFT, SUBMITTED, APPROVED, REJECTED (check constraint). Existing rows and every
   // save while the company setting masterApprovalRequired is off are APPROVED. Only approved masters go on documents.
   approvalStatus String       @default("APPROVED") @map("approval_status")
@@ -458,13 +468,20 @@ model Party {
   receipts        Receipt[]
 
   /// 4b: credit limit of a credit client (null: none) and the TDS section deducted on its bills.
-  creditLimit  Decimal?             @map("credit_limit") @db.Decimal(18, 2)
-  tdsSectionId String?              @map("tds_section_id") @db.Uuid
-  tdsSection   TdsSection?          @relation(fields: [tdsSectionId], references: [id])
-  vendorBills  VendorBill[]
-  payments     Payment[]
-  notes        Note[]
-  openingLines OpeningBalanceLine[]
+  creditLimit       Decimal?             @map("credit_limit") @db.Decimal(18, 2)
+  tdsSectionId      String?              @map("tds_section_id") @db.Uuid
+  tdsSection        TdsSection?          @relation(fields: [tdsSectionId], references: [id])
+  vendorBills       VendorBill[]
+  payments          Payment[]
+  notes             Note[]
+  openingLines      OpeningBalanceLine[]
+  freeReplacements  FreeReplacement[]
+  repairJobcards    RepairJobcard[]
+  salesReturns      SalesReturn[]
+  salesActivities   SalesActivity[]
+  bulkRecipients    BulkRecipient[]
+  messages          Message[]
+  expenseClaimsPaid ExpenseClaim[]
 
   @@unique([tenantId, code])
   @@index([tenantId, name])
@@ -504,13 +521,13 @@ model Item {
   hsn            Hsn?      @relation(fields: [hsnId], references: [id])
 
   // Part code rule parts and make or buy (Phase 2c)
-  itemGroup   String? @map("item_group") // {G} of the part code rule
-  itemType    String? @map("item_type") // {T} of the part code rule
-  source      String? // ITEM_SOURCES: MFG_INHOUSE, MFG_OUTSOURCE, BOUGHT_OUT (check constraint)
+  itemGroup      String? @map("item_group") // {G} of the part code rule
+  itemType       String? @map("item_type") // {T} of the part code rule
+  source         String? // ITEM_SOURCES: MFG_INHOUSE, MFG_OUTSOURCE, BOUGHT_OUT (check constraint)
   // Overrides the HSN code's tax category for this item (01 #41); null = the HSN code's. TAX_CATEGORIES (check constraint)
-  taxCategory String? @map("tax_category")
+  taxCategory    String? @map("tax_category")
   // Months of warranty from the invoice date (5a); null = the company's defaultWarrantyMonths. Check 0 to 240.
-  warrantyMonths Int? @map("warranty_months")
+  warrantyMonths Int?    @map("warranty_months")
 
   quotationLines    QuotationLine[]
   proformaLines     ProformaLine[]
@@ -544,8 +561,13 @@ model Item {
   qcInwardLines     QcInwardLine[]
   rejectionMemos    RejectionMemo[]
 
-  vendorBillLines VendorBillLine[]
-  noteLines       NoteLine[]
+  vendorBillLines      VendorBillLine[]
+  noteLines            NoteLine[]
+  freeReplacementLines FreeReplacementLine[]
+  repairJobcards       RepairJobcard[]
+  repairJobcardLines   RepairJobcardLine[]
+  salesReturnLines     SalesReturnLine[]
+  salesActivityLines   SalesActivityLine[]
 
   @@unique([tenantId, code])
   @@index([tenantId, name])
@@ -599,6 +621,7 @@ model Ledger {
   payments           Payment[]            @relation("PaymentLedger")
   openingLines       OpeningBalanceLine[]
   vendorBillLines    VendorBillLine[]
+  expenseClaimLines  ExpenseClaimLine[]
 
   @@unique([tenantId, code])
   @@index([tenantId, approvalStatus])
@@ -753,8 +776,13 @@ model Uom {
   grnLines         GrnLine[]
   qcInwardLines    QcInwardLine[]
 
-  vendorBillLines VendorBillLine[]
-  noteLines       NoteLine[]
+  vendorBillLines      VendorBillLine[]
+  noteLines            NoteLine[]
+  freeReplacementLines FreeReplacementLine[]
+  repairJobcards       RepairJobcard[]
+  repairJobcardLines   RepairJobcardLine[]
+  salesReturnLines     SalesReturnLine[]
+  salesActivityLines   SalesActivityLine[]
 
   @@unique([tenantId, code])
   @@map("mst_uom")
@@ -846,36 +874,37 @@ model HsnRate {
 }
 
 model Godown {
-  id                String             @id @default(uuid()) @db.Uuid
-  tenantId          String             @map("tenant_id") @db.Uuid
-  branchId          String             @map("branch_id") @db.Uuid
-  code              String
-  name              String
-  address           String?
+  id                 String              @id @default(uuid()) @db.Uuid
+  tenantId           String              @map("tenant_id") @db.Uuid
+  branchId           String              @map("branch_id") @db.Uuid
+  code               String
+  name               String
+  address            String?
   // Storage locations inside a godown (bin, rack, pallet, rejected-stock area): sto_location, a tree per godown.
-  branch            Branch             @relation("BranchGodowns", fields: [branchId], references: [id])
-  defaultOf         Branch[]           @relation("BranchDefaultGodown")
-  locations         Location[]
-  openingStockLines OpeningStockLine[]
-  stockJournalLines StockJournalLine[]
-  challanLines      ChallanLine[]
-  invoiceLines      InvoiceLine[]
-  stockLedger       StockLedger[]
-  stockLevels       ItemStockLevel[]
-  requisitions      Requisition[]
-  issues            Issue[]
-  issueReturns      IssueReturn[]
-  jobCards          JobCard[]
-  gatePasses        GatePass[]
-  grns              Grn[]
-  qcInwards         QcInward[]
-  rejectionMemos    RejectionMemo[]
-  isActive          Boolean            @default(true) @map("is_active")
-  createdAt         DateTime           @default(now()) @map("created_at")
-  createdBy         String?            @map("created_by") @db.Uuid
-  updatedAt         DateTime           @default(now()) @updatedAt @map("updated_at")
-  updatedBy         String?            @map("updated_by") @db.Uuid
-  rowVersion        Int                @default(1) @map("row_version")
+  branch             Branch              @relation("BranchGodowns", fields: [branchId], references: [id])
+  defaultOf          Branch[]            @relation("BranchDefaultGodown")
+  locations          Location[]
+  openingStockLines  OpeningStockLine[]
+  stockJournalLines  StockJournalLine[]
+  challanLines       ChallanLine[]
+  invoiceLines       InvoiceLine[]
+  stockLedger        StockLedger[]
+  stockLevels        ItemStockLevel[]
+  requisitions       Requisition[]
+  issues             Issue[]
+  issueReturns       IssueReturn[]
+  jobCards           JobCard[]
+  gatePasses         GatePass[]
+  grns               Grn[]
+  qcInwards          QcInward[]
+  rejectionMemos     RejectionMemo[]
+  isActive           Boolean             @default(true) @map("is_active")
+  createdAt          DateTime            @default(now()) @map("created_at")
+  createdBy          String?             @map("created_by") @db.Uuid
+  updatedAt          DateTime            @default(now()) @updatedAt @map("updated_at")
+  updatedBy          String?             @map("updated_by") @db.Uuid
+  rowVersion         Int                 @default(1) @map("row_version")
+  repairJobcardLines RepairJobcardLine[]
 
   @@unique([tenantId, code])
   @@index([branchId])
@@ -905,57 +934,58 @@ model Machine {
 // ---------- Sales documents (Phase 2a): quotation and proforma. 03_DATABASE "Sales"; rules in packages/shared sales.ts ----------
 
 model Quotation {
-  id              String          @id @default(uuid()) @db.Uuid
-  tenantId        String          @map("tenant_id") @db.Uuid
-  branchId        String          @map("branch_id") @db.Uuid
-  branch          Branch          @relation(fields: [branchId], references: [id])
-  fyCode          String          @map("fy_code")
-  docNo           String          @map("doc_no") // from the Number Series, issued in the save's transaction
-  docDate         DateTime        @map("doc_date") @db.Date
-  partyId         String          @map("party_id") @db.Uuid
-  party           Party           @relation(fields: [partyId], references: [id])
-  contactName     String?         @map("contact_name")
-  contactPhone    String?         @map("contact_phone")
-  contactEmail    String?         @map("contact_email")
-  paymentTermId   String?         @map("payment_term_id") @db.Uuid
-  paymentTerm     PaymentTerm?    @relation(fields: [paymentTermId], references: [id])
-  deliveryTerms   String?         @map("delivery_terms")
-  terms           Json            @default("[]") // business terms: [{ term, text }]
+  id              String              @id @default(uuid()) @db.Uuid
+  tenantId        String              @map("tenant_id") @db.Uuid
+  branchId        String              @map("branch_id") @db.Uuid
+  branch          Branch              @relation(fields: [branchId], references: [id])
+  fyCode          String              @map("fy_code")
+  docNo           String              @map("doc_no") // from the Number Series, issued in the save's transaction
+  docDate         DateTime            @map("doc_date") @db.Date
+  partyId         String              @map("party_id") @db.Uuid
+  party           Party               @relation(fields: [partyId], references: [id])
+  contactName     String?             @map("contact_name")
+  contactPhone    String?             @map("contact_phone")
+  contactEmail    String?             @map("contact_email")
+  paymentTermId   String?             @map("payment_term_id") @db.Uuid
+  paymentTerm     PaymentTerm?        @relation(fields: [paymentTermId], references: [id])
+  deliveryTerms   String?             @map("delivery_terms")
+  terms           Json                @default("[]") // business terms: [{ term, text }]
   notes           String?
-  validUntil      DateTime?       @map("valid_until") @db.Date
-  revision        Int             @default(0) // 0 first; Revise raises it and keeps the number
-  revisions       Json            @default("[]") // earlier revisions: [{ revision, at, by, snapshot }]
-  quoteById       String?         @map("quote_by_id") @db.Uuid // the sales person who owns the quote
-  quoteBy         User?           @relation("QuoteBy", fields: [quoteById], references: [id])
-  acceptedAt      DateTime?       @map("accepted_at") // customer accepted (event quotation.accepted)
+  validUntil      DateTime?           @map("valid_until") @db.Date
+  revision        Int                 @default(0) // 0 first; Revise raises it and keeps the number
+  revisions       Json                @default("[]") // earlier revisions: [{ revision, at, by, snapshot }]
+  quoteById       String?             @map("quote_by_id") @db.Uuid // the sales person who owns the quote
+  quoteBy         User?               @relation("QuoteBy", fields: [quoteById], references: [id])
+  acceptedAt      DateTime?           @map("accepted_at") // customer accepted (event quotation.accepted)
   lines           QuotationLine[]
   proformas       Proforma[]
   orders          Order[]
-  intraState      Boolean         @default(true) @map("intra_state") // party state = branch state: CGST + SGST, else IGST
-  subTotal        Decimal         @default(0) @map("sub_total") @db.Decimal(18, 2)
-  discountTotal   Decimal         @default(0) @map("discount_total") @db.Decimal(18, 2)
-  taxableTotal    Decimal         @default(0) @map("taxable_total") @db.Decimal(18, 2)
-  cgstTotal       Decimal         @default(0) @map("cgst_total") @db.Decimal(18, 2)
-  sgstTotal       Decimal         @default(0) @map("sgst_total") @db.Decimal(18, 2)
-  igstTotal       Decimal         @default(0) @map("igst_total") @db.Decimal(18, 2)
-  taxTotal        Decimal         @default(0) @map("tax_total") @db.Decimal(18, 2)
-  grandTotal      Decimal         @default(0) @map("grand_total") @db.Decimal(18, 2)
-  nonTaxableTotal Decimal         @default(0) @map("non_taxable_total") @db.Decimal(18, 2) // nil rated, exempt, non-GST and zero-rated value
+  intraState      Boolean             @default(true) @map("intra_state") // party state = branch state: CGST + SGST, else IGST
+  subTotal        Decimal             @default(0) @map("sub_total") @db.Decimal(18, 2)
+  discountTotal   Decimal             @default(0) @map("discount_total") @db.Decimal(18, 2)
+  taxableTotal    Decimal             @default(0) @map("taxable_total") @db.Decimal(18, 2)
+  cgstTotal       Decimal             @default(0) @map("cgst_total") @db.Decimal(18, 2)
+  sgstTotal       Decimal             @default(0) @map("sgst_total") @db.Decimal(18, 2)
+  igstTotal       Decimal             @default(0) @map("igst_total") @db.Decimal(18, 2)
+  taxTotal        Decimal             @default(0) @map("tax_total") @db.Decimal(18, 2)
+  grandTotal      Decimal             @default(0) @map("grand_total") @db.Decimal(18, 2)
+  nonTaxableTotal Decimal             @default(0) @map("non_taxable_total") @db.Decimal(18, 2) // nil rated, exempt, non-GST and zero-rated value
   // Status (06 common set): DR, SB, AU, RJ, CL, CN (check constraint). Maker-checker through ApprovalService.
-  status          String          @default("DR")
+  status          String              @default("DR")
   reason          String? // why it was rejected, cancelled or closed
-  enteredBy       String?         @map("entered_by") @db.Uuid
-  submittedAt     DateTime?       @map("submitted_at")
-  approvalStep    Int?            @map("approval_step") // the Approval Rules step it waits at; null = single step
-  approverIds     String[]        @default([]) @map("approver_ids") @db.Uuid // who approved earlier steps
-  authBy          String?         @map("auth_by") @db.Uuid
-  authAt          DateTime?       @map("auth_at")
-  isActive        Boolean         @default(true) @map("is_active")
-  createdAt       DateTime        @default(now()) @map("created_at")
-  createdBy       String?         @map("created_by") @db.Uuid
-  updatedAt       DateTime        @default(now()) @updatedAt @map("updated_at")
-  updatedBy       String?         @map("updated_by") @db.Uuid
-  rowVersion      Int             @default(1) @map("row_version")
+  enteredBy       String?             @map("entered_by") @db.Uuid
+  submittedAt     DateTime?           @map("submitted_at")
+  approvalStep    Int?                @map("approval_step") // the Approval Rules step it waits at; null = single step
+  approverIds     String[]            @default([]) @map("approver_ids") @db.Uuid // who approved earlier steps
+  authBy          String?             @map("auth_by") @db.Uuid
+  authAt          DateTime?           @map("auth_at")
+  isActive        Boolean             @default(true) @map("is_active")
+  createdAt       DateTime            @default(now()) @map("created_at")
+  createdBy       String?             @map("created_by") @db.Uuid
+  updatedAt       DateTime            @default(now()) @updatedAt @map("updated_at")
+  updatedBy       String?             @map("updated_by") @db.Uuid
+  rowVersion      Int                 @default(1) @map("row_version")
+  activityLines   SalesActivityLine[]
 
   @@unique([tenantId, branchId, docNo])
   @@index([tenantId, branchId, fyCode, status])
@@ -1213,6 +1243,10 @@ model Order {
   updatedAt             DateTime          @default(now()) @updatedAt @map("updated_at")
   updatedBy             String?           @map("updated_by") @db.Uuid
   rowVersion            Int               @default(1) @map("row_version")
+  freeReplacement       FreeReplacement?
+  repairJobcard         RepairJobcard?
+  serviceRequest        ServiceRequest?
+  salesReturn           SalesReturn?
 
   @@unique([tenantId, branchId, docNo])
   @@index([tenantId, branchId, fyCode, status])
@@ -1555,75 +1589,78 @@ model OverrideLog {
 /// Invoice Entry: goods, service and free-replacement invoices from a cleared order. Numbered when issued
 /// (approved), from the invoice series of the branch's GSTIN and year: unique per GSTIN.
 model Invoice {
-  id               String        @id @default(uuid()) @db.Uuid
-  tenantId         String        @map("tenant_id") @db.Uuid
-  branchId         String        @map("branch_id") @db.Uuid
-  branch           Branch        @relation(fields: [branchId], references: [id])
-  fyCode           String        @map("fy_code")
+  id               String            @id @default(uuid()) @db.Uuid
+  tenantId         String            @map("tenant_id") @db.Uuid
+  branchId         String            @map("branch_id") @db.Uuid
+  branch           Branch            @relation(fields: [branchId], references: [id])
+  fyCode           String            @map("fy_code")
   gstin            String // the branch's GSTIN when saved: the series the number comes from
-  docNo            String?       @map("doc_no") // given on approval (issue)
-  docDate          DateTime      @map("doc_date") @db.Date
-  invoiceType      String        @map("invoice_type") // INVOICE_TYPES (check constraint)
-  orderId          String        @map("order_id") @db.Uuid
-  order            Order         @relation(fields: [orderId], references: [id])
-  partyId          String        @map("party_id") @db.Uuid // bill-to: the order's invoice-to party, else its customer
-  party            Party         @relation("InvoiceParty", fields: [partyId], references: [id])
-  billToAddress    String?       @map("bill_to_address")
-  shipToId         String?       @map("ship_to_id") @db.Uuid
-  shipTo           Party?        @relation("InvoiceShipTo", fields: [shipToId], references: [id])
-  shipToAddress    String?       @map("ship_to_address")
-  intraState       Boolean       @default(true) @map("intra_state")
-  poNo             String?       @map("po_no")
-  poDate           DateTime?     @map("po_date") @db.Date
-  transporterName  String?       @map("transporter_name")
-  transporterGstin String?       @map("transporter_gstin")
-  transportMode    String?       @map("transport_mode")
-  vehicleNo        String?       @map("vehicle_no")
-  lrNo             String?       @map("lr_no")
-  lrDate           DateTime?     @map("lr_date") @db.Date
+  docNo            String?           @map("doc_no") // given on approval (issue)
+  docDate          DateTime          @map("doc_date") @db.Date
+  invoiceType      String            @map("invoice_type") // INVOICE_TYPES (check constraint)
+  orderId          String            @map("order_id") @db.Uuid
+  order            Order             @relation(fields: [orderId], references: [id])
+  partyId          String            @map("party_id") @db.Uuid // bill-to: the order's invoice-to party, else its customer
+  party            Party             @relation("InvoiceParty", fields: [partyId], references: [id])
+  billToAddress    String?           @map("bill_to_address")
+  shipToId         String?           @map("ship_to_id") @db.Uuid
+  shipTo           Party?            @relation("InvoiceShipTo", fields: [shipToId], references: [id])
+  shipToAddress    String?           @map("ship_to_address")
+  intraState       Boolean           @default(true) @map("intra_state")
+  poNo             String?           @map("po_no")
+  poDate           DateTime?         @map("po_date") @db.Date
+  transporterName  String?           @map("transporter_name")
+  transporterGstin String?           @map("transporter_gstin")
+  transportMode    String?           @map("transport_mode")
+  vehicleNo        String?           @map("vehicle_no")
+  lrNo             String?           @map("lr_no")
+  lrDate           DateTime?         @map("lr_date") @db.Date
   remarks          String?
-  subTotal         Decimal       @default(0) @map("sub_total") @db.Decimal(18, 2)
-  discountTotal    Decimal       @default(0) @map("discount_total") @db.Decimal(18, 2)
-  taxableTotal     Decimal       @default(0) @map("taxable_total") @db.Decimal(18, 2)
-  cgstTotal        Decimal       @default(0) @map("cgst_total") @db.Decimal(18, 2)
-  sgstTotal        Decimal       @default(0) @map("sgst_total") @db.Decimal(18, 2)
-  igstTotal        Decimal       @default(0) @map("igst_total") @db.Decimal(18, 2)
-  taxTotal         Decimal       @default(0) @map("tax_total") @db.Decimal(18, 2)
-  grandTotal       Decimal       @default(0) @map("grand_total") @db.Decimal(18, 2)
-  roundOff         Decimal       @default(0) @map("round_off") @db.Decimal(18, 2)
-  nonTaxableTotal  Decimal       @default(0) @map("non_taxable_total") @db.Decimal(18, 2) // nil rated, exempt, non-GST and zero-rated value
-  invoiceTotal     Decimal       @default(0) @map("invoice_total") @db.Decimal(18, 2)
-  totalQty         Decimal       @default(0) @map("total_qty") @db.Decimal(18, 4)
+  subTotal         Decimal           @default(0) @map("sub_total") @db.Decimal(18, 2)
+  discountTotal    Decimal           @default(0) @map("discount_total") @db.Decimal(18, 2)
+  taxableTotal     Decimal           @default(0) @map("taxable_total") @db.Decimal(18, 2)
+  cgstTotal        Decimal           @default(0) @map("cgst_total") @db.Decimal(18, 2)
+  sgstTotal        Decimal           @default(0) @map("sgst_total") @db.Decimal(18, 2)
+  igstTotal        Decimal           @default(0) @map("igst_total") @db.Decimal(18, 2)
+  taxTotal         Decimal           @default(0) @map("tax_total") @db.Decimal(18, 2)
+  grandTotal       Decimal           @default(0) @map("grand_total") @db.Decimal(18, 2)
+  roundOff         Decimal           @default(0) @map("round_off") @db.Decimal(18, 2)
+  nonTaxableTotal  Decimal           @default(0) @map("non_taxable_total") @db.Decimal(18, 2) // nil rated, exempt, non-GST and zero-rated value
+  invoiceTotal     Decimal           @default(0) @map("invoice_total") @db.Decimal(18, 2)
+  totalQty         Decimal           @default(0) @map("total_qty") @db.Decimal(18, 4)
   // E-invoice and e-way bill (2d-2): copied from int_einvoice_log when the GSP job succeeds.
-  einvoiceStatus   String        @default("NOT_REQUIRED") @map("einvoice_status") // EINVOICE_STATUSES (check constraint)
+  einvoiceStatus   String            @default("NOT_REQUIRED") @map("einvoice_status") // EINVOICE_STATUSES (check constraint)
   irn              String?
-  irnAt            DateTime?     @map("irn_at")
-  ackNo            String?       @map("ack_no")
-  ackDate          DateTime?     @map("ack_date")
-  signedQr         String?       @map("signed_qr")
-  ewayNo           String?       @map("eway_no")
-  ewayDate         DateTime?     @map("eway_date")
-  ewayValidUntil   DateTime?     @map("eway_valid_until")
-  irnCancelledAt   DateTime?     @map("irn_cancelled_at")
-  challanId        String?       @map("challan_id") @db.Uuid // the challan it was made from (setting challanRequiredBeforeInvoice)
-  challan          Challan?      @relation(fields: [challanId], references: [id])
+  irnAt            DateTime?         @map("irn_at")
+  ackNo            String?           @map("ack_no")
+  ackDate          DateTime?         @map("ack_date")
+  signedQr         String?           @map("signed_qr")
+  ewayNo           String?           @map("eway_no")
+  ewayDate         DateTime?         @map("eway_date")
+  ewayValidUntil   DateTime?         @map("eway_valid_until")
+  irnCancelledAt   DateTime?         @map("irn_cancelled_at")
+  challanId        String?           @map("challan_id") @db.Uuid // the challan it was made from (setting challanRequiredBeforeInvoice)
+  challan          Challan?          @relation(fields: [challanId], references: [id])
   einvoiceLogs     EinvoiceLog[]
-  status           String        @default("DR") // INVOICE_STATUSES (check constraint)
+  status           String            @default("DR") // INVOICE_STATUSES (check constraint)
   reason           String? // why it was last rejected or cancelled
-  enteredBy        String?       @map("entered_by") @db.Uuid
-  submittedAt      DateTime?     @map("submitted_at")
-  approvalStep     Int?          @map("approval_step")
-  approverIds      String[]      @default([]) @map("approver_ids") @db.Uuid
-  authBy           String?       @map("auth_by") @db.Uuid
-  authAt           DateTime?     @map("auth_at")
+  enteredBy        String?           @map("entered_by") @db.Uuid
+  submittedAt      DateTime?         @map("submitted_at")
+  approvalStep     Int?              @map("approval_step")
+  approverIds      String[]          @default([]) @map("approver_ids") @db.Uuid
+  authBy           String?           @map("auth_by") @db.Uuid
+  authAt           DateTime?         @map("auth_at")
   lines            InvoiceLine[]
   serviceRequests  ServiceRequest[]
-  isActive         Boolean       @default(true) @map("is_active")
-  createdAt        DateTime      @default(now()) @map("created_at")
-  createdBy        String?       @map("created_by") @db.Uuid
-  updatedAt        DateTime      @default(now()) @updatedAt @map("updated_at")
-  updatedBy        String?       @map("updated_by") @db.Uuid
-  rowVersion       Int           @default(1) @map("row_version")
+  isActive         Boolean           @default(true) @map("is_active")
+  createdAt        DateTime          @default(now()) @map("created_at")
+  createdBy        String?           @map("created_by") @db.Uuid
+  updatedAt        DateTime          @default(now()) @updatedAt @map("updated_at")
+  updatedBy        String?           @map("updated_by") @db.Uuid
+  rowVersion       Int               @default(1) @map("row_version")
+  freeReplacements FreeReplacement[]
+  repairJobcards   RepairJobcard[]
+  salesReturns     SalesReturn[]
 
   @@unique([tenantId, gstin, docNo])
   @@index([tenantId, branchId, fyCode, status])
@@ -1637,46 +1674,47 @@ model Invoice {
 }
 
 model InvoiceLine {
-  id            String           @id @default(uuid()) @db.Uuid
-  tenantId      String           @map("tenant_id") @db.Uuid
-  docId         String           @map("doc_id") @db.Uuid
-  doc           Invoice          @relation(fields: [docId], references: [id], onDelete: Cascade)
-  seq           Int
-  orderLineId   String           @map("order_line_id") @db.Uuid
-  orderLine     OrderLine        @relation(fields: [orderLineId], references: [id])
-  itemId        String           @map("item_id") @db.Uuid
-  item          Item             @relation(fields: [itemId], references: [id])
-  description   String?
-  uomId         String           @map("uom_id") @db.Uuid
-  uom           Uom              @relation(fields: [uomId], references: [id])
-  hsnId         String           @map("hsn_id") @db.Uuid
-  hsn           Hsn              @relation(fields: [hsnId], references: [id])
-  gstRate       Decimal          @map("gst_rate") @db.Decimal(18, 4) // in force on the invoice date; 0 unless the line is TAXABLE
-  taxCategory   String           @default("TAXABLE") @map("tax_category") // the item's override, else the HSN code's, on the save (01 #41)
-  qty           Decimal          @db.Decimal(18, 4)
-  listRate      Decimal          @map("list_rate") @db.Decimal(18, 4)
-  discPct       Decimal          @default(0) @map("disc_pct") @db.Decimal(18, 4)
-  rate          Decimal          @db.Decimal(18, 4)
-  amount        Decimal          @db.Decimal(18, 2)
-  cgstAmount    Decimal          @default(0) @map("cgst_amount") @db.Decimal(18, 2)
-  sgstAmount    Decimal          @default(0) @map("sgst_amount") @db.Decimal(18, 2)
-  igstAmount    Decimal          @default(0) @map("igst_amount") @db.Decimal(18, 2)
-  serialNos     String?          @map("serial_nos") // free text of 2d-1; the serial register is dis_dispatch_serial (2d-2)
-  challanLineId String?          @map("challan_line_id") @db.Uuid
-  challanLine   ChallanLine?     @relation(fields: [challanLineId], references: [id])
+  id               String            @id @default(uuid()) @db.Uuid
+  tenantId         String            @map("tenant_id") @db.Uuid
+  docId            String            @map("doc_id") @db.Uuid
+  doc              Invoice           @relation(fields: [docId], references: [id], onDelete: Cascade)
+  seq              Int
+  orderLineId      String            @map("order_line_id") @db.Uuid
+  orderLine        OrderLine         @relation(fields: [orderLineId], references: [id])
+  itemId           String            @map("item_id") @db.Uuid
+  item             Item              @relation(fields: [itemId], references: [id])
+  description      String?
+  uomId            String            @map("uom_id") @db.Uuid
+  uom              Uom               @relation(fields: [uomId], references: [id])
+  hsnId            String            @map("hsn_id") @db.Uuid
+  hsn              Hsn               @relation(fields: [hsnId], references: [id])
+  gstRate          Decimal           @map("gst_rate") @db.Decimal(18, 4) // in force on the invoice date; 0 unless the line is TAXABLE
+  taxCategory      String            @default("TAXABLE") @map("tax_category") // the item's override, else the HSN code's, on the save (01 #41)
+  qty              Decimal           @db.Decimal(18, 4)
+  listRate         Decimal           @map("list_rate") @db.Decimal(18, 4)
+  discPct          Decimal           @default(0) @map("disc_pct") @db.Decimal(18, 4)
+  rate             Decimal           @db.Decimal(18, 4)
+  amount           Decimal           @db.Decimal(18, 2)
+  cgstAmount       Decimal           @default(0) @map("cgst_amount") @db.Decimal(18, 2)
+  sgstAmount       Decimal           @default(0) @map("sgst_amount") @db.Decimal(18, 2)
+  igstAmount       Decimal           @default(0) @map("igst_amount") @db.Decimal(18, 2)
+  serialNos        String?           @map("serial_nos") // free text of 2d-1; the serial register is dis_dispatch_serial (2d-2)
+  challanLineId    String?           @map("challan_line_id") @db.Uuid
+  challanLine      ChallanLine?      @relation(fields: [challanLineId], references: [id])
   // Where the goods leave from (3a-2); null on lines saved before, which take stock as before.
-  godownId      String?          @map("godown_id") @db.Uuid
-  godown        Godown?          @relation(fields: [godownId], references: [id])
-  locationId    String?          @map("location_id") @db.Uuid
-  location      Location?        @relation(fields: [locationId], references: [id])
-  serials       DispatchSerial[]
-  remarks       String?
-  isActive      Boolean          @default(true) @map("is_active")
-  createdAt     DateTime         @default(now()) @map("created_at")
-  createdBy     String?          @map("created_by") @db.Uuid
-  updatedAt     DateTime         @default(now()) @updatedAt @map("updated_at")
-  updatedBy     String?          @map("updated_by") @db.Uuid
-  rowVersion    Int              @default(1) @map("row_version")
+  godownId         String?           @map("godown_id") @db.Uuid
+  godown           Godown?           @relation(fields: [godownId], references: [id])
+  locationId       String?           @map("location_id") @db.Uuid
+  location         Location?         @relation(fields: [locationId], references: [id])
+  serials          DispatchSerial[]
+  remarks          String?
+  isActive         Boolean           @default(true) @map("is_active")
+  createdAt        DateTime          @default(now()) @map("created_at")
+  createdBy        String?           @map("created_by") @db.Uuid
+  updatedAt        DateTime          @default(now()) @updatedAt @map("updated_at")
+  updatedBy        String?           @map("updated_by") @db.Uuid
+  rowVersion       Int               @default(1) @map("row_version")
+  salesReturnLines SalesReturnLine[]
 
   @@unique([docId, seq])
   @@index([orderLineId])
@@ -1691,49 +1729,54 @@ model InvoiceLine {
 
 /// Dispatch Challan (2d-2, 10 Dispatch Challan): goods leave against an order released by Invoice Clearance, or without a sale.
 model Challan {
-  id              String        @id @default(uuid()) @db.Uuid
-  tenantId        String        @map("tenant_id") @db.Uuid
-  branchId        String        @map("branch_id") @db.Uuid
-  branch          Branch        @relation(fields: [branchId], references: [id])
-  fyCode          String        @map("fy_code")
-  docNo           String?       @map("doc_no") // given on approval (DC series)
-  docDate         DateTime      @map("doc_date") @db.Date
-  challanType     String        @map("challan_type") // CHALLAN_TYPES (check constraint)
-  orderId         String?       @map("order_id") @db.Uuid // required for AGAINST_ORDER (check constraint)
-  order           Order?        @relation(fields: [orderId], references: [id])
-  partyId         String        @map("party_id") @db.Uuid
-  party           Party         @relation(fields: [partyId], references: [id])
-  shipToAddress   String?       @map("ship_to_address")
-  transporterName String?       @map("transporter_name")
-  vehicleNo       String?       @map("vehicle_no")
-  lrNo            String?       @map("lr_no")
-  lrDate          DateTime?     @map("lr_date") @db.Date
-  ewayNo          String?       @map("eway_no")
-  remarks         String?
-  totalQty        Decimal       @default(0) @map("total_qty") @db.Decimal(18, 4)
-  totalValue      Decimal       @default(0) @map("total_value") @db.Decimal(18, 2)
-  status          String        @default("DR") // CHALLAN_STATUSES (check constraint)
-  reason          String?
-  enteredBy       String?       @map("entered_by") @db.Uuid
-  submittedAt     DateTime?     @map("submitted_at")
-  approvalStep    Int?          @map("approval_step")
-  approverIds     String[]      @default([]) @map("approver_ids") @db.Uuid
-  authBy          String?       @map("auth_by") @db.Uuid
-  authAt          DateTime?     @map("auth_at")
-  lines           ChallanLine[]
-  invoices        Invoice[]
-  isActive        Boolean       @default(true) @map("is_active")
-  createdAt       DateTime      @default(now()) @map("created_at")
-  createdBy       String?       @map("created_by") @db.Uuid
-  updatedAt       DateTime      @default(now()) @updatedAt @map("updated_at")
-  updatedBy       String?       @map("updated_by") @db.Uuid
-  rowVersion      Int           @default(1) @map("row_version")
+  id                 String         @id @default(uuid()) @db.Uuid
+  tenantId           String         @map("tenant_id") @db.Uuid
+  branchId           String         @map("branch_id") @db.Uuid
+  branch             Branch         @relation(fields: [branchId], references: [id])
+  fyCode             String         @map("fy_code")
+  docNo              String?        @map("doc_no") // given on approval (DC series)
+  docDate            DateTime       @map("doc_date") @db.Date
+  challanType        String         @map("challan_type") // CHALLAN_TYPES (check constraint)
+  orderId            String?        @map("order_id") @db.Uuid // required for AGAINST_ORDER (check constraint)
+  order              Order?         @relation(fields: [orderId], references: [id])
+  partyId            String         @map("party_id") @db.Uuid
+  party              Party          @relation(fields: [partyId], references: [id])
+  shipToAddress      String?        @map("ship_to_address")
+  transporterName    String?        @map("transporter_name")
+  vehicleNo          String?        @map("vehicle_no")
+  lrNo               String?        @map("lr_no")
+  lrDate             DateTime?      @map("lr_date") @db.Date
+  ewayNo             String?        @map("eway_no")
+  remarks            String?
+  expectedReturnDate DateTime?      @map("expected_return_date") @db.Date // required for RETURNABLE, optional for SAMPLE (5e)
+  totalQty           Decimal        @default(0) @map("total_qty") @db.Decimal(18, 4)
+  totalValue         Decimal        @default(0) @map("total_value") @db.Decimal(18, 2)
+  status             String         @default("DR") // CHALLAN_STATUSES (check constraint)
+  reason             String?
+  enteredBy          String?        @map("entered_by") @db.Uuid
+  submittedAt        DateTime?      @map("submitted_at")
+  approvalStep       Int?           @map("approval_step")
+  approverIds        String[]       @default([]) @map("approver_ids") @db.Uuid
+  authBy             String?        @map("auth_by") @db.Uuid
+  authAt             DateTime?      @map("auth_at")
+  lines              ChallanLine[]
+  invoices           Invoice[]
+  isActive           Boolean        @default(true) @map("is_active")
+  createdAt          DateTime       @default(now()) @map("created_at")
+  createdBy          String?        @map("created_by") @db.Uuid
+  updatedAt          DateTime       @default(now()) @updatedAt @map("updated_at")
+  updatedBy          String?        @map("updated_by") @db.Uuid
+  rowVersion         Int            @default(1) @map("row_version")
+  // Repair return (5c): the customer's machine goes back from QC hold against its job card.
+  repairJobcardId    String?        @map("repair_jobcard_id") @db.Uuid
+  repairJobcard      RepairJobcard? @relation(fields: [repairJobcardId], references: [id])
 
   @@unique([tenantId, branchId, docNo])
   @@index([tenantId, branchId, fyCode, status])
   @@index([branchId])
   @@index([orderId])
   @@index([partyId])
+  @@index([repairJobcardId])
   @@map("dis_challan")
 }
 
@@ -1767,6 +1810,7 @@ model ChallanLine {
   updatedAt    DateTime         @default(now()) @updatedAt @map("updated_at")
   updatedBy    String?          @map("updated_by") @db.Uuid
   rowVersion   Int              @default(1) @map("row_version")
+  grnLines     GrnLine[]
 
   @@unique([docId, seq])
   @@index([orderLineId])
@@ -1780,32 +1824,35 @@ model ChallanLine {
 /// Dispatch serial register (2d-2): one row per serial number sent out. A LIVE serial of an item is unique per company
 /// (partial unique index in the migration); cancelling the document RELEASES it. A challan's serials follow it to its invoice.
 model DispatchSerial {
-  id             String       @id @default(uuid()) @db.Uuid
-  tenantId       String       @map("tenant_id") @db.Uuid
-  branchId       String       @map("branch_id") @db.Uuid
-  fyCode         String       @map("fy_code")
-  itemId         String       @map("item_id") @db.Uuid
-  item           Item         @relation(fields: [itemId], references: [id])
-  serialNo       String       @map("serial_no")
-  partyId        String       @map("party_id") @db.Uuid
-  party          Party        @relation(fields: [partyId], references: [id])
-  challanLineId  String?      @map("challan_line_id") @db.Uuid
-  challanLine    ChallanLine? @relation(fields: [challanLineId], references: [id])
-  invoiceLineId  String?      @map("invoice_line_id") @db.Uuid
-  invoiceLine    InvoiceLine? @relation(fields: [invoiceLineId], references: [id])
-  status         String       @default("LIVE") // LIVE or RELEASED (check constraint)
-  releasedReason String?      @map("released_reason")
+  id                   String                @id @default(uuid()) @db.Uuid
+  tenantId             String                @map("tenant_id") @db.Uuid
+  branchId             String                @map("branch_id") @db.Uuid
+  fyCode               String                @map("fy_code")
+  itemId               String                @map("item_id") @db.Uuid
+  item                 Item                  @relation(fields: [itemId], references: [id])
+  serialNo             String                @map("serial_no")
+  partyId              String                @map("party_id") @db.Uuid
+  party                Party                 @relation(fields: [partyId], references: [id])
+  challanLineId        String?               @map("challan_line_id") @db.Uuid
+  challanLine          ChallanLine?          @relation(fields: [challanLineId], references: [id])
+  invoiceLineId        String?               @map("invoice_line_id") @db.Uuid
+  invoiceLine          InvoiceLine?          @relation(fields: [invoiceLineId], references: [id])
+  status               String                @default("LIVE") // LIVE or RELEASED (check constraint)
+  releasedReason       String?               @map("released_reason")
   // Warranty (5a): from the date of the issued invoice for the item's warrantyMonths (or the company default);
   // stamped by ServiceModule on invoice.issued, and when serials are added to an issued invoice. Null = not known yet.
-  warrantyStart  DateTime?    @map("warranty_start") @db.Date
-  warrantyEnd    DateTime?    @map("warranty_end") @db.Date
-  serviceRequests ServiceRequest[]
-  isActive       Boolean      @default(true) @map("is_active")
-  createdAt      DateTime     @default(now()) @map("created_at")
-  createdBy      String?      @map("created_by") @db.Uuid
-  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at")
-  updatedBy      String?      @map("updated_by") @db.Uuid
-  rowVersion     Int          @default(1) @map("row_version")
+  warrantyStart        DateTime?             @map("warranty_start") @db.Date
+  warrantyEnd          DateTime?             @map("warranty_end") @db.Date
+  serviceRequests      ServiceRequest[]
+  isActive             Boolean               @default(true) @map("is_active")
+  createdAt            DateTime              @default(now()) @map("created_at")
+  createdBy            String?               @map("created_by") @db.Uuid
+  updatedAt            DateTime              @default(now()) @updatedAt @map("updated_at")
+  updatedBy            String?               @map("updated_by") @db.Uuid
+  rowVersion           Int                   @default(1) @map("row_version")
+  freeReplacementLines FreeReplacementLine[]
+  repairJobcards       RepairJobcard[]
+  salesReturnLines     SalesReturnLine[]
 
   @@index([tenantId, serialNo])
   @@index([tenantId, branchId, fyCode])
@@ -3097,7 +3144,15 @@ model GrnLine {
   updatedBy      String?            @map("updated_by") @db.Uuid
   rowVersion     Int                @default(1) @map("row_version")
 
-  vendorBillLines VendorBillLine[]
+  vendorBillLines   VendorBillLine[]
+  repairJobcards    RepairJobcard[]
+  // Goods a customer sends back (5d): a line of an authorised sales return.
+  salesReturnLineId String?          @map("sales_return_line_id") @db.Uuid
+  salesReturnLine   SalesReturnLine? @relation(fields: [salesReturnLineId], references: [id])
+  // Goods back against a returnable or sample challan (5e), with the serial numbers that came back.
+  challanLineId     String?          @map("challan_line_id") @db.Uuid
+  challanLine       ChallanLine?     @relation(fields: [challanLineId], references: [id])
+  serialIds         String[]         @default([]) @map("serial_ids") @db.Uuid
 
   @@unique([docId, seq])
   @@index([tenantId, itemId])
@@ -3106,6 +3161,8 @@ model GrnLine {
   @@index([locationId])
   @@index([poLineId])
   @@index([gatePassLineId])
+  @@index([salesReturnLineId])
+  @@index([challanLineId])
   @@map("sto_grn_line")
 }
 
@@ -3432,6 +3489,7 @@ model AccVoucher {
   payment        Payment?
   note           Note?
   openingBalance OpeningBalance?
+  expenseClaims  ExpenseClaim[]
 
   @@unique([tenantId, branchId, voucherTypeId, fyCode, docNo])
   @@unique([tenantId, sourceType, sourceId])
@@ -4011,6 +4069,7 @@ model Note {
   updatedAt      DateTime        @default(now()) @updatedAt @map("updated_at")
   updatedBy      String?         @map("updated_by") @db.Uuid
   rowVersion     Int             @default(1) @map("row_version")
+  salesReturn    SalesReturn?
 
   @@unique([tenantId, branchId, voucherTypeId, docNo])
   @@index([tenantId, branchId, fyCode, status])
@@ -4231,8 +4290,15 @@ model ServiceRequest {
   updatedBy        String?         @map("updated_by") @db.Uuid
   rowVersion       Int             @default(1) @map("row_version")
 
-  visits ServiceRequestVisit[]
-  team   ServiceRequestTeam[]
+  visits           ServiceRequestVisit[]
+  team             ServiceRequestTeam[]
+  freeReplacements FreeReplacement[]
+  // The order that bills a chargeable visit (5c; BUS_SUP, invoiced on the service series).
+  orderId          String?               @unique @map("order_id") @db.Uuid
+  order            Order?                @relation(fields: [orderId], references: [id])
+  repairJobcards   RepairJobcard[]
+  salesReturns     SalesReturn[]
+  activityLines    SalesActivityLine[]
 
   @@unique([tenantId, branchId, docNo])
   @@index([tenantId, branchId, fyCode, status])
@@ -4284,4 +4350,604 @@ model ServiceRequestTeam {
   @@unique([docId, userId])
   @@index([userId])
   @@map("ser_service_request_team")
+}
+
+/// Free Replacement Request (5b; 12 Sales 5.1): items replaced free under warranty, or supplied free of cost, against an
+/// issued invoice. The last approval makes the free-replacement order (PR_FR) at a 100% discount.
+model FreeReplacement {
+  id               String          @id @default(uuid()) @db.Uuid
+  tenantId         String          @map("tenant_id") @db.Uuid
+  branchId         String          @map("branch_id") @db.Uuid
+  branch           Branch          @relation(fields: [branchId], references: [id])
+  fyCode           String          @map("fy_code")
+  docNo            String          @map("doc_no")
+  docDate          DateTime        @map("doc_date") @db.Date
+  partyId          String          @map("party_id") @db.Uuid
+  party            Party           @relation(fields: [partyId], references: [id])
+  invoiceId        String          @map("invoice_id") @db.Uuid
+  invoice          Invoice         @relation(fields: [invoiceId], references: [id])
+  frType           String          @map("fr_type") // FR_TYPES (check)
+  serviceRequestId String?         @map("service_request_id") @db.Uuid
+  serviceRequest   ServiceRequest? @relation(fields: [serviceRequestId], references: [id])
+  requestById      String          @map("request_by_id") @db.Uuid
+  deliveryAddress  String?         @map("delivery_address")
+  customerRemarks  String?         @map("customer_remarks")
+  remarks          String?
+  // Value of the goods at their rates: the approval amount. The customer pays nothing.
+  totalValue       Decimal         @default(0) @map("total_value") @db.Decimal(18, 2)
+  totalQty         Decimal         @default(0) @map("total_qty") @db.Decimal(18, 4)
+  // The free-replacement order made by the last approval.
+  orderId          String?         @unique @map("order_id") @db.Uuid
+  order            Order?          @relation(fields: [orderId], references: [id])
+  status           String          @default("DR")
+  reason           String?
+  enteredBy        String?         @map("entered_by") @db.Uuid
+  submittedAt      DateTime?       @map("submitted_at")
+  approvalStep     Int?            @map("approval_step")
+  approverIds      String[]        @default([]) @map("approver_ids") @db.Uuid
+  authBy           String?         @map("auth_by") @db.Uuid
+  authAt           DateTime?       @map("auth_at")
+  isActive         Boolean         @default(true) @map("is_active")
+  createdAt        DateTime        @default(now()) @map("created_at")
+  createdBy        String?         @map("created_by") @db.Uuid
+  updatedAt        DateTime        @default(now()) @updatedAt @map("updated_at")
+  updatedBy        String?         @map("updated_by") @db.Uuid
+  rowVersion       Int             @default(1) @map("row_version")
+
+  lines FreeReplacementLine[]
+
+  @@unique([tenantId, branchId, docNo])
+  @@index([tenantId, branchId, fyCode, status])
+  @@index([branchId])
+  @@index([partyId])
+  @@index([invoiceId])
+  @@index([serviceRequestId])
+  @@map("ser_free_replacement")
+}
+
+model FreeReplacementLine {
+  id             String          @id @default(uuid()) @db.Uuid
+  tenantId       String          @map("tenant_id") @db.Uuid
+  docId          String          @map("doc_id") @db.Uuid
+  doc            FreeReplacement @relation(fields: [docId], references: [id], onDelete: Cascade)
+  seq            Int
+  itemId         String          @map("item_id") @db.Uuid
+  item           Item            @relation(fields: [itemId], references: [id])
+  uomId          String          @map("uom_id") @db.Uuid
+  uom            Uom             @relation(fields: [uomId], references: [id])
+  serialId       String?         @map("serial_id") @db.Uuid
+  serial         DispatchSerial? @relation(fields: [serialId], references: [id])
+  qty            Decimal         @db.Decimal(18, 4)
+  rate           Decimal         @db.Decimal(18, 4)
+  amount         Decimal         @db.Decimal(18, 2)
+  // Warranty on the request date, kept as it was.
+  warrantyStatus String          @default("UNKNOWN") @map("warranty_status")
+  warrantyEnd    DateTime?       @map("warranty_end") @db.Date
+  description    String?
+  isActive       Boolean         @default(true) @map("is_active")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  createdBy      String?         @map("created_by") @db.Uuid
+  updatedAt      DateTime        @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?         @map("updated_by") @db.Uuid
+  rowVersion     Int             @default(1) @map("row_version")
+
+  @@unique([docId, seq])
+  @@index([itemId])
+  @@index([uomId])
+  @@index([serialId])
+  @@map("ser_free_replacement_line")
+}
+
+/// Repair Job Card (5c; 12 Stores "Repairing Job Card"): a customer's machine received on a repair GRN (REP), repaired
+/// under warranty or against charges, tested, sent back on a repair-return challan and closed.
+model RepairJobcard {
+  id                String          @id @default(uuid()) @db.Uuid
+  tenantId          String          @map("tenant_id") @db.Uuid
+  branchId          String          @map("branch_id") @db.Uuid
+  branch            Branch          @relation(fields: [branchId], references: [id])
+  fyCode            String          @map("fy_code")
+  docNo             String          @map("doc_no")
+  docDate           DateTime        @map("doc_date") @db.Date
+  partyId           String          @map("party_id") @db.Uuid
+  party             Party           @relation(fields: [partyId], references: [id])
+  grnLineId         String          @map("grn_line_id") @db.Uuid
+  grnLine           GrnLine         @relation(fields: [grnLineId], references: [id])
+  itemId            String          @map("item_id") @db.Uuid
+  item              Item            @relation(fields: [itemId], references: [id])
+  uomId             String          @map("uom_id") @db.Uuid
+  uom               Uom             @relation(fields: [uomId], references: [id])
+  qty               Decimal         @db.Decimal(18, 4)
+  serialId          String?         @map("serial_id") @db.Uuid
+  serial            DispatchSerial? @relation(fields: [serialId], references: [id])
+  invoiceId         String?         @map("invoice_id") @db.Uuid
+  invoice           Invoice?        @relation(fields: [invoiceId], references: [id])
+  serviceRequestId  String?         @map("service_request_id") @db.Uuid
+  serviceRequest    ServiceRequest? @relation(fields: [serviceRequestId], references: [id])
+  repairType        String          @map("repair_type") // REPAIR_TYPES (check)
+  // Warranty on the job card's date, kept as it was.
+  warrantyStatus    String          @default("UNKNOWN") @map("warranty_status")
+  warrantyEnd       DateTime?       @map("warranty_end") @db.Date
+  fault             String
+  physicalCondition String?         @map("physical_condition")
+  missingParts      String?         @map("missing_parts")
+  productRemarks    String?         @map("product_remarks")
+  remarks           String?
+  // Parts and labour at their rates: the approval amount, and what a chargeable repair bills.
+  totalCharges      Decimal         @default(0) @map("total_charges") @db.Decimal(18, 2)
+  result            String? // REPAIR_RESULTS, once the work is done (check)
+  testReport        String?         @map("test_report")
+  conclusion        String?
+  repairedById      String?         @map("repaired_by_id") @db.Uuid
+  repairedOn        DateTime?       @map("repaired_on") @db.Date
+  testedById        String?         @map("tested_by_id") @db.Uuid
+  testedOn          DateTime?       @map("tested_on") @db.Date
+  // The order that bills a chargeable repair (BUS_SUP, invoiced on the service series).
+  orderId           String?         @unique @map("order_id") @db.Uuid
+  order             Order?          @relation(fields: [orderId], references: [id])
+  closedOn          DateTime?       @map("closed_on") @db.Date
+  closedBy          String?         @map("closed_by") @db.Uuid
+  closingRemarks    String?         @map("closing_remarks")
+  status            String          @default("DR")
+  reason            String?
+  enteredBy         String?         @map("entered_by") @db.Uuid
+  submittedAt       DateTime?       @map("submitted_at")
+  approvalStep      Int?            @map("approval_step")
+  approverIds       String[]        @default([]) @map("approver_ids") @db.Uuid
+  authBy            String?         @map("auth_by") @db.Uuid
+  authAt            DateTime?       @map("auth_at")
+  isActive          Boolean         @default(true) @map("is_active")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  createdBy         String?         @map("created_by") @db.Uuid
+  updatedAt         DateTime        @default(now()) @updatedAt @map("updated_at")
+  updatedBy         String?         @map("updated_by") @db.Uuid
+  rowVersion        Int             @default(1) @map("row_version")
+
+  lines         RepairJobcardLine[]
+  challans      Challan[]
+  // The sales return that chose a repair (5d).
+  salesReturnId String?             @map("sales_return_id") @db.Uuid
+  salesReturn   SalesReturn?        @relation(fields: [salesReturnId], references: [id])
+
+  @@unique([tenantId, branchId, docNo])
+  @@index([tenantId, branchId, fyCode, status])
+  @@index([branchId])
+  @@index([partyId])
+  @@index([grnLineId])
+  @@index([itemId])
+  @@index([uomId])
+  @@index([serialId])
+  @@index([invoiceId])
+  @@index([serviceRequestId])
+  @@index([salesReturnId])
+  @@map("ser_repair_jobcard")
+}
+
+/// A part issued from stock or a service (an item with a SAC code: labour), with its rate.
+model RepairJobcardLine {
+  id         String        @id @default(uuid()) @db.Uuid
+  tenantId   String        @map("tenant_id") @db.Uuid
+  docId      String        @map("doc_id") @db.Uuid
+  doc        RepairJobcard @relation(fields: [docId], references: [id], onDelete: Cascade)
+  seq        Int
+  itemId     String        @map("item_id") @db.Uuid
+  item       Item          @relation(fields: [itemId], references: [id])
+  uomId      String        @map("uom_id") @db.Uuid
+  uom        Uom           @relation(fields: [uomId], references: [id])
+  isService  Boolean       @default(false) @map("is_service")
+  qty        Decimal       @db.Decimal(18, 4)
+  rate       Decimal       @db.Decimal(18, 4)
+  amount     Decimal       @db.Decimal(18, 2)
+  godownId   String?       @map("godown_id") @db.Uuid
+  godown     Godown?       @relation(fields: [godownId], references: [id])
+  remarks    String?
+  isActive   Boolean       @default(true) @map("is_active")
+  createdAt  DateTime      @default(now()) @map("created_at")
+  createdBy  String?       @map("created_by") @db.Uuid
+  updatedAt  DateTime      @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?       @map("updated_by") @db.Uuid
+  rowVersion Int           @default(1) @map("row_version")
+
+  @@unique([docId, seq])
+  @@index([itemId])
+  @@index([uomId])
+  @@index([godownId])
+  @@map("ser_repair_jobcard_line")
+}
+
+/// Sales Return (5d; 10 "Sales Return"): goods a customer sends back against an issued invoice, received on a return GRN,
+/// inspected by QC, then replaced (a free order), repaired (a repair job card) or credited (a credit note).
+model SalesReturn {
+  id               String          @id @default(uuid()) @db.Uuid
+  tenantId         String          @map("tenant_id") @db.Uuid
+  branchId         String          @map("branch_id") @db.Uuid
+  branch           Branch          @relation(fields: [branchId], references: [id])
+  fyCode           String          @map("fy_code")
+  docNo            String          @map("doc_no")
+  docDate          DateTime        @map("doc_date") @db.Date
+  partyId          String          @map("party_id") @db.Uuid
+  party            Party           @relation(fields: [partyId], references: [id])
+  invoiceId        String          @map("invoice_id") @db.Uuid
+  invoice          Invoice         @relation(fields: [invoiceId], references: [id])
+  serviceRequestId String?         @map("service_request_id") @db.Uuid
+  serviceRequest   ServiceRequest? @relation(fields: [serviceRequestId], references: [id])
+  returnReason     String          @map("return_reason") // RETURN_REASONS (check)
+  decision         String // RETURN_DECISIONS (check)
+  customerRef      String?         @map("customer_ref")
+  remarks          String?
+  // At the invoice's net rates, before tax: the approval amount.
+  totalValue       Decimal         @default(0) @map("total_value") @db.Decimal(18, 2)
+  totalQty         Decimal         @default(0) @map("total_qty") @db.Decimal(18, 4)
+  // The outcome, made when the goods are settled.
+  orderId          String?         @unique @map("order_id") @db.Uuid
+  order            Order?          @relation(fields: [orderId], references: [id])
+  creditNoteId     String?         @unique @map("credit_note_id") @db.Uuid
+  creditNote       Note?           @relation(fields: [creditNoteId], references: [id])
+  settledOn        DateTime?       @map("settled_on") @db.Date
+  settledBy        String?         @map("settled_by") @db.Uuid
+  status           String          @default("DR")
+  reason           String?
+  enteredBy        String?         @map("entered_by") @db.Uuid
+  submittedAt      DateTime?       @map("submitted_at")
+  approvalStep     Int?            @map("approval_step")
+  approverIds      String[]        @default([]) @map("approver_ids") @db.Uuid
+  authBy           String?         @map("auth_by") @db.Uuid
+  authAt           DateTime?       @map("auth_at")
+  isActive         Boolean         @default(true) @map("is_active")
+  createdAt        DateTime        @default(now()) @map("created_at")
+  createdBy        String?         @map("created_by") @db.Uuid
+  updatedAt        DateTime        @default(now()) @updatedAt @map("updated_at")
+  updatedBy        String?         @map("updated_by") @db.Uuid
+  rowVersion       Int             @default(1) @map("row_version")
+
+  lines          SalesReturnLine[]
+  repairJobcards RepairJobcard[]
+
+  @@unique([tenantId, branchId, docNo])
+  @@index([tenantId, branchId, fyCode, status])
+  @@index([branchId])
+  @@index([partyId])
+  @@index([invoiceId])
+  @@index([serviceRequestId])
+  @@map("ser_sales_return")
+}
+
+model SalesReturnLine {
+  id            String          @id @default(uuid()) @db.Uuid
+  tenantId      String          @map("tenant_id") @db.Uuid
+  docId         String          @map("doc_id") @db.Uuid
+  doc           SalesReturn     @relation(fields: [docId], references: [id], onDelete: Cascade)
+  seq           Int
+  invoiceLineId String          @map("invoice_line_id") @db.Uuid
+  invoiceLine   InvoiceLine     @relation(fields: [invoiceLineId], references: [id])
+  itemId        String          @map("item_id") @db.Uuid
+  item          Item            @relation(fields: [itemId], references: [id])
+  uomId         String          @map("uom_id") @db.Uuid
+  uom           Uom             @relation(fields: [uomId], references: [id])
+  serialId      String?         @map("serial_id") @db.Uuid
+  serial        DispatchSerial? @relation(fields: [serialId], references: [id])
+  qty           Decimal         @db.Decimal(18, 4)
+  rate          Decimal         @db.Decimal(18, 4)
+  amount        Decimal         @db.Decimal(18, 2)
+  remarks       String?
+  grnLines      GrnLine[]
+  isActive      Boolean         @default(true) @map("is_active")
+  createdAt     DateTime        @default(now()) @map("created_at")
+  createdBy     String?         @map("created_by") @db.Uuid
+  updatedAt     DateTime        @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?         @map("updated_by") @db.Uuid
+  rowVersion    Int             @default(1) @map("row_version")
+
+  @@unique([docId, seq])
+  @@index([invoiceLineId])
+  @@index([itemId])
+  @@index([uomId])
+  @@index([serialId])
+  @@map("ser_sales_return_line")
+}
+
+/// Sales Activity (5f; 12 Sales 2.1, 2.2): an inquiry or a visit report. Its product lines hand off to a quotation or a
+/// service request, and keep the number they made.
+model SalesActivity {
+  id            String          @id @default(uuid()) @db.Uuid
+  tenantId      String          @map("tenant_id") @db.Uuid
+  branchId      String          @map("branch_id") @db.Uuid
+  branch        Branch          @relation(fields: [branchId], references: [id])
+  fyCode        String          @map("fy_code")
+  docNo         String          @map("doc_no")
+  docDate       DateTime        @map("doc_date") @db.Date
+  kind          String // INQUIRY or VISIT (check)
+  // The customer, or the name of a prospect not in Party Master yet (one of the two: check).
+  partyId       String?         @map("party_id") @db.Uuid
+  party         Party?          @relation(fields: [partyId], references: [id])
+  prospectName  String?         @map("prospect_name")
+  contactPerson String?         @map("contact_person")
+  contactPhone  String?         @map("contact_phone")
+  contactEmail  String?         @map("contact_email")
+  address       String?
+  source        String? // INQUIRY_SOURCES, on an inquiry (check)
+  exhibition    String?
+  visitType     String?         @map("visit_type") // VISIT_TYPES, on a visit (check)
+  // The inquiry a visit follows up.
+  inquiryId     String?         @map("inquiry_id") @db.Uuid
+  inquiry       SalesActivity?  @relation("InquiryVisits", fields: [inquiryId], references: [id])
+  visits        SalesActivity[] @relation("InquiryVisits")
+  ownerId       String          @map("owner_id") @db.Uuid
+  owner         User            @relation(fields: [ownerId], references: [id])
+  teamIds       String[]        @default([]) @map("team_ids") @db.Uuid
+  introRemarks  String?         @map("intro_remarks")
+  conclusion    String?
+  remarks       String?
+  nextAction    String?         @map("next_action")
+  nextActionOn  DateTime?       @map("next_action_on") @db.Date
+  status        String          @default("OP") // ACTIVITY_STATUSES (check)
+  reason        String?
+  closeRemarks  String?         @map("close_remarks")
+  closedOn      DateTime?       @map("closed_on") @db.Date
+  closedBy      String?         @map("closed_by") @db.Uuid
+  enteredBy     String?         @map("entered_by") @db.Uuid
+  isActive      Boolean         @default(true) @map("is_active")
+  createdAt     DateTime        @default(now()) @map("created_at")
+  createdBy     String?         @map("created_by") @db.Uuid
+  updatedAt     DateTime        @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?         @map("updated_by") @db.Uuid
+  rowVersion    Int             @default(1) @map("row_version")
+
+  lines SalesActivityLine[]
+
+  @@unique([tenantId, branchId, docNo])
+  @@index([tenantId, branchId, fyCode, kind, status])
+  @@index([branchId])
+  @@index([partyId])
+  @@index([inquiryId])
+  @@index([ownerId, nextActionOn])
+  @@map("sal_activity")
+}
+
+model SalesActivityLine {
+  id                String          @id @default(uuid()) @db.Uuid
+  tenantId          String          @map("tenant_id") @db.Uuid
+  docId             String          @map("doc_id") @db.Uuid
+  doc               SalesActivity   @relation(fields: [docId], references: [id], onDelete: Cascade)
+  seq               Int
+  itemId            String          @map("item_id") @db.Uuid
+  item              Item            @relation(fields: [itemId], references: [id])
+  uomId             String          @map("uom_id") @db.Uuid
+  uom               Uom             @relation(fields: [uomId], references: [id])
+  qty               Decimal         @default(1) @db.Decimal(18, 4)
+  remarks           String?
+  quotationRequired Boolean         @default(false) @map("quotation_required")
+  quotationId       String?         @map("quotation_id") @db.Uuid
+  quotation         Quotation?      @relation(fields: [quotationId], references: [id])
+  serviceRequired   Boolean         @default(false) @map("service_required")
+  serviceRequestId  String?         @map("service_request_id") @db.Uuid
+  serviceRequest    ServiceRequest? @relation(fields: [serviceRequestId], references: [id])
+  isActive          Boolean         @default(true) @map("is_active")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  createdBy         String?         @map("created_by") @db.Uuid
+  updatedAt         DateTime        @default(now()) @updatedAt @map("updated_at")
+  updatedBy         String?         @map("updated_by") @db.Uuid
+  rowVersion        Int             @default(1) @map("row_version")
+
+  @@unique([docId, seq])
+  @@index([itemId])
+  @@index([uomId])
+  @@index([quotationId])
+  @@index([serviceRequestId])
+  @@map("sal_activity_line")
+}
+
+/// Email and SMS templates of the company (5g; legacy Email Type Master, SMS Template).
+model MessageTemplate {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  code          String
+  name          String
+  channel       String // CHANNELS (check)
+  purpose       String   @default("TRANSACTIONAL") // MESSAGE_PURPOSES (check)
+  subject       String?
+  body          String
+  // The registered template id Indian operators ask for on SMS (DLT); free text.
+  dltTemplateId String?  @map("dlt_template_id")
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at")
+  createdBy     String?  @map("created_by") @db.Uuid
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?  @map("updated_by") @db.Uuid
+  rowVersion    Int      @default(1) @map("row_version")
+
+  bulkMessages BulkMessage[]
+  messages     Message[]
+
+  @@unique([tenantId, code])
+  @@map("com_template")
+}
+
+/// A message to many parties (5g; legacy Email Bulk Entry, SMS Bulk Entry): text and recipients are fixed on saving, and
+/// the last approval queues one message per recipient.
+model BulkMessage {
+  id             String          @id @default(uuid()) @db.Uuid
+  tenantId       String          @map("tenant_id") @db.Uuid
+  branchId       String          @map("branch_id") @db.Uuid
+  branch         Branch          @relation(fields: [branchId], references: [id])
+  fyCode         String          @map("fy_code")
+  docNo          String          @map("doc_no")
+  docDate        DateTime        @map("doc_date") @db.Date
+  templateId     String          @map("template_id") @db.Uuid
+  template       MessageTemplate @relation(fields: [templateId], references: [id])
+  channel        String
+  purpose        String
+  subject        String?
+  body           String
+  audience       Json            @default("{}")
+  remarks        String?
+  recipientCount Int             @default(0) @map("recipient_count")
+  skippedCount   Int             @default(0) @map("skipped_count")
+  status         String          @default("DR")
+  reason         String?
+  enteredBy      String?         @map("entered_by") @db.Uuid
+  submittedAt    DateTime?       @map("submitted_at")
+  approvalStep   Int?            @map("approval_step")
+  approverIds    String[]        @default([]) @map("approver_ids") @db.Uuid
+  authBy         String?         @map("auth_by") @db.Uuid
+  authAt         DateTime?       @map("auth_at")
+  isActive       Boolean         @default(true) @map("is_active")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  createdBy      String?         @map("created_by") @db.Uuid
+  updatedAt      DateTime        @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?         @map("updated_by") @db.Uuid
+  rowVersion     Int             @default(1) @map("row_version")
+
+  recipients BulkRecipient[]
+  messages   Message[]
+
+  @@unique([tenantId, branchId, docNo])
+  @@index([tenantId, branchId, fyCode, status])
+  @@index([branchId])
+  @@index([templateId])
+  @@map("com_bulk_message")
+}
+
+model BulkRecipient {
+  id         String      @id @default(uuid()) @db.Uuid
+  tenantId   String      @map("tenant_id") @db.Uuid
+  docId      String      @map("doc_id") @db.Uuid
+  doc        BulkMessage @relation(fields: [docId], references: [id], onDelete: Cascade)
+  partyId    String      @map("party_id") @db.Uuid
+  party      Party       @relation(fields: [partyId], references: [id])
+  address    String
+  isActive   Boolean     @default(true) @map("is_active")
+  createdAt  DateTime    @default(now()) @map("created_at")
+  createdBy  String?     @map("created_by") @db.Uuid
+  updatedAt  DateTime    @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?     @map("updated_by") @db.Uuid
+  rowVersion Int         @default(1) @map("row_version")
+
+  @@unique([docId, partyId])
+  @@index([partyId])
+  @@map("com_bulk_recipient")
+}
+
+/// The message log: one row per email or SMS, queued, sent or failed, with its attempts. Never edited or deleted by users.
+model Message {
+  id          String           @id @default(uuid()) @db.Uuid
+  tenantId    String           @map("tenant_id") @db.Uuid
+  branchId    String           @map("branch_id") @db.Uuid
+  branch      Branch           @relation(fields: [branchId], references: [id])
+  channel     String
+  purpose     String
+  templateId  String?          @map("template_id") @db.Uuid
+  template    MessageTemplate? @relation(fields: [templateId], references: [id])
+  bulkId      String?          @map("bulk_id") @db.Uuid
+  bulk        BulkMessage?     @relation(fields: [bulkId], references: [id])
+  partyId     String?          @map("party_id") @db.Uuid
+  party       Party?           @relation(fields: [partyId], references: [id])
+  address     String
+  subject     String?
+  body        String
+  provider    String
+  status      String           @default("QUEUED") // MESSAGE_STATUSES (check)
+  attempts    Int              @default(0)
+  maxAttempts Int              @default(3) @map("max_attempts")
+  providerRef String?          @map("provider_ref")
+  error       String?
+  sentAt      DateTime?        @map("sent_at")
+  queuedBy    String?          @map("queued_by") @db.Uuid
+  isActive    Boolean          @default(true) @map("is_active")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  createdBy   String?          @map("created_by") @db.Uuid
+  updatedAt   DateTime         @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?          @map("updated_by") @db.Uuid
+  rowVersion  Int              @default(1) @map("row_version")
+
+  @@index([tenantId, branchId, status, createdAt])
+  @@index([branchId])
+  @@index([templateId])
+  @@index([bulkId])
+  @@index([partyId])
+  @@map("com_message")
+}
+
+/// Staff expense claim (5h; 12 / 09 Staff Expense Module): a cash voucher, a petrol bill, a T.A. bill or a tour advance
+/// of the user who entered it. The claimant's reporting head approves; an approved claim (not an advance) is booked to the
+/// expense heads and owed to the employee's account in Party Master, which Accounts pays as a vendor payment.
+model ExpenseClaim {
+  id            String         @id @default(uuid()) @db.Uuid
+  tenantId      String         @map("tenant_id") @db.Uuid
+  branchId      String         @map("branch_id") @db.Uuid
+  branch        Branch         @relation(fields: [branchId], references: [id])
+  fyCode        String         @map("fy_code")
+  docNo         String         @map("doc_no")
+  docDate       DateTime       @map("doc_date") @db.Date
+  claimType     String         @map("claim_type") // EXPENSE_CLAIM_TYPES (check)
+  userId        String         @map("user_id") @db.Uuid
+  user          User           @relation("ClaimUser", fields: [userId], references: [id])
+  payeePartyId  String         @map("payee_party_id") @db.Uuid
+  payeeParty    Party          @relation(fields: [payeePartyId], references: [id])
+  purpose       String
+  tourFrom      DateTime?      @map("tour_from") @db.Date
+  tourTo        DateTime?      @map("tour_to") @db.Date
+  vehicleNo     String?        @map("vehicle_no")
+  // A T.A. bill names the tour advance it settles; Accounts allocates the advance paid to the bill's open item.
+  tourAdvanceId String?        @map("tour_advance_id") @db.Uuid
+  tourAdvance   ExpenseClaim?  @relation("AdvanceBills", fields: [tourAdvanceId], references: [id])
+  advanceBills  ExpenseClaim[] @relation("AdvanceBills")
+  remarks       String?
+  total         Decimal        @default(0) @db.Decimal(18, 2)
+  voucherId     String?        @map("voucher_id") @db.Uuid
+  voucher       AccVoucher?    @relation(fields: [voucherId], references: [id])
+  status        String         @default("DR")
+  reason        String?
+  enteredBy     String?        @map("entered_by") @db.Uuid
+  submittedAt   DateTime?      @map("submitted_at")
+  approvalStep  Int?           @map("approval_step")
+  approverIds   String[]       @default([]) @map("approver_ids") @db.Uuid
+  authBy        String?        @map("auth_by") @db.Uuid
+  authAt        DateTime?      @map("auth_at")
+  isActive      Boolean        @default(true) @map("is_active")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  createdBy     String?        @map("created_by") @db.Uuid
+  updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?        @map("updated_by") @db.Uuid
+  rowVersion    Int            @default(1) @map("row_version")
+
+  lines ExpenseClaimLine[]
+
+  @@unique([tenantId, branchId, docNo])
+  @@index([tenantId, branchId, fyCode, claimType, status])
+  @@index([branchId])
+  @@index([userId])
+  @@index([payeePartyId])
+  @@index([tourAdvanceId])
+  @@index([voucherId])
+  @@map("exp_claim")
+}
+
+model ExpenseClaimLine {
+  id          String       @id @default(uuid()) @db.Uuid
+  tenantId    String       @map("tenant_id") @db.Uuid
+  docId       String       @map("doc_id") @db.Uuid
+  doc         ExpenseClaim @relation(fields: [docId], references: [id], onDelete: Cascade)
+  seq         Int
+  lineDate    DateTime?    @map("line_date") @db.Date
+  description String
+  ledgerId    String?      @map("ledger_id") @db.Uuid
+  ledger      Ledger?      @relation(fields: [ledgerId], references: [id])
+  fromPlace   String?      @map("from_place")
+  toPlace     String?      @map("to_place")
+  mode        String?
+  // Petrol: km and the rate per km; any other line: 1 and its amount.
+  qty         Decimal      @default(1) @db.Decimal(18, 4)
+  rate        Decimal      @default(0) @db.Decimal(18, 4)
+  amount      Decimal      @db.Decimal(18, 2)
+  remarks     String?
+  isActive    Boolean      @default(true) @map("is_active")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  createdBy   String?      @map("created_by") @db.Uuid
+  updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?      @map("updated_by") @db.Uuid
+  rowVersion  Int          @default(1) @map("row_version")
+
+  @@unique([docId, seq])
+  @@index([ledgerId])
+  @@map("exp_claim_line")
 }

@@ -6,8 +6,8 @@ How each screen of the new ERP works, cluster by cluster, in the order a user me
 
 | Page | What the user does | What the system does | Next |
 |---|---|---|---|
-| Inquiry Entry | Sales records a lead: party, contact, machine interest, source (client, exhibition, visit) | Creates the lead; checks for a duplicate party; shows follow-ups due | Visit or quotation |
-| Visit Entry | Records a visit with date, people, outcome and next action ({T}/VR) | Links to the lead; adds the next action to My work | Quotation |
+| Inquiry Entry | Sales records a lead: customer or prospect, contact, how it came, the products, what each needs (quotation, service) and the next action | Numbers it (INQ); refuses a prospect that is already a party; shows follow-ups due in My work; makes the quotation or service request from its lines | Visit, quotation or service request |
+| Visit Entry | Sales or Service records a visit with type, people, products, outcome and next action ({T}/VR) | Links to the inquiry; adds the next action to My work; hands off like an inquiry | Quotation or service request |
 | Sales Activity | One page for daily diary, minutes of meeting, application update, exhibition entry and visit report | Groups entries by customer and by day | Reports and follow-ups |
 | Customer Quotation Entry | Picks the party and items, sets price, business terms and payment terms ({T}/QT) | Fills prices from the item master; Sales head authorises; PDF is produced; Open and Close are filters on the list | Proforma or order |
 | Proforma Invoice | Raised when the client must pay in advance ({T}/PRO) | Copies items from the quotation; tracks the advance received | Order Entry |
@@ -58,6 +58,7 @@ How each screen of the new ERP works, cluster by cluster, in the order a user me
 | Invoice Entry | Billing opens the draft that Invoice Clearance created; checks party, ship-to, items, HSN and tax, business terms, transporter | Picks the type (GST Tax, GST Service, GST OGS, Free Replacement); numbers it (REG, RES, REFOC); Billing head authorises; the e-invoice IRN and e-way bill are generated in line | Dispatch Sr. No. |
 | Dispatch Sr. No. | Stores scans or enters the serial number of each machine per invoice line | Writes to the serial register linked to item, production order, invoice and warranty | Goods leave |
 | Dispatch Challan (assumed) | Dispatch raises a challan for goods that leave before an invoice or without a sale | Takes serial numbers from Dispatch Sr. No.; stock leaves on the challan; converts to the invoice in one click | Invoice Entry |
+| Challan Returns | Stores opens an issued returnable or sample challan and enters what came back, with its serial numbers | Lists what is still out and what is overdue; makes a draft return GRN; the goods wait on QC hold once another user authorises it | GRN, then QC inward |
 | Invoice Report | One report for invoice list, industry, region summary, dispatch details, pending orders and production-invoice links | Filters by period, party, region and industry; exports | Management View |
 
 ### G. Accounts
@@ -76,9 +77,9 @@ How each screen of the new ERP works, cluster by cluster, in the order a user me
 | Page | What the user does | What the system does | Next |
 |---|---|---|---|
 | Service Request | Service records a client's call ({T}/SR) with machine serial number and problem | Finds the machine and warranty from the serial register; assigns an engineer | Visit, repair or replacement |
-| Free Replacement Req | Service requests a replacement under warranty | Warranty check from the serial register; approver authorises; creates a free-replacement order and a REFOC invoice with no payment step | Order and Invoice Entry |
-| Repair JobCard | Service opens a job card for a chargeable or warranty repair ({T}/RJC) | A GRN records the part received; a chargeable job creates an invoice, a warranty job closes without one | Invoice Entry or close |
-| Sales Return (assumed) | Sales raises a return against an invoice; Stores receives; Quality inspects | Fills items and serial numbers from the invoice; outcome is replacement, repair or a credit note | Credit note or order |
+| Free Replacement Req | Service picks the invoice the goods were billed on and adds the faulty serial numbers or items (under warranty), or other items supplied free of cost; submits | Checks the warranty on the date and the quantity left on the invoice; another user approves on the value of the goods; the approval makes the free-replacement order at 100% discount, invoiced on the FOC series with no payment step and nothing posted | Order Entry, then Invoice Entry |
+| Repair JobCard | Stores receives the machine on a GRN of type Repairing material; Service makes the job card from it, finds the machine by its serial, lists parts and labour, submits; after the repair records the result and test report | Checks the warranty; another user approves the parts and labour; done issues the parts from stock; a chargeable repair makes a service order, a warranty one none; the machine goes back on a repair-return challan | Order Entry and Invoice Entry (chargeable), Dispatch Challan, then Close |
+| Sales Return | Sales or Service picks the invoice, the serial numbers or quantities that come back, the reason and the decision; Stores receives the goods; Quality inspects | Keeps quantities within the invoice; another user approves the value; the goods wait on QC hold; settling makes a free order, a repair job card or a draft credit note | Credit note, Order Entry or Repair JobCard |
 
 ### I. Admin and Masters
 
@@ -90,7 +91,7 @@ How each screen of the new ERP works, cluster by cluster, in the order a user me
 | User Master | Admin creates users and sets the reporting tree | Assigns roles and branch; a user cannot approve their own documents | Role Master |
 | Role Master | Admin sets screen rights, approval limits, hidden fields and users per role, for the 12 seeded roles (the Admin role included) and the company's own roles | Applies on each user's next request, without signing in again; every change is logged; the Admin role always keeps Users: Edit and Role Master: Edit; the company never has zero active Admins | All pages |
 | Computer Registration | Admin approves a device before a user can log in from it | Blocks unregistered devices | Login |
-| Communication Module | Admin and Sales set email types, templates and bulk email or SMS | Sends and logs messages; one place for templates | Customers |
-| Staff Expense Module | Staff enter cash vouchers, events, petrol, T.A. bills and tour advances | Routes to the reporting head for approval | Accounts |
+| Communication | Admin and Sales write email and SMS templates, send one message to a party, or prepare a bulk message (customers or vendors, a state, or chosen parties) | Leaves out parties with no address or who asked for no promotions; another user approves a bulk message; sends in the background with retries and logs every message | Message log |
+| Staff Expense Module | Staff enter cash vouchers, petrol bills, T.A. bills and tour advances for themselves | Routes to the reporting head for approval (never the claimant); an approved claim is booked to its expense heads and owed to the employee, which Accounts pays as a vendor payment with allocation; a tour advance is paid as an advance and allocated to the T.A. bill | Accounts (Vendor Payments) |
 | Management View (assumed) | Owner reads the dashboard: orders booked, confirmed, invoiced, received, balance, top customers and red flags | Every figure opens the list behind it | Reports |
 | Menu, search and profile | Everyone uses the sidebar, Ctrl K search and My work; password change is in the profile menu | Replaces Menu List, Calculator, Help File and Change Password pages | Any page |

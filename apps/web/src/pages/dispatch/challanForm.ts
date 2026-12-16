@@ -1,4 +1,4 @@
-import { ChallanAction, challanActionRefusal, ChallanStatus, einvoiceRetryRefusal, EinvoiceStatus, parseSerials } from '@erp/shared';
+import { challanReturnRefusal, isReturnableChallan, ChallanAction, challanActionRefusal, ChallanStatus, einvoiceRetryRefusal, EinvoiceStatus, parseSerials } from '@erp/shared';
 import { can, PermissionHolder } from '@/lib/permissions';
 import type { Challan } from '@/lib/types';
 import { LinePlace, NO_PLACE, placeBody, placeOf } from './places';
@@ -10,6 +10,8 @@ import { LinePlace, NO_PLACE, placeBody, placeOf } from './places';
 export interface ChallanForm {
   challanType: string; orderId: string; partyId: string; docDate: string; shipToAddress: string; transporterName: string; vehicleNo: string;
   lrNo: string; lrDate: string; ewayNo: string; remarks: string;
+  /** When returnable goods are expected back (5e). */
+  expectedReturnDate: string;
   /** Against an order: quantity per order line id; blank leaves the line off. */
   qty: Record<string, string>;
   /** Against an order: where each order line's goods leave from (blank: the branch's main godown). */
@@ -20,13 +22,13 @@ export interface ChallanForm {
 
 const d10 = (s: string | null | undefined) => s?.slice(0, 10) ?? '';
 export const emptyChallanForm = (docDate = new Date().toISOString().slice(0, 10)): ChallanForm => ({
-  challanType: 'SAMPLE', orderId: '', partyId: '', docDate, shipToAddress: '', transporterName: '', vehicleNo: '', lrNo: '', lrDate: '', ewayNo: '', remarks: '', qty: {}, place: {},
+  challanType: 'SAMPLE', orderId: '', partyId: '', docDate, shipToAddress: '', transporterName: '', vehicleNo: '', lrNo: '', lrDate: '', ewayNo: '', remarks: '', expectedReturnDate: '', qty: {}, place: {},
   items: [{ itemId: '', qty: '', rate: '', ...NO_PLACE }],
 });
 
 export const formFromChallan = (c: Challan): ChallanForm => ({
   challanType: c.challanType, orderId: c.orderId ?? '', partyId: c.partyId, docDate: d10(c.docDate), shipToAddress: c.shipToAddress ?? '', transporterName: c.transporterName ?? '',
-  vehicleNo: c.vehicleNo ?? '', lrNo: c.lrNo ?? '', lrDate: d10(c.lrDate), ewayNo: c.ewayNo ?? '', remarks: c.remarks ?? '',
+  vehicleNo: c.vehicleNo ?? '', lrNo: c.lrNo ?? '', lrDate: d10(c.lrDate), ewayNo: c.ewayNo ?? '', remarks: c.remarks ?? '', expectedReturnDate: d10(c.expectedReturnDate),
   qty: Object.fromEntries(c.lines.filter((l) => l.orderLineId).map((l) => [l.orderLineId as string, String(Number(l.qty))])),
   place: Object.fromEntries(c.lines.filter((l) => l.orderLineId).map((l) => [l.orderLineId as string, placeOf(l)])),
   items: c.orderId ? [] : c.lines.map((l) => ({ itemId: l.item.id, qty: String(Number(l.qty)), rate: String(Number(l.rate)), ...placeOf(l) })),
@@ -42,7 +44,7 @@ export function challanBody(f: ChallanForm, rowVersion?: number) {
   return {
     challanType: f.challanType, ...(againstOrder ? { orderId: f.orderId } : { partyId: f.partyId }), docDate: f.docDate, shipToAddress: opt(f.shipToAddress),
     transporterName: opt(f.transporterName), vehicleNo: opt(f.vehicleNo.toUpperCase()), lrNo: opt(f.lrNo), lrDate: opt(f.lrDate), ewayNo: opt(f.ewayNo), remarks: opt(f.remarks),
-    lines, ...(rowVersion !== undefined ? { rowVersion } : {}),
+    ...(isReturnableChallan(f.challanType) ? { expectedReturnDate: opt(f.expectedReturnDate) } : {}), lines, ...(rowVersion !== undefined ? { rowVersion } : {}),
   };
 }
 
@@ -65,3 +67,26 @@ export const serialsToText = (serials: readonly string[]) => serials.join('\n');
 /** The retry button shows only for a failed e-invoice job and a user with dis.einvoice.create. */
 export const canRetryEinvoice = (user: PermissionHolder | null | undefined, invoiceStatus: string, status: EinvoiceStatus) =>
   can(user, 'dis.einvoice.create') && !einvoiceRetryRefusal(invoiceStatus, status);
+
+// ---------------------------------------------------------------- goods back (5e)
+
+export interface ReceiveLine { challanLineId: string; label: string; out: number; serialsOut: string[]; qty: string; serials: string[] }
+/** The lines of a challan with goods still out (what live return GRNs already hold is left out), nothing chosen yet. */
+export const receiveLines = (c: Pick<Challan, 'lines'>): ReceiveLine[] => c.lines
+  .map((l) => ({ challanLineId: l.id, label: `${l.item.code} · ${l.item.name}`, out: Math.round((Number(l.qty) - (l.returning ?? 0)) * 10_000) / 10_000, serialsOut: l.serials, qty: '', serials: [] }))
+  .filter((l) => l.out > 0);
+export const canReceiveChallan = (user: PermissionHolder | null | undefined, c: Pick<Challan, 'status' | 'challanType' | 'lines'>) =>
+  c.status === 'AU' && isReturnableChallan(c.challanType) && can(user, 'sto.grn.create') && receiveLines(c).length > 0;
+export function challanReceiveError(godownId: string | null, lines: readonly ReceiveLine[]): string | null {
+  if (!godownId) return 'Choose the godown the goods come into';
+  const back = lines.filter((l) => Number(l.qty) > 0);
+  if (!back.length) return 'Enter what came back';
+  for (const l of back) {
+    const why = challanReturnRefusal({ qty: Number(l.qty), out: l.out, serialsOut: l.serialsOut.length, serialsNamed: l.serials.length });
+    if (why) return `${l.label}: ${why}`;
+  }
+  return null;
+}
+export const challanReceiveBody = (godownId: string, lines: readonly ReceiveLine[]) => ({
+  godownId, lines: lines.filter((l) => Number(l.qty) > 0).map((l) => ({ challanLineId: l.challanLineId, qty: Number(l.qty), ...(l.serials.length ? { serialNos: l.serials } : {}) })),
+});

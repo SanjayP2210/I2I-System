@@ -200,7 +200,8 @@ export class InvoiceService {
     if (!party.stateId || !branch.stateId) throw fail('PARTY_STATE_REQUIRED', 'The bill-to party and the branch need a state: it decides CGST and SGST or IGST');
     const intraState = party.stateId === branch.stateId;
     const settings = await this.settings(tx, tenantId);
-    const challanWhy = invoiceChallanRefusal(settings.challanRequiredBeforeInvoice, !!dto.challanId);
+    // 01 #8 is about goods: a service invoice sends none, so it needs no challan (5c).
+    const challanWhy = invoiceChallanRefusal(settings.challanRequiredBeforeInvoice && dto.invoiceType !== 'GST_SERVICE', !!dto.challanId);
     if (challanWhy) throw fail('CHALLAN_REQUIRED', challanWhy, 'challanId');
     let challanLines: { id: string; orderLineId: string | null; godownId: string | null; locationId: string | null }[] = [];
     if (dto.challanId) {
@@ -318,7 +319,7 @@ export class InvoiceService {
       let data: Prisma.InvoiceUncheckedUpdateManyInput;
       let auditAction = action.toUpperCase();
       const challanRule = async () => {
-        const why = invoiceChallanRefusal((await this.settings(tx, u.tenantId)).challanRequiredBeforeInvoice, !!before.challanId);
+        const why = invoiceChallanRefusal((await this.settings(tx, u.tenantId)).challanRequiredBeforeInvoice && before.invoiceType !== 'GST_SERVICE', !!before.challanId);
         if (why) throw fail('CHALLAN_REQUIRED', why, 'challanId');
       };
       switch (action) {

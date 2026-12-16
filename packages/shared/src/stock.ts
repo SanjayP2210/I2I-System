@@ -32,6 +32,10 @@ export const STANDARD_VOUCHER_TYPES: readonly StandardVoucherType[] = [
   // 3d: the other two GRN voucher types (12 Stores: Repairing Mat., Return Gatepass) share the GRN's number series.
   { code: 'REP', name: 'Repairing material inward', seriesCode: 'GR', docType: 'sto.grn', stockEffect: '1' },
   { code: 'GRG', name: 'Return gate pass (goods back)', seriesCode: 'GR', docType: 'sto.grn', stockEffect: '1' },
+  // 5d: goods a customer sends back against an invoice.
+  { code: 'SRN', name: 'Sales return inward', seriesCode: 'GR', docType: 'sto.grn', stockEffect: '1' },
+  // 5e: goods back against a returnable or sample challan.
+  { code: 'CHR', name: 'Challan return inward', seriesCode: 'GR', docType: 'sto.grn', stockEffect: '1' },
   { code: 'OS', name: 'Opening stock', seriesCode: 'OS', docType: 'sto.opening_stock', stockEffect: '1' },
   // 3f-1: returns have their own screen (Issue Returns, sto.issue_return).
   { code: 'IR', name: 'Issue return', seriesCode: 'IR', docType: 'sto.issue_return', stockEffect: '1' },
@@ -48,6 +52,8 @@ export const STANDARD_VOUCHER_TYPES: readonly StandardVoucherType[] = [
   { code: 'SI', name: 'Sales invoice (goods)', seriesCode: 'INV', docType: 'dis.invoice', stockEffect: '-1' },
   { code: 'SSI', name: 'Service invoice', seriesCode: 'SINV', docType: 'dis.invoice', stockEffect: '0' },
   { code: 'AD', name: 'Stock journal (adjustment)', seriesCode: 'AD', docType: 'sto.stock_journal', stockEffect: 'ADJ' },
+  // 5c: parts used in a repair leave stock through this type; the job card itself moves none (12 Stores).
+  { code: 'RPI', name: 'Repair parts issue', seriesCode: null, docType: 'ser.repair_jobcard', stockEffect: '-1' },
   { code: 'RJC', name: 'Repair job card', seriesCode: 'RJC', docType: 'ser.repair_jobcard', stockEffect: '0' },
   // Accounting voucher types (Phase 4a): no stock effect. A sales voucher is numbered by its invoice (no series).
   { code: 'SV', name: 'Sales voucher', seriesCode: null, docType: 'dis.invoice', stockEffect: '0' },
@@ -64,8 +70,8 @@ export const STANDARD_VOUCHER_TYPES: readonly StandardVoucherType[] = [
 /** Voucher type codes the built documents post through. */
 export const VOUCHER = {
   OPENING_STOCK: 'OS', CHALLAN: 'DC', INVOICE: 'SI', SERVICE_INVOICE: 'SSI', STOCK_JOURNAL: 'AD',
-  GRN: 'GRN', REPAIR_IN: 'REP', RETURN_GATE_PASS: 'GRG', RGP: 'RGP', NGP: 'NGP', RETURN_TO_VENDOR: 'RTV', QC_INWARD: 'QC',
-  ISSUE: 'ISP', ISSUE_RETURN: 'IR', PRODUCTION_RETURN: 'PR',
+  GRN: 'GRN', REPAIR_IN: 'REP', RETURN_GATE_PASS: 'GRG', SALES_RETURN: 'SRN', CHALLAN_RETURN: 'CHR', RGP: 'RGP', NGP: 'NGP', RETURN_TO_VENDOR: 'RTV', QC_INWARD: 'QC',
+  REPAIR_PARTS: 'RPI', ISSUE: 'ISP', ISSUE_RETURN: 'IR', PRODUCTION_RETURN: 'PR',
 } as const;
 
 // ---------------------------------------------------------------- locations

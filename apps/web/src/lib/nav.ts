@@ -1,4 +1,4 @@
-import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale, PackageSearch, ClipboardPen, Gauge, HandHelping, ShoppingBag, Stamp, ListPlus, TableProperties, BadgeIndianRupee, DoorOpen, PackageCheck, Hourglass, Microscope, TimerReset, MessageSquareWarning, FileX2, BarChart3, Wallet, NotebookPen, CalendarClock, Landmark, BookText, Workflow, PackageMinus, Undo2, Wrench, Calculator, CalendarDays, PackageX, Flame, ArrowDownUp, SearchCheck, Construction, ReceiptIndianRupee, CreditCard, FileDiff, Vault, BadgePercent, Briefcase, FileClock, BookUser, ArrowRightLeft, TicketPercent, Ticket, FileCheck2, SquareEqual, BookCopy, PiggyBank, TrendingUp, Columns2, Sigma, CheckCheck, Headset, ShieldPlus } from 'lucide-react';
+import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale, PackageSearch, ClipboardPen, Gauge, HandHelping, ShoppingBag, Stamp, ListPlus, TableProperties, BadgeIndianRupee, DoorOpen, PackageCheck, Hourglass, Microscope, TimerReset, MessageSquareWarning, FileX2, BarChart3, Wallet, NotebookPen, CalendarClock, Landmark, BookText, Workflow, PackageMinus, Undo2, Wrench, Calculator, CalendarDays, PackageX, Flame, ArrowDownUp, SearchCheck, Construction, ReceiptIndianRupee, CreditCard, FileDiff, Vault, BadgePercent, Briefcase, FileClock, BookUser, ArrowRightLeft, TicketPercent, Ticket, FileCheck2, SquareEqual, BookCopy, PiggyBank, TrendingUp, Columns2, Sigma, CheckCheck, Headset, Gift, Drill, WalletCards, MessagesSquare, UserSearch, Footprints, CornerDownLeft, PackageOpen, ShieldPlus } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
 /** One sidebar entry. `permission` is what the route needs (a list: any one of them); the sidebar, Ctrl+K and route guard all read it. */
@@ -21,7 +21,7 @@ export interface NavGroup {
  * masters, shows as two groups: Masters (shared masters) and System (administration). A group shows only when the
  * user may open one of its pages, so each role sees its own clusters.
  */
-export const CLUSTERS = ['Sales', 'Orders', 'Purchase', 'Stores', 'Quality', 'Production', 'Dispatch', 'Accounts', 'After-sales', 'Masters', 'System'] as const;
+export const CLUSTERS = ['Sales', 'Orders', 'Purchase', 'Stores', 'Quality', 'Production', 'Dispatch', 'Accounts', 'After-sales', 'Staff Expenses', 'Masters', 'System'] as const;
 export type Cluster = (typeof CLUSTERS)[number];
 
 /** Pending Approvals opens for anyone who may approve parties, items or ledgers; it lists only those they may approve. */
@@ -33,6 +33,8 @@ export const NAV: NavGroup[] = [
     // 07 section A (Phase 2a).
     label: 'Sales',
     items: [
+      { label: 'Inquiries', path: '/sales/inquiries', permission: 'sal.inquiry.view', icon: UserSearch, keywords: 'inquiry enquiry lead prospect exhibition follow up' },
+      { label: 'Visit Reports', path: '/sales/visits', permission: 'sal.visit.view', icon: Footprints, keywords: 'visit report vr customer travel conference follow up' },
       { label: 'Quotations', path: '/sales/quotations', permission: 'sal.quotation.view', icon: FileText, keywords: 'quote qt offer price customer' },
       { label: 'Proforma Invoices', path: '/sales/proformas', permission: 'sal.proforma.view', icon: ReceiptText, keywords: 'proforma pro advance' },
     ],
@@ -111,6 +113,7 @@ export const NAV: NavGroup[] = [
     items: [
       { label: 'Invoices', path: '/dispatch/invoices', permission: 'dis.invoice.view', icon: Receipt, keywords: 'invoice billing gst tax ogs service free replacement inv' },
       { label: 'Dispatch Challans', path: '/dispatch/challans', permission: 'dis.challan.view', icon: Truck, keywords: 'challan delivery dc dispatch sample returnable repair' },
+      { label: 'Challan Returns', path: '/dispatch/challan-returns', permission: 'dis.challan.view', icon: CornerDownLeft, keywords: 'returnable sample challan back overdue goods out' },
       { label: 'Dispatch Serial Numbers', path: '/dispatch/serials', permission: 'dis.serial.view', icon: ScanBarcode, keywords: 'serial number sr no machine register warranty' },
       { label: 'Pending IRN', path: '/dispatch/einvoice/pending', permission: 'dis.einvoice.view', icon: QrCode, keywords: 'e-invoice irn gsp eway e-way bill failed retry' },
     ],
@@ -156,7 +159,17 @@ export const NAV: NavGroup[] = [
     label: 'After-sales',
     items: [
       { label: 'Service Requests', path: '/service/requests', permission: 'ser.service_request.view', icon: Headset, keywords: 'service request complaint call engineer visit breakdown installation warranty sr' },
+      { label: 'Free Replacement Requests', path: '/service/free-replacements', permission: 'ser.free_replacement.view', icon: Gift, keywords: 'free replacement foc warranty replace fr' },
+      { label: 'Repair Job Cards', path: '/service/repairs', permission: 'ser.repair_jobcard.view', icon: Drill, keywords: 'repair job card rjc machine chargeable warranty test report' },
+      { label: 'Sales Returns', path: '/service/returns', permission: 'ser.sales_return.view', icon: PackageOpen, keywords: 'sales return srt goods back customer rejection credit note replace repair' },
       { label: 'Warranty Register', path: '/service/warranty', permission: 'ser.warranty.view', icon: ShieldPlus, keywords: 'warranty serial machine sold expiry guarantee' },
+    ],
+  },
+  {
+    // 07 section I (Phase 5h): every user's own claims; the reporting head approves.
+    label: 'Staff Expenses',
+    items: [
+      { label: 'Staff Expenses', path: '/expenses', permission: ['exp.cash_voucher.view', 'exp.petrol_bill.view', 'exp.ta_bill.view', 'exp.tour_advance.view'], icon: WalletCards, keywords: 'expense claim cash voucher petrol ta travel tour advance reimbursement' },
     ],
   },
   {
@@ -188,6 +201,7 @@ export const NAV: NavGroup[] = [
       { label: 'Approval Rules', path: '/admin/approvals', permission: 'sys.approval_rule.view', icon: ClipboardCheck, keywords: 'approval workflow step limit maker checker' },
       { label: 'Registered Devices', path: '/admin/devices', permission: 'sys.device.view', icon: MonitorSmartphone, keywords: 'device laptop phone approve block sign in' },
       { label: 'Settings', path: '/admin/settings', permission: 'sys.setting.view', icon: Settings, keywords: 'challan valuation gsp fifo password lock sign in security' },
+      { label: 'Communication', path: '/admin/communication', permission: 'sys.message.view', icon: MessagesSquare, keywords: 'email sms message template bulk mailer log' },
       { label: 'Data Import', path: '/admin/import', permission: 'sys.import.create', icon: FileUp, keywords: 'excel upload' },
       { label: 'Audit Log', path: '/admin/audit', permission: 'sys.audit.view', icon: History, keywords: 'history changes who' },
     ],

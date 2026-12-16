@@ -29,6 +29,8 @@ class PartyDto {
   @IsOptional() @IsUUID() stateId?: string | null;
   @IsOptional() @IsString() phone?: string;
   @IsOptional() @IsString() email?: string;
+  /** 5g: the party asked for no promotional messages. */
+  @IsOptional() @IsBoolean() noPromotions?: boolean;
   @IsOptional() @IsUUID() paymentTermId?: string | null;
   /** 4b: a credit client's credit limit (Invoice Clearance stops above it); null: no limit. */
   @IsOptional() @ValidateIf((_o, v) => v !== null) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) creditLimit?: number | null;
