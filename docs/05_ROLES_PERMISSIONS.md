@@ -60,7 +60,7 @@ The catalog lives in `packages/shared/src/catalog.ts` (`MODULES`). Role Master r
 
 | Module | Area | Resources |
 |---|---|---|
-| sys | System | user, role, setting, audit, import |
+| sys | System | user, role, setting, audit, import, message_template, message, bulk_message (5g: Communication) |
 | mst | Masters | party, item, ledger (geography, UOM, HSN and tax, currency, payment terms, godown and machine are added with their Phase 1 pages) |
 | sal | Sales | inquiry, visit, quotation, proforma |
 | ord | Orders | order, clearance, stock_block, plan, invoice_clearance |

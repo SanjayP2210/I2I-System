@@ -34,7 +34,7 @@ One module per business area. The cluster letter matches the functional document
 | AccountsModule | G | acc_ | Ledgers, vendor bill, payment, receipt, journal, debit and credit notes, open items. Built (4a): voucher engine (PostingService), open items and sales posting (OpenItemService, exported to Dispatch and Orders), receipts, journals, ledger mapping, receivables, party balance, ledger view |
 | ServiceModule | H | ser_ | Service request, free replacement, repair job card, sales return. Built (5a): warranty from the dispatch serial register (`WarrantyService`: invoice.issued listener, Warranty Register, serial lookup) and Service Request (`ServiceRequestService`); imports DispatchModule (`SerialService.stampWarranty`) 5b: Free Replacement Request (`FreeReplacementService`), with `AfterSalesSource` (issued invoices, warranty, the order an approved document makes); imports OrdersModule (`OrdersService.createIn`) |
 | ExpenseModule | I | exp_ | Cash voucher, petrol, T.A., tour advance, events |
-| CommunicationModule | I | com_ | Email and SMS templates, bulk messages |
+| CommunicationModule | I | com_ | Email and SMS templates, bulk messages Built (5g): `MessageService` (templates, log, send, retry, the background job), `BulkMessageService`, `messageAdapterFor` with FAKE test providers |
 | ReportsModule | all | none | Read-only reports and the management dashboard (views and queries) |
 | IntegrationsModule | F, G | int_ | GST e-invoice and e-way bill provider, GSTIN lookup, WhatsApp provider. Built (2d-2): GSP adapter with FAKE test providers, encrypted credentials, BullMQ job queue, int_einvoice_log |
 
@@ -391,3 +391,14 @@ Rules in packages/shared `activity.ts` (`ACTIVITY_KINDS`, `handoffRefusal`, `act
 - **Hand-off**: the lines ticked Quotation required become one draft quotation at the items' sales rates; a line ticked Service required becomes a draft service request. The line keeps the document, its product and its customer. A prospect is added to Party Master first.
 - **Scope**: branch and year; a Sales role with own parties sees its parties' activities and its own prospects.
 - **My work** (beside the approvals): follow-ups due (the owner's), quotations asked for (the owner's, with `sal.quotation.create`), service asked for by sales (users with `ser.service_request.create`).
+
+## CommunicationModule (built in Phase 5g)
+
+Rules in packages/shared `communication.ts` (`templateRefusal`, `recipientSkip`, `providerRefusal`, `bulkRefusal`, `normalMobile`, `normalEmail`).
+
+- **Templates** `/communication/templates` (`sys.message_template.view|create|edit|export|print`): company-wide; unique code; the channel is fixed; only the known fields.
+- **Message log** `/communication/messages` (`sys.message.view|create|export`): list of the branch, any year (`status, channel, partyId, bulkId, from, to, q`), export, `POST` (one message to a party from a template), `POST /:id/retry` (a failed one, or one stuck in the queue for ten minutes).
+- **Bulk messages** `/communication/bulk` (`sys.bulk_message.*`): `POST /preview` (who gets it, who is left out and why, the text), `POST`, `PUT /:id`, `POST /:id/submit|approve|reject|cancel`. Saving fixes the text and the recipients; another user approves (Approval Rules on `sys.bulk_message`, amount 0); the last approval writes one message per recipient and queues them. Cancel stops what is still queued.
+- **Sending**: the message is written QUEUED in the request's transaction and handed to its own queue (`MessageQueue`, the 2d-2 `JobQueue`: BullMQ with REDIS_URL, else in-process) after the commit. The job calls the adapter; a failure that may pass is retried with back-off up to the company's attempts, then FAILED with the error. Audited QUEUE, SENT, SEND_FAILED, RETRY.
+- **Providers**: the interface is `MessageAdapter` (`communication/message.adapter.ts`); only FAKE and FAKE_FAIL exist. They make no network call, so tests never send a real message, and they are refused in production when a message is queued and again when it is sent. Settings `messaging`: provider per channel, sender, attempts, most recipients of one bulk message.
+- **Who is never written to**: inactive parties, parties with no valid address, and for promotional messages a party marked No promotional messages in Party Master. One address gets a bulk message once.

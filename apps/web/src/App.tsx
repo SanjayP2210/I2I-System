@@ -43,6 +43,11 @@ const PendingApprovals = lazy(() => import('@/pages/masters/PendingApprovals'));
 const DeviceForm = lazy(() => import('@/pages/system/DeviceForm'));
 const ActivityList = lazy(() => import('@/pages/sales/ActivityList'));
 const ActivityPage = lazy(() => import('@/pages/sales/ActivityPage'));
+const MessageLog = lazy(() => import('@/pages/communication/MessageLog'));
+const TemplateList = lazy(() => import('@/pages/communication/Templates').then((m) => ({ default: m.TemplateList })));
+const TemplatePage = lazy(() => import('@/pages/communication/Templates').then((m) => ({ default: m.TemplatePage })));
+const BulkList = lazy(() => import('@/pages/communication/BulkMessages').then((m) => ({ default: m.BulkList })));
+const BulkPage = lazy(() => import('@/pages/communication/BulkMessages').then((m) => ({ default: m.BulkPage })));
 const SalesList = lazy(() => import('@/pages/sales/SalesList'));
 const SalesDocPage = lazy(() => import('@/pages/sales/SalesDocPage'));
 const MyWork = lazy(() => import('@/pages/MyWork'));
@@ -184,6 +189,13 @@ export default function App() {
         <Route path="profile" element={<Profile />} />
         <Route path="my-work" element={<MyWork />} />
         <Route path="search" element={<Search />} />
+        <Route path="admin/communication" element={guard('sys.message.view', <MessageLog />)} />
+        <Route path="admin/communication/templates" element={guard('sys.message_template.view', <TemplateList />)} />
+        <Route path="admin/communication/templates/new" element={guard('sys.message_template.create', <TemplatePage key="new" />)} />
+        <Route path="admin/communication/templates/:id" element={guard('sys.message_template.view', <TemplatePage />)} />
+        <Route path="admin/communication/bulk" element={guard('sys.bulk_message.view', <BulkList />)} />
+        <Route path="admin/communication/bulk/new" element={guard('sys.bulk_message.create', <BulkPage key="new" />)} />
+        <Route path="admin/communication/bulk/:id" element={guard('sys.bulk_message.view', <BulkPage />)} />
         <Route path="sales/inquiries" element={guard('sal.inquiry.view', <ActivityList key="inquiries" kind="INQUIRY" />)} />
         <Route path="sales/inquiries/new" element={guard('sal.inquiry.create', <ActivityPage key="new-inquiry" kind="INQUIRY" />)} />
         <Route path="sales/inquiries/:id" element={guard('sal.inquiry.view', <ActivityPage key="inquiry" kind="INQUIRY" />)} />

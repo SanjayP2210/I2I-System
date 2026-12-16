@@ -29,6 +29,8 @@ export const DEFAULT_SERIES: Readonly<Record<string, string>> = {
   DI: '{T}/{B}/DI/{N:5}/{FY}',
   RJC: '{T}/RJC/{N:5}/{FY}',
   SR: '{T}/SR/{N:5}/{FY}',
+  // Bulk messages (5g), per branch.
+  BM: '{T}/{B}/BM/{N:5}/{FY}',
   // Free replacement requests (5b), per branch like service requests.
   FR: '{T}/FR/{N:5}/{FY}',
   DC: '{T}/DC/{N:5}/{FY}',
@@ -62,7 +64,7 @@ export const DEFAULT_SERIES: Readonly<Record<string, string>> = {
 
 /** What each series numbers, for the Number Series page. */
 export const SERIES_LABELS: Readonly<Record<string, string>> = {
-  VR: 'Visit report', INQ: 'Inquiry', QT: 'Quotation', PRO: 'Proforma invoice', OP: 'Order', PROD: 'Production order', IND: 'Indent', REQ: 'Requisition',
+  VR: 'Visit report', INQ: 'Inquiry', BM: 'Bulk message', QT: 'Quotation', PRO: 'Proforma invoice', OP: 'Order', PROD: 'Production order', IND: 'Indent', REQ: 'Requisition',
   POI: 'Purchase order', GR: 'Goods receipt note', QC: 'QC inward (GAM)', RJM: 'Rejection memo', DI: 'Daily inspection',RJC: 'Repair job card', SR: 'Service request', FR: 'Free replacement request',
   DC: 'Dispatch challan', SRT: 'Sales return', INV: 'Goods invoice', SINV: 'Service invoice', FOC: 'Free replacement invoice',
   RGP: 'Returnable gate pass', NGP: 'Non-returnable gate pass',

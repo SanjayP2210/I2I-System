@@ -35,6 +35,10 @@ export const ADMIN_LOCKED_PERMISSIONS: readonly string[] = ['sys.role.edit', 'sy
 /** Which seeded roles work on each screen: the Role column of 07_PAGES_AND_ROUTES. Admin has every key. */
 const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'sys.audit': ['owner'],
+  // 5g: Sales writes templates and sends messages; a bulk message is approved by another user.
+  'sys.message_template': ['sales'],
+  'sys.message': ['sales'],
+  'sys.bulk_message': ['sales'],
   'mst.party': ['sales', 'accounts'],
   'mst.item': ['design', 'stores', 'purchase'],
   'mst.ledger': ['accounts'],

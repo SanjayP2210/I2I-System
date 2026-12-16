@@ -1,5 +1,6 @@
 import { ConfigurableSeries } from './numbering';
 import { DEFAULT_GSP, GspSettings } from './dispatch';
+import { DEFAULT_MESSAGING, MessagingSettings } from './communication';
 
 export type StockValuation = 'FIFO' | 'WEIGHTED_AVG';
 
@@ -11,6 +12,8 @@ export interface TenantSettings {
   allowNegativeStock: boolean;
   /** GSP for e-invoice and e-way bill (01 #10): non-secret fields only; credentials are stored encrypted apart. */
   gsp: GspSettings;
+  /** Email and SMS providers, senders and limits (5g): non-secret fields only. */
+  messaging: MessagingSettings;
   /** The company's own number patterns for invoices and gate passes; a missing one uses the neutral default. */
   numberPatterns: Partial<Record<ConfigurableSeries, string>>;
   /** Sign-in from a device the user has not used before waits for an Admin to approve it (Registered Devices). */
@@ -42,6 +45,7 @@ export const DEFAULT_SETTINGS: TenantSettings = {
   stockValuation: 'WEIGHTED_AVG',
   allowNegativeStock: false,
   gsp: DEFAULT_GSP,
+  messaging: DEFAULT_MESSAGING,
   numberPatterns: {},
   deviceApprovalRequired: false,
   masterApprovalRequired: false,

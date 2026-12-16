@@ -40,6 +40,10 @@ export const MODULES: readonly CatalogModule[] = [
     res('approval_rule', 'Approval Rules', ['view', 'create', 'edit']),
     // Edit renames a device; Approve approves or blocks it.
     res('device', 'Registered Devices', ['view', 'edit', 'approve']),
+    // 5g: email and SMS templates, the message log (create = send one message or retry a failed one) and bulk messages (approved by another user).
+    res('message_template', 'Message Templates', RECORD),
+    res('message', 'Message Log', ['view', 'create', 'export']),
+    res('bulk_message', 'Bulk Messages', DOCUMENT),
     // Voucher types are data: number series and stock effect of every stock document (06 "Stock effect is data").
     res('voucher_type', 'Voucher Types', ['view', 'create', 'edit', 'export', 'print']),
   ] },

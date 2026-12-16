@@ -34,7 +34,7 @@ export interface MasterApprovalFields {
 
 export interface Party extends MasterApprovalFields {
   id: string; code: string; name: string; type: 'CUSTOMER' | 'VENDOR' | 'BOTH';
-  gstin: string | null; pan: string | null; phone: string | null; email: string | null; isActive: boolean; rowVersion: number;
+  gstin: string | null; pan: string | null; phone: string | null; email: string | null; noPromotions?: boolean; isActive: boolean; rowVersion: number;
   cityId: string | null; stateId: string | null; paymentTermId: string | null;
   city: { id: string; name: string } | null;
   state: { id: string; code: string; name: string; gstStateCode: string | null } | null;

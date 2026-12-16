@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CONFIGURABLE_SERIES, ConfigurableSeries, DEFAULT_SERIES, GSP_PROVIDER_CODES, GSP_PROVIDERS, invalidSeriesPattern, longestDocNo } from '@erp/shared';
+import { CONFIGURABLE_SERIES, ConfigurableSeries, DEFAULT_SERIES, GSP_PROVIDER_CODES, GSP_PROVIDERS, MESSAGE_PROVIDER_CODES, MESSAGE_PROVIDERS, invalidSeriesPattern, longestDocNo } from '@erp/shared';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { can } from '@/lib/permissions';
@@ -126,6 +126,17 @@ export default function Settings() {
               <Field label="IRN cancel window (hours)" htmlFor="gspCancelHours" hint="The GST portal cancels an IRN only within this time after it was generated.">
                 <Input id="gspCancelHours" type="number" min={1} max={72} {...register('gsp.irnCancelHours', { valueAsNumber: true })} />
               </Field>
+            </div>
+            <div className="grid gap-3 border-t pt-3 sm:grid-cols-3">
+              {(['emailProvider', 'smsProvider'] as const).map((k) => (
+                <Field key={k} label={k === 'emailProvider' ? 'Email provider' : 'SMS provider'} htmlFor={k} hint="Test providers send nothing and are refused in production">
+                  <Select id={k} {...register(`messaging.${k}`)}><option value="">None</option>{MESSAGE_PROVIDER_CODES.map((c) => <option key={c} value={c}>{MESSAGE_PROVIDERS[c].name}</option>)}</Select>
+                </Field>
+              ))}
+              <Field label="Send emails from" htmlFor="emailFrom"><Input id="emailFrom" type="email" maxLength={200} {...register('messaging.emailFrom')} /></Field>
+              <Field label="Sender name" htmlFor="emailFromName"><Input id="emailFromName" maxLength={100} {...register('messaging.emailFromName')} /></Field>
+              <Field label="SMS sender id" htmlFor="smsSenderId"><Input id="smsSenderId" maxLength={11} {...register('messaging.smsSenderId')} /></Field>
+              <Field label="Recipients per bulk message" htmlFor="bulkMaxRecipients" hint="1 to 10000"><Input id="bulkMaxRecipients" type="number" min={1} max={10000} {...register('messaging.bulkMaxRecipients', { valueAsNumber: true })} /></Field>
             </div>
             <label className="flex items-center gap-2 text-sm"><Checkbox {...register('gsp.enabled')} /> Generate e-invoices through the GSP</label>
           </Card>

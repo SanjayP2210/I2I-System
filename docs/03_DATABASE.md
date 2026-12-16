@@ -225,8 +225,10 @@ Key columns only; the common and document-header columns above apply to every ta
 | Table | Key columns |
 |---|---|
 | exp_cash_voucher, exp_petrol_bill, exp_ta_bill, exp_tour_advance, exp_event | user_id, date, amount, details, approver_id, status |
-| com_template | channel (email, sms), type, subject, body |
-| com_bulk_message, com_bulk_recipient | template_id, created_by; recipient party_id, status |
+| com_template | **Built in 5g** (migration `phase5g_communication`): code (unique per company), name, channel EMAIL or SMS (check), purpose TRANSACTIONAL or PROMOTIONAL (check), subject (an email's only: check), body (may name {{party_name}}, {{party_code}}, {{company}}, {{branch}}, {{date}}), dlt_template_id. Also in 5g: mst_party.no_promotions |
+| com_bulk_message | **Built in 5g**: branch_id, fy_code, doc_no (BM series), doc_date, template_id, channel, purpose, subject and body as they were on the save, audience (jsonb: party type, state, parties), remarks, recipient_count, skipped_count, status DR, SB, AU, RJ, CN (check), approval columns |
+| com_bulk_recipient | **Built in 5g**: doc_id, party_id (once per message), address |
+| com_message | **Built in 5g** (the message log): branch_id, channel, purpose, template_id, bulk_id, party_id, address, subject, body, provider, status QUEUED, SENT, FAILED, CANCELLED (check), attempts, max_attempts, provider_ref, error, sent_at (set when SENT: check), queued_by |
 
 
 ## Tables the Technical Design does not list yet (design them when their phase starts)

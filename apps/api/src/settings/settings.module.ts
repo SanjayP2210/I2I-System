@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Get, Injectable, Module, Put } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsBoolean, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
-import { gspSettingsOf } from '@erp/shared';
+import { IsBoolean, IsEmail, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
+import { gspSettingsOf, MESSAGE_PROVIDER_CODES, messagingSettingsOf } from '@erp/shared';
 import { Type } from 'class-transformer';
 import { CONFIGURABLE_SERIES, DEFAULT_SETTINGS, invalidSeriesPattern, isConfigurableSeries, partCodePatternRefusal, TenantSettings } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
@@ -18,12 +18,25 @@ class GspDto {
   /** Hours after generation within which an IRN may be cancelled on the GST portal (1 to 72). */
   @IsOptional() @IsInt() @Min(1) @Max(72) irnCancelHours?: number;
 }
+class MessagingDto {
+  @IsIn(['', ...MESSAGE_PROVIDER_CODES]) emailProvider: string;
+  @ValidateIf((_o, v) => !!v) @IsEmail() emailFrom: string;
+  @IsString() @MaxLength(100) emailFromName: string;
+  @IsIn(['', ...MESSAGE_PROVIDER_CODES]) smsProvider: string;
+  @IsString() @MaxLength(11) smsSenderId: string;
+  /** Attempts per message before it is marked failed (1 to 10). */
+  @IsOptional() @IsInt() @Min(1) @Max(10) maxAttempts?: number;
+  /** The most recipients one bulk message may have (1 to 10000). */
+  @IsOptional() @IsInt() @Min(1) @Max(10_000) bulkMaxRecipients?: number;
+}
 class SettingsDto {
   @IsOptional() @IsBoolean() challanRequiredBeforeInvoice?: boolean;
   @IsOptional() @IsIn(['FIFO', 'WEIGHTED_AVG']) stockValuation?: 'FIFO' | 'WEIGHTED_AVG';
   /** Allow dispatch beyond the usable stock (stock goes below zero). Off by default. */
   @IsOptional() @IsBoolean() allowNegativeStock?: boolean;
   @IsOptional() @ValidateNested() @Type(() => GspDto) gsp?: GspDto;
+  /** Email and SMS (5g). */
+  @IsOptional() @ValidateNested() @Type(() => MessagingDto) messaging?: MessagingDto;
   /** The company's number patterns for invoices and gate passes; a blank one goes back to the default. */
   @IsOptional() @IsObject() numberPatterns?: Record<string, string>;
   /** Registered Devices: a sign-in from a new device waits for an Admin (Admins and a new company's first sign-in excepted). */
@@ -79,7 +92,7 @@ export class SettingsService {
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId } });
     const s = { ...DEFAULT_SETTINGS, ...(t.settings as object) } as TenantSettings;
     // GSP credentials are not settings: they are stored encrypted apart (/settings/gsp-credentials) and never returned.
-    return { ...s, gsp: gspSettingsOf(s.gsp), rowVersion: t.rowVersion };
+    return { ...s, gsp: gspSettingsOf(s.gsp), messaging: messagingSettingsOf(s.messaging), rowVersion: t.rowVersion };
   }
 
   async update(u: AuthUser, { rowVersion, ...dto }: SettingsDto): Promise<SettingsView> {
@@ -94,6 +107,7 @@ export class SettingsService {
       ...before, ...dto,
       numberPatterns: dto.numberPatterns ? cleanNumberPatterns(dto.numberPatterns, tenant.code) : before.numberPatterns,
       gsp: dto.gsp ? gspSettingsOf({ ...before.gsp, ...dto.gsp }) : before.gsp,
+      messaging: dto.messaging ? messagingSettingsOf({ ...before.messaging, ...dto.messaging }) : before.messaging,
     };
     await this.prisma.$transaction(async (tx) => {
       // Optimistic locking on the company row: a stale rowVersion changes nothing and gets 409.

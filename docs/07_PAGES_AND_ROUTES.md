@@ -179,11 +179,13 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Financial Years | /admin/financial-years | TenantModule | admin | 1 |
 | Settings | /admin/settings | SettingsModule | admin | 1 |
 | Data Import | /admin/import | ImportModule | admin | 1 |
-| Communication | /admin/communication | CommunicationModule | admin, sales | 5 |
+| Communication | /admin/communication, /admin/communication/bulk, /admin/communication/templates | CommunicationModule | admin, sales | 5 (built 5g) |
 | Staff Expenses | /expenses | ExpenseModule | all users | 5 |
 
 
 ## What is built
+
+Phase 5g (built 2026-12-16): Communication `/admin/communication` (message log, Send message to a party, Send again), `/admin/communication/bulk` with `/new` and `/:id` (template, audience, preview with who is left out, approval that sends, progress), `/admin/communication/templates` with `/new` and `/:id`. Settings has the email and SMS providers; Party Master has No promotional messages.
 
 Phase 5f (built 2026-12-16): Inquiries `/sales/inquiries` and Visit Reports `/sales/visits`, each with `/new` and `/:id`: customer or prospect, contact, products with Quotation required and Service required, conclusion, next action; Make quotation and Make service request above the form; Report a visit from an inquiry. My work shows follow-ups due and the hand-offs that wait.
 

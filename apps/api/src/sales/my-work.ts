@@ -1,7 +1,7 @@
 import { Controller, Get, Injectable } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
-import { ageInDays, FREE_REPLACEMENT_DOC, REPAIR_DOC, SALES_RETURN_DOC, SERVICE_REQUEST_DOC, NOTE_DOC, NOTE_KINDS, NoteKind, OPENING_DOC, PAYMENT_DOC, VENDOR_BILL_DOC, BOM_DOC, CHALLAN_DOC, GATE_PASS_DOC, GRN_DOC, INDENT_DOC, INVOICE_DOC, ISSUE_DOC, ISSUE_RETURN_DOC, JOB_CARD_DOC, ORDER_DOC, PO_DOC, PROD_ORDER_DOC, QC_INWARD_DOC, REJECTION_MEMO_DOC, SALES_DOCS, VENDOR_PRICE_DOC, withRevision } from '@erp/shared';
+import { ageInDays, BULK_MESSAGE_DOC, FREE_REPLACEMENT_DOC, REPAIR_DOC, SALES_RETURN_DOC, SERVICE_REQUEST_DOC, NOTE_DOC, NOTE_KINDS, NoteKind, OPENING_DOC, PAYMENT_DOC, VENDOR_BILL_DOC, BOM_DOC, CHALLAN_DOC, GATE_PASS_DOC, GRN_DOC, INDENT_DOC, INVOICE_DOC, ISSUE_DOC, ISSUE_RETURN_DOC, JOB_CARD_DOC, ORDER_DOC, PO_DOC, PROD_ORDER_DOC, QC_INWARD_DOC, REJECTION_MEMO_DOC, SALES_DOCS, VENDOR_PRICE_DOC, withRevision } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuthUser, CurrentUser } from '../common/auth';
 import { partyScope, scopeUserIds } from '../common/sales-scope';
@@ -357,7 +357,17 @@ export class MyWorkService {
         enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/service/returns/${r.id}`,
       })),
     };
-    return [...docs, orders, boms, prodOrders, jobCards, invoices, challans, indents, pos, gatePasses, grns, gams, memos, issues, issueReturns, vendorBills, payments, notes, openings, serviceRequests, freeReplacements, repairs, salesReturns, ...masters, prices];
+    // 5g: bulk messages waiting for another user's approval.
+    const bulkMessages: Source = {
+      docType: BULK_MESSAGE_DOC.docType, label: 'Bulk messages',
+      load: async (u) => (await this.prisma.bulkMessage.findMany({
+        where: { tenantId: u.tenantId, status: 'SB', isActive: true, branchId: branchIn(u) }, include: { branch: { select: { code: true } } }, orderBy: { submittedAt: 'asc' }, take: 500,
+      })).map((r) => ({
+        id: r.id, number: `${r.docNo} (${r.recipientCount} recipients)`, party: null, branch: r.branch.code, amount: new Prisma.Decimal(0), since: r.submittedAt ?? r.updatedAt,
+        enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/admin/communication/bulk/${r.id}`,
+      })),
+    };
+    return [...docs, orders, boms, prodOrders, jobCards, invoices, challans, indents, pos, gatePasses, grns, gams, memos, issues, issueReturns, vendorBills, payments, notes, openings, serviceRequests, freeReplacements, repairs, salesReturns, bulkMessages, ...masters, prices];
   }
 
   /**

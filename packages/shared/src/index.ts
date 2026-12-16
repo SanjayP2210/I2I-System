@@ -29,5 +29,6 @@ export * from './stock-reports';
 export * from './service';
 export * from './aftersales';
 export * from './activity';
+export * from './communication';
 export * from './payables';
 export * from './books';
