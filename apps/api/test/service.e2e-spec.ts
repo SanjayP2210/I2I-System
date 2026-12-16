@@ -241,7 +241,7 @@ describe('Warranty and Service Request (e2e)', () => {
       expect((await srAct(service, v.body, 'close', { closingRemarks: ' ', closedOn: '2026-08-11' })).status).toBe(400);
       const c = await srAct(service, v.body, 'close', { closingRemarks: 'Pump runs quietly', closedOn: new Date().toISOString().slice(0, 10) });
       expect(c.body).toMatchObject({ status: 'CL', closingRemarks: 'Pump runs quietly', closedByName: 'Sample service' });
-      expect((await srAct(service, c.body, 'cancel', { reason: 'Late' })).body.code).toBe('INVALID_STATUS');
+      expect((await srAct(admin2, c.body, 'cancel', { reason: 'Late' })).body.code).toBe('INVALID_STATUS'); // cancel is a control action the Service role lacks
       expect(await t.prisma.auditLog.count({ where: { entityId: a.id, action: 'STATUS_REFUSED' } })).toBeGreaterThanOrEqual(2);
       // The machine's history shows the request.
       const look = (await api(service).get(`${SR}/serial-lookup?serialNo=SPX-1001`)).body.items[0];
