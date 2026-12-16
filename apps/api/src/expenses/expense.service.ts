@@ -134,7 +134,7 @@ export class ExpenseClaimService {
    * the tour; each line's money and its expense head (an approved expense or asset ledger, not a party's or a control
    * ledger); a T.A. bill's tour advance (approved, the claimant's own, not settled by another live bill).
    */
-  private async prepare(tx: Tx, u: AuthUser, ctx: WorkContext, type: ExpenseClaimType, dto: ExpenseClaimDto, exceptId?: string) {
+  private async prepare(tx: Tx, u: AuthUser, ctx: WorkContext, type: ExpenseClaimType, dto: ExpenseClaimDto, exceptId?: string, claimantId = u.userId) {
     const { tenantId } = u;
     const docDate = await assertInYear(tx, tenantId, ctx.fyCode, dto.docDate);
     await this.masters.assertUsable(tx, 'party', tenantId, dto.payeePartyId);
@@ -145,7 +145,7 @@ export class ExpenseClaimService {
     if (type !== 'TA' && dto.tourAdvanceId) throw fail('ADVANCE_NOT_ALLOWED', 'Only a T.A. bill names a tour advance', 'tourAdvanceId');
     if (type !== 'PETROL' && dto.vehicleNo?.trim()) throw fail('VEHICLE_NOT_ALLOWED', 'Only a petrol bill has a vehicle number', 'vehicleNo');
     if (dto.tourAdvanceId) {
-      const adv = await tx.expenseClaim.findFirst({ where: { id: dto.tourAdvanceId, tenantId, claimType: 'TOUR_ADVANCE', userId: u.userId, status: 'AU' }, select: { docNo: true, payeePartyId: true } });
+      const adv = await tx.expenseClaim.findFirst({ where: { id: dto.tourAdvanceId, tenantId, claimType: 'TOUR_ADVANCE', userId: claimantId, status: 'AU' }, select: { docNo: true, payeePartyId: true } });
       if (!adv) throw fail('ADVANCE_NOT_FOUND', 'Choose one of your own approved tour advances', 'tourAdvanceId');
       if (adv.payeePartyId !== dto.payeePartyId) throw fail('ADVANCE_OTHER_PAYEE', `Tour advance ${adv.docNo} is paid to another account`, 'tourAdvanceId');
       const other = await tx.expenseClaim.findFirst({ where: { tenantId, tourAdvanceId: dto.tourAdvanceId, status: { in: ['DR', 'SB', 'AU'] }, ...(exceptId ? { id: { not: exceptId } } : {}) }, select: { docNo: true } });
@@ -225,14 +225,15 @@ export class ExpenseClaimService {
       }
       await runFlow(tx, this.audit, this.approvals, u, before, action, dto, {
         docType, label, amount: (r) => r.total.toFixed(2), update: (t, where, data) => t.expenseClaim.updateMany({ where, data }),
-        // The same checks again: a ledger or the employee's account may have changed since the save.
+        // The same checks again: a ledger or the employee's account may have changed since the save. The tour advance is
+        // the claimant's own (r.userId), not the approver's who is running this check.
         check: async (t, r) => {
           await this.prepare(t, u, ctx, type, {
             docDate: ymd(r.docDate), payeePartyId: r.payeePartyId, purpose: r.purpose, tourFrom: r.tourFrom && ymd(r.tourFrom), tourTo: r.tourTo && ymd(r.tourTo), vehicleNo: r.vehicleNo ?? undefined, tourAdvanceId: r.tourAdvanceId,
             lines: r.lines.map((l) => ({
               lineDate: l.lineDate && ymd(l.lineDate), description: l.description, ledgerId: l.ledgerId, mode: l.mode ?? undefined, ...(type === 'PETROL' ? { km: num(l.qty), ratePerKm: num(l.rate) } : { amount: num(l.amount) }),
             })),
-          }, r.id);
+          }, r.id, r.userId);
         },
         post: async (t, r) => (type === 'TOUR_ADVANCE' ? {} : this.book(t, u, r)),
         cancelPosted: async (t, r, reason) => this.reverse(t, u, r, reason),

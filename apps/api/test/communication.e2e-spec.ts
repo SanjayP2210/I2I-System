@@ -111,7 +111,9 @@ describe('Communication (e2e)', () => {
   it('scope and permissions: another branch and company see no messages; Sales sends, does not approve; Stores has no access', async () => {
     expect((await w.api(w.checker, 'WK').get(MSG)).body.total).toBe(0);
     expect((await w.api(await otherCompany(w, 'Third Mail Co')).get(MSG)).body.total).toBe(0);
-    const sales = await w.seeded('sales');
+    const stranger = await w.seeded('sales'); // Sales scope: a customer that is not theirs is not found
+    expect((await w.api(stranger).post(MSG, { templateId: email.id, partyId: w.customer })).status).toBe(404);
+    const sales = await w.salesOfCustomer();
     expect((await w.api(sales).post(MSG, { templateId: email.id, partyId: w.customer })).status).toBe(201);
     const d = (await w.api(sales).post(BULK, { docDate: '2026-09-01', templateId: email.id, audience: { partyType: 'CUSTOMER', partyIds: [w.customer] } })).body;
     expect(d.recipientCount).toBe(1);

@@ -142,9 +142,11 @@ export class RepairJobcardService {
   }
 
   private async refuse(u: AuthUser, row: { id: string; status: string }, action: RepairAction, extra: string | null = null, code = 'INVALID_STATUS') {
-    const why = repairActionRefusal(row.status as RepairStatus, action) ?? extra;
+    // The card's status comes first: a card in the wrong status is INVALID_STATUS whatever else is wrong with it.
+    const byStatus = repairActionRefusal(row.status as RepairStatus, action);
+    const why = byStatus ?? extra;
     if (!why) return;
-    await refuseAudited(this.audit, { tenantId: u.tenantId, userId: u.userId, action: 'STATUS_REFUSED', entity: DOC, entityId: row.id, before: { status: row.status }, after: { action }, reason: why }, fail(code, why));
+    await refuseAudited(this.audit, { tenantId: u.tenantId, userId: u.userId, action: 'STATUS_REFUSED', entity: DOC, entityId: row.id, before: { status: row.status }, after: { action }, reason: why }, fail(byStatus ? 'INVALID_STATUS' : code, why));
   }
 
   /**

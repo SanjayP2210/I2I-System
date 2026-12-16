@@ -20,6 +20,8 @@ export interface World {
   sale: (lines: { itemId: string; qty: number; listRate: number }[], serials?: Record<string, string[]>, docDate?: string) => Promise<Doc>;
   serialId: (no: string) => Promise<string>;
   seeded: (role: string) => Promise<string>;
+  /** A user with only the seeded Sales role who is the marketing person of `customer`: the Sales scope (own parties only) includes it. */
+  salesOfCustomer: () => Promise<string>;
   withKeys: (keys: string[], name: string) => Promise<string>;
 }
 
@@ -106,6 +108,11 @@ export async function aftersalesWorld(label: string): Promise<World> {
     t, co, maker, checker, makerId: co.admin.id, checkerId: second.id, customer, other, vendor, pump, valve, labour, godownId, stateId, api, act, approve, invoiceOrder, sale,
     serialId: async (no) => (await t.prisma.dispatchSerial.findFirstOrThrow({ where: { tenantId: co.id, serialNo: no, status: 'LIVE' } })).id,
     seeded: async (role) => (await signIn(t, co.code, await makeUser(t.prisma, co.id, [(co.roles as Record<string, string>)[role]], role))).accessToken,
+    salesOfCustomer: async () => {
+      const person = await makeUser(t.prisma, co.id, [(co.roles as Record<string, string>).sales], 'sales');
+      await t.prisma.party.update({ where: { id: customer }, data: { marketingUserId: person.id } });
+      return (await signIn(t, co.code, person)).accessToken;
+    },
     withKeys: async (keys, name) => (await signIn(t, co.code, await makeUser(t.prisma, co.id, [await makeRole(t.prisma, co.id, keys, { name })], name.toLowerCase().replace(/\W/g, '')))).accessToken,
   };
 }

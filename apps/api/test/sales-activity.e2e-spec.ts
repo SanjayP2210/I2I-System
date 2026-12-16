@@ -96,7 +96,8 @@ describe('Sales Activity (e2e)', () => {
     expect(mine.status).toBe(201);
     expect((await w.api(own).get(INQ)).body.items.map((x: Doc) => x.id)).toEqual([mine.body.id]);
     expect((await w.api(own).get(VIS)).status).toBe(403);
-    const sales = await w.seeded('sales');
+    expect((await w.api(await w.seeded('sales')).post(INQ, inquiry())).status).toBe(404); // a customer that is not theirs
+    const sales = await w.salesOfCustomer();
     const d = (await w.api(sales).post(INQ, inquiry())).body as Doc;
     expect(d.status).toBe('OP');
     expect((await w.api(sales).post(`${INQ}/${d.id}/service-request`, { rowVersion: d.rowVersion, lineId: d.lines[1].id, serviceById: w.makerId, serviceType: 'ONLINE', serviceNature: 'OTHER', complaint: 'x' })).status).toBe(403);
