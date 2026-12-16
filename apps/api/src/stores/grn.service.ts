@@ -5,6 +5,7 @@ import {
   ageInDays, billableQty, billPending, poReceivedNetOfReopen, GRN_DOC, GRN_POSTED, GRN_RECEIPT_STOCK_TYPE, GRN_STATUS_LABEL, GRN_VOUCHERS, GrnAction, grnActionRefusal, grnLineQtyRefusal, grnNetQty,
   grnOverReceiptRefusal, grnReferenceRefusal, grnReturnRefusal, GrnStatus, grnTotals, GrnVoucher, LIVE_GRN_STATUSES, PO_DOC, poLinePendingReceipt, poStatusAfterReceipt,
   qcPending, returnPending, round,
+  returnVoucher,
 } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
@@ -124,6 +125,7 @@ export class GrnService {
           include: {
             item: { select: { id: true, code: true, name: true } }, uom: { select: { id: true, code: true } }, location: { select: { id: true, code: true, name: true } },
             poLine: { select: { id: true, seq: true, qty: true, grnQty: true, doc: { select: { id: true, docNo: true } } } },
+            salesReturnLine: { select: { id: true, seq: true, qty: true, doc: { select: { id: true, docNo: true } } } },
             gatePassLine: { select: { id: true, seq: true, qty: true, returnedQty: true, doc: { select: { id: true, docNo: true } } } },
           },
         },
@@ -214,6 +216,7 @@ export class GrnService {
         gpLines.set(l.gatePassLineId, gl);
       }
     }
+    const returns = await this.returnLines(tx, ctx, dto, voucher);
     const pos = [...new Map([...poLines.values()].map((pl) => [pl.docId, pl.doc])).values()];
     if (new Set(pos.map((p) => p.currencyId ?? '')).size > 1) throw fail('CURRENCY_MISMATCH', 'The purchase orders of one GRN must be in the same currency', 'lines');
     const { currencyId, currencyRate } = await this.currency(tx, tenantId, dto, pos[0] ?? null);
@@ -229,18 +232,20 @@ export class GrnService {
       const item = await tx.item.findFirstOrThrow({ where: { id: l.itemId, tenantId }, select: { code: true, uomId: true, purchaseRate: true } });
       const pl = l.poLineId ? poLines.get(l.poLineId)! : null;
       const gl = l.gatePassLineId ? gpLines.get(l.gatePassLineId)! : null;
-      if ((pl && pl.itemId !== l.itemId) || (gl && gl.itemId !== l.itemId)) throw fail('ITEM_NOT_ON_REFERENCE', `${at}: ${item.code} is not the item of the ${pl ? 'PO' : 'gate pass'} line`, `lines.${i}.itemId`);
+      const ret = l.salesReturnLineId ? returns.get(l.salesReturnLineId)! : null;
+      if ((pl && pl.itemId !== l.itemId) || (gl && gl.itemId !== l.itemId) || (ret && ret.itemId !== l.itemId)) throw fail('ITEM_NOT_ON_REFERENCE', `${at}: ${item.code} is not the item of the ${pl ? 'PO' : gl ? 'gate pass' : 'return'} line`, `lines.${i}.itemId`);
       // 5c: a customer's machine is not ours: it comes in at the item's present stock rate, so it changes no stock value.
       const typed = hide ? undefined : l.rate;
-      const rate = pl ? num(pl.netRate) : gl ? num(gl.rate) : typed ?? (currencyId ? 0 : voucher === 'REP' ? (await this.ledger.valuation(tenantId, ctx.branchId, l.itemId, tx)).rate || 0 : num(item.purchaseRate));
+      const rate = pl ? num(pl.netRate) : gl ? num(gl.rate) : ret && voucher !== 'REP' ? ret.cost ?? num(item.purchaseRate) : typed ?? (currencyId ? 0 : voucher === 'REP' ? (await this.ledger.valuation(tenantId, ctx.branchId, l.itemId, tx)).rate || 0 : num(item.purchaseRate));
       const qty = grnNetQty(l.receivedQty, l.rejectedQty ?? 0);
       lines.push({
         tenantId, seq: i + 1, itemId: l.itemId, uomId: item.uomId, locationId: l.locationId ?? null, stockType: GRN_RECEIPT_STOCK_TYPE,
         pkgNos: l.pkgNos?.trim() || null, pkgQty: l.pkgQty ?? null, receivedQty: l.receivedQty, rejectedQty: l.rejectedQty ?? 0, qty, rate, amount: round(qty * rate, 2),
-        poLineId: l.poLineId ?? null, gatePassLineId: l.gatePassLineId ?? null, remarks: l.remarks?.trim() || null, createdBy: u.userId, updatedBy: u.userId,
+        poLineId: l.poLineId ?? null, gatePassLineId: l.gatePassLineId ?? null, salesReturnLineId: l.salesReturnLineId ?? null, remarks: l.remarks?.trim() || null, createdBy: u.userId, updatedBy: u.userId,
       });
     }
     await this.checkReceipts(tx, u, ctx, lines, poLines, grnId);
+    await this.checkReturns(tx, u, ctx, lines, returns, grnId);
 
     const totals = grnTotals(lines.map((l) => ({ receivedQty: num(l.receivedQty), rejectedQty: num(l.rejectedQty), rate: num(l.rate) })), currencyRate);
     const header = {
@@ -291,21 +296,61 @@ export class GrnService {
     }
   }
 
+  /**
+   * The lines of sales returns a GRN names (5d): authorised returns of this customer and branch that come in on this
+   * voucher type, with the most each may receive and the cost the goods left at (the stock rows of their invoice or
+   * challan), so a return puts back the value the sale took out.
+   */
+  private async returnLines(tx: Tx, ctx: WorkContext, dto: GrnDto, voucher: GrnVoucher) {
+    const out = new Map<string, { itemId: string; docNo: string; qty: number; cost: number | null }>();
+    for (const [i, l] of dto.lines.entries()) {
+      if (!l.salesReturnLineId || out.has(l.salesReturnLineId)) continue;
+      const at = `Line ${i + 1}`;
+      const rl = await tx.salesReturnLine.findFirst({ where: { id: l.salesReturnLineId, tenantId: ctx.tenantId }, include: { doc: true, invoiceLine: { select: { id: true, challanLineId: true } } } });
+      if (!rl || rl.doc.branchId !== ctx.branchId) throw new NotFoundException(`${at}: sales return line not found`);
+      if (rl.doc.status !== 'AU') throw fail('RETURN_NOT_OPEN', `${at}: sales return ${rl.doc.docNo} is not authorised and waiting for goods`, `lines.${i}.salesReturnLineId`);
+      if (rl.doc.partyId !== dto.vendorId) throw fail('RETURN_PARTY_MISMATCH', `${at}: sales return ${rl.doc.docNo} is of another customer`, `lines.${i}.salesReturnLineId`);
+      if (returnVoucher(rl.doc.decision) !== voucher) throw fail('RETURN_VOUCHER', `${at}: sales return ${rl.doc.docNo} comes in on a ${GRN_VOUCHERS[returnVoucher(rl.doc.decision)].toLowerCase()} GRN`, 'voucher');
+      out.set(rl.id, { itemId: rl.itemId, docNo: rl.doc.docNo, qty: num(rl.qty), cost: await this.dispatchCost(tx, ctx.tenantId, [rl.invoiceLineId, rl.invoiceLine.challanLineId]) });
+    }
+    return out;
+  }
+
+  /** The rate goods left stock at on these invoice or challan lines (net of reversals), or null when none did. */
+  private async dispatchCost(tx: Tx, tenantId: string, docLineIds: (string | null)[]) {
+    const rows = await tx.stockLedger.findMany({ where: { tenantId, docLineId: { in: docLineIds.filter(Boolean) as string[] }, qtyOut: { gt: 0 }, reversesId: null, reversedBy: { none: {} } }, select: { qtyOut: true, value: true } });
+    const qty = rows.reduce((s, r) => s + num(r.qtyOut), 0);
+    return qty > 0 ? round(rows.reduce((s, r) => s + num(r.value), 0) / qty, 4) : null;
+  }
+
+  /** A return line never receives more than was authorised, over all its live GRNs. */
+  private async checkReturns(tx: Tx, u: AuthUser, ctx: WorkContext, lines: LineData[], returns: Map<string, { docNo: string; qty: number }>, grnId?: string) {
+    if (!returns.size) return;
+    await this.lock(tx, u.tenantId, ctx.branchId);
+    for (const [id, r] of returns) {
+      const other = num((await tx.grnLine.aggregate({ where: { salesReturnLineId: id, doc: { status: { in: LIVE }, ...(grnId ? { id: { not: grnId } } : {}) } }, _sum: { qty: true } }))._sum.qty);
+      const asked = lines.filter((l) => l.salesReturnLineId === id).reduce((s, l) => s + num(l.qty), 0);
+      const left = Math.max(0, round(r.qty - other, 4));
+      if (round(asked, 4) > left) throw fail('RETURN_ABOVE_PENDING', `Only ${left} more can come in against sales return ${r.docNo}; ${round(asked, 4)} is too much`, 'lines');
+    }
+  }
+
   private auditLines(u: AuthUser, lines: LineData[]) {
     return hidesCost(u) ? lines.map((l) => strip(l as Record<string, unknown>, LINE_MONEY)) : lines;
   }
   private auditHeader(u: AuthUser, header: Record<string, unknown>) { return hidesCost(u) ? strip(header, HEADER_MONEY) : header; }
 
   /** Creates a draft GRN, numbered from its voucher type's series (GR) of the branch. */
-  create(u: AuthUser, ctx: WorkContext, dto: GrnDto) {
-    return this.prisma.$transaction(async (tx) => {
-      const { header, lines, vt } = await this.prepare(tx, u, ctx, dto);
-      const docNo = await this.numbering.next({ tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode }, vt.seriesCode ?? GRN_DOC.series, tx);
-      const row = await tx.grn.create({ data: { ...header, tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, docNo, status: 'DR', createdBy: u.userId, updatedBy: u.userId } });
-      await tx.grnLine.createMany({ data: lines.map((l) => ({ ...l, docId: row.id })) });
-      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: DOC, entityId: row.id, after: { docNo, voucher: vt.code, ...this.auditHeader(u, header), lines: this.auditLines(u, lines) } }, tx);
-      return this.get(u, ctx, row.id, tx);
-    });
+  create(u: AuthUser, ctx: WorkContext, dto: GrnDto) { return this.prisma.$transaction((tx) => this.createIn(tx, u, ctx, dto)); }
+
+  /** Creates a draft GRN in the caller's transaction (5d: the return GRN of a sales return). */
+  async createIn(tx: Tx, u: AuthUser, ctx: WorkContext, dto: GrnDto) {
+    const { header, lines, vt } = await this.prepare(tx, u, ctx, dto);
+    const docNo = await this.numbering.next({ tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode }, vt.seriesCode ?? GRN_DOC.series, tx);
+    const row = await tx.grn.create({ data: { ...header, tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, docNo, status: 'DR', createdBy: u.userId, updatedBy: u.userId } });
+    await tx.grnLine.createMany({ data: lines.map((l) => ({ ...l, docId: row.id })) });
+    await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: DOC, entityId: row.id, after: { docNo, voucher: vt.code, ...this.auditHeader(u, header), lines: this.auditLines(u, lines) } }, tx);
+    return this.get(u, ctx, row.id, tx);
   }
 
   private async refuse(u: AuthUser, row: { id: string; status: string }, action: GrnAction, o: { qcDone?: boolean; billed?: boolean } = {}) {

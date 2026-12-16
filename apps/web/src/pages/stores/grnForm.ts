@@ -67,6 +67,8 @@ export interface GrnLine {
   id: string; seq: number; itemId: string; locationId: string | null; stockType: string; pkgNos: string | null; pkgQty: string | null; receivedQty: string; rejectedQty: string; qty: string;
   pendingQty: string; rate?: string; amount?: string; poLineId: string | null; gatePassLineId: string | null; qcAcceptedQty: string; qcRejectedQty: string; qcPending: number; remarks: string | null;
   item: Ref; uom: { code: string }; location: Ref | null;
+  /** 5d: the line of the sales return the goods came back on. */
+  salesReturnLineId?: string | null; salesReturnLine?: { id: string; doc: { id: string; docNo: string } } | null;
   poLine: { id: string; doc: { id: string; docNo: string } } | null; gatePassLine: { id: string; doc: { id: string; docNo: string } } | null;
 }
 export interface Grn {
@@ -85,6 +87,8 @@ export interface PendingGpLine { gatePassLineId: string; gatePassNo: string; ite
 
 export interface GrnFormLine {
   itemId: string; label: string; locationId: string; pkgNos: string; pkgQty: string; receivedQty: string; rejectedQty: string; rate: string; poLineId: string; gatePassLineId: string; ref: string; remarks: string;
+  /** The line of a sales return this line receives (made on the Sales Return page; kept on a change). */
+  returnLineId?: string;
 }
 export interface GrnForm {
   docDate: string; voucher: GrnVoucher; vendorId: string; vendorAddress: string; currencyId: string; refNo: string; refDate: string; transporter: string; gateEntryNo: string;
@@ -102,8 +106,8 @@ export const formFromGrn = (d: Grn): GrnForm => ({
   lrDate: s(d.lrDate).slice(0, 10), godownId: d.godownId, department: s(d.department), challanNo: s(d.challanNo), noPoReason: s(d.noPoReason), remarks: s(d.remarks),
   lines: d.lines.map((l) => ({
     itemId: l.itemId, label: `${l.item.code} · ${l.item.name}`, locationId: s(l.locationId), pkgNos: s(l.pkgNos), pkgQty: l.pkgQty === null ? '' : String(Number(l.pkgQty)),
-    receivedQty: String(Number(l.receivedQty)), rejectedQty: Number(l.rejectedQty) ? String(Number(l.rejectedQty)) : '', rate: l.rate !== undefined && !l.poLineId && !l.gatePassLineId ? String(Number(l.rate)) : '',
-    poLineId: s(l.poLineId), gatePassLineId: s(l.gatePassLineId), ref: l.poLine?.doc.docNo ?? l.gatePassLine?.doc.docNo ?? '', remarks: s(l.remarks),
+    receivedQty: String(Number(l.receivedQty)), rejectedQty: Number(l.rejectedQty) ? String(Number(l.rejectedQty)) : '', rate: l.rate !== undefined && !l.poLineId && !l.gatePassLineId && !l.salesReturnLineId ? String(Number(l.rate)) : '',
+    poLineId: s(l.poLineId), gatePassLineId: s(l.gatePassLineId), ref: l.poLine?.doc.docNo ?? l.gatePassLine?.doc.docNo ?? l.salesReturnLine?.doc.docNo ?? '', remarks: s(l.remarks), ...(l.salesReturnLineId ? { returnLineId: l.salesReturnLineId } : {}),
   })),
 });
 
@@ -126,8 +130,8 @@ export function grnBody(f: GrnForm, hideCost: boolean, rowVersion?: number) {
   const lines = f.lines.filter((l) => l.itemId && Number(l.receivedQty) > 0).map((l) => ({
     itemId: l.itemId, locationId: l.locationId || null, receivedQty: Number(l.receivedQty), ...(Number(l.rejectedQty) > 0 ? { rejectedQty: Number(l.rejectedQty) } : {}),
     ...opt('pkgNos', l.pkgNos), ...(l.pkgQty.trim() ? { pkgQty: Number(l.pkgQty) } : {}), ...opt('remarks', l.remarks),
-    ...(l.poLineId ? { poLineId: l.poLineId } : {}), ...(l.gatePassLineId ? { gatePassLineId: l.gatePassLineId } : {}),
-    ...(!hideCost && !l.poLineId && !l.gatePassLineId && l.rate.trim() !== '' ? { rate: Number(l.rate) } : {}),
+    ...(l.poLineId ? { poLineId: l.poLineId } : {}), ...(l.gatePassLineId ? { gatePassLineId: l.gatePassLineId } : {}), ...(l.returnLineId ? { salesReturnLineId: l.returnLineId } : {}),
+    ...(!hideCost && !l.poLineId && !l.gatePassLineId && !l.returnLineId && l.rate.trim() !== '' ? { rate: Number(l.rate) } : {}),
   }));
   return {
     docDate: f.docDate, voucher: f.voucher, vendorId: f.vendorId, godownId: f.godownId, ...(f.currencyId ? { currencyId: f.currencyId } : {}),
@@ -145,6 +149,7 @@ export function grnFormProblem(f: GrnForm): string | null {
   const lines = f.lines.filter((l) => l.itemId && Number(l.receivedQty) > 0);
   if (!lines.length) return 'Add at least one line with an item and a received quantity';
   if (lines.some((l) => Number(l.rejectedQty || 0) > Number(l.receivedQty))) return 'A line rejects more than it received';
+  if (f.voucher === 'SRN' && lines.some((l) => !l.returnLineId)) return 'A sales return GRN is made from its sales return (Receive goods)';
   if (f.voucher === 'GRG' && lines.some((l) => !l.gatePassLineId)) return 'Every line of a return gate pass GRN comes from Pending gate pass';
   if (f.voucher === 'GRN' && lines.some((l) => !l.poLineId) && !f.noPoReason.trim()) return 'Lines without a purchase order need a reason';
   return null;

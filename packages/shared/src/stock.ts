@@ -32,6 +32,8 @@ export const STANDARD_VOUCHER_TYPES: readonly StandardVoucherType[] = [
   // 3d: the other two GRN voucher types (12 Stores: Repairing Mat., Return Gatepass) share the GRN's number series.
   { code: 'REP', name: 'Repairing material inward', seriesCode: 'GR', docType: 'sto.grn', stockEffect: '1' },
   { code: 'GRG', name: 'Return gate pass (goods back)', seriesCode: 'GR', docType: 'sto.grn', stockEffect: '1' },
+  // 5d: goods a customer sends back against an invoice.
+  { code: 'SRN', name: 'Sales return inward', seriesCode: 'GR', docType: 'sto.grn', stockEffect: '1' },
   { code: 'OS', name: 'Opening stock', seriesCode: 'OS', docType: 'sto.opening_stock', stockEffect: '1' },
   // 3f-1: returns have their own screen (Issue Returns, sto.issue_return).
   { code: 'IR', name: 'Issue return', seriesCode: 'IR', docType: 'sto.issue_return', stockEffect: '1' },
@@ -66,7 +68,7 @@ export const STANDARD_VOUCHER_TYPES: readonly StandardVoucherType[] = [
 /** Voucher type codes the built documents post through. */
 export const VOUCHER = {
   OPENING_STOCK: 'OS', CHALLAN: 'DC', INVOICE: 'SI', SERVICE_INVOICE: 'SSI', STOCK_JOURNAL: 'AD',
-  GRN: 'GRN', REPAIR_IN: 'REP', RETURN_GATE_PASS: 'GRG', RGP: 'RGP', NGP: 'NGP', RETURN_TO_VENDOR: 'RTV', QC_INWARD: 'QC',
+  GRN: 'GRN', REPAIR_IN: 'REP', RETURN_GATE_PASS: 'GRG', SALES_RETURN: 'SRN', RGP: 'RGP', NGP: 'NGP', RETURN_TO_VENDOR: 'RTV', QC_INWARD: 'QC',
   REPAIR_PARTS: 'RPI', ISSUE: 'ISP', ISSUE_RETURN: 'IR', PRODUCTION_RETURN: 'PR',
 } as const;
 

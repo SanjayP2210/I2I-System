@@ -87,6 +87,8 @@ const FreeReplacementList = lazy(() => import('@/pages/service/FreeReplacementLi
 const FreeReplacementPage = lazy(() => import('@/pages/service/FreeReplacementPage'));
 const RepairList = lazy(() => import('@/pages/service/RepairList'));
 const RepairPage = lazy(() => import('@/pages/service/RepairPage'));
+const SalesReturnList = lazy(() => import('@/pages/service/SalesReturnList'));
+const SalesReturnPage = lazy(() => import('@/pages/service/SalesReturnPage'));
 const WarrantyRegister = lazy(() => import('@/pages/service/WarrantyRegister'));
 const JobCardList = lazy(() => import('@/pages/production/JobCardList'));
 const JobCardPage = lazy(() => import('@/pages/production/JobCardPage'));
@@ -241,6 +243,9 @@ export default function App() {
         <Route path="service/repairs" element={guard('ser.repair_jobcard.view', <RepairList />)} />
         <Route path="service/repairs/new" element={guard('ser.repair_jobcard.create', <RepairPage key="new" />)} />
         <Route path="service/repairs/:id" element={guard('ser.repair_jobcard.view', <RepairPage />)} />
+        <Route path="service/returns" element={guard('ser.sales_return.view', <SalesReturnList />)} />
+        <Route path="service/returns/new" element={guard('ser.sales_return.create', <SalesReturnPage key="new" />)} />
+        <Route path="service/returns/:id" element={guard('ser.sales_return.view', <SalesReturnPage />)} />
         <Route path="service/warranty" element={guard('ser.warranty.view', <WarrantyRegister />)} />
         <Route path="quality/inward/:id" element={guard('qc.inward.view', <QcInwardPage />)} />
         <Route path="quality/pending" element={guard('qc.inward.view', <QcPending />)} />

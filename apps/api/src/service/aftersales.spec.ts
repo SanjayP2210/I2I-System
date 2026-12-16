@@ -1,4 +1,5 @@
 import {
+  grnReferenceRefusal, returnCancelRefusal, returnSettleRefusal, returnVoucher, settledQty,
   isServiceHsn, repairActionRefusal, repairBillable, repairCloseRefusal, repairWarrantyRefusal, serviceBillRefusal, STANDARD_VOUCHER_TYPES,
   clearanceRefusal, DEFAULT_SERIES, defaultRolePermissions, frCancelRefusal, FREE_ORDER_DISC_PCT, frQtyRefusal, frWarrantyRefusal, invoiceTotals,
 } from '@erp/shared';
@@ -71,5 +72,37 @@ describe('repair job card (5c)', () => {
     expect(serviceBillRefusal({ ...r, charges: 0 })).toMatch(/no charges/);
     expect(serviceBillRefusal({ ...r, order: { docNo: 'OP/1', status: 'B' } })).toMatch(/already bills/);
     expect(serviceBillRefusal({ ...r, order: { docNo: 'OP/1', status: 'X' } })).toBeNull();
+  });
+});
+
+describe('sales return (5d)', () => {
+  const line = { authorised: 4, received: 4, accepted: 3, rejected: 1 };
+  const base = { status: 'AU', decision: 'CREDIT', lines: [line], openGrn: false, outcome: null };
+  it('settled once the goods are in and through QC, and only once', () => {
+    expect(returnSettleRefusal(base)).toBeNull();
+    expect(returnSettleRefusal({ ...base, status: 'SB' })).toMatch(/only an authorised/);
+    expect(returnSettleRefusal({ ...base, lines: [{ ...line, received: 0, accepted: 0, rejected: 0 }] })).toMatch(/not received/);
+    expect(returnSettleRefusal({ ...base, lines: [{ ...line, rejected: 0 }] })).toMatch(/QC has not inspected/);
+    expect(returnSettleRefusal({ ...base, openGrn: true })).toMatch(/not authorised yet/);
+    expect(returnSettleRefusal({ ...base, outcome: 'Order OP/1' })).toMatch(/OP\/1 already settles/);
+    expect(returnSettleRefusal({ ...base, status: 'CL' })).toBeNull(); // its outcome was cancelled
+  });
+  it('replace and credit may change after QC; a repair is decided before the goods come in and skips QC inward', () => {
+    expect(returnSettleRefusal({ ...base, newDecision: 'REPLACE' })).toBeNull();
+    expect(returnSettleRefusal({ ...base, newDecision: 'REPAIR' })).toMatch(/before the goods come in/);
+    expect(returnSettleRefusal({ ...base, decision: 'REPAIR', lines: [{ ...line, accepted: 0, rejected: 0 }] })).toBeNull();
+    expect([returnVoucher('REPAIR'), returnVoucher('CREDIT'), returnVoucher('REPLACE')]).toEqual(['REP', 'SRN', 'SRN']);
+    expect([settledQty('CREDIT', { ...line, received: 5 }), settledQty('REPAIR', line)]).toEqual([4, 4]);
+  });
+  it('cancelled only while nothing of it is on a GRN', () => {
+    expect(returnCancelRefusal('AU', false)).toBeNull();
+    expect(returnCancelRefusal('AU', true)).toMatch(/cancel the GRN first/);
+    expect(returnCancelRefusal('CL', false)).toMatch(/Settled/);
+  });
+  it('GRN references: a sales return GRN takes only return lines, a goods receipt none', () => {
+    expect(grnReferenceRefusal('SRN', [{ salesReturnLineId: 'r' }])).toBeNull();
+    expect(grnReferenceRefusal('SRN', [{}])).toMatch(/authorised sales return/);
+    expect(grnReferenceRefusal('GRN', [{ salesReturnLineId: 'r' }], 'x')).toMatch(/Only a sales return/);
+    expect(grnReferenceRefusal('REP', [{ salesReturnLineId: 'r' }])).toBeNull();
   });
 });

@@ -106,5 +106,47 @@ export function serviceBillRefusal(r: { status: string; serviceType: string; cha
   return r.order && r.order.status !== 'X' ? `Order ${r.order.docNo} already bills this service request` : null;
 }
 
+// ---------------------------------------------------------------- sales return (5d)
+
+export const SALES_RETURN_DOC = { docType: 'ser.sales_return', series: 'SRT', label: 'Sales return' } as const;
+/** Reason (10 "Sales Return"). */
+export const RETURN_REASONS = { DAMAGED: 'Damaged', WRONG_ITEM: 'Wrong item', QUALITY: 'Quality', EXCESS: 'Excess supply', OTHER: 'Other' } as const;
+export type ReturnReason = keyof typeof RETURN_REASONS;
+export const RETURN_REASON_CODES = Object.keys(RETURN_REASONS) as ReturnReason[];
+/** Decision: a free replacement order, a repair job card, or a credit note. */
+export const RETURN_DECISIONS = { REPLACE: 'Replace', REPAIR: 'Repair', CREDIT: 'Credit note' } as const;
+export type ReturnDecision = keyof typeof RETURN_DECISIONS;
+export const RETURN_DECISION_CODES = Object.keys(RETURN_DECISIONS) as ReturnDecision[];
+/** Draft, submitted, authorised (waits for the goods and QC), settled (its outcome is made), rejected, cancelled. */
+export const RETURN_STATUSES = ['DR', 'SB', 'AU', 'CL', 'RJ', 'CN'] as const;
+export type ReturnStatus = (typeof RETURN_STATUSES)[number];
+export const RETURN_STATUS_LABEL: Record<ReturnStatus, string> = { DR: 'Draft', SB: 'Pending authorisation', AU: 'Authorised', CL: 'Settled', RJ: 'Rejected', CN: 'Cancelled' };
+
+/** The voucher type the goods come in on: to be repaired they stay the customer's (REP), else they are ours again (SRN). */
+export const returnVoucher = (decision: string): 'REP' | 'SRN' => (decision === 'REPAIR' ? 'REP' : 'SRN');
+
+export interface ReturnLineState { authorised: number; received: number; accepted: number; rejected: number }
+/** What of a returned line is settled: for a repair all that came in, else what QC has inspected. */
+export const settledQty = (decision: string, l: ReturnLineState) => (decision === 'REPAIR' ? l.received : Math.round((l.accepted + l.rejected) * 10_000) / 10_000);
+
+/**
+ * Why a return cannot be settled, or null: authorised (or settled, when its outcome was cancelled), the goods in on
+ * an authorised GRN with no other GRN of it open, and all of them through QC. The decision may still move between
+ * replace and credit after QC; a repair is chosen before the goods come in, because they stay the customer's.
+ */
+export function returnSettleRefusal(r: { status: string; decision: string; newDecision?: string | null; lines: readonly ReturnLineState[]; openGrn: boolean; outcome: string | null }): string | null {
+  if (r.status !== 'AU' && r.status !== 'CL') return `Sales return is ${RETURN_STATUS_LABEL[r.status as ReturnStatus] ?? r.status}: only an authorised one is settled`;
+  if (r.outcome) return `${r.outcome} already settles this return`;
+  if (r.newDecision && r.newDecision !== r.decision && (r.newDecision === 'REPAIR' || r.decision === 'REPAIR')) return 'A repair is decided before the goods come in: make a new return to change it';
+  if (r.openGrn) return 'A GRN of this return is not authorised yet';
+  if (!r.lines.some((l) => l.received > 0)) return 'The goods are not received yet: Stores makes the return GRN';
+  if (r.decision !== 'REPAIR' && r.lines.some((l) => l.received - l.accepted - l.rejected > 1e-9)) return 'QC has not inspected all the goods yet';
+  return null;
+}
+
+/** An authorised return is cancelled only while none of its goods has a live GRN. */
+export const returnCancelRefusal = (status: string, hasGrn: boolean): string | null =>
+  status === 'CL' ? 'Sales return is Settled: cancel its credit note, order or job card instead' : status === 'AU' && hasGrn ? 'Goods are on a GRN of this return: cancel the GRN first' : null;
+
 /** The discount of every line of a free order: the goods show their rate and cost the customer nothing. */
 export const FREE_ORDER_DISC_PCT = 100;

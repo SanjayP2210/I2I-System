@@ -219,10 +219,11 @@ export class RepairJobcardService {
     return this.prisma.$transaction((tx) => this.createIn(tx, u, ctx, dto));
   }
 
-  async createIn(tx: Tx, u: AuthUser, ctx: WorkContext, dto: RepairJobcardDto) {
+  /** In the caller's transaction: a sales return that chose a repair makes its job card with it (5d). */
+  async createIn(tx: Tx, u: AuthUser, ctx: WorkContext, dto: RepairJobcardDto, extra: { salesReturnId?: string } = {}) {
     const { header, lines } = await this.prepare(tx, u, ctx, dto);
     const docNo = await this.numbering.next({ tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode }, REPAIR_DOC.series, tx);
-    const row = await tx.repairJobcard.create({ data: { ...header, tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, docNo, enteredBy: u.userId, createdBy: u.userId, updatedBy: u.userId } });
+    const row = await tx.repairJobcard.create({ data: { ...header, ...extra, tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, docNo, enteredBy: u.userId, createdBy: u.userId, updatedBy: u.userId } });
     await tx.repairJobcardLine.createMany({ data: lines.map((l) => ({ ...l, docId: row.id })) });
     await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: DOC, entityId: row.id, after: { docNo, ...header, lines } }, tx);
     return this.get(u, ctx, row.id, tx);

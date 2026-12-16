@@ -147,7 +147,7 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Warranty Register | /service/warranty | ServiceModule | service, sales | 5 (built 5a) |
 | Free Replacement Req | /service/free-replacements | ServiceModule | service | 5 (built 5b) |
 | Repair JobCard | /service/repairs | ServiceModule | service | 5 (built 5c) |
-| Sales Return | /service/returns | ServiceModule | service, sales | 5 |
+| Sales Return | /service/returns | ServiceModule | service, sales | 5 (built 5d) |
 
 ### I. Admin and masters
 
@@ -183,6 +183,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 
 ## What is built
+
+Phase 5d (built 2026-12-16): Sales Returns `/service/returns`, `/new` and `/:id`: the invoice's goods and serial numbers, reason, decision; after approval Receive goods (a draft return GRN), and after QC Make credit note, Make replacement order or Make repair job card. The GRN page links back to the return.
 
 Phase 5c (built 2026-12-16): Repair Job Cards `/service/repairs`, `/new` (also `?serviceRequestId=`) and `/:id`: the machine from its repair GRN, its serial number for the warranty, parts and labour; after approval the work done panel (result, test report, repaired and tested by), then Make service order, Make repair-return challan and Close. A closed, chargeable service request shows Make service order.
 

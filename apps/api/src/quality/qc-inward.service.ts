@@ -3,7 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import {
   grnQcQuantities, LIVE_QC_INWARD_STATUSES, QC_ACCEPTED, QC_INWARD_DOC, QC_INWARD_STATUS_LABEL, QC_REJECTED, QC_SOURCE_STOCK_TYPE, QcInwardAction, qcInwardActionRefusal,
-  QcInwardStatus, qcLineRefusal, qcStockMoves, qcTotals, qcWaiting, REJECTION_MEMO_DOC, round,
+  QcInwardStatus, qcLineRefusal, qcStockMoves, qcTotals, qcWaiting, REJECTION_MEMO_DOC, round, CUSTOMER_GRN_VOUCHERS,
 } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
@@ -377,8 +377,11 @@ export class QcInwardService {
   }
 
   /** One draft rejection memo per rejected line, numbered from the RJM series of the branch. Returns memo ids by GAM line. */
-  private async makeMemos(tx: Tx, u: AuthUser, gam: { id: string; branchId: string; fyCode: string; docDate: Date; docNo: string; vendorId: string; godownId: string; rejectedLocationId: string | null }, lines: { id: string; grnLineId: string; itemId: string; rejectedQty: Prisma.Decimal; rate: Prisma.Decimal; rejectionReasonId: string | null; remarks: string | null; grnLine: { poLineId: string | null } }[]) {
+  private async makeMemos(tx: Tx, u: AuthUser, gam: { id: string; grnId: string; branchId: string; fyCode: string; docDate: Date; docNo: string; vendorId: string; godownId: string; rejectedLocationId: string | null }, lines: { id: string; grnLineId: string; itemId: string; rejectedQty: Prisma.Decimal; rate: Prisma.Decimal; rejectionReasonId: string | null; remarks: string | null; grnLine: { poLineId: string | null } }[]) {
     const made = new Map<string, string>();
+    // 5d: goods a customer sent back are ours, not a vendor's: rejected ones stay in rejected stock with no memo to send back.
+    const grn = await tx.grn.findUniqueOrThrow({ where: { id: gam.grnId }, select: { voucherType: { select: { code: true } } } });
+    if (CUSTOMER_GRN_VOUCHERS.includes(grn.voucherType.code)) return made;
     for (const l of lines.filter((x) => num(x.rejectedQty) > 0)) {
       const docNo = await this.numbering.next({ tenantId: u.tenantId, branchId: gam.branchId, fyCode: gam.fyCode }, REJECTION_MEMO_DOC.series, tx);
       const qty = num(l.rejectedQty);

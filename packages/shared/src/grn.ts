@@ -79,7 +79,7 @@ export const GRN_DOC = { docType: 'sto.grn', series: 'GR', label: 'Goods receipt
 export const GRN_POSTED = 'grn.posted';
 
 /** The voucher types a GRN may take (12 Stores: Goods Receipt Note, Repairing Mat., Return Gatepass); each adds stock (+1). */
-export const GRN_VOUCHERS = { GRN: 'Goods receipt', REP: 'Repairing material', GRG: 'Return gate pass' } as const;
+export const GRN_VOUCHERS = { GRN: 'Goods receipt', REP: 'Repairing material', GRG: 'Return gate pass', SRN: 'Sales return' } as const;
 export type GrnVoucher = keyof typeof GRN_VOUCHERS;
 export const GRN_VOUCHER_CODES = Object.keys(GRN_VOUCHERS) as GrnVoucher[];
 export const isGrnVoucher = (v: unknown): v is GrnVoucher => typeof v === 'string' && v in GRN_VOUCHERS;
@@ -167,13 +167,19 @@ export function grnReturnRefusal(i: { sent: number; onOtherGrns: number; request
  * the GRN's no-PO reason); a return gate pass GRN takes every line from a returnable gate pass; repairing material
  * takes neither. Returns why the lines are refused, or null.
  */
-export function grnReferenceRefusal(voucher: GrnVoucher, lines: readonly { poLineId?: string | null; gatePassLineId?: string | null }[], noPoReason?: string | null): string | null {
+export function grnReferenceRefusal(voucher: GrnVoucher, lines: readonly { poLineId?: string | null; gatePassLineId?: string | null; salesReturnLineId?: string | null }[], noPoReason?: string | null): string | null {
   if (voucher !== 'GRN' && lines.some((l) => l.poLineId)) return `A ${GRN_VOUCHERS[voucher].toLowerCase()} GRN does not receive against a purchase order`;
   if (voucher !== 'GRG' && lines.some((l) => l.gatePassLineId)) return 'Only a return gate pass GRN takes lines from a gate pass';
+  // 5d: a sales return comes in as SRN (our goods again) or, when it is to be repaired, as REP (still the customer's).
+  if (voucher !== 'SRN' && voucher !== 'REP' && lines.some((l) => l.salesReturnLineId)) return 'Only a sales return or repairing-material GRN takes lines from a sales return';
+  if (voucher === 'SRN' && lines.some((l) => !l.salesReturnLineId)) return 'Every line of a sales return GRN comes from an authorised sales return';
   if (voucher === 'GRG' && lines.some((l) => !l.gatePassLineId)) return 'Every line of a return gate pass GRN comes from a returnable gate pass (Pending gate pass)';
   if (voucher === 'GRN' && lines.some((l) => !l.poLineId) && !noPoReason?.trim()) return 'Lines without a purchase order need a reason (GRN without PO)';
   return null;
 }
+
+/** Vouchers whose goods come from a customer: QC accepts or rejects them, but no rejection memo goes to a vendor. */
+export const CUSTOMER_GRN_VOUCHERS: readonly string[] = ['REP', 'SRN'];
 
 /** Totals of a GRN: received, rejected at the gate, taken in (QC hold) and the amount at the line rates. */
 export function grnTotals(lines: readonly { receivedQty: number; rejectedQty?: number; rate: number }[], currencyRate = 1) {

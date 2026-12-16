@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsPositive, IsString, IsUUID, MaxLength, Min, ValidateNested } from 'class-validator';
-import { FR_STATUSES, FR_TYPE_CODES, REPAIR_RESULT_CODES, REPAIR_STATUSES, REPAIR_TYPE_CODES } from '@erp/shared';
+import { FR_STATUSES, FR_TYPE_CODES, REPAIR_RESULT_CODES, REPAIR_STATUSES, REPAIR_TYPE_CODES, RETURN_DECISION_CODES, RETURN_REASON_CODES, RETURN_STATUSES } from '@erp/shared';
 import { ListQuery } from '../common/list';
 
 /** The date warranty is judged on (default today). */
@@ -105,4 +105,48 @@ export class RepairListQuery extends ListQuery {
 export class ServiceBillDto {
   @IsInt() rowVersion: number;
   @IsUUID() itemId: string;
+}
+
+// ---------------------------------------------------------------- sales return (5d)
+
+export class SalesReturnLineDto {
+  @IsUUID() invoiceLineId: string;
+  /** The machine, when the invoice line has serial numbers (quantity 1). */
+  @IsOptional() @IsUUID() serialId?: string | null;
+  @IsNumber({ maxDecimalPlaces: 4 }) @IsPositive() qty: number;
+  @IsOptional() @IsString() @MaxLength(500) remarks?: string;
+}
+
+export class SalesReturnDto {
+  @IsDateString() docDate: string;
+  /** An issued invoice of this branch; brings the customer. */
+  @IsUUID() invoiceId: string;
+  @IsIn(RETURN_REASON_CODES) returnReason: string;
+  @IsIn(RETURN_DECISION_CODES) decision: string;
+  @IsOptional() @IsUUID() serviceRequestId?: string | null;
+  @IsOptional() @IsString() @MaxLength(60) customerRef?: string;
+  @IsOptional() @IsString() @MaxLength(1000) remarks?: string;
+  @IsArray() @ArrayMinSize(1, { message: 'Add at least one item' }) @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => SalesReturnLineDto) lines: SalesReturnLineDto[];
+}
+export class UpdateSalesReturnDto extends SalesReturnDto { @IsInt() rowVersion: number; }
+
+/** The draft return GRN (Stores approves it): the godown the goods come into. */
+export class ReturnReceiveDto {
+  @IsInt() rowVersion: number;
+  @IsUUID() godownId: string;
+  @IsOptional() @IsUUID() locationId?: string | null;
+}
+/** Settles a return: its decision, or the other of replace and credit after QC. */
+export class ReturnSettleDto {
+  @IsInt() rowVersion: number;
+  @IsOptional() @IsIn(RETURN_DECISION_CODES) decision?: string;
+}
+
+export class SalesReturnListQuery extends ListQuery {
+  @IsOptional() @IsIn(RETURN_STATUSES) status?: string;
+  @IsOptional() @IsIn(RETURN_REASON_CODES) returnReason?: string;
+  @IsOptional() @IsIn(RETURN_DECISION_CODES) decision?: string;
+  @IsOptional() @IsUUID() partyId?: string;
+  @IsOptional() @IsDateString() from?: string;
+  @IsOptional() @IsDateString() to?: string;
 }

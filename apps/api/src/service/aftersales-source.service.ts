@@ -32,13 +32,13 @@ export class AfterSalesSource {
   }
 
   /** The pick list of issued invoices: newest first, searched by number or customer. */
-  async invoices(u: AuthUser, q: InvoicePickQuery) {
+  async invoices(u: AuthUser, q: InvoicePickQuery, branchId?: string) {
     const p = paging(q);
     const scope = await scopeUserIds(this.prisma, u);
     const text = q.q?.trim();
     const has = { contains: text, mode: 'insensitive' as const };
     const where = {
-      tenantId: u.tenantId, status: 'AU', ...(q.partyId ? { partyId: q.partyId } : {}), ...(scope ? { party: partyScope(scope) } : {}),
+      tenantId: u.tenantId, status: 'AU', ...(branchId ? { branchId } : {}), ...(q.partyId ? { partyId: q.partyId } : {}), ...(scope ? { party: partyScope(scope) } : {}),
       ...(text ? { OR: [{ docNo: has }, { party: { name: has } }] } : {}),
     };
     const [rows, total] = await Promise.all([

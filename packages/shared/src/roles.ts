@@ -140,6 +140,8 @@ const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'mst.godown': ['purchase', 'production', 'quality', 'service'],
   'dis.challan': ['service'],
   'ser.repair_jobcard': ['stores'],
+  // 5d: Stores receives a sales return, Quality inspects it, Accounts credits it.
+  'ser.sales_return': ['stores', 'quality', 'accounts'],
   'mst.machine': ['order_control', 'production', 'billing'],
   'sys.voucher_type': ['stores', 'purchase', 'billing'],
   'sto.location': ['purchase', 'quality', 'production'],

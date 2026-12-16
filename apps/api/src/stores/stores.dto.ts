@@ -140,6 +140,8 @@ export class GrnLineDto {
   @IsOptional() @IsUUID() poLineId?: string | null;
   /** The returnable gate pass line the goods come back on (return gate pass voucher only). */
   @IsOptional() @IsUUID() gatePassLineId?: string | null;
+  /** 5d: a line of an authorised sales return (SRN, or REP when it is to be repaired). */
+  @IsOptional() @IsUUID() salesReturnLineId?: string | null;
   @IsOptional() @IsString() @MaxLength(500) remarks?: string;
 }
 

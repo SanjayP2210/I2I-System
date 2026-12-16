@@ -205,15 +205,16 @@ export class NoteService {
     };
   }
 
-  async create(u: AuthUser, ctx: WorkContext, dto: NoteDto) {
-    return this.prisma.$transaction(async (tx) => {
-      const vt = await this.posting.voucherType(tx, u.tenantId, dto.kind === 'DEBIT' ? ACC_VOUCHER.DEBIT_NOTE : ACC_VOUCHER.CREDIT_NOTE);
-      const { data, lines } = await this.prepare(tx, u, ctx, dto);
-      const row = await tx.note.create({ data: { ...data, tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, voucherTypeId: vt.id, status: 'DR', enteredBy: u.userId, createdBy: u.userId, updatedBy: u.userId } });
-      await tx.noteLine.createMany({ data: lines.map((l) => ({ ...l, noteId: row.id })) });
-      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: DOC, entityId: row.id, after: { ...data, lines: lines.length } }, tx);
-      return this.get(u, ctx, row.id, tx);
-    });
+  create(u: AuthUser, ctx: WorkContext, dto: NoteDto) { return this.prisma.$transaction((tx) => this.createIn(tx, u, ctx, dto)); }
+
+  /** Creates a draft note in the caller's transaction (5d: the credit note of a sales return). */
+  async createIn(tx: Tx, u: AuthUser, ctx: WorkContext, dto: NoteDto) {
+    const vt = await this.posting.voucherType(tx, u.tenantId, dto.kind === 'DEBIT' ? ACC_VOUCHER.DEBIT_NOTE : ACC_VOUCHER.CREDIT_NOTE);
+    const { data, lines } = await this.prepare(tx, u, ctx, dto);
+    const row = await tx.note.create({ data: { ...data, tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, voucherTypeId: vt.id, status: 'DR', enteredBy: u.userId, createdBy: u.userId, updatedBy: u.userId } });
+    await tx.noteLine.createMany({ data: lines.map((l) => ({ ...l, noteId: row.id })) });
+    await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: DOC, entityId: row.id, after: { ...data, lines: lines.length } }, tx);
+    return this.get(u, ctx, row.id, tx);
   }
 
   /**
