@@ -13074,6 +13074,364 @@
           "stores"
         ]
       }
+    },
+    "/api/v1/service/warranty": {
+      "get": {
+        "operationId": "WarrantyController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/warranty/export": {
+      "get": {
+        "operationId": "WarrantyController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/requests": {
+      "get": {
+        "operationId": "ServiceRequestController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      },
+      "post": {
+        "operationId": "ServiceRequestController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/requests/export": {
+      "get": {
+        "operationId": "ServiceRequestController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/requests/serial-lookup": {
+      "get": {
+        "operationId": "ServiceRequestController_lookup",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/requests/engineers": {
+      "get": {
+        "operationId": "ServiceRequestController_engineers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/requests/{id}": {
+      "get": {
+        "operationId": "ServiceRequestController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      },
+      "put": {
+        "operationId": "ServiceRequestController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateServiceRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/requests/{id}/submit": {
+      "post": {
+        "operationId": "ServiceRequestController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/requests/{id}/approve": {
+      "post": {
+        "operationId": "ServiceRequestController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/requests/{id}/reject": {
+      "post": {
+        "operationId": "ServiceRequestController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/requests/{id}/cancel": {
+      "post": {
+        "operationId": "ServiceRequestController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/requests/{id}/visits": {
+      "put": {
+        "operationId": "ServiceRequestController_visits",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceVisitsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/requests/{id}/close": {
+      "post": {
+        "operationId": "ServiceRequestController_close",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceCloseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
     }
   },
   "info": {
@@ -13566,6 +13924,26 @@
         "properties": {}
       },
       "UpdateInspectionDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ServiceRequestDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateServiceRequestDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ServiceActDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ServiceVisitsDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ServiceCloseDto": {
         "type": "object",
         "properties": {}
       }
