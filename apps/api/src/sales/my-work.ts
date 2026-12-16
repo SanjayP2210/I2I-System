@@ -1,7 +1,7 @@
 import { Controller, Get, Injectable } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
-import { ageInDays, FREE_REPLACEMENT_DOC, SERVICE_REQUEST_DOC, NOTE_DOC, NOTE_KINDS, NoteKind, OPENING_DOC, PAYMENT_DOC, VENDOR_BILL_DOC, BOM_DOC, CHALLAN_DOC, GATE_PASS_DOC, GRN_DOC, INDENT_DOC, INVOICE_DOC, ISSUE_DOC, ISSUE_RETURN_DOC, JOB_CARD_DOC, ORDER_DOC, PO_DOC, PROD_ORDER_DOC, QC_INWARD_DOC, REJECTION_MEMO_DOC, SALES_DOCS, VENDOR_PRICE_DOC, withRevision } from '@erp/shared';
+import { ageInDays, FREE_REPLACEMENT_DOC, REPAIR_DOC, SERVICE_REQUEST_DOC, NOTE_DOC, NOTE_KINDS, NoteKind, OPENING_DOC, PAYMENT_DOC, VENDOR_BILL_DOC, BOM_DOC, CHALLAN_DOC, GATE_PASS_DOC, GRN_DOC, INDENT_DOC, INVOICE_DOC, ISSUE_DOC, ISSUE_RETURN_DOC, JOB_CARD_DOC, ORDER_DOC, PO_DOC, PROD_ORDER_DOC, QC_INWARD_DOC, REJECTION_MEMO_DOC, SALES_DOCS, VENDOR_PRICE_DOC, withRevision } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuthUser, CurrentUser } from '../common/auth';
 import { partyScope, scopeUserIds } from '../common/sales-scope';
@@ -337,7 +337,17 @@ export class MyWorkService {
         enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/service/free-replacements/${r.id}`,
       })),
     };
-    return [...docs, orders, boms, prodOrders, jobCards, invoices, challans, indents, pos, gatePasses, grns, gams, memos, issues, issueReturns, vendorBills, payments, notes, openings, serviceRequests, freeReplacements, ...masters, prices];
+    const repairs: Source = {
+      docType: REPAIR_DOC.docType, label: 'Repair job cards',
+      load: async (u, scope) => (await this.prisma.repairJobcard.findMany({
+        where: { tenantId: u.tenantId, status: 'SB', isActive: true, branchId: branchIn(u), ...(scope ? { party: partyScope(scope) } : {}) },
+        include: { party: { select: { name: true } }, branch: { select: { code: true } } }, orderBy: { submittedAt: 'asc' }, take: 500,
+      })).map((r) => ({
+        id: r.id, number: r.docNo, party: r.party.name, branch: r.branch.code, amount: r.totalCharges, since: r.submittedAt ?? r.updatedAt,
+        enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/service/repairs/${r.id}`,
+      })),
+    };
+    return [...docs, orders, boms, prodOrders, jobCards, invoices, challans, indents, pos, gatePasses, grns, gams, memos, issues, issueReturns, vendorBills, payments, notes, openings, serviceRequests, freeReplacements, repairs, ...masters, prices];
   }
 
   async list(u: AuthUser): Promise<{ groups: MyWorkGroup[]; total: number }> {

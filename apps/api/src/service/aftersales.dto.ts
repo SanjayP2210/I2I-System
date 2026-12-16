@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsPositive, IsString, IsUUID, MaxLength, Min, ValidateNested } from 'class-validator';
-import { FR_STATUSES, FR_TYPE_CODES } from '@erp/shared';
+import { FR_STATUSES, FR_TYPE_CODES, REPAIR_RESULT_CODES, REPAIR_STATUSES, REPAIR_TYPE_CODES } from '@erp/shared';
 import { ListQuery } from '../common/list';
 
 /** The date warranty is judged on (default today). */
@@ -46,4 +46,63 @@ export class FreeReplacementListQuery extends ListQuery {
   @IsOptional() @IsUUID() partyId?: string;
   @IsOptional() @IsDateString() from?: string;
   @IsOptional() @IsDateString() to?: string;
+}
+
+// ---------------------------------------------------------------- repair job card (5c)
+
+export class RepairLineDto {
+  /** A part (issued from stock when the work is done) or a service item (SAC code: labour). */
+  @IsUUID() itemId: string;
+  @IsNumber({ maxDecimalPlaces: 4 }) @IsPositive() qty: number;
+  /** Default: the item's sales rate. */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 4 }) @Min(0) rate?: number;
+  /** Where a part comes from (default: the branch's main godown). */
+  @IsOptional() @IsUUID() godownId?: string | null;
+  @IsOptional() @IsString() @MaxLength(500) remarks?: string;
+}
+
+export class RepairJobcardDto {
+  @IsDateString() docDate: string;
+  /** A line of an authorised repair GRN (voucher REP): the customer's machine on hold. */
+  @IsUUID() grnLineId: string;
+  /** Default: what is left of the GRN line. */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 4 }) @IsPositive() qty?: number;
+  @IsOptional() @IsUUID() serialId?: string | null;
+  /** The invoice the machine was sold on (taken from the serial when one is named). */
+  @IsOptional() @IsUUID() invoiceId?: string | null;
+  @IsOptional() @IsUUID() serviceRequestId?: string | null;
+  @IsIn(REPAIR_TYPE_CODES) repairType: string;
+  @IsString() @MaxLength(2000) fault: string;
+  @IsOptional() @IsString() @MaxLength(500) physicalCondition?: string;
+  @IsOptional() @IsString() @MaxLength(500) missingParts?: string;
+  @IsOptional() @IsString() @MaxLength(1000) productRemarks?: string;
+  @IsOptional() @IsString() @MaxLength(1000) remarks?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => RepairLineDto) lines?: RepairLineDto[];
+}
+export class UpdateRepairJobcardDto extends RepairJobcardDto { @IsInt() rowVersion: number; }
+
+/** The work done: result, test report, who repaired and tested it; the parts leave stock. */
+export class RepairDoneDto {
+  @IsInt() rowVersion: number;
+  @IsIn(REPAIR_RESULT_CODES) result: string;
+  @IsString() @MaxLength(2000) testReport: string;
+  @IsOptional() @IsString() @MaxLength(1000) conclusion?: string;
+  @IsUUID() repairedById: string;
+  @IsDateString() repairedOn: string;
+  @IsUUID() testedById: string;
+  @IsDateString() testedOn: string;
+}
+
+export class RepairListQuery extends ListQuery {
+  @IsOptional() @IsIn(REPAIR_STATUSES) status?: string;
+  @IsOptional() @IsIn(REPAIR_TYPE_CODES) repairType?: string;
+  @IsOptional() @IsUUID() partyId?: string;
+  @IsOptional() @IsDateString() from?: string;
+  @IsOptional() @IsDateString() to?: string;
+}
+
+/** The service item (SAC code) a closed service request's charges are billed under. */
+export class ServiceBillDto {
+  @IsInt() rowVersion: number;
+  @IsUUID() itemId: string;
 }

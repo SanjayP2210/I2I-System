@@ -42,5 +42,69 @@ export function frCancelRefusal(status: FrStatus, order: { docNo: string; status
   return `Order ${order.docNo} is ${ORDER_STATUSES[order.status as OrderStatus] ?? order.status}: cancel the order first`;
 }
 
+// ---------------------------------------------------------------- repair job card (5c)
+
+export const REPAIR_DOC = { docType: 'ser.repair_jobcard', series: 'RJC', label: 'Repair job card' } as const;
+
+/** Type (12 Stores): chargeable (billed on the service series) or warranty (closed without an invoice). */
+export const REPAIR_TYPES = { CHARGEABLE: 'Chargeable', WARRANTY: 'Warranty' } as const;
+export type RepairType = keyof typeof REPAIR_TYPES;
+export const REPAIR_TYPE_CODES = Object.keys(REPAIR_TYPES) as RepairType[];
+
+export const REPAIR_RESULTS = { REPAIRED: 'Repaired', NOT_REPAIRABLE: 'Not repairable' } as const;
+export type RepairResult = keyof typeof REPAIR_RESULTS;
+export const REPAIR_RESULT_CODES = Object.keys(REPAIR_RESULTS) as RepairResult[];
+
+/** Draft, submitted, in repair (authorised), done (tested, ready to go back), closed, rejected, cancelled. */
+export const REPAIR_STATUSES = ['DR', 'SB', 'AU', 'RD', 'CL', 'RJ', 'CN'] as const;
+export type RepairStatus = (typeof REPAIR_STATUSES)[number];
+export const REPAIR_STATUS_LABEL: Record<RepairStatus, string> = { DR: 'Draft', SB: 'Pending authorisation', AU: 'In repair', RD: 'Done', CL: 'Closed', RJ: 'Rejected', CN: 'Cancelled' };
+/** done: record the work and issue the parts; bill: the order of a chargeable repair; return: the repair-return challan; close. */
+export const REPAIR_ACTIONS = ['edit', 'submit', 'approve', 'reject', 'cancel', 'done', 'bill', 'return', 'close'] as const;
+export type RepairAction = (typeof REPAIR_ACTIONS)[number];
+
+/** Why a job card action is refused in this status, or null. A card in repair may be changed: it goes back for approval. */
+export function repairActionRefusal(status: RepairStatus, action: RepairAction): string | null {
+  const only = (ok: RepairStatus[], what: string) => (ok.includes(status) ? null : `Repair job card is ${REPAIR_STATUS_LABEL[status]}: ${what}`);
+  switch (action) {
+    case 'edit': return only(['DR', 'RJ', 'AU'], 'only a draft, rejected or running job card can be changed');
+    case 'submit': return only(['DR', 'RJ'], 'only a draft or a rejected job card can be submitted');
+    case 'approve': case 'reject': return only(['SB'], 'only a submitted job card can be approved or rejected');
+    case 'done': return only(['AU'], 'the work is recorded while the machine is in repair');
+    case 'bill': case 'return': case 'close': return only(['RD'], 'the work must be done first');
+    case 'cancel': return only(['DR', 'SB', 'AU', 'RJ'], 'its parts are issued, so it is closed instead of cancelled');
+  }
+}
+
+/** A warranty repair needs the machine in warranty on the job card's date; a chargeable one needs none. */
+export function repairWarrantyRefusal(type: RepairType, warranty: WarrantyStatus): string | null {
+  return type === 'WARRANTY' && warranty !== 'IN_WARRANTY' ? `The machine is not in warranty on the date (${WARRANTY_STATUSES[warranty].toLowerCase()}): make a chargeable job card` : null;
+}
+
+/** A line is a service (labour) when its item carries a SAC code (99...); any other item is a part issued from stock. */
+export const isServiceHsn = (code: string) => /^99\d{4}$/.test(code);
+
+/** Whether a done job card is billed: a chargeable repair that worked and has charges. */
+export const repairBillable = (j: { repairType: string; result: string | null; totalCharges: number }) => j.repairType === 'CHARGEABLE' && j.result === 'REPAIRED' && j.totalCharges > 0;
+
+/** Why closing is refused, or null: the machine is back with the customer; a billable repair is invoiced; remarks and a date. */
+export function repairCloseRefusal(j: { billable: boolean; invoiced: boolean; returned: boolean; closingRemarks?: string | null; closedOn: string; docDate: string; today: string }): string | null {
+  if (!j.closingRemarks?.trim()) return 'Give the closing remarks';
+  if (j.closedOn.slice(0, 10) < j.docDate.slice(0, 10)) return 'The closing date cannot be before the job card date';
+  if (j.closedOn.slice(0, 10) > j.today) return 'The closing date cannot be in the future';
+  if (!j.returned) return 'The machine is still here: issue its repair-return challan first';
+  return j.billable && !j.invoiced ? 'A chargeable repair is closed once its service invoice is issued' : null;
+}
+
+/** Whether an order is fully invoiced (executed or finished). */
+export const orderInvoiced = (status: string | null | undefined) => status === 'E' || status === 'F';
+
+/** Why the charges of a service visit cannot be billed, or null (5a's request; its order bills them on the service series). */
+export function serviceBillRefusal(r: { status: string; serviceType: string; charges: number; order: { docNo: string; status: string } | null }): string | null {
+  if (r.status !== 'CL') return 'Close the service request first: the visits made decide the charges';
+  if (r.serviceType === 'NON_CHARGEABLE' || !(r.charges > 0)) return 'This service request carries no charges to bill';
+  return r.order && r.order.status !== 'X' ? `Order ${r.order.docNo} already bills this service request` : null;
+}
+
 /** The discount of every line of a free order: the goods show their rate and cost the customer nothing. */
 export const FREE_ORDER_DISC_PCT = 100;

@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { Prisma } from '@prisma/client';
 import {
   SERVICE_NATURES, SERVICE_REQUEST_DOC, SERVICE_REQUEST_STATUS_LABEL, SERVICE_TYPES, ServiceNature, ServiceRequestAction, serviceRequestActionRefusal, ServiceRequestStatus,
-  serviceCharges, serviceChargesRefusal, serviceCloseRefusal, ServiceType, visitRefusal, WARRANTY_STATUSES, warrantyStatus, WarrantyStatus,
+  serviceCharges, serviceChargesRefusal, serviceBillRefusal, serviceCloseRefusal, ServiceType, visitRefusal, WARRANTY_STATUSES, warrantyStatus, WarrantyStatus,
 } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
@@ -15,6 +15,8 @@ import { ApprovalService } from '../workflow/approval.service';
 import { refuseAudited } from '../common/refusal';
 import { MasterApprovalService } from '../masters/master-approval';
 import { fail } from '../stores/gate-pass.service';
+import { AfterSalesSource } from './aftersales-source.service';
+import type { ServiceBillDto } from './aftersales.dto';
 import type { ServiceActDto, ServiceCloseDto, ServiceRequestDto, ServiceRequestListQuery, ServiceVisitDto, ServiceVisitsDto, UpdateServiceRequestDto } from './service.dto';
 
 type Tx = Prisma.TransactionClient;
@@ -36,6 +38,7 @@ const INCLUDE = {
   item: { select: { id: true, code: true, name: true } },
   serial: { select: { id: true, serialNo: true, warrantyStart: true, warrantyEnd: true } },
   invoice: { select: { id: true, docNo: true, docDate: true } },
+  order: { select: { id: true, docNo: true, status: true } },
 } as const;
 
 /**
@@ -52,6 +55,7 @@ const INCLUDE = {
 export class ServiceRequestService {
   constructor(
     private prisma: PrismaService, readonly audit: AuditService, private numbering: NumberingService, private approvals: ApprovalService, private masters: MasterApprovalService,
+    private source: AfterSalesSource,
   ) {}
 
   private where(u: AuthUser, ctx: WorkContext, extra: Prisma.ServiceRequestWhereInput = {}): Prisma.ServiceRequestWhereInput {
@@ -298,6 +302,32 @@ export class ServiceRequestService {
       const res = await tx.serviceRequest.updateMany({ where: { id, tenantId: u.tenantId, rowVersion: dto.rowVersion, status: 'AS' }, data: { ...data, ...versionBump(u) } });
       assertVersionMatched(res.count);
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CLOSE', entity: DOC, entityId: id, before: { status: before.status }, after: data }, tx);
+      return this.get(u, ctx, id, tx);
+    });
+  }
+
+  /**
+   * Bills a closed, chargeable request (5c): the order takes the charges of the visits made, on one line under a
+   * service item. The order then passes approval and both clearances and is invoiced on the service series.
+   */
+  bill(u: AuthUser, ctx: WorkContext, id: string, dto: ServiceBillDto) {
+    return this.prisma.$transaction(async (tx) => {
+      const before = await this.load(tx, u, ctx, id);
+      const order = before.orderId ? await tx.order.findUnique({ where: { id: before.orderId }, select: { docNo: true, status: true } }) : null;
+      const charges = serviceCharges(
+        { perDayCharges: num(before.perDayCharges), lumpSum: num(before.lumpSum), travelCharges: num(before.travelCharges), boardingCharges: num(before.boardingCharges) },
+        before.visits.map((v) => ({ fromDate: ymd(v.fromDate), toDate: ymd(v.toDate) })),
+      );
+      const why = serviceBillRefusal({ status: before.status, serviceType: before.serviceType, charges, order });
+      if (why) {
+        await refuseAudited(this.audit, { tenantId: u.tenantId, userId: u.userId, action: 'STATUS_REFUSED', entity: DOC, entityId: id, before: { status: before.status }, after: { action: 'bill' }, reason: why }, fail('NOT_BILLABLE', why));
+      }
+      await this.source.serviceItem(tx, u.tenantId, dto.itemId);
+      const made = await this.source.chargeOrder(tx, u, ctx, { docNo: before.docNo, docDate: before.docDate, partyId: before.partyId, enteredBy: u.userId, label: 'Service request' },
+        [{ itemId: dto.itemId, qty: 1, rate: charges, description: `Service charges, request ${before.docNo}` }]);
+      const res = await tx.serviceRequest.updateMany({ where: { id, tenantId: u.tenantId, rowVersion: dto.rowVersion, status: before.status }, data: { orderId: made.id, ...versionBump(u) } });
+      assertVersionMatched(res.count);
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'BILL', entity: DOC, entityId: id, after: { orderNo: made.docNo, charges } }, tx);
       return this.get(u, ctx, id, tx);
     });
   }

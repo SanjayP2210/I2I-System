@@ -230,8 +230,9 @@ export class GrnService {
       const pl = l.poLineId ? poLines.get(l.poLineId)! : null;
       const gl = l.gatePassLineId ? gpLines.get(l.gatePassLineId)! : null;
       if ((pl && pl.itemId !== l.itemId) || (gl && gl.itemId !== l.itemId)) throw fail('ITEM_NOT_ON_REFERENCE', `${at}: ${item.code} is not the item of the ${pl ? 'PO' : 'gate pass'} line`, `lines.${i}.itemId`);
+      // 5c: a customer's machine is not ours: it comes in at the item's present stock rate, so it changes no stock value.
       const typed = hide ? undefined : l.rate;
-      const rate = pl ? num(pl.netRate) : gl ? num(gl.rate) : typed ?? (currencyId ? 0 : num(item.purchaseRate));
+      const rate = pl ? num(pl.netRate) : gl ? num(gl.rate) : typed ?? (currencyId ? 0 : voucher === 'REP' ? (await this.ledger.valuation(tenantId, ctx.branchId, l.itemId, tx)).rate || 0 : num(item.purchaseRate));
       const qty = grnNetQty(l.receivedQty, l.rejectedQty ?? 0);
       lines.push({
         tenantId, seq: i + 1, itemId: l.itemId, uomId: item.uomId, locationId: l.locationId ?? null, stockType: GRN_RECEIPT_STOCK_TYPE,
@@ -417,6 +418,9 @@ export class GrnService {
         case 'cancel':
           // A received GRN: its QC-hold stock is taken back (refused when it is no longer there), the PO and gate pass reopen.
           if (before.status === 'AU') {
+            // 5c: the machine is on a repair job card: cancel the card first.
+            const jc = await tx.repairJobcard.findFirst({ where: { tenantId: u.tenantId, grnLine: { docId: id }, status: { notIn: ['CN', 'RJ'] } }, select: { docNo: true } });
+            if (jc) throw fail('GRN_ON_JOB_CARD', `GRN ${before.docNo} is on repair job card ${jc.docNo}: cancel the job card first`);
             await this.lock(tx, u.tenantId, before.branchId);
             await this.ledger.reverse(tx, u, DOC, id, `GRN ${before.docNo} cancelled: ${reason}`, { guard: true });
             sync = true;
@@ -523,7 +527,7 @@ export class GrnService {
     const lines = await this.prisma.grnLine.findMany({
       where: {
         tenantId: u.tenantId, ...(q.itemId ? { itemId: q.itemId } : {}), qty: { gt: 0 },
-        doc: { branchId: ctx.branchId, status: 'AU', ...(q.vendorId ? { vendorId: q.vendorId } : {}), ...(q.view === 'bill' ? { voucherType: { code: 'GRN' } } : {}), ...dates }, ...itemText,
+        doc: { branchId: ctx.branchId, status: 'AU', ...(q.vendorId ? { vendorId: q.vendorId } : {}), ...(q.view === 'bill' ? { voucherType: { code: 'GRN' } } : { voucherType: { code: { not: 'REP' } } }), ...dates }, ...itemText,
       },
       include: {
         item: { select: { code: true, name: true } }, uom: { select: { code: true } }, location: { select: { code: true } }, poLine: { select: { doc: { select: { docNo: true } } } },

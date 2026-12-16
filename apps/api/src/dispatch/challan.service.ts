@@ -197,14 +197,16 @@ export class ChallanService {
     return { data, lines: out };
   }
 
-  async create(u: AuthUser, ctx: WorkContext, dto: ChallanDto) {
-    return this.prisma.$transaction(async (tx) => {
-      const { data, lines } = await this.prepare(tx, u, ctx, dto);
-      const row = await tx.challan.create({ data: { ...data, tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, status: 'DR', enteredBy: u.userId, createdBy: u.userId, updatedBy: u.userId } });
-      await tx.challanLine.createMany({ data: lines.map((l) => ({ ...l, docId: row.id })) as Prisma.ChallanLineCreateManyInput[] });
-      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: CHALLAN_DOC.docType, entityId: row.id, after: { ...data, lines } }, tx);
-      return this.get(u, ctx, row.id, tx);
-    });
+  create(u: AuthUser, ctx: WorkContext, dto: ChallanDto) { return this.prisma.$transaction((tx) => this.createIn(tx, u, ctx, dto)); }
+
+  /** Creates a draft challan in the caller's transaction (5c: the repair return of a job card). */
+  async createIn(tx: Tx, u: AuthUser, ctx: WorkContext, dto: ChallanDto, extra: { repairJobcardId?: string } = {}) {
+    const { data: base, lines } = await this.prepare(tx, u, ctx, dto);
+    const data = { ...base, ...extra };
+    const row = await tx.challan.create({ data: { ...data, tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, status: 'DR', enteredBy: u.userId, createdBy: u.userId, updatedBy: u.userId } });
+    await tx.challanLine.createMany({ data: lines.map((l) => ({ ...l, docId: row.id })) as Prisma.ChallanLineCreateManyInput[] });
+    await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: CHALLAN_DOC.docType, entityId: row.id, after: { ...data, lines } }, tx);
+    return this.get(u, ctx, row.id, tx);
   }
 
   /** One click from a released order: a draft challan with every line's quantity still to dispatch, dated today. */
@@ -229,6 +231,11 @@ export class ChallanService {
       await this.refuse(u, before, 'edit');
       if (dto.challanType !== before.challanType || (dto.orderId ?? null) !== before.orderId) throw fail('ORDER_FIXED', 'A challan keeps its type and order: cancel it and make a new one', 'orderId');
       const { data, lines } = await this.prepare(tx, u, ctx, dto, id);
+      if (before.repairJobcardId) {
+        const was = await tx.challanLine.findMany({ where: { docId: id } });
+        const same = data.partyId === before.partyId && was.length === lines.length && was.every((w, i) => w.itemId === lines[i].itemId && num(w.qty) === lines[i].qty);
+        if (!same) throw fail('REPAIR_RETURN_FIXED', 'A repair return sends back exactly the machine of its job card: change only the transport details', 'lines');
+      }
       const res = await tx.challan.updateMany({ where: { id, tenantId: u.tenantId, rowVersion, status: before.status }, data: { ...data, status: 'DR', approvalStep: null, approverIds: [], ...versionBump(u) } });
       assertVersionMatched(res.count);
       const reattach = await this.serials.holdForReplace(tx, u, { kind: 'challan', id, branchId: before.branchId, fyCode: before.fyCode, partyId: data.partyId }, lineKey);
@@ -271,7 +278,8 @@ export class ChallanService {
           const docNo = await this.numbering.next({ tenantId: u.tenantId, branchId: before.branchId, fyCode: before.fyCode }, CHALLAN_DOC.series, tx);
           // Stock leaves through the challan's voucher type (DC): refused beyond the usable stock unless negative stock is allowed.
           const lines = await tx.challanLine.findMany({ where: { docId: id }, orderBy: { seq: 'asc' } });
-          await this.stock.dispatch(tx, u, {
+          if (before.repairJobcardId) await this.repairReturn(tx, u, before, docNo, lines);
+          else await this.stock.dispatch(tx, u, {
             branchId: before.branchId, fyCode: before.fyCode, txnDate: before.docDate, voucherCode: VOUCHER.CHALLAN, docType: CHALLAN_DOC.docType, docId: id, docNo, orderId: before.orderId,
             lines: lines.map((l) => ({ lineId: l.id, itemId: l.itemId, qty: num(l.qty), orderLineId: l.orderLineId, godownId: l.godownId, locationId: l.locationId })),
           });
@@ -300,6 +308,22 @@ export class ChallanService {
         before: { status: before.status }, after: { status: data.status ?? before.status, ...(data.docNo ? { docNo: data.docNo } : {}), ...(data.approvalStep ? { approvalStep: data.approvalStep } : {}) }, reason: reason ?? undefined,
       }, tx);
       return this.get(u, ctx, id, tx);
+    });
+  }
+
+  /** The customer's machine leaves QC hold, from the godown and location its repair GRN put it in (5c). */
+  private async repairReturn(tx: Tx, u: AuthUser, c: { id: string; branchId: string; fyCode: string; docDate: Date; repairJobcardId: string | null }, docNo: string, lines: { id: string; itemId: string; qty: Prisma.Decimal }[]) {
+    const jc = await tx.repairJobcard.findFirstOrThrow({ where: { id: c.repairJobcardId!, tenantId: u.tenantId }, include: { grnLine: { select: { locationId: true, doc: { select: { godownId: true } } } } } });
+    if (jc.status !== 'RD') throw fail('JOB_CARD_NOT_DONE', `Repair job card ${jc.docNo} is not ready to return`);
+    const place = { godownId: jc.grnLine.doc.godownId, locationId: jc.grnLine.locationId, stockType: 'QC_HOLD' as const };
+    for (const l of lines) {
+      await this.stock.lockItem(tx, u.tenantId, l.itemId);
+      const have = await this.stock.bucketQty(tx, u.tenantId, { branchId: c.branchId, itemId: l.itemId, ...place });
+      if (have < num(l.qty)) throw fail('STOCK_NOT_AVAILABLE', `Only ${have} of the machine is on hold in its godown`);
+    }
+    await this.stock.post(tx, u, {
+      branchId: c.branchId, fyCode: c.fyCode, txnDate: c.docDate, voucherCode: VOUCHER.CHALLAN, docType: CHALLAN_DOC.docType, docId: c.id, docNo, remarks: `Repair job card ${jc.docNo}`,
+      lines: lines.map((l) => ({ lineId: l.id, itemId: l.itemId, qty: num(l.qty), ...place })),
     });
   }
 

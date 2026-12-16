@@ -146,7 +146,7 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Service Request | /service/requests | ServiceModule | service | 5 (built 5a) |
 | Warranty Register | /service/warranty | ServiceModule | service, sales | 5 (built 5a) |
 | Free Replacement Req | /service/free-replacements | ServiceModule | service | 5 (built 5b) |
-| Repair JobCard | /service/repairs | ServiceModule | service | 5 |
+| Repair JobCard | /service/repairs | ServiceModule | service | 5 (built 5c) |
 | Sales Return | /service/returns | ServiceModule | service, sales | 5 |
 
 ### I. Admin and masters
@@ -183,6 +183,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 
 ## What is built
+
+Phase 5c (built 2026-12-16): Repair Job Cards `/service/repairs`, `/new` (also `?serviceRequestId=`) and `/:id`: the machine from its repair GRN, its serial number for the warranty, parts and labour; after approval the work done panel (result, test report, repaired and tested by), then Make service order, Make repair-return challan and Close. A closed, chargeable service request shows Make service order.
 
 Phase 5b (built 2026-12-16): Free Replacement Requests `/service/free-replacements` (list with filters and export), `/new` (also from a service request: `?serviceRequestId=`) and `/:id`: pick the invoice, its goods and serial numbers show with their warranty, add the faulty ones, submit; the approval makes the free order, linked both ways (Order Entry shows the request number).
 

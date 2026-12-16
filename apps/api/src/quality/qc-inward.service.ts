@@ -182,6 +182,8 @@ export class QcInwardService {
     const grn = await tx.grn.findFirst({ where: { id: dto.grnId, tenantId, branchId: ctx.branchId }, include: { lines: true } });
     if (!grn) throw new NotFoundException('GRN not found');
     if (grn.status !== 'AU') throw fail('GRN_NOT_RECEIVED', `GRN ${grn.docNo} is not authorised: its goods are not on QC hold`, 'grnId');
+    // 5c: a customer's machine stays on hold until it goes back; its test is on the repair job card.
+    if ((await tx.voucherType.findUnique({ where: { id: grn.voucherTypeId }, select: { code: true } }))?.code === 'REP') throw fail('REPAIR_GRN', `GRN ${grn.docNo} is a customer's repairing material: it is tested on its repair job card`, 'grnId');
     await this.lock(tx, tenantId, grn.id);
     if (new Set(dto.lines.map((l) => l.grnLineId)).size !== dto.lines.length) throw fail('DUPLICATE_LINE', 'Each GRN line is inspected once on a GAM', 'lines');
     const left = await this.waiting(tx, dto.lines.map((l) => l.grnLineId), gamId);

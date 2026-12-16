@@ -48,6 +48,8 @@ export const STANDARD_VOUCHER_TYPES: readonly StandardVoucherType[] = [
   { code: 'SI', name: 'Sales invoice (goods)', seriesCode: 'INV', docType: 'dis.invoice', stockEffect: '-1' },
   { code: 'SSI', name: 'Service invoice', seriesCode: 'SINV', docType: 'dis.invoice', stockEffect: '0' },
   { code: 'AD', name: 'Stock journal (adjustment)', seriesCode: 'AD', docType: 'sto.stock_journal', stockEffect: 'ADJ' },
+  // 5c: parts used in a repair leave stock through this type; the job card itself moves none (12 Stores).
+  { code: 'RPI', name: 'Repair parts issue', seriesCode: null, docType: 'ser.repair_jobcard', stockEffect: '-1' },
   { code: 'RJC', name: 'Repair job card', seriesCode: 'RJC', docType: 'ser.repair_jobcard', stockEffect: '0' },
   // Accounting voucher types (Phase 4a): no stock effect. A sales voucher is numbered by its invoice (no series).
   { code: 'SV', name: 'Sales voucher', seriesCode: null, docType: 'dis.invoice', stockEffect: '0' },
@@ -65,7 +67,7 @@ export const STANDARD_VOUCHER_TYPES: readonly StandardVoucherType[] = [
 export const VOUCHER = {
   OPENING_STOCK: 'OS', CHALLAN: 'DC', INVOICE: 'SI', SERVICE_INVOICE: 'SSI', STOCK_JOURNAL: 'AD',
   GRN: 'GRN', REPAIR_IN: 'REP', RETURN_GATE_PASS: 'GRG', RGP: 'RGP', NGP: 'NGP', RETURN_TO_VENDOR: 'RTV', QC_INWARD: 'QC',
-  ISSUE: 'ISP', ISSUE_RETURN: 'IR', PRODUCTION_RETURN: 'PR',
+  REPAIR_PARTS: 'RPI', ISSUE: 'ISP', ISSUE_RETURN: 'IR', PRODUCTION_RETURN: 'PR',
 } as const;
 
 // ---------------------------------------------------------------- locations

@@ -99,7 +99,7 @@ export class SerialsController {
 @Module({
   imports: [MastersModule, IntegrationsModule, StoresModule, AccountsModule],
   providers: [InvoiceService, ChallanService, SerialService],
-  exports: [SerialService],
+  exports: [SerialService, ChallanService],
   controllers: [InvoicesController, EinvoiceController, ChallansController, SerialsController],
 })
 export class DispatchModule {}

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  SERVICE_NATURES, SERVICE_REQUEST_STATUS_LABEL, SERVICE_TYPES, ServiceNature, serviceRequestActionRefusal, ServiceType, VISIT_STATUSES, VisitStatus, WarrantyStatus,
+  serviceBillRefusal, SERVICE_NATURES, SERVICE_REQUEST_STATUS_LABEL, SERVICE_TYPES, ServiceNature, serviceRequestActionRefusal, ServiceType, VISIT_STATUSES, VisitStatus, WarrantyStatus,
 } from '@erp/shared';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -93,6 +93,8 @@ export default function ServiceRequestPage() {
     mutationFn: () => api<ServiceRequest>(`${API}/${id}/close`, { method: 'POST', json: { rowVersion: d!.rowVersion, ...closing } }),
     onSuccess: done,
   });
+  const [billItem, setBillItem] = useState<string | null>(null);
+  const bill = useMutation({ mutationFn: () => api<ServiceRequest>(`${API}/${id}/bill`, { method: 'POST', json: { rowVersion: d!.rowVersion, itemId: billItem } }), onSuccess: done });
   const submit = () => { const why = serviceFormError(form); setProblem(why); if (!why) save.mutate(); };
 
   if (id && doc.isLoading) return <Loading />;
@@ -130,6 +132,19 @@ export default function ServiceRequestPage() {
         )}
         {d && ['AS', 'CL'].includes(d.status) && d.invoice && can(user, 'ser.free_replacement.create') && (
           <Link to={`/service/free-replacements/new?serviceRequestId=${d.id}`}><Button variant="secondary" size="sm">Request free replacement</Button></Link>
+        )}
+        {d && ['AS', 'CL'].includes(d.status) && can(user, 'ser.repair_jobcard.create') && (
+          <Link className="ml-2" to={`/service/repairs/new?serviceRequestId=${d.id}`}><Button variant="secondary" size="sm">Make repair job card</Button></Link>
+        )}
+        {d?.order && <Card className="text-sm">Charges billed by order <Link className="underline" to={`/orders/${d.order.id}`}>{d.order.docNo}</Link></Card>}
+        {d && can(user, 'ser.service_request.edit') && !serviceBillRefusal({ status: d.status, serviceType: d.serviceType, charges: d.actualCharges, order: d.order }) && (
+          <Card className="flex flex-wrap items-end gap-3">
+            <Field label={`Bill the charges ${formatINR(d.actualCharges)} under`} htmlFor="billItem" className="min-w-72" hint="A service item with a SAC code">
+              <RefSelect<Ref> id="billItem" endpoint="/masters/items" filter={{ usable: 'true' }} searchable value={billItem} onChange={setBillItem} label={(i) => `${i.code} · ${i.name}`} />
+            </Field>
+            <Button size="sm" disabled={!billItem || bill.isPending} onClick={() => bill.mutate()}>Make service order</Button>
+            <SaveError error={bill.error} />
+          </Card>
         )}
         {d && !editable && !working && d.visits.length > 0 && (
           <Card className="p-0">

@@ -353,3 +353,13 @@ Rules in packages/shared `aftersales.ts` (`FR_TYPES`, `frWarrantyRefusal`, `frQt
 - **Approval**: Approval Rules on `ser.free_replacement` with the value of the goods. The last approval makes the order in the same transaction: type PR_FR, the goods at their rate less 100%, the request's number as the PO, the request's entry user as the order's maker. The order then passes approval, Order Clearance (no amount to confirm on an order worth 0), Invoice Clearance (no payment step) and a FREE_REPLACEMENT invoice on the FOC series. An invoice of no value posts nothing and queues no IRN.
 - **Cancel**: an authorised request only after its order is cancelled (ORDER_LIVE).
 - **My work**: submitted service requests and free replacement requests.
+
+## ServiceModule: Repair Job Card and service billing (built in Phase 5c)
+
+Rules in packages/shared `aftersales.ts` (`REPAIR_*`, `repairActionRefusal`, `repairWarrantyRefusal`, `repairBillable`, `repairCloseRefusal`, `serviceBillRefusal`, `isServiceHsn`).
+
+- **API** `/service/repairs` (`ser.repair_jobcard.*`): list, export, `GET /pending-grns` (JobCard Pending GRN: machines on authorised REP GRNs of the branch not on a job card), `GET /serial-lookup`, `GET /engineers`, `GET /:id`, `POST`, `PUT /:id`, `POST /:id/submit|approve|reject|cancel|done|bill|return|close`.
+- **Stock**: the customer's machine stays on QC hold from its repair GRN to its return, so it is never usable stock; QC inward refuses a REP GRN (REPAIR_GRN) and the Pending QC list leaves it out. It comes in at the item's present stock rate unless a rate is typed, so it changes no stock value. `done` issues the parts through voucher type RPI. The repair-return challan (`dis_challan.repair_jobcard_id`) takes the machine from QC hold when Dispatch issues it. A GRN on a live job card is not cancelled (GRN_ON_JOB_CARD).
+- **Approval**: Approval Rules on `ser.repair_jobcard` with the parts and labour. Changing a card in repair sends it back for approval. A warranty repair needs the machine in warranty on the date.
+- **Billing**: `bill` makes a Business Support order (BUS_SUP) with the parts and labour and the customer's payment terms; it passes approval, Order Clearance and Invoice Clearance and is invoiced as GST_SERVICE (SINV, no stock). A warranty or failed repair is never billed. `POST /service/requests/:id/bill` does the same for the charges of a closed, chargeable service request, under a service item (SAC code). A service invoice needs no challan even when the company requires one for goods.
+- **Close**: the machine is back with the customer and, when billable, the order is executed.

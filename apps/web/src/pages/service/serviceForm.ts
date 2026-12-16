@@ -22,6 +22,8 @@ export interface ServiceRequest {
   enteredBy: string | null; enteredByName: string | null; authByName: string | null; authAt: string | null; waitingFor: string | null;
   branch: { code: string; name: string }; party: Ref & { phone?: string | null }; item: Ref; serial: { id: string; serialNo: string; warrantyStart: string | null; warrantyEnd: string | null } | null;
   invoice: { id: string; docNo: string; docDate: string } | null;
+  /** 5c: the order that bills a chargeable request. */
+  order: { id: string; docNo: string; status: string } | null;
   visits: { seq: number; fromDate: string; toDate: string; remarks: string | null; status: VisitStatus }[];
   team: { userId: string; fullName: string | null }[];
 }

@@ -126,7 +126,7 @@ const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   // 3d: Stores picks the vendor or party of a gate pass or GRN, the currency, and the PO it receives against; Quality sees GRNs waiting for QC.
   // (mst.party is listed below with Service added in 5a.)
   'pur.po': ['stores'],
-  'sto.grn': ['quality'],
+  'sto.grn': ['quality', 'service'],
   // 3e: Stores sees rejection memos to send the goods back on a return gate pass; Purchase sees them to decide on a reopen.
   'qc.rejection_memo': ['stores', 'purchase'],
   'qc.inward': ['stores', 'purchase'],
@@ -136,7 +136,10 @@ const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'mst.uom': ['sales', 'production', 'billing', 'quality'],
   'mst.tax': ['design', 'stores', 'purchase', 'sales', 'billing'],
   'mst.hsn': ['stores', 'purchase', 'sales', 'billing'],
-  'mst.godown': ['purchase', 'production', 'quality'],
+  // 5c: Service reads the repair GRN, the godowns its parts come from and the challan the machine goes back on; Stores reads the job card.
+  'mst.godown': ['purchase', 'production', 'quality', 'service'],
+  'dis.challan': ['service'],
+  'ser.repair_jobcard': ['stores'],
   'mst.machine': ['order_control', 'production', 'billing'],
   'sys.voucher_type': ['stores', 'purchase', 'billing'],
   'sto.location': ['purchase', 'quality', 'production'],

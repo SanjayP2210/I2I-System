@@ -1,11 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { DEFAULT_SETTINGS, FREE_ORDER_DISC_PCT, TenantSettings, warrantyEnd, warrantyMonthsFor, warrantyStatus } from '@erp/shared';
+import { DEFAULT_SETTINGS, FREE_ORDER_DISC_PCT, isServiceHsn, TenantSettings, warrantyEnd, warrantyMonthsFor, warrantyStatus } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuthUser, WorkContext } from '../common/auth';
 import { listPage, paging } from '../common/list';
 import { partyScope, scopeUserIds } from '../common/sales-scope';
 import { OrdersService } from '../orders/orders.service';
-import { Db, day, handOffDate, Tx, ymd } from './ser-docs';
+import { Db, day, fail, handOffDate, Tx, ymd } from './ser-docs';
 import type { InvoicePickQuery } from './aftersales.dto';
 
 export interface HandOffSource { docNo: string; docDate: Date; partyId: string; enteredBy: string | null; deliveryAddress?: string | null; label: string }
@@ -93,6 +93,29 @@ export class AfterSalesSource {
       lines: lines.map((l) => ({ itemId: l.itemId, qty: l.qty, listRate: l.rate, discPct: FREE_ORDER_DISC_PCT, description: l.description ?? undefined })),
     }, {}, { enteredBy: src.enteredBy });
     return { id: order.id, docNo: order.docNo };
+  }
+
+  /**
+   * The order that bills after-sales work (5c): Business Support (BUS_SUP), invoiced on the service series. It carries
+   * the customer's payment terms, so Order and Invoice Clearance hold it like any sale. Its maker is the user asking.
+   */
+  async chargeOrder(tx: Tx, u: AuthUser, ctx: WorkContext, src: HandOffSource, lines: FreeOrderLine[]) {
+    const docDate = await handOffDate(tx, u.tenantId, ctx.fyCode, src.docDate);
+    const party = await tx.party.findFirstOrThrow({ where: { id: src.partyId, tenantId: u.tenantId }, select: { paymentTermId: true } });
+    const order = await this.orders.createIn(tx, u, ctx, {
+      docDate, deliveryDate: docDate, partyId: src.partyId, poNo: src.docNo, poDate: ymd(src.docDate), orderType: 'BUS_SUP', paymentTermId: party.paymentTermId ?? undefined,
+      dispatchRemarks: `${src.label} ${src.docNo}`.slice(0, 500),
+      lines: lines.map((l) => ({ itemId: l.itemId, qty: l.qty, listRate: l.rate, discPct: 0, description: l.description ?? undefined })),
+    });
+    return { id: order.id, docNo: order.docNo };
+  }
+
+  /** A service item (SAC code) that charges are billed under; refused for goods. */
+  async serviceItem(db: Db, tenantId: string, itemId: string) {
+    const item = await db.item.findFirst({ where: { id: itemId, tenantId }, select: { id: true, code: true, hsn: { select: { code: true } } } });
+    if (!item) throw new NotFoundException('Item not found');
+    if (!isServiceHsn(item.hsn?.code ?? '')) throw fail('SERVICE_ITEM_REQUIRED', `${item.code} has no SAC code (99...): charges are billed under a service item`, 'itemId');
+    return item;
   }
 
   /** Serial numbers sent out on an order's issued invoices: the goods that replaced the old ones. */
