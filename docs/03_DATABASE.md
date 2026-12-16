@@ -224,7 +224,8 @@ Key columns only; the common and document-header columns above apply to every ta
 
 | Table | Key columns |
 |---|---|
-| exp_cash_voucher, exp_petrol_bill, exp_ta_bill, exp_tour_advance, exp_event | user_id, date, amount, details, approver_id, status |
+| exp_claim | **Built in 5h** (migration `phase5h_staff_expenses`; one table for the four kinds, in place of exp_cash_voucher, exp_petrol_bill, exp_ta_bill, exp_tour_advance): claim_type CASH_VOUCHER, PETROL, TA, TOUR_ADVANCE (check), branch_id, fy_code, doc_no (EXP series of the branch, on saving), doc_date, user_id (the claimant: who entered it), payee_party_id (the employee's vendor account in Party Master), purpose, tour_from and tour_to (an advance needs them: check), vehicle_no (petrol), tour_advance_id (a T.A. bill's advance, one live bill each: check), remarks, total, voucher_id (set when an approved claim is booked: check), status DR, SB, AU, RJ, CN (check), approval columns (auth_by differs from entered_by: check) |
+| exp_claim_line | **Built in 5h**: doc_id, seq, line_date, description, ledger_id (the expense head; none on an advance), from_place, to_place, mode, qty and rate (petrol: km and rate per km; else 1 and the amount), amount, remarks |
 | com_template | **Built in 5g** (migration `phase5g_communication`): code (unique per company), name, channel EMAIL or SMS (check), purpose TRANSACTIONAL or PROMOTIONAL (check), subject (an email's only: check), body (may name {{party_name}}, {{party_code}}, {{company}}, {{branch}}, {{date}}), dlt_template_id. Also in 5g: mst_party.no_promotions |
 | com_bulk_message | **Built in 5g**: branch_id, fy_code, doc_no (BM series), doc_date, template_id, channel, purpose, subject and body as they were on the save, audience (jsonb: party type, state, parties), remarks, recipient_count, skipped_count, status DR, SB, AU, RJ, CN (check), approval columns |
 | com_bulk_recipient | **Built in 5g**: doc_id, party_id (once per message), address |

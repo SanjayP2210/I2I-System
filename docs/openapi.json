@@ -15541,6 +15541,1006 @@
           "communication"
         ]
       }
+    },
+    "/api/v1/expenses/cash-vouchers": {
+      "get": {
+        "operationId": "CashvouchersController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      },
+      "post": {
+        "operationId": "CashvouchersController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseClaimDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/cash-vouchers/export": {
+      "get": {
+        "operationId": "CashvouchersController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/cash-vouchers/open-advances": {
+      "get": {
+        "operationId": "CashvouchersController_openAdvances",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/cash-vouchers/{id}": {
+      "get": {
+        "operationId": "CashvouchersController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      },
+      "put": {
+        "operationId": "CashvouchersController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateExpenseClaimDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/cash-vouchers/{id}/submit": {
+      "post": {
+        "operationId": "CashvouchersController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/cash-vouchers/{id}/approve": {
+      "post": {
+        "operationId": "CashvouchersController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/cash-vouchers/{id}/reject": {
+      "post": {
+        "operationId": "CashvouchersController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/cash-vouchers/{id}/cancel": {
+      "post": {
+        "operationId": "CashvouchersController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/petrol-bills": {
+      "get": {
+        "operationId": "PetrolbillsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      },
+      "post": {
+        "operationId": "PetrolbillsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseClaimDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/petrol-bills/export": {
+      "get": {
+        "operationId": "PetrolbillsController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/petrol-bills/open-advances": {
+      "get": {
+        "operationId": "PetrolbillsController_openAdvances",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/petrol-bills/{id}": {
+      "get": {
+        "operationId": "PetrolbillsController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      },
+      "put": {
+        "operationId": "PetrolbillsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateExpenseClaimDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/petrol-bills/{id}/submit": {
+      "post": {
+        "operationId": "PetrolbillsController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/petrol-bills/{id}/approve": {
+      "post": {
+        "operationId": "PetrolbillsController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/petrol-bills/{id}/reject": {
+      "post": {
+        "operationId": "PetrolbillsController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/petrol-bills/{id}/cancel": {
+      "post": {
+        "operationId": "PetrolbillsController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/ta-bills": {
+      "get": {
+        "operationId": "TAbillsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      },
+      "post": {
+        "operationId": "TAbillsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseClaimDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/ta-bills/export": {
+      "get": {
+        "operationId": "TAbillsController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/ta-bills/open-advances": {
+      "get": {
+        "operationId": "TAbillsController_openAdvances",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/ta-bills/{id}": {
+      "get": {
+        "operationId": "TAbillsController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      },
+      "put": {
+        "operationId": "TAbillsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateExpenseClaimDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/ta-bills/{id}/submit": {
+      "post": {
+        "operationId": "TAbillsController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/ta-bills/{id}/approve": {
+      "post": {
+        "operationId": "TAbillsController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/ta-bills/{id}/reject": {
+      "post": {
+        "operationId": "TAbillsController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/ta-bills/{id}/cancel": {
+      "post": {
+        "operationId": "TAbillsController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/tour-advances": {
+      "get": {
+        "operationId": "TouradvancesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      },
+      "post": {
+        "operationId": "TouradvancesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseClaimDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/tour-advances/export": {
+      "get": {
+        "operationId": "TouradvancesController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/tour-advances/open-advances": {
+      "get": {
+        "operationId": "TouradvancesController_openAdvances",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/tour-advances/{id}": {
+      "get": {
+        "operationId": "TouradvancesController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      },
+      "put": {
+        "operationId": "TouradvancesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateExpenseClaimDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/tour-advances/{id}/submit": {
+      "post": {
+        "operationId": "TouradvancesController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/tour-advances/{id}/approve": {
+      "post": {
+        "operationId": "TouradvancesController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/tour-advances/{id}/reject": {
+      "post": {
+        "operationId": "TouradvancesController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/api/v1/expenses/tour-advances/{id}/cancel": {
+      "post": {
+        "operationId": "TouradvancesController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
     }
   },
   "info": {
@@ -16141,6 +17141,18 @@
         "properties": {}
       },
       "BulkActDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ExpenseClaimDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateExpenseClaimDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ExpenseActDto": {
         "type": "object",
         "properties": {}
       }

@@ -48,6 +48,8 @@ const TemplateList = lazy(() => import('@/pages/communication/Templates').then((
 const TemplatePage = lazy(() => import('@/pages/communication/Templates').then((m) => ({ default: m.TemplatePage })));
 const BulkList = lazy(() => import('@/pages/communication/BulkMessages').then((m) => ({ default: m.BulkList })));
 const BulkPage = lazy(() => import('@/pages/communication/BulkMessages').then((m) => ({ default: m.BulkPage })));
+const ExpenseList = lazy(() => import('@/pages/expenses/ExpenseList'));
+const ExpensePage = lazy(() => import('@/pages/expenses/ExpensePage'));
 const SalesList = lazy(() => import('@/pages/sales/SalesList'));
 const SalesDocPage = lazy(() => import('@/pages/sales/SalesDocPage'));
 const MyWork = lazy(() => import('@/pages/MyWork'));
@@ -196,6 +198,9 @@ export default function App() {
         <Route path="admin/communication/bulk" element={guard('sys.bulk_message.view', <BulkList />)} />
         <Route path="admin/communication/bulk/new" element={guard('sys.bulk_message.create', <BulkPage key="new" />)} />
         <Route path="admin/communication/bulk/:id" element={guard('sys.bulk_message.view', <BulkPage />)} />
+        <Route path="expenses" element={<ExpenseList />} />
+        <Route path="expenses/:type/new" element={<ExpensePage key="new" />} />
+        <Route path="expenses/:type/:id" element={<ExpensePage />} />
         <Route path="sales/inquiries" element={guard('sal.inquiry.view', <ActivityList key="inquiries" kind="INQUIRY" />)} />
         <Route path="sales/inquiries/new" element={guard('sal.inquiry.create', <ActivityPage key="new-inquiry" kind="INQUIRY" />)} />
         <Route path="sales/inquiries/:id" element={guard('sal.inquiry.view', <ActivityPage key="inquiry" kind="INQUIRY" />)} />

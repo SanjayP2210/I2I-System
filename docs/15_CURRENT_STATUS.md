@@ -1,6 +1,6 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-16 (Phase 5: 5a merged in PR #35; 5b to 5f in PRs #37 to #41; 5g Communication built on `feat/phase5g-communication`).
+Last updated 2026-12-17 (Phase 5: 5a merged in PR #35; 5b to 5g in PRs #37 to #42; 5h Staff Expenses built on `feat/phase5h-staff-expenses`).
 
 ## Summary
 
@@ -11,7 +11,7 @@ Last updated 2026-12-16 (Phase 5: 5a merged in PR #35; 5b to 5f in PRs #37 to #4
 | 2 | **Closed 2026-12-11** (branch `feat/phase2-closeout`). The "done when" in `14_BUILD_PLAN.md` holds: one order runs from quotation to invoice end to end, checked step by step against the code and run in the browser by `e2e/phase1.spec.ts` (one order: quotation, acceptance, draft order, booking, approval, gate 1, planning, BOM, production order, gate 2, challan with serials, invoice, IRN through the test GSP, order Executed; then Ctrl+K and Search find its documents). Phase-end checks: unit and API tests, the Playwright path, `docs/openapi.json` (193 paths), `docs/DEMO_PHASE2.md`. Not in the "done when", carried on: a real GSP adapter (next), stock (Phase 3), receipts and the open item (Phase 4). History: slice 2a built and tested: Quotation and Proforma (numbering, GST rate by date, totals, maker-checker approval, statuses with reasons, revisions, quotation.accepted), Sales own-party scope, My work (first version). Slice 2b built and tested: Order Entry, Order Clearance (gate 1), Order Stock Block (partly: stock reads zero until Phase 3), split, revisions, {B} in default patterns. Slice 2c built and tested: order edit path (hold, edit, approve again), part codes, master BOM, order BOM, planning dates, production order. Slice 2d-1 built and tested: payment status, Invoice Clearance (gate 2) with override log, Invoice Entry, their pages, and the addendum (Support books orders, proforma from an order, tax category). Slice 2d-2 built and tested: Dispatch Challan, dispatch serial register, e-invoice and e-way bill jobs through a GSP adapter (FAKE test provider), GSP credentials encrypted in Settings. Close-out: global search and Ctrl+K document search; every Phase 2 event checked |
 | 3 | **Closed 2026-12-12.** Merged (PR #24 to #26); its "done when" e2e and browser steps first passed in CI on main at `6ca6c2c`, after PR #32 fixed the GRN, QC and close-out tests (they had not run in CI since 3f-1) and the GRN page's Pending PO items. The "done when" runs as one e2e (`apps/api/test/phase3-closeout.e2e-spec.ts`): minimum stock level to indent (from the Min/Max report), PO, GRN on QC hold, QC accept and reject, returnable gate pass and its return GRN, job card, requisition, issue, production return with scrap, Issue Return All, and checks that the stock ledger, Stock Statement, Stock Valuation, Stock in WIP, Item Consumption and the job card cost agree. Slices: 3a stock foundation, 3a-2 godown and journal, 3b shortage and indent, 3c purchase order, 3d gate pass and GRN, 3e QC and rejection, 3f-1 issue and job card (PR #25), 3f-2 reports, Daily Inspection and close-out |
 | 4 | **Closed 2026-12-12.** Merged in order: PR #32 (main's test fixes and the 4b-fix voucher balance check; PR #28 closed as included), #29 (4c-1), #30 (4c-2), #31 (close-out). Main's CI on `6ca6c2c` is green: build, unit, e2e (with the Phase 4 "done when") and the browser path (20 steps, with `e2e/phase4.spec.ts`). The "done when" (an invoice is collected and a bill is paid with allocation) runs as one e2e (`apps/api/test/phase4-closeout.e2e-spec.ts`): quotation, order, Order Clearance, Invoice Clearance (credit client), invoice, e-invoice through the FAKE GSP, receipt with allocation; indent, PO, GRN, QC, vendor bill with the three-way match and TDS, debit note, vendor payment with allocation; then the ledgers, open items, Trial Balance, Profit and Loss, Balance Sheet, Cash and Bank Book, Day Book, GST summary, TDS report and the books check agree with figures worked out by hand. Browser path `e2e/phase4.spec.ts`; demo `docs/DEMO_PHASE4.md`. Slices: 4a receipts and open items (PR #23), 4b bills, payments, notes, opening balances (PR #27), 4b-fix voucher balance check, 4c-1 expense bills, note leftovers, credit note e-invoice, TDS challans and return, 4c-2 books of account and the books check, 4d close-out. Year-end closing designed (docs/17), not built |
-| 5 | In progress. 5a merged in PR #35; 5b to 5f (PRs #37 to #41) and 5g (branch `feat/phase5g-communication`) built |
+| 5 | In progress. 5a merged in PR #35; 5b to 5g (PRs #37 to #42) and 5h (branch `feat/phase5h-staff-expenses`) built |
 | 6 | Not started |
 
 ## What is built
@@ -55,6 +55,21 @@ Last updated 2026-12-16 (Phase 5: 5a merged in PR #35; 5b to 5f in PRs #37 to #4
 - Already correct: quotations, proformas, master approvals (party, item, ledger), vendor prices, BOMs, production orders, job cards, indents, purchase orders, gate passes, GRNs, issues, issue and production returns, QC inward, rejection memos, Daily Inspection, service requests.
 - Earlier on 2026-12-14 (PR #35): refusal audits written with the transaction client were rolled back with the refusal; `refuseAudited` (common/refusal.ts) writes them on their own connection (Daily Inspection and Service Request had the bug).
 - Tests: unit tests for the shared check (approval.spec); e2e "maker cannot reject" per document in payables, accounts, invoices, dispatch-einvoice, stock and stock-journal suites (written; CI runs them). openapi.json unchanged.
+
+## Done: Phase 5 slice 5h, Staff Expenses (branch `feat/phase5h-staff-expenses`, 2026-12-17)
+
+- **API, pages and rules** as in 04 "ExpenseModule" and 07. Migration `20270106090000_phase5h_staff_expenses`. No new key (the `exp.*` keys have been in the catalog since Phase 1): granted to Admin, and the working actions to every seeded role, by migration.
+- **Tests**: unit `expense.spec`; e2e `expenses.e2e-spec` (kinds and money, expense head rules, reporting head only, booking, payment with allocation, cancel, tour advance and T.A. bill, visibility, scope); web `expenseForm.test`.
+
+Choices made in 5h (confirm or change):
+
+1. A claim is always the entering user's own: nobody enters for another person.
+2. The reporting head (Reports to in User Master) approves; with no head, any holder of the approve key except the claimant. Approval Rules still decide the steps and limits on the claim total.
+3. The employee's account is a vendor party chosen on the claim: there is no user-to-party link yet.
+4. The petrol rate per km is typed on each line (no company rate is stored); the Approval Rules and the head check it.
+5. A tour advance is an approval only. Accounts pays it as an advance and allocates it to the T.A. bill, so the claim itself is for the whole expense and the net is settled by allocation.
+6. No GST on staff claims: nothing is claimed as input credit.
+7. Claims are private: own, reports' and, with the approve key, all of that kind. "Events" from the legacy menu is not built (not in the permission catalog).
 
 ## Done: Phase 5 slice 5g, Communication (branch `feat/phase5g-communication`, 2026-12-16)
 
@@ -152,7 +167,7 @@ Phase 5 slices, in dependency order (5a needed nothing from Accounts, so it was 
 | **5e (built, `feat/phase5e-challan-return`)** | Returnable and sample challan return: goods back into stock against the challan, overdue list | Phase 2d-2 challan, Phase 3 stock |
 | **5f (built, `feat/phase5f-sales-activity`)** | Sales Activity: Inquiry and Visit Report; a product line hands off to a quotation or a service request | 5a |
 | **5g (built, `feat/phase5g-communication`)** | Communication: email and SMS templates, message log, bulk messages | none |
-| 5h | Staff Expenses: cash voucher, petrol bill, T.A. bill, tour advance, event; reporting-head approval; payment through Accounts | Phase 4 payments |
+| **5h (built, `feat/phase5h-staff-expenses`)** | Staff Expenses: cash voucher, petrol bill, T.A. bill, tour advance, event; reporting-head approval; payment through Accounts | Phase 4 payments |
 | Close-out | Phase 5 "done when" check, Playwright path, demo, Swagger export | all |
 
 - **Warranty** on `dis_dispatch_serial` (warranty_start, warranty_end): from the issued invoice's date for the item's warranty months (new `mst_item.warranty_months`) or the company setting `defaultWarrantyMonths` (new, default 12; 0 = none); end = start + months - 1 day. Stamped by `WarrantyService.onInvoiceIssued` (invoice.issued; failure audited WARRANTY_FAILED, never undoes the issue) and when serials are added to an issued invoice; cleared when the invoice is cancelled; backfilled by the migration.
@@ -850,10 +865,10 @@ Totals (84 pages, Home `/` not counted; recounted in 4a with Vendor Price Master
 | I Admin and masters | Settings | /admin/settings | 1 | Built | Challan before invoice, stock valuation, GSP provider, username, attempts and IRN cancel window, GSP credentials (encrypted, 2d-2), number patterns for invoices and gate passes, device and master approval, shortest password, failed sign-ins before a lock and its length |
 | I Admin and masters | Data Import | /admin/import | 1 | Built | Parties, items, ledgers, cities and HSN codes: dry run, row errors, duplicates, clean rows only; hidden fields dropped; imported masters submitted when master approval is on. BOM import comes with BOM (Phase 2) |
 | I Admin and masters | Communication | /admin/communication | 5 | Built | 5g: templates with fields, message log with retry, one message to a party, bulk messages with preview, approval by another user and progress; background queue; test providers only, refused in production. Missing: a real email and SMS provider (owner to choose), attachments, WhatsApp, scheduled sending |
-| I Admin and masters | Staff Expenses | /expenses | 5 | Not started | |
+| I Admin and masters | Staff Expenses | /expenses | 5 | Built | 5h: four kinds (cash voucher, petrol bill, T.A. bill, tour advance) as the user's own claims, expense heads, petrol km times rate, tour advance settled by one T.A. bill, reporting head approves through Approval Rules (maker-checker), booked on approval and paid by Accounts vendor payment with allocation, cancel reverses, visibility by reporting tree, My work, export. Missing: the Events entry, receipts or attachments, a user-to-party link, print |
 
 ## Next
-- Phase 5: next slice 5h Staff Expenses, then the close-out.
+- Phase 5: close-out: the done-when e2e chain, the Playwright step, docs/DEMO_PHASE5.md and the final doc updates.
 0. Review and merge `feat/phase4c1-expense-bills` (after `feat/phase4b-fix`; CI runs the e2e suites not run locally). Earlier: review and merge `feat/phase4b-bills-payments` (CI runs unit, e2e and the Playwright path; the full e2e suite and Playwright were not run locally). Then: look at the 4a balance-trigger test (Known issues in 4b); a Phase 4 Playwright step and demo; notes' e-invoice; bills without a GRN; year-end closing and carry-forward before a second financial year (16_OPEN_QUESTIONS).
 2. Owner: choose the GSP (01 #10 names none) and get sandbox credentials; then build its adapter behind `GspAdapter` and test it against the sandbox. Until then production cannot issue IRNs (FAKE is refused there).
 3. Phase 3 (stores): stock ledger, so Order Stock Block has real stock, stock leaves on the challan, production shows material availability, and the serial register links to production orders; shortage, indent, PO, gate pass, GRN, QC.

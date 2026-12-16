@@ -1,7 +1,7 @@
 import { Controller, Get, Injectable } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
-import { ageInDays, BULK_MESSAGE_DOC, FREE_REPLACEMENT_DOC, REPAIR_DOC, SALES_RETURN_DOC, SERVICE_REQUEST_DOC, NOTE_DOC, NOTE_KINDS, NoteKind, OPENING_DOC, PAYMENT_DOC, VENDOR_BILL_DOC, BOM_DOC, CHALLAN_DOC, GATE_PASS_DOC, GRN_DOC, INDENT_DOC, INVOICE_DOC, ISSUE_DOC, ISSUE_RETURN_DOC, JOB_CARD_DOC, ORDER_DOC, PO_DOC, PROD_ORDER_DOC, QC_INWARD_DOC, REJECTION_MEMO_DOC, SALES_DOCS, VENDOR_PRICE_DOC, withRevision } from '@erp/shared';
+import { ageInDays, BULK_MESSAGE_DOC, EXPENSE_CLAIM_TYPES, FREE_REPLACEMENT_DOC, REPAIR_DOC, SALES_RETURN_DOC, SERVICE_REQUEST_DOC, NOTE_DOC, NOTE_KINDS, NoteKind, OPENING_DOC, PAYMENT_DOC, VENDOR_BILL_DOC, BOM_DOC, CHALLAN_DOC, GATE_PASS_DOC, GRN_DOC, INDENT_DOC, INVOICE_DOC, ISSUE_DOC, ISSUE_RETURN_DOC, JOB_CARD_DOC, ORDER_DOC, PO_DOC, PROD_ORDER_DOC, QC_INWARD_DOC, REJECTION_MEMO_DOC, SALES_DOCS, VENDOR_PRICE_DOC, withRevision } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuthUser, CurrentUser } from '../common/auth';
 import { partyScope, scopeUserIds } from '../common/sales-scope';
@@ -367,7 +367,18 @@ export class MyWorkService {
         enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/admin/communication/bulk/${r.id}`,
       })),
     };
-    return [...docs, orders, boms, prodOrders, jobCards, invoices, challans, indents, pos, gatePasses, grns, gams, memos, issues, issueReturns, vendorBills, payments, notes, openings, serviceRequests, freeReplacements, repairs, salesReturns, bulkMessages, ...masters, prices];
+    // 5h: staff expense claims waiting for their reporting head (a claimant with no head: any approver), never the claimant.
+    const expenses = (Object.values(EXPENSE_CLAIM_TYPES)).map((t): Source => ({
+      docType: t.docType, label: t.plural,
+      load: async (u) => (await this.prisma.expenseClaim.findMany({
+        where: { tenantId: u.tenantId, claimType: Object.keys(EXPENSE_CLAIM_TYPES).find((k) => EXPENSE_CLAIM_TYPES[k as keyof typeof EXPENSE_CLAIM_TYPES].docType === t.docType), status: 'SB', isActive: true, branchId: branchIn(u), userId: { not: u.userId }, user: { OR: [{ reportsToId: u.userId }, { reportsToId: null }] } },
+        include: { user: { select: { fullName: true } }, branch: { select: { code: true } } }, orderBy: { submittedAt: 'asc' }, take: 500,
+      })).map((r) => ({
+        id: r.id, number: r.docNo, party: r.user.fullName, branch: r.branch.code, amount: r.total, since: r.submittedAt ?? r.updatedAt,
+        enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/expenses/${t.path}/${r.id}`,
+      })),
+    }));
+    return [...docs, orders, boms, prodOrders, jobCards, invoices, challans, indents, pos, gatePasses, grns, gams, memos, issues, issueReturns, vendorBills, payments, notes, openings, serviceRequests, freeReplacements, repairs, salesReturns, bulkMessages, ...expenses, ...masters, prices];
   }
 
   /**

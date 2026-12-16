@@ -1,4 +1,4 @@
-import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale, PackageSearch, ClipboardPen, Gauge, HandHelping, ShoppingBag, Stamp, ListPlus, TableProperties, BadgeIndianRupee, DoorOpen, PackageCheck, Hourglass, Microscope, TimerReset, MessageSquareWarning, FileX2, BarChart3, Wallet, NotebookPen, CalendarClock, Landmark, BookText, Workflow, PackageMinus, Undo2, Wrench, Calculator, CalendarDays, PackageX, Flame, ArrowDownUp, SearchCheck, Construction, ReceiptIndianRupee, CreditCard, FileDiff, Vault, BadgePercent, Briefcase, FileClock, BookUser, ArrowRightLeft, TicketPercent, Ticket, FileCheck2, SquareEqual, BookCopy, PiggyBank, TrendingUp, Columns2, Sigma, CheckCheck, Headset, Gift, Drill, MessagesSquare, UserSearch, Footprints, CornerDownLeft, PackageOpen, ShieldPlus } from 'lucide-react';
+import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale, PackageSearch, ClipboardPen, Gauge, HandHelping, ShoppingBag, Stamp, ListPlus, TableProperties, BadgeIndianRupee, DoorOpen, PackageCheck, Hourglass, Microscope, TimerReset, MessageSquareWarning, FileX2, BarChart3, Wallet, NotebookPen, CalendarClock, Landmark, BookText, Workflow, PackageMinus, Undo2, Wrench, Calculator, CalendarDays, PackageX, Flame, ArrowDownUp, SearchCheck, Construction, ReceiptIndianRupee, CreditCard, FileDiff, Vault, BadgePercent, Briefcase, FileClock, BookUser, ArrowRightLeft, TicketPercent, Ticket, FileCheck2, SquareEqual, BookCopy, PiggyBank, TrendingUp, Columns2, Sigma, CheckCheck, Headset, Gift, Drill, WalletCards, MessagesSquare, UserSearch, Footprints, CornerDownLeft, PackageOpen, ShieldPlus } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
 /** One sidebar entry. `permission` is what the route needs (a list: any one of them); the sidebar, Ctrl+K and route guard all read it. */
@@ -21,7 +21,7 @@ export interface NavGroup {
  * masters, shows as two groups: Masters (shared masters) and System (administration). A group shows only when the
  * user may open one of its pages, so each role sees its own clusters.
  */
-export const CLUSTERS = ['Sales', 'Orders', 'Purchase', 'Stores', 'Quality', 'Production', 'Dispatch', 'Accounts', 'After-sales', 'Masters', 'System'] as const;
+export const CLUSTERS = ['Sales', 'Orders', 'Purchase', 'Stores', 'Quality', 'Production', 'Dispatch', 'Accounts', 'After-sales', 'Staff Expenses', 'Masters', 'System'] as const;
 export type Cluster = (typeof CLUSTERS)[number];
 
 /** Pending Approvals opens for anyone who may approve parties, items or ledgers; it lists only those they may approve. */
@@ -163,6 +163,13 @@ export const NAV: NavGroup[] = [
       { label: 'Repair Job Cards', path: '/service/repairs', permission: 'ser.repair_jobcard.view', icon: Drill, keywords: 'repair job card rjc machine chargeable warranty test report' },
       { label: 'Sales Returns', path: '/service/returns', permission: 'ser.sales_return.view', icon: PackageOpen, keywords: 'sales return srt goods back customer rejection credit note replace repair' },
       { label: 'Warranty Register', path: '/service/warranty', permission: 'ser.warranty.view', icon: ShieldPlus, keywords: 'warranty serial machine sold expiry guarantee' },
+    ],
+  },
+  {
+    // 07 section I (Phase 5h): every user's own claims; the reporting head approves.
+    label: 'Staff Expenses',
+    items: [
+      { label: 'Staff Expenses', path: '/expenses', permission: ['exp.cash_voucher.view', 'exp.petrol_bill.view', 'exp.ta_bill.view', 'exp.tour_advance.view'], icon: WalletCards, keywords: 'expense claim cash voucher petrol ta travel tour advance reimbursement' },
     ],
   },
   {

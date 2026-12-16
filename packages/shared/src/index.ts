@@ -30,5 +30,6 @@ export * from './service';
 export * from './aftersales';
 export * from './activity';
 export * from './communication';
+export * from './expenses';
 export * from './payables';
 export * from './books';

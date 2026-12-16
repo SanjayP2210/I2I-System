@@ -180,10 +180,12 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Settings | /admin/settings | SettingsModule | admin | 1 |
 | Data Import | /admin/import | ImportModule | admin | 1 |
 | Communication | /admin/communication, /admin/communication/bulk, /admin/communication/templates | CommunicationModule | admin, sales | 5 (built 5g) |
-| Staff Expenses | /expenses | ExpenseModule | all users | 5 |
+| Staff Expenses | /expenses, /expenses/:kind/new, /expenses/:kind/:id | ExpenseModule | all users | 5 (built 5h) |
 
 
 ## What is built
+
+Phase 5h (built 2026-12-17): Staff Expenses `/expenses` (a tab per kind: cash vouchers, petrol bills, T.A. bills, tour advances; filters, Mine only, For me to approve, export), `/expenses/:kind/new` and `/expenses/:kind/:id` (kinds `cash-vouchers`, `petrol-bills`, `ta-bills`, `tour-advances`): the claimant's form with the employee's account, purpose, lines with their expense heads (petrol: km and rate; T.A.: route and mode and the tour advance it settles); the record with Submit, Approve and Reject (the reporting head), Cancel, what Accounts has paid and the postings.
 
 Phase 5g (built 2026-12-16): Communication `/admin/communication` (message log, Send message to a party, Send again), `/admin/communication/bulk` with `/new` and `/:id` (template, audience, preview with who is left out, approval that sends, progress), `/admin/communication/templates` with `/new` and `/:id`. Settings has the email and SMS providers; Party Master has No promotional messages.
 
