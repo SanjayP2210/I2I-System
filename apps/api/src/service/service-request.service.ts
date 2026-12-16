@@ -12,6 +12,7 @@ import { listPage, paging } from '../common/list';
 import { ExportColumn } from '../common/list-tools';
 import { NumberingService } from '../numbering/numbering.service';
 import { ApprovalService } from '../workflow/approval.service';
+import { refuseAudited } from '../common/refusal';
 import { MasterApprovalService } from '../masters/master-approval';
 import { fail } from '../stores/gate-pass.service';
 import type { ServiceActDto, ServiceCloseDto, ServiceRequestDto, ServiceRequestListQuery, ServiceVisitDto, ServiceVisitsDto, UpdateServiceRequestDto } from './service.dto';
@@ -323,8 +324,7 @@ export class ServiceRequestService {
           break;
         case 'approve': {
           if (before.enteredBy === u.userId) {
-            await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'APPROVE_REFUSED', entity: DOC, entityId: id, reason: 'the entry user cannot approve own service request' }); // outside the transaction: it survives the refusal
-            throw new ForbiddenException({ code: 'MAKER_CHECKER', message: 'You entered this service request, so another user must approve it' });
+            await refuseAudited(this.audit, { tenantId: u.tenantId, userId: u.userId, action: 'APPROVE_REFUSED', entity: DOC, entityId: id, reason: 'the entry user cannot approve own service request' }, new ForbiddenException({ code: 'MAKER_CHECKER', message: 'You entered this service request, so another user must approve it' }));
           }
           const d = await this.approvals.approve(u, { docType: DOC, docId: id, amount, entryUserId: before.enteredBy ?? before.requestById, atStep: before.approvalStep, approvedBy: before.approverIds }, tx);
           const approverIds = [...before.approverIds, u.userId];
@@ -334,8 +334,7 @@ export class ServiceRequestService {
         }
         case 'reject':
           if (before.enteredBy === u.userId) {
-            await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'REJECT_REFUSED', entity: DOC, entityId: id, reason: 'the entry user cannot reject own service request' }); // outside the transaction: it survives the refusal
-            throw new ForbiddenException({ code: 'MAKER_CHECKER', message: 'You entered this service request, so another user must reject it' });
+            await refuseAudited(this.audit, { tenantId: u.tenantId, userId: u.userId, action: 'REJECT_REFUSED', entity: DOC, entityId: id, reason: 'the entry user cannot reject own service request' }, new ForbiddenException({ code: 'MAKER_CHECKER', message: 'You entered this service request, so another user must reject it' }));
           }
           data = { status: 'RJ', reason };
           break;
