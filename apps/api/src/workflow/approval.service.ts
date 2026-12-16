@@ -31,13 +31,23 @@ export interface ApprovalInput {
 const money = (d: Prisma.Decimal) => d.toFixed(2);
 
 /**
+ * The maker-checker rule, shared by approve and reject: the user who entered a document (its entryUserId) may neither
+ * approve nor reject it. No entry user recorded: no restriction (the same exception for both). Cancel is not covered:
+ * the entry user may still cancel with a reason. Returns the refusal message, or null.
+ */
+export function makerCheckerRefusal(userId: string, entryUserId: string | null | undefined, action: 'approve' | 'reject'): string | null {
+  return entryUserId && entryUserId === userId ? `You entered this document, so another user must ${action} it` : null;
+}
+
+/**
  * The approval rules, as a pure function (unit-tested in approval.spec.ts). Refuses (403) when the approver entered
  * the document (maker-checker) or approved an earlier step, holds no role granting the permission, or does not hold
  * the role of the step the document waits at. Within the approver's limit the document is approved; above it, it moves
  * to the next step of the chain, or is refused when there is none. With no chain, the limit alone decides.
  */
 export function decideApproval(i: ApprovalInput): ApprovalDecision {
-  if (i.entryUserId && i.entryUserId === i.userId) throw new ForbiddenException({ code: 'MAKER_CHECKER', message: 'You entered this document, so another user must approve it' });
+  const maker = makerCheckerRefusal(i.userId, i.entryUserId, 'approve');
+  if (maker) throw new ForbiddenException({ code: 'MAKER_CHECKER', message: maker });
   if (i.approvedBy?.includes(i.userId)) throw new ForbiddenException({ code: 'MAKER_CHECKER', message: 'You approved an earlier step of this document, so another user must approve this one' });
   if (!i.grants.length) throw new ForbiddenException(`Missing permission ${i.permission}`);
   const limit = i.grants.some((g) => g.approvalLimit === null)
@@ -125,6 +135,18 @@ export class ApprovalService {
     }
     await this.audit.log({ ...base, action: decision.outcome === 'APPROVED' ? 'APPROVE' : 'APPROVE_STEP', after: { amount: money(amount), ...decision } }, db);
     return decision;
+  }
+
+  /**
+   * Reject is refused to the document's entry user exactly as approve is (makerCheckerRefusal, MAKER_CHECKER 403).
+   * The refusal is audited REJECT_REFUSED on its own connection, so it survives the caller's transaction rolling back.
+   * Pass the same entryUserId the document passes to approve().
+   */
+  async assertCanReject(u: AuthUser, doc: { docType: string; docId: string; entryUserId?: string | null }): Promise<void> {
+    const message = makerCheckerRefusal(u.userId, doc.entryUserId, 'reject');
+    if (!message) return;
+    await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'REJECT_REFUSED', entity: doc.docType, entityId: doc.docId, reason: 'the entry user cannot reject own document' });
+    throw new ForbiddenException({ code: 'MAKER_CHECKER', message });
   }
 
   /**

@@ -259,7 +259,9 @@ export class ReceiptService {
           };
           break;
         }
-        case 'reject': data = { status: 'RJ', reason }; await save(data); break;
+        case 'reject':
+          await this.approvals.assertCanReject(u, { docType: DOC, docId: id, entryUserId: before.enteredBy });
+          data = { status: 'RJ', reason }; await save(data); break;
         case 'cancel': {
           data = { status: 'CN', reason };
           await save(data);

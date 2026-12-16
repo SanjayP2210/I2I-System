@@ -231,7 +231,9 @@ export class StockJournalService {
           auditAction = 'POST';
           break;
         }
-        case 'reject': data = { status: 'RJ', reason }; break;
+        case 'reject':
+          await this.approvals.assertCanReject(u, { docType: DOC, docId: id, entryUserId: before.enteredBy });
+          data = { status: 'RJ', reason }; break;
         case 'cancel':
           if (before.status === 'AU') await this.ledger.reverse(tx, u, DOC, id, `Stock journal ${before.docNo} cancelled: ${reason}`, { guard: true });
           data = { status: 'CN', reason };

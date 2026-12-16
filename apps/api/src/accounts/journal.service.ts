@@ -171,7 +171,9 @@ export class JournalService {
           post = true;
           break;
         }
-        case 'reject': data = { status: 'RJ', reason }; break;
+        case 'reject':
+          await this.approvals.assertCanReject(u, { docType: DOC, docId: id, entryUserId: before.enteredBy });
+          data = { status: 'RJ', reason }; break;
         case 'cancel':
           if (before.status === 'AU') await this.posting.reverse(tx, u, id, `Journal ${before.docNo} cancelled: ${reason}`);
           data = { status: 'CN', reason };

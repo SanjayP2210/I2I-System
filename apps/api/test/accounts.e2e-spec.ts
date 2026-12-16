@@ -441,6 +441,28 @@ describe('Accounts: vouchers, open items, receipts and clearance (e2e)', () => {
       expect((await t.prisma.receipt.findUniqueOrThrow({ where: { id: d.id } })).status).toBe('SB');
     });
 
+    /** Maker-checker on reject: the same rule as approve; the maker may still cancel with a reason. */
+    const makerCannotReject = async (path: string, key: string, body: object) => {
+      const role = await makeRole(t.prisma, co.id, ['view', 'create', 'edit', 'approve', 'cancel'].map((a) => `${key}.${a}`), { name: `Self ${key}` });
+      const self = (await signIn(t, co.code, await makeUser(t.prisma, co.id, [role], 'mself'))).accessToken;
+      const d = await api(self).post(path, body);
+      expect(d.status).toBe(201);
+      const s = (await act(self, path, d.body, 'submit')).body;
+      const r = await act(self, path, s, 'reject', { reason: 'Sample: own entry' });
+      expect(r.status).toBe(403);
+      expect(r.body).toMatchObject({ code: 'MAKER_CHECKER', message: 'You entered this document, so another user must reject it' });
+      expect(await t.prisma.auditLog.count({ where: { entityId: s.id, action: 'REJECT_REFUSED' } })).toBe(1);
+      expect((await act(self, path, s, 'cancel', { reason: 'Sample: entered in error' })).body.status).toBe('CN');
+    };
+
+    it('the maker cannot reject their own receipt', async () => {
+      await makerCannotReject('/accounts/receipts', 'acc.receipt', receiptBody(buyer, 10, { allocations: [] }));
+    });
+
+    it('the maker cannot reject their own journal', async () => {
+      await makerCannotReject('/accounts/journals', 'acc.journal', { docDate: '2026-08-01', adjustReason: 'Sample: own journal', lines: [{ ledgerId: cash, debit: 250, credit: 0 }, { ledgerId: bank, debit: 0, credit: 250 }] });
+    });
+
     it('a locked period takes no postings', async () => {
       const m = (await api(accounts).get('/accounts/ledger-mapping')).body;
       const body = { rowVersion: m.rowVersion, salesLedgerId: m.salesLedgerId, cgstLedgerId: m.cgstLedgerId, sgstLedgerId: m.sgstLedgerId, igstLedgerId: m.igstLedgerId, roundOffLedgerId: m.roundOffLedgerId, receivableLedgerId: m.receivableLedgerId, bankLedgerIds: m.bankLedgerIds, cashLedgerIds: m.cashLedgerIds };

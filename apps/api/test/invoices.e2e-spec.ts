@@ -295,7 +295,7 @@ describe('Invoice Clearance and Invoice Entry (e2e)', () => {
       }
     });
 
-    it('maker-checker: the maker cannot issue; another approver numbers it from the GSTIN series; stale saves get 409', async () => {
+    it('maker-checker: the maker cannot issue or reject; another approver numbers it from the GSTIN series; stale saves get 409', async () => {
       const s = (await act(billing, first, 'submit')).body;
       expect(s.status).toBe('SB');
       expect((await act(billing, s, 'approve')).status).toBe(403); // no approve right
@@ -304,6 +304,13 @@ describe('Invoice Clearance and Invoice Entry (e2e)', () => {
       const own = await api(head).post('/dispatch/invoices', invoiceBody(await released(), {}));
       const ownS = (await act(head, own.body, 'submit')).body;
       expect((await act(head, ownS, 'approve')).status).toBe(403); // maker cannot approve own invoice
+      await t.prisma.rolePermission.create({ data: { tenantId: co.id, roleId: makerApprover, permission: 'dis.invoice.cancel' } });
+      // Maker-checker on reject: the same rule as approve, audited outside the transaction.
+      const rj = await act(head, ownS, 'reject', { reason: 'Sample: own invoice' });
+      expect(rj.status).toBe(403);
+      expect(rj.body).toMatchObject({ code: 'MAKER_CHECKER', message: 'You entered this document, so another user must reject it' });
+      expect(await t.prisma.auditLog.count({ where: { entityId: ownS.id, action: 'REJECT_REFUSED' } })).toBe(1);
+      expect((await act(head, ownS, 'cancel', { reason: 'Sample: entered in error' })).body.status).toBe('CN'); // the maker may still cancel
       expect((await act(approver, s, 'approve', { rowVersion: s.rowVersion - 1 })).status).toBe(409);
       expect((await api(billing).put(`/dispatch/invoices/${s.id}`, { ...invoiceBody({ id: s.orderId, lines: [] }), lines: [{ orderLineId: s.lines[0].orderLineId, qty: 1 }], rowVersion: s.rowVersion })).body.code).toBe('INVALID_STATUS');
       const emit = jest.spyOn(t.app.get(EventEmitter2), 'emitAsync');

@@ -107,7 +107,7 @@ describe('Dispatch Challan, serials and e-invoice (e2e)', () => {
   afterAll(() => t.close());
 
   describe('Dispatch Challan', () => {
-    it('one click from a released order, DC number on approval, maker-checker, then one click to the invoice', async () => {
+    it('one click from a released order, DC number on approval, maker-checker (maker cannot approve or reject), then one click to the invoice', async () => {
       const order = await released([{ itemId: pump, qty: 2, listRate: 1000 }, { itemId: valve, qty: 4, listRate: 250 }]);
       const draft = await api(admin).post(`/dispatch/challans/from-order/${order.id}`);
       expect(draft.status).toBe(201);
@@ -122,6 +122,11 @@ describe('Dispatch Challan, serials and e-invoice (e2e)', () => {
       expect(s.status).toBe('SB');
       // The maker cannot approve their own challan.
       expect((await act(admin, 'challans', s, 'approve')).body.code).toBe('MAKER_CHECKER');
+      // Maker-checker on reject: the same rule as approve, audited outside the transaction.
+      const rj = await act(admin, 'challans', s, 'reject', { reason: 'Sample: own challan' });
+      expect(rj.status).toBe(403);
+      expect(rj.body).toMatchObject({ code: 'MAKER_CHECKER', message: 'You entered this document, so another user must reject it' });
+      expect(await t.prisma.auditLog.count({ where: { entityId: s.id, action: 'REJECT_REFUSED' } })).toBe(1);
       expect((await act(billing, 'challans', s, 'approve')).status).toBe(403);
       const a = await act(approver, 'challans', s, 'approve');
       expect(a.body).toMatchObject({ status: 'AU', docNo: `${co.code}/DC/00001/2627` });

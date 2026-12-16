@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { ApprovalInput, ChainStep, decideApproval } from './approval.service';
+import { ApprovalInput, ApprovalService, ChainStep, decideApproval, makerCheckerRefusal } from './approval.service';
 
 const D = (v: number | string) => new Prisma.Decimal(v);
 const step = (n: number, roleId: string, roleName = roleId): ChainStep => ({ ruleId: `r${n}`, step: n, roleId, roleName, minAmount: D(0), maxAmount: null });
@@ -70,5 +70,31 @@ describe('Approval rules (decideApproval)', () => {
 
   it('steps are taken in step order whatever order the rules come in', () => {
     expect(decideApproval(input({ chain: [chain[1], chain[0]], amount: D(150000) }))).toMatchObject({ outcome: 'NEXT_STEP', step: 1, nextStep: 2 });
+  });
+});
+
+describe('maker-checker on reject (shared with approve)', () => {
+  it('the entry user may neither approve nor reject; anyone else may; no entry user recorded, no restriction', () => {
+    expect(makerCheckerRefusal('u1', 'u1', 'approve')).toBe('You entered this document, so another user must approve it');
+    expect(makerCheckerRefusal('u1', 'u1', 'reject')).toBe('You entered this document, so another user must reject it');
+    expect(makerCheckerRefusal('u2', 'u1', 'reject')).toBeNull();
+    expect(makerCheckerRefusal('u1', null, 'reject')).toBeNull();
+    expect(makerCheckerRefusal('u1', undefined, 'approve')).toBeNull();
+  });
+
+  it('assertCanReject refuses the entry user with the standard MAKER_CHECKER shape, audited outside the transaction', async () => {
+    const audit = { log: jest.fn().mockResolvedValue({ id: 'a1' }) };
+    const svc = new ApprovalService({} as never, audit as never);
+    const u = { tenantId: 't1', userId: 'u1' } as never;
+    const doc = { docType: 'acc.vendor_bill', docId: 'd1', entryUserId: 'u1' };
+    const err = await svc.assertCanReject(u, doc).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ForbiddenException);
+    expect((err as ForbiddenException).getResponse()).toEqual({ code: 'MAKER_CHECKER', message: 'You entered this document, so another user must reject it' });
+    expect(audit.log).toHaveBeenCalledTimes(1);
+    expect(audit.log.mock.calls[0]).toEqual([{ tenantId: 't1', userId: 'u1', action: 'REJECT_REFUSED', entity: 'acc.vendor_bill', entityId: 'd1', reason: 'the entry user cannot reject own document' }]);
+    audit.log.mockClear();
+    await expect(svc.assertCanReject({ tenantId: 't1', userId: 'u2' } as never, doc)).resolves.toBeUndefined();
+    await expect(svc.assertCanReject(u, { ...doc, entryUserId: null })).resolves.toBeUndefined();
+    expect(audit.log).not.toHaveBeenCalled();
   });
 });

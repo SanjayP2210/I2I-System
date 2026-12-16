@@ -389,4 +389,54 @@ describe('Accounts 4b: bills, payments, notes, opening balances (e2e)', () => {
       for (const p of ['/accounts/vendor-bills', '/accounts/payments', '/accounts/notes', '/accounts/opening-balances', '/accounts/vendor-outstanding', '/accounts/tds-sections']) expect((await api(billing).get(p)).status).toBe(403);
     });
   });
+
+  /**
+   * Maker-checker on reject (same rule as approve): the user who entered and submitted a document cannot reject it
+   * (403 MAKER_CHECKER, audited REJECT_REFUSED outside the transaction); they can still cancel it with a reason.
+   * admin2 holds every key and works in both branches, so the permission guard never answers for the rule.
+   */
+  describe('maker cannot reject', () => {
+    const makerCannotReject = async (path: string, d: Doc, opts: { branch?: string; submit?: boolean; cancel?: boolean } = {}) => {
+      const a = api(admin2, opts.branch);
+      const s: Doc = opts.submit === false ? d : (await a.post(`${path}/${d.id}/submit`, { rowVersion: d.rowVersion })).body;
+      const r = await a.post(`${path}/${s.id}/reject`, { rowVersion: s.rowVersion, reason: 'Sample: own entry' });
+      expect(r.status).toBe(403);
+      expect(r.body).toMatchObject({ code: 'MAKER_CHECKER', message: expect.stringMatching(/^You entered this .+, so another user must reject it$/) });
+      expect(await t.prisma.auditLog.count({ where: { entityId: s.id, action: 'REJECT_REFUSED' } })).toBe(1);
+      if (opts.cancel !== false) expect((await a.post(`${path}/${s.id}/cancel`, { rowVersion: s.rowVersion, reason: 'Sample: entered in error' })).body.status).toBe('CN');
+    };
+
+    it('vendor bill', async () => {
+      const d = await api(admin2).post('/accounts/vendor-bills', billBody('INV-990', [{ grnLineId: grnLine2, qty: 0.1 }]));
+      expect(d.status).toBe(201);
+      await makerCannotReject('/accounts/vendor-bills', d.body);
+    });
+
+    it('vendor payment', async () => {
+      const d = await api(admin2).post('/accounts/payments', { docDate: '2026-07-20', partyId: vendor, ledgerId: bank, amount: 10, allocations: [] });
+      expect(d.status).toBe(201);
+      await makerCannotReject('/accounts/payments', d.body);
+    });
+
+    it('debit note', async () => {
+      const b = await postBill(billBody('INV-991', [{ grnLineId: grnLine2, qty: 0.1 }], { tdsSectionId: null }));
+      const src = await api(admin2).get(`/accounts/notes/sources/DEBIT/${b.id}`);
+      const d = await api(admin2).post('/accounts/notes', { kind: 'DEBIT', docDate: '2026-07-25', sourceId: b.id, noteReason: 'SHORT_SUPPLY', lines: [{ sourceLineId: src.body.lines[0].id, qty: 0.05 }] });
+      expect(d.status).toBe(201);
+      await makerCannotReject('/accounts/notes', d.body);
+    });
+
+    it('opening balance entry (second branch: one live entry per branch and year)', async () => {
+      const cash = (await t.prisma.ledger.findFirstOrThrow({ where: { tenantId: co.id, code: 'CASH' } })).id;
+      const d = await api(admin2, 'B2').post('/accounts/opening-balances', { lines: [{ ledgerId: cash, debit: 100, credit: 0 }] });
+      expect(d.status).toBe(201);
+      await makerCannotReject('/accounts/opening-balances', d.body, { branch: 'B2' });
+    });
+
+    it('TDS rate (submitted on saving; no cancel step)', async () => {
+      const d = await api(admin2).post('/accounts/tds-sections', { code: '194H', name: 'Sample commission', ratePct: 5, effectiveFrom: '2026-04-01' });
+      expect(d.status).toBe(201);
+      await makerCannotReject('/accounts/tds-sections', d.body, { submit: false, cancel: false });
+    });
+  });
 });
