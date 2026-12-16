@@ -351,7 +351,9 @@ export class InvoiceService {
           auditAction = 'ISSUE';
           break;
         }
-        case 'reject': data = { status: 'RJ', reason }; break;
+        case 'reject':
+          await this.approvals.assertCanReject(u, { docType: INVOICE_DOC.docType, docId: id, entryUserId: before.enteredBy });
+          data = { status: 'RJ', reason }; break;
         case 'cancel':
           // Goods the invoice sent itself come back into stock; a challan's goods stay out with the challan.
           // The order's blocks it used up are blocked again (3a-2).

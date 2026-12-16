@@ -108,8 +108,9 @@ export class TdsService {
       const before = await this.load(tx, u, id);
       if (before.approvalStatus !== 'SUBMITTED') throw fail('INVALID_STATUS', 'Only a TDS rate waiting for approval is approved or rejected');
       if (before.enteredBy === u.userId) {
-        await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'APPROVE_REFUSED', entity: DOC, entityId: id, reason: 'maker cannot approve own entry' });
-        throw new ForbiddenException({ code: 'MAKER_CHECKER', message: 'You entered this TDS rate, so another user must approve it' });
+        const verb = approve ? 'approve' : 'reject';
+        await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: approve ? 'APPROVE_REFUSED' : 'REJECT_REFUSED', entity: DOC, entityId: id, reason: `maker cannot ${verb} own entry` });
+        throw new ForbiddenException({ code: 'MAKER_CHECKER', message: `You entered this TDS rate, so another user must ${verb} it` });
       }
       const reason = dto.reason?.trim() || null;
       if (!approve && !reason) throw fail('REASON_REQUIRED', 'Give a reason to reject the TDS rate', 'reason');

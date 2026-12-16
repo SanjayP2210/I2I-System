@@ -231,6 +231,18 @@ describe('Godown dispatch, stock journal and item ledger (e2e)', () => {
     const act = (token: string, d: Doc, action: string, body: Record<string, unknown> = {}) => api(token).post(`/stores/stock-journal/${d.id}/${action}`, { rowVersion: d.rowVersion, ...body });
     let posted: Doc;
 
+    it('the maker cannot reject their own journal (same rule as approve); they may still cancel it', async () => {
+      const d = await api(admin).post('/stores/stock-journal', { docDate: '2026-07-15', adjustReason: 'Sample: own count', lines: [{ itemId: valve, godownId: side, locationId: s1, direction: 1, qty: 1, rate: 50 }] });
+      expect(d.status).toBe(201);
+      const sb = (await act(admin, d.body, 'submit')).body;
+      // Maker-checker on reject: the same rule as approve, audited outside the transaction.
+      const rj = await act(admin, sb, 'reject', { reason: 'Sample: own journal' });
+      expect(rj.status).toBe(403);
+      expect(rj.body).toMatchObject({ code: 'MAKER_CHECKER', message: 'You entered this document, so another user must reject it' });
+      expect(await t.prisma.auditLog.count({ where: { entityId: sb.id, action: 'REJECT_REFUSED' } })).toBe(1);
+      expect((await act(admin, sb, 'cancel', { reason: 'Sample: entered in error' })).body.status).toBe('CN');
+    });
+
     it('needs a reason; stale rowVersion; maker-checker; numbered and posted by the AD voucher type on the last approval', async () => {
       const body = {
         docDate: '2026-07-15', adjustReason: 'Physical count difference',

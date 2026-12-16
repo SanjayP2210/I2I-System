@@ -101,7 +101,7 @@ describe('Stock foundation (e2e)', () => {
   describe('opening stock and the ledger', () => {
     let first: Doc;
 
-    it('draft, stale rowVersion, maker-checker, numbered and posted on approval', async () => {
+    it('draft, stale rowVersion, maker-checker (maker cannot approve or reject, may cancel), numbered and posted on approval', async () => {
       const d = await api(stores).post('/stores/opening-stock', {
         docDate: '2026-04-01',
         lines: [
@@ -126,7 +126,12 @@ describe('Stock foundation (e2e)', () => {
       const mine = (await api(selfToken).post('/stores/opening-stock', { docDate: '2026-04-01', lines: [{ itemId: valve, godownId: main, qty: 1 }] })).body;
       const mineSb = (await act(selfToken, mine, 'submit')).body;
       expect((await act(selfToken, mineSb, 'approve')).body.code).toBe('MAKER_CHECKER');
-      await act(selfToken, mineSb, 'cancel', { reason: 'Test entry' });
+      // Maker-checker on reject: the same rule as approve, audited outside the transaction.
+      const rj = await act(selfToken, mineSb, 'reject', { reason: 'Sample: own entry' });
+      expect(rj.status).toBe(403);
+      expect(rj.body).toMatchObject({ code: 'MAKER_CHECKER', message: 'You entered this document, so another user must reject it' });
+      expect(await t.prisma.auditLog.count({ where: { entityId: mineSb.id, action: 'REJECT_REFUSED' } })).toBe(1);
+      expect((await act(selfToken, mineSb, 'cancel', { reason: 'Test entry' })).body.status).toBe('CN');
 
       first = (await act(approver, s, 'approve')).body;
       expect(first.status).toBe('AU');

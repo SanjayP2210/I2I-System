@@ -279,7 +279,9 @@ export class ChallanService {
           auditAction = 'ISSUE';
           break;
         }
-        case 'reject': data = { status: 'RJ', reason }; break;
+        case 'reject':
+          await this.approvals.assertCanReject(u, { docType: CHALLAN_DOC.docType, docId: id, entryUserId: before.enteredBy });
+          data = { status: 'RJ', reason }; break;
         case 'cancel':
           // An issued challan's goods come back into stock (reversing rows).
           // and the order's blocks it used up are blocked again (3a-2).

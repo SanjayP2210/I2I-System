@@ -77,7 +77,9 @@ export async function runFlow<T extends FlowRow>(tx: Tx, audit: AuditService, ap
       auditAction = 'POST';
       break;
     }
-    case 'reject': data = { status: 'RJ', reason }; await save(data); break;
+    case 'reject':
+      await approvals.assertCanReject(u, { docType: spec.docType, docId: before.id, entryUserId: before.enteredBy });
+      data = { status: 'RJ', reason }; await save(data); break;
     case 'cancel': {
       if (before.status === 'AU') {
         if (!spec.cancelPosted) throw fail('INVALID_STATUS', `${spec.label} is posted and locked: it cannot be cancelled`);
