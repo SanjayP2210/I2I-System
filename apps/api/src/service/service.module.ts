@@ -4,8 +4,12 @@ import { AuthUser, Context, CurrentUser, RequirePerm, WorkContext } from '../com
 import { exportList } from '../common/list-tools';
 import { MastersModule } from '../masters/masters.module';
 import { DispatchModule } from '../dispatch/dispatch.module';
+import { OrdersModule } from '../orders/orders.module';
 import { WarrantyRow, WarrantyService } from './warranty.service';
 import { ServiceRequestRow, ServiceRequestService } from './service-request.service';
+import { AfterSalesSource } from './aftersales-source.service';
+import { FreeReplacementRow, FreeReplacementService } from './free-replacement.service';
+import { FreeReplacementDto, FreeReplacementListQuery, InvoicePickQuery, UpdateFreeReplacementDto, WarrantyOnQuery } from './aftersales.dto';
 import {
   SerialLookupQuery, ServiceActDto, ServiceCloseDto, ServiceRequestDto, ServiceRequestListQuery, ServiceVisitsDto, UpdateServiceRequestDto, WarrantyListQuery,
 } from './service.dto';
@@ -52,13 +56,37 @@ export class ServiceRequestController {
   @Post(':id/close') @HttpCode(200) @RequirePerm('ser.service_request.edit') close(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: ServiceCloseDto) { return this.svc.close(u, ctx, id, d); }
 }
 
+@ApiTags('service')
+@Controller('service/free-replacements')
+export class FreeReplacementController {
+  constructor(private svc: FreeReplacementService, private source: AfterSalesSource) {}
+
+  @Get() @RequirePerm('ser.free_replacement.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: FreeReplacementListQuery) { return this.svc.list(u, ctx, q); }
+  @Get('export') @RequirePerm('ser.free_replacement.export')
+  export(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: FreeReplacementListQuery) {
+    return exportList<FreeReplacementRow>(this.svc.audit, u, 'free-replacements', this.svc.columns(), async (take) => this.svc.exportRows(u, ctx, q, take), q);
+  }
+  /** Issued invoices of the company to pick from (?q= number or customer). */
+  @Get('invoices') @RequirePerm('ser.free_replacement.view') invoices(@CurrentUser() u: AuthUser, @Query() q: InvoicePickQuery) { return this.source.invoices(u, q); }
+  /** An issued invoice's items and serial numbers with the warranty on ?on= (default today). */
+  @Get('invoices/:id') @RequirePerm('ser.free_replacement.view')
+  invoiceGoods(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Query() q: WarrantyOnQuery) { return this.source.invoiceGoods(u, id, q.on ?? new Date().toISOString().slice(0, 10)); }
+  @Get(':id') @RequirePerm('ser.free_replacement.view') get(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string) { return this.svc.get(u, ctx, id); }
+  @Post() @RequirePerm('ser.free_replacement.create') create(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Body() d: FreeReplacementDto) { return this.svc.create(u, ctx, d); }
+  @Put(':id') @RequirePerm('ser.free_replacement.edit') update(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: UpdateFreeReplacementDto) { return this.svc.update(u, ctx, id, d); }
+  @Post(':id/submit') @HttpCode(200) @RequirePerm('ser.free_replacement.edit') submit(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: ServiceActDto) { return this.svc.act(u, ctx, id, 'submit', d); }
+  @Post(':id/approve') @HttpCode(200) @RequirePerm('ser.free_replacement.approve') approve(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: ServiceActDto) { return this.svc.act(u, ctx, id, 'approve', d); }
+  @Post(':id/reject') @HttpCode(200) @RequirePerm('ser.free_replacement.approve') reject(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: ServiceActDto) { return this.svc.act(u, ctx, id, 'reject', d); }
+  @Post(':id/cancel') @HttpCode(200) @RequirePerm('ser.free_replacement.cancel') cancel(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: ServiceActDto) { return this.svc.act(u, ctx, id, 'cancel', d); }
+}
+
 /**
- * ServiceModule (04, H; Phase 5a): warranty from the dispatch serial register (started on invoice.issued), the
- * Warranty Register, and Service Request. Free replacement, repair job card and sales return follow in later slices.
+ * ServiceModule (04, H; Phase 5): warranty from the dispatch serial register (started on invoice.issued), the Warranty
+ * Register and Service Request (5a); Free Replacement Request (5b), which makes its order through OrdersModule.
  */
 @Module({
-  imports: [MastersModule, DispatchModule],
-  providers: [WarrantyService, ServiceRequestService],
-  controllers: [WarrantyController, ServiceRequestController],
+  imports: [MastersModule, DispatchModule, OrdersModule],
+  providers: [WarrantyService, ServiceRequestService, AfterSalesSource, FreeReplacementService],
+  controllers: [WarrantyController, ServiceRequestController, FreeReplacementController],
 })
 export class ServiceModule {}

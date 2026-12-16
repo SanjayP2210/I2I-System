@@ -128,6 +128,9 @@ export default function ServiceRequestPage() {
             {d.reason && <Info label={d.status === 'CN' ? 'Cancelled because' : 'Rejected because'}>{d.reason}</Info>}
           </Card>
         )}
+        {d && ['AS', 'CL'].includes(d.status) && d.invoice && can(user, 'ser.free_replacement.create') && (
+          <Link to={`/service/free-replacements/new?serviceRequestId=${d.id}`}><Button variant="secondary" size="sm">Request free replacement</Button></Link>
+        )}
         {d && !editable && !working && d.visits.length > 0 && (
           <Card className="p-0">
             <table className="w-full text-sm">

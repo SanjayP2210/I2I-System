@@ -76,7 +76,7 @@ How each screen of the new ERP works, cluster by cluster, in the order a user me
 | Page | What the user does | What the system does | Next |
 |---|---|---|---|
 | Service Request | Service records a client's call ({T}/SR) with machine serial number and problem | Finds the machine and warranty from the serial register; assigns an engineer | Visit, repair or replacement |
-| Free Replacement Req | Service requests a replacement under warranty | Warranty check from the serial register; approver authorises; creates a free-replacement order and a REFOC invoice with no payment step | Order and Invoice Entry |
+| Free Replacement Req | Service picks the invoice the goods were billed on and adds the faulty serial numbers or items (under warranty), or other items supplied free of cost; submits | Checks the warranty on the date and the quantity left on the invoice; another user approves on the value of the goods; the approval makes the free-replacement order at 100% discount, invoiced on the FOC series with no payment step and nothing posted | Order Entry, then Invoice Entry |
 | Repair JobCard | Service opens a job card for a chargeable or warranty repair ({T}/RJC) | A GRN records the part received; a chargeable job creates an invoice, a warranty job closes without one | Invoice Entry or close |
 | Sales Return (assumed) | Sales raises a return against an invoice; Stores receives; Quality inspects | Fills items and serial numbers from the invoice; outcome is replacement, repair or a credit note | Credit note or order |
 

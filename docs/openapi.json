@@ -13432,6 +13432,279 @@
           "service"
         ]
       }
+    },
+    "/api/v1/service/free-replacements": {
+      "get": {
+        "operationId": "FreeReplacementController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      },
+      "post": {
+        "operationId": "FreeReplacementController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FreeReplacementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/free-replacements/export": {
+      "get": {
+        "operationId": "FreeReplacementController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/free-replacements/invoices": {
+      "get": {
+        "operationId": "FreeReplacementController_invoices",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/free-replacements/invoices/{id}": {
+      "get": {
+        "operationId": "FreeReplacementController_invoiceGoods",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/free-replacements/{id}": {
+      "get": {
+        "operationId": "FreeReplacementController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      },
+      "put": {
+        "operationId": "FreeReplacementController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFreeReplacementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/free-replacements/{id}/submit": {
+      "post": {
+        "operationId": "FreeReplacementController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/free-replacements/{id}/approve": {
+      "post": {
+        "operationId": "FreeReplacementController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/free-replacements/{id}/reject": {
+      "post": {
+        "operationId": "FreeReplacementController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/free-replacements/{id}/cancel": {
+      "post": {
+        "operationId": "FreeReplacementController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
     }
   },
   "info": {
@@ -13944,6 +14217,14 @@
         "properties": {}
       },
       "ServiceCloseDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "FreeReplacementDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateFreeReplacementDto": {
         "type": "object",
         "properties": {}
       }

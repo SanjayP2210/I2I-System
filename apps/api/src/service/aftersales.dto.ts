@@ -1,0 +1,49 @@
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsPositive, IsString, IsUUID, MaxLength, Min, ValidateNested } from 'class-validator';
+import { FR_STATUSES, FR_TYPE_CODES } from '@erp/shared';
+import { ListQuery } from '../common/list';
+
+/** The date warranty is judged on (default today). */
+export class WarrantyOnQuery { @IsOptional() @IsDateString() on?: string; }
+
+/** Picks an issued invoice for an after-sales document (?q= number or customer; any branch of the company). */
+export class InvoicePickQuery extends ListQuery {
+  @IsOptional() @IsUUID() partyId?: string;
+}
+
+// ---------------------------------------------------------------- free replacement (5b)
+
+export class FreeReplacementLineDto {
+  /** The machine or part replaced, by its serial in the dispatch serial register (brings its item; quantity 1). */
+  @IsOptional() @IsUUID() serialId?: string | null;
+  /** The item (required without a serial). */
+  @IsOptional() @IsUUID() itemId?: string | null;
+  @IsNumber({ maxDecimalPlaces: 4 }) @IsPositive() qty: number;
+  /** Default: the item's sales rate. */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 4 }) @Min(0) rate?: number;
+  /** The fault, or what is supplied. */
+  @IsOptional() @IsString() @MaxLength(500) description?: string;
+}
+
+export class FreeReplacementDto {
+  @IsDateString() docDate: string;
+  /** The issued invoice the goods were billed on; brings the customer. */
+  @IsUUID() invoiceId: string;
+  @IsIn(FR_TYPE_CODES) frType: string;
+  /** The service request this came from (same customer). */
+  @IsOptional() @IsUUID() serviceRequestId?: string | null;
+  @IsOptional() @IsUUID() requestById?: string;
+  @IsOptional() @IsString() @MaxLength(500) deliveryAddress?: string;
+  @IsOptional() @IsString() @MaxLength(1000) customerRemarks?: string;
+  @IsOptional() @IsString() @MaxLength(1000) remarks?: string;
+  @IsArray() @ArrayMinSize(1, { message: 'Add at least one item' }) @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => FreeReplacementLineDto) lines: FreeReplacementLineDto[];
+}
+export class UpdateFreeReplacementDto extends FreeReplacementDto { @IsInt() rowVersion: number; }
+
+export class FreeReplacementListQuery extends ListQuery {
+  @IsOptional() @IsIn(FR_STATUSES) status?: string;
+  @IsOptional() @IsIn(FR_TYPE_CODES) frType?: string;
+  @IsOptional() @IsUUID() partyId?: string;
+  @IsOptional() @IsDateString() from?: string;
+  @IsOptional() @IsDateString() to?: string;
+}

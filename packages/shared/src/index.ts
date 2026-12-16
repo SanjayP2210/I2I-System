@@ -27,5 +27,6 @@ export * from './quality';
 export * from './shop-floor';
 export * from './stock-reports';
 export * from './service';
+export * from './aftersales';
 export * from './payables';
 export * from './books';

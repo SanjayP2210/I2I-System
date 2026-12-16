@@ -161,6 +161,7 @@ function RecordView({ order: o, onDone }: { order: Order; onDone: (r: Order) => 
       <Card className="grid gap-3 text-sm sm:grid-cols-4">
         <Info label="Customer">{o.party.name} <span className="font-mono text-xs text-muted-foreground">{o.party.gstin ?? o.party.code}</span></Info>
         <Info label="Invoice to">{o.invoiceTo?.name ?? o.party.name}</Info>
+        {o.freeReplacement && <Info label="Free replacement request"><Link className="underline" to={`/service/free-replacements/${o.freeReplacement.id}`}>{o.freeReplacement.docNo}</Link></Info>}
         <Info label="Customer PO">{[o.poNo, o.poDate && formatDate(o.poDate)].filter(Boolean).join(', ') || '—'}</Info>
         <Info label="Delivery date">{o.deliveryDate ? formatDate(o.deliveryDate) : '—'}</Info>
         <Info label="Order type">{orderTypeName(o.orderType)}</Info>

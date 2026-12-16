@@ -185,6 +185,8 @@ export interface StockBlockRow {
 
 /** Order (Phase 2b). Status codes B, A, H, PE, E, F, X, D, OB (packages/shared statuses.ts). */
 export interface Order {
+  /** 5b: the free-replacement request this order came from. */
+  freeReplacement?: { id: string; docNo: string } | null;
   id: string; docNo: string; docDate: string; deliveryDate: string | null; status: 'B' | 'A' | 'H' | 'PE' | 'E' | 'F' | 'X' | 'D' | 'OB'; draft: boolean; reason: string | null; rowVersion: number;
   partyId: string; party: { id: string; code: string; name: string; gstin: string | null; state: { name: string } | null };
   invoiceToId: string | null; invoiceTo: { id: string; code: string; name: string } | null; deliveryAddress: string | null; invoiceAddress: string | null;

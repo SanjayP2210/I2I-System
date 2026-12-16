@@ -83,6 +83,8 @@ const DailyInspectionList = lazy(() => import('@/pages/quality/DailyInspectionLi
 const DailyInspectionPage = lazy(() => import('@/pages/quality/DailyInspectionPage'));
 const ServiceRequestList = lazy(() => import('@/pages/service/ServiceRequestList'));
 const ServiceRequestPage = lazy(() => import('@/pages/service/ServiceRequestPage'));
+const FreeReplacementList = lazy(() => import('@/pages/service/FreeReplacementList'));
+const FreeReplacementPage = lazy(() => import('@/pages/service/FreeReplacementPage'));
 const WarrantyRegister = lazy(() => import('@/pages/service/WarrantyRegister'));
 const JobCardList = lazy(() => import('@/pages/production/JobCardList'));
 const JobCardPage = lazy(() => import('@/pages/production/JobCardPage'));
@@ -231,6 +233,9 @@ export default function App() {
         <Route path="service/requests" element={guard('ser.service_request.view', <ServiceRequestList />)} />
         <Route path="service/requests/new" element={guard('ser.service_request.create', <ServiceRequestPage key="new" />)} />
         <Route path="service/requests/:id" element={guard('ser.service_request.view', <ServiceRequestPage />)} />
+        <Route path="service/free-replacements" element={guard('ser.free_replacement.view', <FreeReplacementList />)} />
+        <Route path="service/free-replacements/new" element={guard('ser.free_replacement.create', <FreeReplacementPage key="new" />)} />
+        <Route path="service/free-replacements/:id" element={guard('ser.free_replacement.view', <FreeReplacementPage />)} />
         <Route path="service/warranty" element={guard('ser.warranty.view', <WarrantyRegister />)} />
         <Route path="quality/inward/:id" element={guard('qc.inward.view', <QcInwardPage />)} />
         <Route path="quality/pending" element={guard('qc.inward.view', <QcPending />)} />

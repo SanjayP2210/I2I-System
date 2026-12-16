@@ -122,7 +122,8 @@ export interface ClearanceInput {
 /** Why Order Clearance refuses, or null (gate 1: payment terms and the advance confirmed, amount recorded). */
 export function clearanceRefusal(c: ClearanceInput): { code: string; message: string } | null {
   if (!c.paymentTermsConfirmed) return { code: 'PAYMENT_TERMS_NOT_CONFIRMED', message: 'Confirm the payment terms with the customer first' };
-  if (c.confirmedAmount <= 0) return { code: 'CONFIRMED_AMOUNT_REQUIRED', message: 'Enter the confirmed amount' };
+  // 5b: a free-replacement order is worth nothing to the customer, so there is no amount to confirm.
+  if (c.grandTotal > 0 && c.confirmedAmount <= 0) return { code: 'CONFIRMED_AMOUNT_REQUIRED', message: 'Enter the confirmed amount' };
   if (c.confirmedAmount > c.grandTotal) return { code: 'CONFIRMED_ABOVE_TOTAL', message: `The confirmed amount cannot exceed the order total ${c.grandTotal.toFixed(2)}` };
   if (c.advanceReceived < c.advanceAmount) {
     return { code: 'ADVANCE_NOT_RECEIVED', message: `The order asks for an advance of ${c.advanceAmount.toFixed(2)}; ${c.advanceReceived.toFixed(2)} is recorded as received` };

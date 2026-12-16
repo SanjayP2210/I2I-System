@@ -125,7 +125,9 @@ export class EinvoiceService implements OnModuleInit {
   /** On issue (in the issue transaction): queues the IRN when the company uses a GSP and the buyer is registered (B2B). */
   async onIssued(tx: Tx, u: AuthUser, invoiceId: string): Promise<QueuedJob | null> {
     const gsp = await this.gsp(tx, u.tenantId);
-    const inv = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, select: { party: { select: { gstin: true } } } });
+    const inv = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, select: { invoiceTotal: true, party: { select: { gstin: true } } } });
+    // 5b: an invoice of no value (free replacement) is not a supply for consideration, so it takes no IRN.
+    if (Number(inv.invoiceTotal) === 0) return null;
     return einvoiceRequired(gsp, inv.party.gstin) ? this.enqueueInTx(tx, u, { kind: 'invoice', id: invoiceId }, 'GENERATE', gsp) : null;
   }
 

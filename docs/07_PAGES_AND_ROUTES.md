@@ -145,7 +145,7 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 |---|---|---|---|---|
 | Service Request | /service/requests | ServiceModule | service | 5 (built 5a) |
 | Warranty Register | /service/warranty | ServiceModule | service, sales | 5 (built 5a) |
-| Free Replacement Req | /service/free-replacements | ServiceModule | service | 5 |
+| Free Replacement Req | /service/free-replacements | ServiceModule | service | 5 (built 5b) |
 | Repair JobCard | /service/repairs | ServiceModule | service | 5 |
 | Sales Return | /service/returns | ServiceModule | service, sales | 5 |
 
@@ -183,6 +183,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 
 ## What is built
+
+Phase 5b (built 2026-12-16): Free Replacement Requests `/service/free-replacements` (list with filters and export), `/new` (also from a service request: `?serviceRequestId=`) and `/:id`: pick the invoice, its goods and serial numbers show with their warranty, add the faulty ones, submit; the approval makes the free order, linked both ways (Order Entry shows the request number).
 
 Phase 5a (built 2026-12-14, warranty and service request; ServiceModule): Service Requests `/service/requests` (req. no, date, customer, service type, product with serial, warranty, complaint by, service by, charges, close date, status; filters status, service type, type of service, warranty, dates; search; export), `/service/requests/new` and `/service/requests/:id` (find the machine by its serial number: product, customer, invoice, warranty on the request date and earlier requests; or choose the product; service type, type of service, complaint, complaint by and mobile, Service By, Request By, team, charges unless non-chargeable with the estimate, visits grid; the form while draft or rejected; the record with Submit, Approve and assign (not the entry user), Reject and Cancel with a reason; while assigned, the visits and Close with closing date and remarks). Warranty Register `/service/warranty` (serial, item, customer, invoice, warranty from and to, status on a chosen date; filter warranty, ending between; search; export). Item Master: Warranty (months). Settings: Default warranty (months). Sidebar group After-sales.
 

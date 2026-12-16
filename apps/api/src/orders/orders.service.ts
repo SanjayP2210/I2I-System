@@ -145,6 +145,8 @@ export class OrdersService {
         orderBom: { select: { id: true, lines: { select: { productItemId: true } } } },
         prodOrders: { select: { id: true, docNo: true, status: true, qty: true, completedQty: true, item: { select: { code: true, name: true } } }, orderBy: { docNo: 'asc' } },
         invoices: { select: { id: true, docNo: true, docDate: true, invoiceType: true, status: true, invoiceTotal: true }, orderBy: { createdAt: 'asc' } },
+        // 5b: the free-replacement request this order came from (FRNo on Order Entry, 12 Sales 3).
+        freeReplacement: { select: { id: true, docNo: true } },
         invoiceClearance: { select: { id: true, status: true, releasedAt: true, override: true, overrideReason: true, productionCompletedAt: true } },
       },
     });
@@ -227,22 +229,29 @@ export class OrdersService {
     return { data, lines: out };
   }
 
-  async create(u: AuthUser, ctx: WorkContext, dto: OrderInput, extra: Record<string, unknown> = {}, opts: { draft?: boolean } = {}) {
+  create(u: AuthUser, ctx: WorkContext, dto: OrderInput, extra: Record<string, unknown> = {}, opts: { draft?: boolean } = {}) {
+    return this.prisma.$transaction((tx) => this.createIn(tx, u, ctx, dto, extra, opts));
+  }
+
+  /**
+   * Creates an order in the caller's transaction: After-sales (Phase 5) makes the order of an approved document with
+   * it, so the document and its order commit together. `enteredBy` names the order's maker when that is not the user
+   * running the hand-off (the source document's entry user).
+   */
+  async createIn(tx: Tx, u: AuthUser, ctx: WorkContext, dto: OrderInput, extra: Record<string, unknown> = {}, opts: { draft?: boolean; enteredBy?: string | null } = {}) {
     const draft = !!opts.draft;
-    return this.prisma.$transaction(async (tx) => {
-      const { data, lines } = await this.prepare(tx, u, ctx, dto);
-      const first = draft ? null : await this.approvals.nextApprover(u.tenantId, ORDER_DOC.docType, String(data.grandTotal));
-      const docNo = await this.numbering.next({ tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode }, ORDER_DOC.series, tx);
-      const row = await tx.order.create({
-        data: {
-          ...(data as Prisma.OrderUncheckedCreateInput), ...extra, tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, docNo, status: 'B', draft,
-          enteredBy: draft ? null : u.userId, submittedAt: draft ? null : new Date(), approvalStep: first?.step ?? null, createdBy: u.userId, updatedBy: u.userId,
-        },
-      });
-      await tx.orderLine.createMany({ data: lines.map((l) => ({ ...l, docId: row.id })) as Prisma.OrderLineCreateManyInput[] });
-      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: ORDER_DOC.docType, entityId: row.id, after: { docNo, draft, ...data, ...extra, lines } }, tx);
-      return this.get(u, ctx, row.id, tx);
+    const { data, lines } = await this.prepare(tx, u, ctx, dto);
+    const first = draft ? null : await this.approvals.nextApprover(u.tenantId, ORDER_DOC.docType, String(data.grandTotal));
+    const docNo = await this.numbering.next({ tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode }, ORDER_DOC.series, tx);
+    const row = await tx.order.create({
+      data: {
+        ...(data as Prisma.OrderUncheckedCreateInput), ...extra, tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, docNo, status: 'B', draft,
+        enteredBy: draft ? null : opts.enteredBy ?? u.userId, submittedAt: draft ? null : new Date(), approvalStep: first?.step ?? null, createdBy: u.userId, updatedBy: u.userId,
+      },
     });
+    await tx.orderLine.createMany({ data: lines.map((l) => ({ ...l, docId: row.id })) as Prisma.OrderLineCreateManyInput[] });
+    await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: ORDER_DOC.docType, entityId: row.id, after: { docNo, draft, ...data, ...extra, lines } }, tx);
+    return this.get(u, ctx, row.id, tx);
   }
 
   /** Logs a refused change (06: refused by the server and logged) and refuses it. */
