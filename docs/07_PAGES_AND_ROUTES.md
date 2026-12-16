@@ -103,6 +103,7 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Invoice Entry (built 2d-1) | /dispatch/invoices | DispatchModule | billing | 2 |
 | Dispatch Serial Numbers (built 2d-2) | /dispatch/serials | DispatchModule | stores, billing | 2 |
 | Dispatch Challan (built 2d-2) | /dispatch/challans | DispatchModule | billing, stores | 2 |
+| Challan Returns (built 5e) | /dispatch/challan-returns | DispatchModule | billing, stores | 5 |
 | Pending IRN (built 2d-2) | /dispatch/einvoice/pending | DispatchModule, IntegrationsModule | billing | 2 |
 | Invoice Report | /reports/invoices | ReportsModule | billing, owner | 6 |
 
@@ -183,6 +184,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 
 ## What is built
+
+Phase 5e (built 2026-12-16): Challan Returns `/dispatch/challan-returns` (goods out on returnable and sample challans, overdue first, export); the challan form asks for the expected return date and an issued one shows Receive goods back (quantities, serial numbers, godown), which opens the draft return GRN.
 
 Phase 5d (built 2026-12-16): Sales Returns `/service/returns`, `/new` and `/:id`: the invoice's goods and serial numbers, reason, decision; after approval Receive goods (a draft return GRN), and after QC Make credit note, Make replacement order or Make repair job card. The GRN page links back to the return.
 

@@ -1714,46 +1714,47 @@ model InvoiceLine {
 
 /// Dispatch Challan (2d-2, 10 Dispatch Challan): goods leave against an order released by Invoice Clearance, or without a sale.
 model Challan {
-  id              String         @id @default(uuid()) @db.Uuid
-  tenantId        String         @map("tenant_id") @db.Uuid
-  branchId        String         @map("branch_id") @db.Uuid
-  branch          Branch         @relation(fields: [branchId], references: [id])
-  fyCode          String         @map("fy_code")
-  docNo           String?        @map("doc_no") // given on approval (DC series)
-  docDate         DateTime       @map("doc_date") @db.Date
-  challanType     String         @map("challan_type") // CHALLAN_TYPES (check constraint)
-  orderId         String?        @map("order_id") @db.Uuid // required for AGAINST_ORDER (check constraint)
-  order           Order?         @relation(fields: [orderId], references: [id])
-  partyId         String         @map("party_id") @db.Uuid
-  party           Party          @relation(fields: [partyId], references: [id])
-  shipToAddress   String?        @map("ship_to_address")
-  transporterName String?        @map("transporter_name")
-  vehicleNo       String?        @map("vehicle_no")
-  lrNo            String?        @map("lr_no")
-  lrDate          DateTime?      @map("lr_date") @db.Date
-  ewayNo          String?        @map("eway_no")
-  remarks         String?
-  totalQty        Decimal        @default(0) @map("total_qty") @db.Decimal(18, 4)
-  totalValue      Decimal        @default(0) @map("total_value") @db.Decimal(18, 2)
-  status          String         @default("DR") // CHALLAN_STATUSES (check constraint)
-  reason          String?
-  enteredBy       String?        @map("entered_by") @db.Uuid
-  submittedAt     DateTime?      @map("submitted_at")
-  approvalStep    Int?           @map("approval_step")
-  approverIds     String[]       @default([]) @map("approver_ids") @db.Uuid
-  authBy          String?        @map("auth_by") @db.Uuid
-  authAt          DateTime?      @map("auth_at")
-  lines           ChallanLine[]
-  invoices        Invoice[]
-  isActive        Boolean        @default(true) @map("is_active")
-  createdAt       DateTime       @default(now()) @map("created_at")
-  createdBy       String?        @map("created_by") @db.Uuid
-  updatedAt       DateTime       @default(now()) @updatedAt @map("updated_at")
-  updatedBy       String?        @map("updated_by") @db.Uuid
-  rowVersion      Int            @default(1) @map("row_version")
+  id                 String         @id @default(uuid()) @db.Uuid
+  tenantId           String         @map("tenant_id") @db.Uuid
+  branchId           String         @map("branch_id") @db.Uuid
+  branch             Branch         @relation(fields: [branchId], references: [id])
+  fyCode             String         @map("fy_code")
+  docNo              String?        @map("doc_no") // given on approval (DC series)
+  docDate            DateTime       @map("doc_date") @db.Date
+  challanType        String         @map("challan_type") // CHALLAN_TYPES (check constraint)
+  orderId            String?        @map("order_id") @db.Uuid // required for AGAINST_ORDER (check constraint)
+  order              Order?         @relation(fields: [orderId], references: [id])
+  partyId            String         @map("party_id") @db.Uuid
+  party              Party          @relation(fields: [partyId], references: [id])
+  shipToAddress      String?        @map("ship_to_address")
+  transporterName    String?        @map("transporter_name")
+  vehicleNo          String?        @map("vehicle_no")
+  lrNo               String?        @map("lr_no")
+  lrDate             DateTime?      @map("lr_date") @db.Date
+  ewayNo             String?        @map("eway_no")
+  remarks            String?
+  expectedReturnDate DateTime?      @map("expected_return_date") @db.Date // required for RETURNABLE, optional for SAMPLE (5e)
+  totalQty           Decimal        @default(0) @map("total_qty") @db.Decimal(18, 4)
+  totalValue         Decimal        @default(0) @map("total_value") @db.Decimal(18, 2)
+  status             String         @default("DR") // CHALLAN_STATUSES (check constraint)
+  reason             String?
+  enteredBy          String?        @map("entered_by") @db.Uuid
+  submittedAt        DateTime?      @map("submitted_at")
+  approvalStep       Int?           @map("approval_step")
+  approverIds        String[]       @default([]) @map("approver_ids") @db.Uuid
+  authBy             String?        @map("auth_by") @db.Uuid
+  authAt             DateTime?      @map("auth_at")
+  lines              ChallanLine[]
+  invoices           Invoice[]
+  isActive           Boolean        @default(true) @map("is_active")
+  createdAt          DateTime       @default(now()) @map("created_at")
+  createdBy          String?        @map("created_by") @db.Uuid
+  updatedAt          DateTime       @default(now()) @updatedAt @map("updated_at")
+  updatedBy          String?        @map("updated_by") @db.Uuid
+  rowVersion         Int            @default(1) @map("row_version")
   // Repair return (5c): the customer's machine goes back from QC hold against its job card.
-  repairJobcardId String?        @map("repair_jobcard_id") @db.Uuid
-  repairJobcard   RepairJobcard? @relation(fields: [repairJobcardId], references: [id])
+  repairJobcardId    String?        @map("repair_jobcard_id") @db.Uuid
+  repairJobcard      RepairJobcard? @relation(fields: [repairJobcardId], references: [id])
 
   @@unique([tenantId, branchId, docNo])
   @@index([tenantId, branchId, fyCode, status])
@@ -1794,6 +1795,7 @@ model ChallanLine {
   updatedAt    DateTime         @default(now()) @updatedAt @map("updated_at")
   updatedBy    String?          @map("updated_by") @db.Uuid
   rowVersion   Int              @default(1) @map("row_version")
+  grnLines     GrnLine[]
 
   @@unique([docId, seq])
   @@index([orderLineId])
@@ -3132,6 +3134,10 @@ model GrnLine {
   // Goods a customer sends back (5d): a line of an authorised sales return.
   salesReturnLineId String?          @map("sales_return_line_id") @db.Uuid
   salesReturnLine   SalesReturnLine? @relation(fields: [salesReturnLineId], references: [id])
+  // Goods back against a returnable or sample challan (5e), with the serial numbers that came back.
+  challanLineId     String?          @map("challan_line_id") @db.Uuid
+  challanLine       ChallanLine?     @relation(fields: [challanLineId], references: [id])
+  serialIds         String[]         @default([]) @map("serial_ids") @db.Uuid
 
   @@unique([docId, seq])
   @@index([tenantId, itemId])
@@ -3141,6 +3147,7 @@ model GrnLine {
   @@index([poLineId])
   @@index([gatePassLineId])
   @@index([salesReturnLineId])
+  @@index([challanLineId])
   @@map("sto_grn_line")
 }
 

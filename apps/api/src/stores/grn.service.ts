@@ -5,7 +5,7 @@ import {
   ageInDays, billableQty, billPending, poReceivedNetOfReopen, GRN_DOC, GRN_POSTED, GRN_RECEIPT_STOCK_TYPE, GRN_STATUS_LABEL, GRN_VOUCHERS, GrnAction, grnActionRefusal, grnLineQtyRefusal, grnNetQty,
   grnOverReceiptRefusal, grnReferenceRefusal, grnReturnRefusal, GrnStatus, grnTotals, GrnVoucher, LIVE_GRN_STATUSES, PO_DOC, poLinePendingReceipt, poStatusAfterReceipt,
   qcPending, returnPending, round,
-  returnVoucher,
+  returnVoucher, challanReturnRefusal, isReturnableChallan,
 } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
@@ -125,6 +125,7 @@ export class GrnService {
           include: {
             item: { select: { id: true, code: true, name: true } }, uom: { select: { id: true, code: true } }, location: { select: { id: true, code: true, name: true } },
             poLine: { select: { id: true, seq: true, qty: true, grnQty: true, doc: { select: { id: true, docNo: true } } } },
+            challanLine: { select: { id: true, seq: true, qty: true, doc: { select: { id: true, docNo: true } } } },
             salesReturnLine: { select: { id: true, seq: true, qty: true, doc: { select: { id: true, docNo: true } } } },
             gatePassLine: { select: { id: true, seq: true, qty: true, returnedQty: true, doc: { select: { id: true, docNo: true } } } },
           },
@@ -232,7 +233,8 @@ export class GrnService {
       const item = await tx.item.findFirstOrThrow({ where: { id: l.itemId, tenantId }, select: { code: true, uomId: true, purchaseRate: true } });
       const pl = l.poLineId ? poLines.get(l.poLineId)! : null;
       const gl = l.gatePassLineId ? gpLines.get(l.gatePassLineId)! : null;
-      const ret = l.salesReturnLineId ? returns.get(l.salesReturnLineId)! : null;
+      const retId = l.salesReturnLineId ?? l.challanLineId;
+      const ret = retId ? returns.get(retId)! : null;
       if ((pl && pl.itemId !== l.itemId) || (gl && gl.itemId !== l.itemId) || (ret && ret.itemId !== l.itemId)) throw fail('ITEM_NOT_ON_REFERENCE', `${at}: ${item.code} is not the item of the ${pl ? 'PO' : gl ? 'gate pass' : 'return'} line`, `lines.${i}.itemId`);
       // 5c: a customer's machine is not ours: it comes in at the item's present stock rate, so it changes no stock value.
       const typed = hide ? undefined : l.rate;
@@ -241,7 +243,7 @@ export class GrnService {
       lines.push({
         tenantId, seq: i + 1, itemId: l.itemId, uomId: item.uomId, locationId: l.locationId ?? null, stockType: GRN_RECEIPT_STOCK_TYPE,
         pkgNos: l.pkgNos?.trim() || null, pkgQty: l.pkgQty ?? null, receivedQty: l.receivedQty, rejectedQty: l.rejectedQty ?? 0, qty, rate, amount: round(qty * rate, 2),
-        poLineId: l.poLineId ?? null, gatePassLineId: l.gatePassLineId ?? null, salesReturnLineId: l.salesReturnLineId ?? null, remarks: l.remarks?.trim() || null, createdBy: u.userId, updatedBy: u.userId,
+        poLineId: l.poLineId ?? null, gatePassLineId: l.gatePassLineId ?? null, salesReturnLineId: l.salesReturnLineId ?? null, challanLineId: l.challanLineId ?? null, serialIds: l.serialIds ?? [], remarks: l.remarks?.trim() || null, createdBy: u.userId, updatedBy: u.userId,
       });
     }
     await this.checkReceipts(tx, u, ctx, lines, poLines, grnId);
@@ -302,16 +304,29 @@ export class GrnService {
    * challan), so a return puts back the value the sale took out.
    */
   private async returnLines(tx: Tx, ctx: WorkContext, dto: GrnDto, voucher: GrnVoucher) {
-    const out = new Map<string, { itemId: string; docNo: string; qty: number; cost: number | null }>();
+    const out = new Map<string, { itemId: string; docNo: string; qty: number; cost: number | null; kind: 'return' | 'challan'; serialsOut?: number; serialsNamed?: number }>();
     for (const [i, l] of dto.lines.entries()) {
-      if (!l.salesReturnLineId || out.has(l.salesReturnLineId)) continue;
       const at = `Line ${i + 1}`;
+      if (l.serialIds?.length && !l.challanLineId) throw fail('SERIALS_NOT_ALLOWED', `${at}: only goods back against a challan name serial numbers on the GRN`, `lines.${i}.serialIds`);
+      if (l.challanLineId) {
+        if (out.has(l.challanLineId)) throw fail('DUPLICATE_LINE', `${at}: the challan line is received once on a GRN`, `lines.${i}.challanLineId`);
+        const cl = await tx.challanLine.findFirst({ where: { id: l.challanLineId, tenantId: ctx.tenantId }, include: { doc: true } });
+        if (!cl || cl.doc.branchId !== ctx.branchId) throw new NotFoundException(`${at}: challan line not found`);
+        if (cl.doc.status !== 'AU' || !isReturnableChallan(cl.doc.challanType)) throw fail('CHALLAN_NOT_RETURNABLE', `${at}: challan ${cl.doc.docNo ?? '(draft)'} is not an issued returnable or sample challan`, `lines.${i}.challanLineId`);
+        if (cl.doc.partyId !== dto.vendorId) throw fail('CHALLAN_PARTY_MISMATCH', `${at}: challan ${cl.doc.docNo} went to another party`, `lines.${i}.challanLineId`);
+        const live = await tx.dispatchSerial.findMany({ where: { tenantId: ctx.tenantId, challanLineId: cl.id, status: 'LIVE' }, select: { id: true } });
+        const named = new Set(l.serialIds ?? []);
+        if ([...named].some((id) => !live.some((x) => x.id === id))) throw fail('SERIAL_NOT_OUT', `${at}: a serial number is not out on challan ${cl.doc.docNo}`, `lines.${i}.serialIds`);
+        out.set(cl.id, { itemId: cl.itemId, docNo: cl.doc.docNo!, qty: num(cl.qty), cost: await this.dispatchCost(tx, ctx.tenantId, [cl.id]), kind: 'challan', serialsOut: live.length, serialsNamed: named.size });
+        continue;
+      }
+      if (!l.salesReturnLineId || out.has(l.salesReturnLineId)) continue;
       const rl = await tx.salesReturnLine.findFirst({ where: { id: l.salesReturnLineId, tenantId: ctx.tenantId }, include: { doc: true, invoiceLine: { select: { id: true, challanLineId: true } } } });
       if (!rl || rl.doc.branchId !== ctx.branchId) throw new NotFoundException(`${at}: sales return line not found`);
       if (rl.doc.status !== 'AU') throw fail('RETURN_NOT_OPEN', `${at}: sales return ${rl.doc.docNo} is not authorised and waiting for goods`, `lines.${i}.salesReturnLineId`);
       if (rl.doc.partyId !== dto.vendorId) throw fail('RETURN_PARTY_MISMATCH', `${at}: sales return ${rl.doc.docNo} is of another customer`, `lines.${i}.salesReturnLineId`);
       if (returnVoucher(rl.doc.decision) !== voucher) throw fail('RETURN_VOUCHER', `${at}: sales return ${rl.doc.docNo} comes in on a ${GRN_VOUCHERS[returnVoucher(rl.doc.decision)].toLowerCase()} GRN`, 'voucher');
-      out.set(rl.id, { itemId: rl.itemId, docNo: rl.doc.docNo, qty: num(rl.qty), cost: await this.dispatchCost(tx, ctx.tenantId, [rl.invoiceLineId, rl.invoiceLine.challanLineId]) });
+      out.set(rl.id, { itemId: rl.itemId, docNo: rl.doc.docNo, qty: num(rl.qty), cost: await this.dispatchCost(tx, ctx.tenantId, [rl.invoiceLineId, rl.invoiceLine.challanLineId]), kind: 'return' });
     }
     return out;
   }
@@ -323,15 +338,26 @@ export class GrnService {
     return qty > 0 ? round(rows.reduce((s, r) => s + num(r.value), 0) / qty, 4) : null;
   }
 
+  /** Serial numbers back on a challan return GRN leave the dispatch register when it is authorised, and are out again when it is cancelled (5e). */
+  private async serialsBack(tx: Tx, u: AuthUser, ids: string[], docNo: string, back: boolean) {
+    if (!ids.length) return;
+    const res = await tx.dispatchSerial.updateMany({
+      where: { tenantId: u.tenantId, id: { in: ids }, status: back ? 'LIVE' : 'RELEASED' }, data: { status: back ? 'RELEASED' : 'LIVE', releasedReason: back ? `Returned on GRN ${docNo}` : null, updatedBy: u.userId },
+    });
+    if (back && res.count !== ids.length) throw fail('SERIAL_NOT_OUT', 'A serial number of this GRN is no longer out on its challan: change the GRN');
+  }
+
   /** A return line never receives more than was authorised, over all its live GRNs. */
-  private async checkReturns(tx: Tx, u: AuthUser, ctx: WorkContext, lines: LineData[], returns: Map<string, { docNo: string; qty: number }>, grnId?: string) {
+  private async checkReturns(tx: Tx, u: AuthUser, ctx: WorkContext, lines: LineData[], returns: Map<string, { docNo: string; qty: number; kind: 'return' | 'challan'; serialsOut?: number; serialsNamed?: number }>, grnId?: string) {
     if (!returns.size) return;
     await this.lock(tx, u.tenantId, ctx.branchId);
     for (const [id, r] of returns) {
-      const other = num((await tx.grnLine.aggregate({ where: { salesReturnLineId: id, doc: { status: { in: LIVE }, ...(grnId ? { id: { not: grnId } } : {}) } }, _sum: { qty: true } }))._sum.qty);
-      const asked = lines.filter((l) => l.salesReturnLineId === id).reduce((s, l) => s + num(l.qty), 0);
+      const other = num((await tx.grnLine.aggregate({ where: { [r.kind === 'challan' ? 'challanLineId' : 'salesReturnLineId']: id, doc: { status: { in: LIVE }, ...(grnId ? { id: { not: grnId } } : {}) } }, _sum: { qty: true } }))._sum.qty);
+      const asked = lines.filter((l) => l.salesReturnLineId === id || l.challanLineId === id).reduce((s, l) => s + num(l.qty), 0);
       const left = Math.max(0, round(r.qty - other, 4));
-      if (round(asked, 4) > left) throw fail('RETURN_ABOVE_PENDING', `Only ${left} more can come in against sales return ${r.docNo}; ${round(asked, 4)} is too much`, 'lines');
+      if (round(asked, 4) > left) throw fail('RETURN_ABOVE_PENDING', `Only ${left} more can come in against ${r.kind === 'challan' ? 'challan' : 'sales return'} ${r.docNo}; ${round(asked, 4)} is too much`, 'lines');
+      const why = r.kind === 'challan' ? challanReturnRefusal({ qty: round(asked, 4), out: left, serialsOut: r.serialsOut ?? 0, serialsNamed: r.serialsNamed ?? 0 }) : null;
+      if (why) throw fail('RETURN_SERIALS', `Challan ${r.docNo}: ${why}`, 'lines');
     }
   }
 
@@ -444,6 +470,7 @@ export class GrnService {
               lineId: l.id, itemId: l.itemId, godownId: before.godownId, locationId: l.locationId, stockType: GRN_RECEIPT_STOCK_TYPE, qty: num(l.qty), rate: round(num(l.rate) * num(before.currencyRate), 4),
             })),
           });
+          await this.serialsBack(tx, u, lines.flatMap((l) => l.serialIds), before.docNo, true);
           data = { status: 'AU', authBy: u.userId, authAt: now, approverIds, reason: null };
           auditAction = 'POST';
           sync = true;
@@ -468,6 +495,7 @@ export class GrnService {
             if (jc) throw fail('GRN_ON_JOB_CARD', `GRN ${before.docNo} is on repair job card ${jc.docNo}: cancel the job card first`);
             await this.lock(tx, u.tenantId, before.branchId);
             await this.ledger.reverse(tx, u, DOC, id, `GRN ${before.docNo} cancelled: ${reason}`, { guard: true });
+            await this.serialsBack(tx, u, lines.flatMap((l) => l.serialIds), before.docNo, false);
             sync = true;
           }
           data = { status: 'CN', reason, cancelledBy: u.userId, cancelledAt: now };

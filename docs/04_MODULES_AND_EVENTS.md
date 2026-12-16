@@ -372,3 +372,12 @@ Rules in packages/shared `aftersales.ts` (`RETURN_*`, `returnSettleRefusal`, `re
 - **Rules**: lines of one issued invoice of the branch, within the quantity other live returns leave; goods sold with serial numbers name the one that comes back; Approval Rules on `ser.sales_return` with the value before tax.
 - **Stock**: the return GRN (voucher SRN) puts the goods on QC hold at the cost they left at (the stock rows of the invoice or challan line). QC inward accepts them into fresh stock or rejects them; no rejection memo is made, since no vendor is involved. With the decision Repair the GRN is a repair one (REP): the machine stays the customer's on hold.
 - **Settle** (once, for what came in and passed QC): REPLACE makes a free-replacement order (as 5b); CREDIT makes a draft credit note against the invoice lines (`NoteService.createIn`), which Accounts approves: it reverses the receivable and the GST and queues its own e-invoice as in 4c-1; REPAIR makes a repair job card per line, under warranty when in it. Replace and credit may change places after QC. Replaced or credited serial numbers leave the register (RELEASED). If the outcome is cancelled the return may be settled again.
+
+## DispatchModule: challan returns (built in Phase 5e)
+
+Rules in packages/shared `dispatch.ts` (`isReturnableChallan`, `challanReturnDateRefusal`, `challanReturnState`, `challanReturnRefusal`).
+
+- **Expected return date**: required on a RETURNABLE challan, optional on a SAMPLE one (a sample given away has none), refused on others.
+- **Challan Returns** `GET /dispatch/challans/returns?state=PENDING|OVERDUE|RETURNED&partyId=&q=` and `/returns/export`: the lines of issued returnable and sample challans of the branch, any year, with sent, returned, still out and days late, overdue first. Such a challan of an earlier year can be read (`GET /:id`).
+- **Receive** `POST /dispatch/challans/:id/receive` (key `sto.grn.create`; lines with quantity and the serial numbers back): a draft GRN of voucher type CHR. Its approval puts the goods on QC hold at the cost they left at and takes their serial numbers off the dispatch register; QC inward then accepts or rejects them (no rejection memo). Cancelling the GRN puts the serial numbers out again. Never more than is out, over all live GRNs.
+- A challan with goods back on a live GRN is not cancelled (CHALLAN_RETURNED).

@@ -58,6 +58,7 @@ How each screen of the new ERP works, cluster by cluster, in the order a user me
 | Invoice Entry | Billing opens the draft that Invoice Clearance created; checks party, ship-to, items, HSN and tax, business terms, transporter | Picks the type (GST Tax, GST Service, GST OGS, Free Replacement); numbers it (REG, RES, REFOC); Billing head authorises; the e-invoice IRN and e-way bill are generated in line | Dispatch Sr. No. |
 | Dispatch Sr. No. | Stores scans or enters the serial number of each machine per invoice line | Writes to the serial register linked to item, production order, invoice and warranty | Goods leave |
 | Dispatch Challan (assumed) | Dispatch raises a challan for goods that leave before an invoice or without a sale | Takes serial numbers from Dispatch Sr. No.; stock leaves on the challan; converts to the invoice in one click | Invoice Entry |
+| Challan Returns | Stores opens an issued returnable or sample challan and enters what came back, with its serial numbers | Lists what is still out and what is overdue; makes a draft return GRN; the goods wait on QC hold once another user authorises it | GRN, then QC inward |
 | Invoice Report | One report for invoice list, industry, region summary, dispatch details, pending orders and production-invoice links | Filters by period, party, region and industry; exports | Management View |
 
 ### G. Accounts

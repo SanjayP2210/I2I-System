@@ -10286,6 +10286,67 @@
         ]
       }
     },
+    "/api/v1/dispatch/challans/returns": {
+      "get": {
+        "operationId": "ChallansController_returns",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/challans/returns/export": {
+      "get": {
+        "operationId": "ChallansController_exportReturns",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/challans/{id}/receive": {
+      "post": {
+        "operationId": "ChallansController_receive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChallanReceiveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
     "/api/v1/dispatch/challans/eligible": {
       "get": {
         "operationId": "ChallansController_eligible",
@@ -14900,6 +14961,10 @@
         "properties": {}
       },
       "SerialsDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ChallanReceiveDto": {
         "type": "object",
         "properties": {}
       },

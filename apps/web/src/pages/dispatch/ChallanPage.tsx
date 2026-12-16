@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CHALLAN_REASON_ACTIONS, CHALLAN_TYPE_CODES, CHALLAN_TYPES, challanActionRefusal } from '@erp/shared';
+import { CHALLAN_REASON_ACTIONS, CHALLAN_TYPE_CODES, CHALLAN_TYPES, challanActionRefusal, isReturnableChallan } from '@erp/shared';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { can } from '@/lib/permissions';
@@ -13,6 +13,7 @@ import { Alert, Button, Card, Field, Input, Loading, PageHeader, Select, Textare
 import { Info } from '../production/productionUi';
 import { ChallanStatusBadge, challanTypeName, InvoiceStatusBadge } from './dispatchUi';
 import { CHALLAN_ACT_LABEL, ChallanAct, challanActions, challanBody, ChallanForm, emptyChallanForm, formFromChallan, canInvoiceChallan } from './challanForm';
+import { ChallanReceive } from './ChallanReceive';
 import { SerialEditor } from './SerialEditor';
 import { GodownPick, usePlaces } from './GodownPick';
 import { NO_PLACE } from './places';
@@ -91,6 +92,9 @@ export default function ChallanPage() {
               </Field>
             )}
             <Field label="Challan date" htmlFor="docDate"><Input id="docDate" type="date" value={form.docDate} onChange={(e) => set('docDate', e.target.value)} /></Field>
+            {isReturnableChallan(form.challanType) && (
+              <Field label="Expected back on" htmlFor="expectedReturnDate" hint={form.challanType === 'SAMPLE' ? 'When the sample is lent' : undefined}><Input id="expectedReturnDate" type="date" required={form.challanType === 'RETURNABLE'} value={form.expectedReturnDate} onChange={(e) => set('expectedReturnDate', e.target.value)} /></Field>
+            )}
             <Field label="Ship-to address" htmlFor="shipToAddress"><Textarea id="shipToAddress" rows={2} maxLength={500} value={form.shipToAddress} onChange={(e) => set('shipToAddress', e.target.value)} /></Field>
             <Field label="Transporter" htmlFor="transporterName"><Input id="transporterName" maxLength={120} value={form.transporterName} onChange={(e) => set('transporterName', e.target.value)} /></Field>
             <Field label="Vehicle no" htmlFor="vehicleNo"><Input id="vehicleNo" maxLength={20} value={form.vehicleNo} onChange={(e) => set('vehicleNo', e.target.value)} /></Field>
@@ -153,6 +157,7 @@ export default function ChallanPage() {
         </form>
       ) : null}
       {ch && <Record ch={ch} />}
+      {ch && <ChallanReceive key={`back-${ch.rowVersion}`} ch={ch} />}
       {ch && ch.status !== 'CN' && <div className="mt-4 max-w-6xl"><SerialEditor key={ch.rowVersion} path={`/dispatch/challans/${ch.id}`} doc={ch} lines={ch.lines} onSaved={done} /></div>}
     </>
   );
@@ -195,6 +200,7 @@ function Record({ ch }: { ch: Challan }) {
         <Info label="Order">{ch.order ? <Link className="underline" to={`/orders/${ch.order.id}`}>{ch.order.docNo}</Link> : '—'}</Info>
         <Info label="Invoice">{ch.liveInvoice ? <Link className="underline" to={`/dispatch/invoices/${ch.liveInvoice.id}`}>{ch.liveInvoice.docNo ?? 'Draft'} <InvoiceStatusBadge status={ch.liveInvoice.status} /></Link> : '—'}</Info>
         <Info label="Transport">{[ch.transporterName, ch.vehicleNo, ch.lrNo && `LR ${ch.lrNo}`].filter(Boolean).join(' · ') || '—'}</Info>
+        {ch.expectedReturnDate && <Info label="Expected back">{formatDate(ch.expectedReturnDate)}; returned {ch.lines.reduce((s, l) => s + (l.returned ?? 0), 0)} of {formatNumber(ch.totalQty)}</Info>}
         <Info label="E-way bill">{ch.ewayNo ?? '—'}</Info>
         <Info label="Submitted by">{ch.enteredByName ?? '—'}</Info>
         <Info label="Issued by">{ch.authByName ? `${ch.authByName}, ${formatDateTime(ch.authAt)}` : '—'}</Info>

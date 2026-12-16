@@ -1,3 +1,4 @@
+import { canReceiveChallan, challanReceiveBody, challanReceiveError, receiveLines } from './challanForm';
 import { describe, expect, it } from 'vitest';
 import type { Challan } from '@/lib/types';
 import { canInvoiceChallan, canRetryEinvoice, challanActions, challanBody, emptyChallanForm, formFromChallan, serialsFromText, serialsToText } from './challanForm';
@@ -50,5 +51,23 @@ describe('Dispatch Challan page', () => {
     expect(canRetryEinvoice(holder('dis.einvoice.view'), 'AU', 'FAILED')).toBe(false);
     expect(canRetryEinvoice(holder('dis.einvoice.create'), 'AU', 'GENERATED')).toBe(false);
     expect(canRetryEinvoice(holder('dis.einvoice.create'), 'CN', 'CANCEL_FAILED')).toBe(true);
+  });
+});
+
+describe('goods back on a challan (5e)', () => {
+  const item = { id: 'i', code: 'PUMP', name: 'Sample Pump' };
+  const c = { status: 'AU', challanType: 'RETURNABLE', lines: [{ id: 'l1', item, qty: '3', returning: 1, serials: ['A', 'B'] }, { id: 'l2', item, qty: '2', returning: 2, serials: [] }] } as never;
+  it('offers the lines still out to a user who makes GRNs', () => {
+    expect(receiveLines(c)).toEqual([{ challanLineId: 'l1', label: 'PUMP · Sample Pump', out: 2, serialsOut: ['A', 'B'], qty: '', serials: [] }]);
+    expect(canReceiveChallan({ permissions: ['sto.grn.create'], hiddenFields: [] } as never, c)).toBe(true);
+    expect(canReceiveChallan({ permissions: [], hiddenFields: [] } as never, c)).toBe(false);
+  });
+  it('checks the quantity and serial numbers, and sends only what came back', () => {
+    const [l] = receiveLines(c);
+    expect(challanReceiveError(null, [l])).toMatch(/godown/);
+    expect(challanReceiveError('g', [l])).toMatch(/what came back/);
+    expect(challanReceiveError('g', [{ ...l, qty: '1' }])).toMatch(/Name the serial/);
+    expect(challanReceiveError('g', [{ ...l, qty: '1', serials: ['A'] }])).toBeNull();
+    expect(challanReceiveBody('g', [{ ...l, qty: '1', serials: ['A'] }, { ...l, challanLineId: 'x' }])).toEqual({ godownId: 'g', lines: [{ challanLineId: 'l1', qty: 1, serialNos: ['A'] }] });
   });
 });

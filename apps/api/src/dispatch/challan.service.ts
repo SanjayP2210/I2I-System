@@ -2,7 +2,11 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma } from '@prisma/client';
 import {
   CHALLAN_DOC, ChallanAction, challanActionRefusal, ChallanStatus, challanToInvoiceRefusal, ChallanType, invoiceablePending, invoiceQtyRefusal, round, VOUCHER,
+  challanReturnDateRefusal, CHALLAN_RETURN_STATES, CHALLAN_TYPES, challanReturnState, ChallanReturnState, parseSerials, RETURNABLE_CHALLAN_TYPES,
 } from '@erp/shared';
+import { GrnService } from '../stores/grn.service';
+import { ExportColumn } from '../common/list-tools';
+import type { ChallanReceiveDto, ChallanReturnQuery } from './dispatch.dto';
 import { StockLedgerService } from '../stores/stock-ledger.service';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
@@ -29,6 +33,11 @@ const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const LIVE_INVOICE: Prisma.InvoiceWhereInput = { status: { not: 'CN' } };
 const lineKey = (l: { orderLineId: string | null; itemId: string }) => l.orderLineId ?? `item:${l.itemId}`;
 
+export interface ChallanReturnRow {
+  id: string; challanId: string; docNo: string | null; docDate: Date; typeLabel: string; partyName: string; item: string; uom: string; qty: number; returned: number; out: number;
+  expectedReturnDate: Date | null; state: ChallanReturnState; stateLabel: string; daysLate: number;
+}
+
 /**
  * Dispatch Challan (08, 10 Dispatch Challan; 01 #8 and #14): the delivery document for goods that leave before the
  * invoice (against an order released by Invoice Clearance) or without a sale (sample, returnable, repair return).
@@ -41,8 +50,8 @@ const lineKey = (l: { orderLineId: string | null; itemId: string }) => l.orderLi
 @Injectable()
 export class ChallanService {
   constructor(
-    private prisma: PrismaService, private audit: AuditService, private numbering: NumberingService, private approvals: ApprovalService,
-    private masters: MasterApprovalService, private serials: SerialService, private stock: StockLedgerService,
+    private prisma: PrismaService, readonly audit: AuditService, private numbering: NumberingService, private approvals: ApprovalService,
+    private masters: MasterApprovalService, private serials: SerialService, private stock: StockLedgerService, private grns: GrnService,
   ) {}
 
   private async scopeIds(db: Db, u: AuthUser) { return scopeUserIds(db, u); }
@@ -75,7 +84,10 @@ export class ChallanService {
   }
 
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
-    await this.load(db, u, ctx, id);
+    // 5e: goods still out carry over the year, so an issued returnable or sample challan of an earlier year is read too.
+    const { fyCode, ...scope } = await this.where(db, u, ctx);
+    const seen = await db.challan.count({ where: { id, ...scope, OR: [{ fyCode }, { status: 'AU', challanType: { in: [...RETURNABLE_CHALLAN_TYPES] } }] } });
+    if (!seen) throw new NotFoundException('Challan not found');
     const row = await db.challan.findFirstOrThrow({
       where: { id },
       include: {
@@ -88,9 +100,10 @@ export class ChallanService {
     const ids = [row.enteredBy, row.authBy].filter(Boolean) as string[];
     const users = ids.length ? await db.user.findMany({ where: { tenantId: u.tenantId, id: { in: ids } }, select: { id: true, fullName: true } }) : [];
     const name = (uid: string | null) => users.find((x) => x.id === uid)?.fullName ?? null;
+    const back = await this.returned(db, u.tenantId, row.lines.map((l) => l.id));
     return {
       ...row, enteredByName: name(row.enteredBy), authByName: name(row.authBy),
-      lines: row.lines.map((l) => ({ ...l, serials: serials.get(l.id) ?? [] })),
+      lines: row.lines.map((l) => ({ ...l, serials: serials.get(l.id) ?? [], returned: back.received(l.id), returning: back.live(l.id) })), returnGrns: back.grns,
       liveInvoice: row.invoices.find((i) => i.status !== 'CN') ?? null,
     };
   }
@@ -151,6 +164,8 @@ export class ChallanService {
     const fy = await tx.financialYear.findFirst({ where: { tenantId, code: ctx.fyCode } });
     const docDate = dto.docDate.slice(0, 10);
     if (fy && (docDate < ymd(fy.startDate) || docDate > ymd(fy.endDate))) throw fail('DATE_OUTSIDE_YEAR', `The challan date must be in the financial year ${fy.code}`, 'docDate');
+    const dateWhy = challanReturnDateRefusal(type, docDate, dto.expectedReturnDate);
+    if (dateWhy) throw fail('EXPECTED_RETURN_DATE', dateWhy, 'expectedReturnDate');
     const out: Record<string, unknown>[] = [];
     let partyId: string;
     let orderId: string | null = null;
@@ -191,7 +206,7 @@ export class ChallanService {
     }
     const data = {
       challanType: type, orderId, partyId, docDate: day(docDate), shipToAddress: dto.shipToAddress ?? shipTo, transporterName: dto.transporterName ?? null,
-      vehicleNo: dto.vehicleNo ?? null, lrNo: dto.lrNo ?? null, lrDate: dto.lrDate ? day(dto.lrDate) : null, ewayNo: dto.ewayNo ?? null, remarks: dto.remarks ?? null,
+      vehicleNo: dto.vehicleNo ?? null, lrNo: dto.lrNo ?? null, lrDate: dto.lrDate ? day(dto.lrDate) : null, ewayNo: dto.ewayNo ?? null, remarks: dto.remarks ?? null, expectedReturnDate: dto.expectedReturnDate ? day(dto.expectedReturnDate) : null,
       totalQty: round(dto.lines.reduce((s, l) => s + l.qty, 0), 4), totalValue: round(out.reduce((s, l) => s + (l.amount as number), 0), 2),
     };
     return { data, lines: out };
@@ -253,6 +268,10 @@ export class ChallanService {
       const before = await this.load(tx, u, ctx, id);
       const liveInvoice = await tx.invoice.count({ where: { challanId: id, ...LIVE_INVOICE } });
       await this.refuse(u, before, action, liveInvoice > 0);
+      if (action === 'cancel' && before.status === 'AU') {
+        const grn = await tx.grnLine.findFirst({ where: { tenantId: u.tenantId, challanLine: { docId: id }, doc: { status: { not: 'CN' } } }, select: { doc: { select: { docNo: true } } } });
+        if (grn) throw fail('CHALLAN_RETURNED', `Goods came back against challan ${before.docNo} on GRN ${grn.doc.docNo}: cancel the GRN first`);
+      }
       const reason = dto.reason?.trim() || null;
       if ((action === 'reject' || action === 'cancel') && !reason) {
         throw new BadRequestException({ code: 'REASON_REQUIRED', message: `Give a reason to ${action} the challan`, fieldErrors: [{ field: 'reason', message: 'Required' }] });
@@ -308,6 +327,85 @@ export class ChallanService {
         before: { status: before.status }, after: { status: data.status ?? before.status, ...(data.docNo ? { docNo: data.docNo } : {}), ...(data.approvalStep ? { approvalStep: data.approvalStep } : {}) }, reason: reason ?? undefined,
       }, tx);
       return this.get(u, ctx, id, tx);
+    });
+  }
+
+  /** What came back against challan lines: on authorised GRNs (received), on any live one (live), and those GRNs (5e). */
+  private async returned(db: Db, tenantId: string, lineIds: string[]) {
+    const rows = await db.grnLine.findMany({ where: { tenantId, challanLineId: { in: lineIds }, doc: { status: { not: 'CN' } } }, select: { challanLineId: true, qty: true, doc: { select: { id: true, docNo: true, status: true } } } });
+    const sum = (id: string, only?: string) => round(rows.filter((r) => r.challanLineId === id && (!only || r.doc.status === only)).reduce((s, r) => s + num(r.qty), 0), 4);
+    return { received: (id: string) => sum(id, 'AU'), live: (id: string) => sum(id), grns: [...new Map(rows.map((r) => [r.doc.id, r.doc])).values()] };
+  }
+
+  private returnsWhere(u: AuthUser, ctx: WorkContext, ids: string[] | null, q: ChallanReturnQuery): Prisma.ChallanLineWhereInput {
+    const text = q.q?.trim();
+    const has = { contains: text, mode: 'insensitive' as const };
+    return {
+      tenantId: u.tenantId,
+      doc: { branchId: ctx.branchId, status: 'AU', challanType: { in: [...RETURNABLE_CHALLAN_TYPES] }, ...(q.partyId ? { partyId: q.partyId } : {}), ...(ids ? { party: partyScope(ids) } : {}) },
+      ...(text ? { OR: [{ doc: { docNo: has } }, { doc: { party: { name: has } } }, { item: { code: has } }, { item: { name: has } }, { serials: { some: { serialNo: has } } }] } : {}),
+    };
+  }
+
+  /** Challan Returns (5e): the branch's issued returnable and sample challans of any year, line by line, with what is still out; overdue first. */
+  async returnRows(u: AuthUser, ctx: WorkContext, q: ChallanReturnQuery): Promise<ChallanReturnRow[]> {
+    const lines = await this.prisma.challanLine.findMany({
+      where: this.returnsWhere(u, ctx, await this.scopeIds(this.prisma, u), q), orderBy: [{ doc: { docDate: 'asc' } }, { seq: 'asc' }], take: 5000,
+      include: { item: { select: { code: true, name: true } }, uom: { select: { code: true } }, doc: { select: { id: true, docNo: true, docDate: true, challanType: true, expectedReturnDate: true, party: { select: { name: true } } } } },
+    });
+    const back = await this.returned(this.prisma, u.tenantId, lines.map((l) => l.id));
+    const today = new Date().toISOString().slice(0, 10);
+    const rank = { OVERDUE: 0, PENDING: 1, RETURNED: 2 };
+    return lines.map((l) => {
+      const returned = back.received(l.id);
+      const expected = l.doc.expectedReturnDate ? ymd(l.doc.expectedReturnDate) : null;
+      const state = challanReturnState({ qty: num(l.qty), returned, expected }, today);
+      return {
+        id: l.id, challanId: l.doc.id, docNo: l.doc.docNo, docDate: l.doc.docDate, typeLabel: CHALLAN_TYPES[l.doc.challanType as ChallanType], partyName: l.doc.party.name, item: `${l.item.code} ${l.item.name}`, uom: l.uom.code,
+        qty: num(l.qty), returned, out: round(num(l.qty) - returned, 4), expectedReturnDate: l.doc.expectedReturnDate, state, stateLabel: CHALLAN_RETURN_STATES[state],
+        daysLate: state === 'OVERDUE' ? Math.round((Date.parse(today) - Date.parse(expected!)) / 86_400_000) : 0,
+      };
+    }).filter((r) => !q.state || r.state === q.state || (q.state === 'PENDING' && r.state === 'OVERDUE')).sort((a, b) => rank[a.state] - rank[b.state] || b.daysLate - a.daysLate);
+  }
+
+  async returns(u: AuthUser, ctx: WorkContext, q: ChallanReturnQuery) {
+    const p = paging(q);
+    const rows = await this.returnRows(u, ctx, q);
+    return listPage(rows.slice(p.skip, p.skip + p.take), rows.length, p);
+  }
+
+  readonly returnColumns: ExportColumn<ChallanReturnRow>[] = [
+    { header: 'Challan no', field: 'docNo' }, { header: 'Date', field: 'docDate' }, { header: 'Type', field: 'typeLabel' }, { header: 'Party', field: 'partyName' }, { header: 'Item', field: 'item' }, { header: 'Unit', field: 'uom' },
+    { header: 'Sent', field: 'qty' }, { header: 'Returned', field: 'returned' }, { header: 'Still out', field: 'out' }, { header: 'Expected back', field: 'expectedReturnDate' }, { header: 'Days late', field: 'daysLate' }, { header: 'State', field: 'stateLabel' },
+  ];
+
+  /**
+   * Goods come back against an issued returnable or sample challan of the branch, any year (5e): a draft challan
+   * return GRN (voucher CHR), which another user authorises onto QC hold at the cost the goods left at.
+   */
+  receive(u: AuthUser, ctx: WorkContext, id: string, dto: ChallanReceiveDto) {
+    return this.prisma.$transaction(async (tx) => {
+      const ids = await this.scopeIds(tx, u);
+      const c = await tx.challan.findFirst({ where: { id, tenantId: u.tenantId, branchId: ctx.branchId, ...(ids ? { party: partyScope(ids) } : {}) }, include: { lines: true } });
+      if (!c) throw new NotFoundException('Challan not found');
+      const lines = [];
+      for (const [i, l] of dto.lines.entries()) {
+        const cl = c.lines.find((x) => x.id === l.challanLineId);
+        if (!cl) throw fail('LINE_NOT_ON_CHALLAN', `Line ${i + 1} is not a line of this challan`);
+        const wanted = parseSerials(l.serialNos ?? []).serials;
+        const serials = wanted.length ? await tx.dispatchSerial.findMany({ where: { tenantId: u.tenantId, challanLineId: cl.id, status: 'LIVE', serialNo: { in: wanted } }, select: { id: true, serialNo: true } }) : [];
+        const missing = wanted.filter((w) => !serials.some((x) => x.serialNo === w));
+        if (missing.length) throw fail('SERIAL_NOT_OUT', `${missing.join(', ')} is not out on challan ${c.docNo}`, `lines.${i}.serialNos`);
+        lines.push({ itemId: cl.itemId, receivedQty: l.qty, challanLineId: cl.id, serialIds: serials.map((x) => x.id), remarks: wanted.join(', ').slice(0, 500) || undefined });
+      }
+      const fy = await tx.financialYear.findFirst({ where: { tenantId: u.tenantId, code: ctx.fyCode } });
+      const today = new Date().toISOString().slice(0, 10);
+      const inYear = fy && today > ymd(fy.endDate) ? ymd(fy.endDate) : today;
+      const grn = await this.grns.createIn(tx, u, ctx, {
+        docDate: inYear < ymd(c.docDate) ? ymd(c.docDate) : inYear, voucher: VOUCHER.CHALLAN_RETURN, vendorId: c.partyId, godownId: dto.godownId, refNo: c.docNo ?? undefined, refDate: ymd(c.docDate), remarks: `Returned against challan ${c.docNo}`, lines,
+      });
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'RECEIVE', entity: CHALLAN_DOC.docType, entityId: id, after: { grnId: grn.id, lines: dto.lines } }, tx);
+      return { grnId: grn.id, grnNo: grn.docNo };
     });
   }
 

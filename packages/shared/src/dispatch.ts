@@ -61,6 +61,37 @@ export function invoiceChallanRefusal(challanRequired: boolean, hasChallan: bool
   return challanRequired && !hasChallan ? 'This company dispatches on a challan first: make the invoice from an issued challan' : null;
 }
 
+// ---------------------------------------------------------------- challan returns (5e)
+
+/** Challans whose goods are expected back: returnable ones, and samples lent to a customer. */
+export const RETURNABLE_CHALLAN_TYPES: readonly ChallanType[] = ['RETURNABLE', 'SAMPLE'];
+export const isReturnableChallan = (type: string): boolean => (RETURNABLE_CHALLAN_TYPES as readonly string[]).includes(type);
+
+/** A returnable challan names the date its goods are expected back; a sample may; no other challan does. */
+export function challanReturnDateRefusal(type: string, docDate: string, expected?: string | null): string | null {
+  if (!isReturnableChallan(type)) return expected ? 'Only a returnable or sample challan has an expected return date' : null;
+  if (!expected) return type === 'RETURNABLE' ? 'A returnable challan needs the date the goods are expected back' : null;
+  return expected.slice(0, 10) < docDate.slice(0, 10) ? 'The expected return date must be on or after the challan date' : null;
+}
+
+export const CHALLAN_RETURN_STATES = { PENDING: 'Out', OVERDUE: 'Overdue', RETURNED: 'Returned' } as const;
+export type ChallanReturnState = keyof typeof CHALLAN_RETURN_STATES;
+/** Where the goods of an issued challan line stand on a date. */
+export function challanReturnState(l: { qty: number; returned: number; expected: string | null }, today: string): ChallanReturnState {
+  if (Math.round((l.qty - l.returned) * 10_000) <= 0) return 'RETURNED';
+  return l.expected && l.expected.slice(0, 10) < today ? 'OVERDUE' : 'PENDING';
+}
+
+/** Why goods cannot come back on a challan line, or null: within what is out, and its serial numbers named. */
+export function challanReturnRefusal(i: { qty: number; out: number; serialsOut: number; serialsNamed: number }): string | null {
+  if (!(i.qty > 0)) return 'Enter a positive quantity';
+  if (i.qty > i.out) return `Only ${i.out} is still out`;
+  if (i.serialsNamed > i.qty) return 'More serial numbers are named than the quantity that comes back';
+  // Units without a serial number may come back unnamed; the rest must be named.
+  const plain = Math.max(0, i.out - i.serialsOut);
+  return i.qty - i.serialsNamed > plain ? 'Name the serial numbers that come back' : null;
+}
+
 // ---------------------------------------------------------------- dispatch serial numbers
 
 /** Longest serial number kept. */

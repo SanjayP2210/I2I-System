@@ -62,6 +62,7 @@ const InvoiceList = lazy(() => import('@/pages/dispatch/InvoiceList'));
 const InvoicePage = lazy(() => import('@/pages/dispatch/InvoicePage'));
 const ChallanList = lazy(() => import('@/pages/dispatch/ChallanList'));
 const ChallanPage = lazy(() => import('@/pages/dispatch/ChallanPage'));
+const ChallanReturns = lazy(() => import('@/pages/dispatch/ChallanReturns'));
 const SerialRegister = lazy(() => import('@/pages/dispatch/SerialRegister'));
 const PendingIrnList = lazy(() => import('@/pages/dispatch/PendingIrnList'));
 const OpeningStockList = lazy(() => import('@/pages/stores/OpeningStockList'));
@@ -204,6 +205,7 @@ export default function App() {
         <Route path="dispatch/invoices/:id" element={guard('dis.invoice.view', <InvoicePage />)} />
         <Route path="dispatch/challans" element={guard('dis.challan.view', <ChallanList />)} />
         <Route path="dispatch/challans/:id" element={guard('dis.challan.view', <ChallanPage />)} />
+        <Route path="dispatch/challan-returns" element={guard('dis.challan.view', <ChallanReturns />)} />
         <Route path="dispatch/serials" element={guard('dis.serial.view', <SerialRegister />)} />
         <Route path="dispatch/einvoice/pending" element={guard('dis.einvoice.view', <PendingIrnList />)} />
         <Route path="stores/opening-stock" element={guard('sto.opening_stock.view', <OpeningStockList />)} />

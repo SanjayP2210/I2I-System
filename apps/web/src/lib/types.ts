@@ -331,12 +331,15 @@ export interface ChallanRow {
 export interface ChallanLine {
   id: string; seq: number; orderLineId: string | null; item: { id: string; code: string; name: string }; uom: { code: string }; qty: string; rate: string; amount: string;
   description: string | null; remarks: string | null; serials: string[];
+  /** 5e: back on authorised return GRNs, and on any live one. */
+  returned?: number; returning?: number;
   /** Where the goods leave from (3a-2); null on lines saved before. */
   godownId: string | null; locationId: string | null; godown: { id: string; code: string; name: string } | null; location: { id: string; code: string; name: string } | null;
 }
 export interface Challan extends Omit<ChallanRow, 'invoices'> {
   orderId: string | null; partyId: string; shipToAddress: string | null; transporterName: string | null; lrNo: string | null; lrDate: string | null; ewayNo: string | null;
   remarks: string | null; reason: string | null; approvalStep: number | null; enteredByName: string | null; authByName: string | null; authAt: string | null;
+  expectedReturnDate?: string | null; returnGrns?: { id: string; docNo: string; status: string }[];
   branch: { id: string; code: string; name: string }; invoices: { id: string; docNo: string | null; status: InvoiceStatusCode }[];
   liveInvoice: { id: string; docNo: string | null; status: InvoiceStatusCode } | null; lines: ChallanLine[];
 }

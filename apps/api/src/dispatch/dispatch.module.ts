@@ -2,9 +2,10 @@ import { Body, Controller, Get, HttpCode, Module, Param, ParseUUIDPipe, Post, Pu
 import { ApiTags } from '@nestjs/swagger';
 import { AuthUser, Context, CurrentUser, RequirePerm, WorkContext } from '../common/auth';
 import { MastersModule } from '../masters/masters.module';
-import { ChallanDto, ChallanListQuery, InvoiceActDto, InvoiceDto, InvoiceListQuery, RowVersionDto, SerialListQuery, SerialsDto, UpdateChallanDto, UpdateInvoiceDto } from './dispatch.dto';
+import { ChallanDto, ChallanListQuery, ChallanReceiveDto, ChallanReturnQuery, InvoiceActDto, InvoiceDto, InvoiceListQuery, RowVersionDto, SerialListQuery, SerialsDto, UpdateChallanDto, UpdateInvoiceDto } from './dispatch.dto';
 import { InvoiceService } from './invoice.service';
-import { ChallanService } from './challan.service';
+import { exportList } from '../common/list-tools';
+import { ChallanReturnRow, ChallanService } from './challan.service';
 import { SerialService } from './serial.service';
 import { IntegrationsModule } from '../integrations/integrations.module';
 import { StoresModule } from '../stores/stores.module';
@@ -69,6 +70,12 @@ export class ChallansController {
   @Get('godowns') @RequirePerm('dis.challan.view') godowns(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query('itemIds') itemIds?: string) { return this.stock.places(u.tenantId, ctx.branchId, ids(itemIds)); }
 
   @Get() @RequirePerm('dis.challan.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: ChallanListQuery) { return this.svc.list(u, ctx, q); }
+  /** 5e: lines of issued returnable and sample challans (any year) with what is still out, overdue first (?state=PENDING|OVERDUE|RETURNED&partyId=&q=). */
+  @Get('returns') @RequirePerm('dis.challan.view') returns(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: ChallanReturnQuery) { return this.svc.returns(u, ctx, q); }
+  @Get('returns/export') @RequirePerm('dis.challan.export')
+  exportReturns(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: ChallanReturnQuery) { return exportList<ChallanReturnRow>(this.svc.audit, u, 'challan-returns', this.svc.returnColumns, async (take) => (await this.svc.returnRows(u, ctx, q)).slice(0, take), q); }
+  /** Stores: a draft challan return GRN for goods that came back. */
+  @Post(':id/receive') @HttpCode(200) @RequirePerm('sto.grn.create') receive(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: ChallanReceiveDto) { return this.svc.receive(u, ctx, id, d); }
   @Get('eligible') @RequirePerm('dis.challan.create') eligible(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext) { return this.svc.eligible(u, ctx); }
   @Get('from-order/:orderId') @RequirePerm('dis.challan.create')
   fromOrder(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('orderId', ParseUUIDPipe) id: string) { return this.svc.fromOrder(u, ctx, id); }
