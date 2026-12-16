@@ -81,7 +81,7 @@ export default function ExpensePage() {
             <Card className="grid gap-3 sm:grid-cols-4">
               <Field label="Date" htmlFor="docDate"><Input id="docDate" type="date" required value={f.docDate} onChange={(e) => set({ docDate: e.target.value })} /></Field>
               <Field label="Paid to (your account)" htmlFor="payee" className="sm:col-span-2" hint="Your vendor account in Party Master">
-                <RefSelect<Ref> id="payee" endpoint="/masters/parties" filter={{ usable: 'true', type: 'VENDOR' }} searchable value={f.payeePartyId} onChange={(v, row) => set({ payeePartyId: v, payee: row ?? null })} label={(p) => `${p.code} · ${p.name}`} current={f.payee} />
+                <RefSelect<Ref> id="payee" endpoint="/masters/parties" filter={{ usable: 'true', vendor: 'true' }} searchable value={f.payeePartyId} onChange={(v, row) => set({ payeePartyId: v, payee: row ?? null })} label={(p) => `${p.code} · ${p.name}`} current={f.payee} />
               </Field>
               {type === 'PETROL' && <Field label="Vehicle no" htmlFor="vehicleNo"><Input id="vehicleNo" maxLength={20} value={f.vehicleNo} onChange={(e) => set({ vehicleNo: e.target.value })} /></Field>}
               <Field label="Purpose" htmlFor="purpose" className="sm:col-span-4"><Input id="purpose" maxLength={500} value={f.purpose} onChange={(e) => set({ purpose: e.target.value })} /></Field>

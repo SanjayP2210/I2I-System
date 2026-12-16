@@ -224,3 +224,14 @@ Must be designed and built before a company starts its second financial year. To
 - Opening balances and earlier years: the reports treat the OPB voucher as the year's opening, and income and expense ledgers start each year at zero with earlier years' profit on one "not closed" line until year-end closing exists (17). Confirm.
 - GST summary is read from the GST ledgers of the Ledger Mapping (agrees with the books), not the invoice tax lines; it shows tax only, no taxable value. Is taxable value by rate needed before the GSTR returns (Phase 5)?
 - The Owner role starts with the Trial Balance, Profit and Loss, Balance Sheet, GST summary and the books check (not the Day Book or the Cash and Bank Book). Confirm.
+
+## After-sales and support (Phase 5, 2026-12-17)
+
+- Email and SMS provider (and WhatsApp): which, and with what sender, templates registered with the operator (DLT) and bounce handling? Only the FAKE test providers exist; production refuses them, so nothing is sent until an adapter is built (5g).
+- The legacy dropdowns not captured in 12: Type Of Service, how an inquiry came, Visit Type, FR Type, Item Type and Dispatch Type of a free replacement request. The build uses a neutral first list for each (5a, 5f); confirm or send the real options.
+- Staff expenses (5h): is "approved by the reporting head, or by any approver when there is none" right? Should an employee have a link to their vendor account instead of choosing it on each claim? Is a petrol rate per km a company setting? Should the legacy "Events" entry be built?
+- Free replacement (5b): is input GST on goods given free to be reversed? Should a request for goods out of warranty be allowed with an override instead of being refused?
+- Repair (5c): is an inspection fee charged when a machine cannot be repaired? May a machine go back before a chargeable repair is paid (today only the close waits for the invoice)?
+- Sales return (5d): is a customer credited for goods QC rejects (the build credits everything inspected)? Is credit allowed on an invoice of another branch?
+- Challan returns (5e): is a sample the customer keeps billed, and how does that close the challan line?
+- Sales activity (5f): are Daily Diary, Minutes of Meeting and the exhibition register still used (12 Sales 2.3, 2.4, 6)?
