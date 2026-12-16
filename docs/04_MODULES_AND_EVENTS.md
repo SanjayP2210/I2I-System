@@ -23,7 +23,7 @@ One module per business area. The cluster letter matches the functional document
 | ImportModule | I | none | Excel import of masters (`POST /import/:kind`) |
 | AttachmentsModule | all | sys_ | Files and comments on any record |
 | NotificationsModule | all | sys_ | In-app, email, WhatsApp and SMS alerts |
-| SalesModule | A | sal_ | Inquiry, visit, sales activity, quotation, proforma. Built (2a): quotation and proforma (`SalesDocsService`), My work first version (`MyWorkService`) |
+| SalesModule | A | sal_ | Inquiry, visit, sales activity, quotation, proforma. Built (2a): quotation and proforma (`SalesDocsService`), My work first version (`MyWorkService`) 5f: inquiries and visit reports (`SalesActivityService`); imports ServiceModule (`ServiceRequestService.createIn`) |
 | OrdersModule | B | ord_ | Order entry, clearance, stock block, planning, invoice clearance. Built (2b, 2c, 2d-1): order entry, clearance, stock block, planning, split, payment status, invoice clearance |
 | PurchaseModule | C | pur_ | Shortage, indent, purchase order. Built (3b): Material Shortage List (`ShortageService`), indents (`IndentService`), minimum stock levels, and Stores' requisitions (`RequisitionService`, routes under /stores; they make indents, so they live beside them). Built (3c): purchase orders (`PurchaseOrderService`), Pending indents to draft POs by vendor, Purchase Lines View |
 | StoresModule | D | sto_ | Gate pass, GRN, stock ledger, serial register. Built (3a): StockLedgerService (exported to Orders and Dispatch), Opening Stock, Stock Statement; voucher types and locations are reference masters. Built (3a-2): Stock Journal, Item Ledger. Built (3d): Gate Pass, Goods Receipt Note, GRN and Pending Views |
@@ -381,3 +381,13 @@ Rules in packages/shared `dispatch.ts` (`isReturnableChallan`, `challanReturnDat
 - **Challan Returns** `GET /dispatch/challans/returns?state=PENDING|OVERDUE|RETURNED&partyId=&q=` and `/returns/export`: the lines of issued returnable and sample challans of the branch, any year, with sent, returned, still out and days late, overdue first. Such a challan of an earlier year can be read (`GET /:id`).
 - **Receive** `POST /dispatch/challans/:id/receive` (key `sto.grn.create`; lines with quantity and the serial numbers back): a draft GRN of voucher type CHR. Its approval puts the goods on QC hold at the cost they left at and takes their serial numbers off the dispatch register; QC inward then accepts or rejects them (no rejection memo). Cancelling the GRN puts the serial numbers out again. Never more than is out, over all live GRNs.
 - A challan with goods back on a live GRN is not cancelled (CHALLAN_RETURNED).
+
+## SalesModule: inquiries and visit reports (built in Phase 5f)
+
+Rules in packages/shared `activity.ts` (`ACTIVITY_KINDS`, `handoffRefusal`, `activityCloseRefusal`, `nextActionRefusal`).
+
+- **API** `/sales/inquiries` (`sal.inquiry.*`) and `/sales/visits` (`sal.visit.*`), the same shape: list (`status, source, visitType, partyId, ownerId, due=true, from, to, q`), export, `GET /people`, `GET /:id`, `POST`, `PUT /:id`, `POST /:id/quotation` (key `sal.quotation.create`), `POST /:id/service-request` (key `ser.service_request.create`; one line), `POST /:id/close`, `POST /:id/cancel`.
+- **Rules**: a customer, or a prospect's name that is not already a party's (PARTY_EXISTS); the next action goes with its date; active until closed (remarks, nothing waiting) or cancelled (reason). No approval step (06, step 1), so the `approve` keys of both resources are not used.
+- **Hand-off**: the lines ticked Quotation required become one draft quotation at the items' sales rates; a line ticked Service required becomes a draft service request. The line keeps the document, its product and its customer. A prospect is added to Party Master first.
+- **Scope**: branch and year; a Sales role with own parties sees its parties' activities and its own prospects.
+- **My work** (beside the approvals): follow-ups due (the owner's), quotations asked for (the owner's, with `sal.quotation.create`), service asked for by sales (users with `ser.service_request.create`).

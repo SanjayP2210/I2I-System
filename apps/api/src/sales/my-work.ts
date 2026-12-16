@@ -360,6 +360,33 @@ export class MyWorkService {
     return [...docs, orders, boms, prodOrders, jobCards, invoices, challans, indents, pos, gatePasses, grns, gams, memos, issues, issueReturns, vendorBills, payments, notes, openings, serviceRequests, freeReplacements, repairs, salesReturns, ...masters, prices];
   }
 
+  /**
+   * Sales activity that waits for the user (5f): their own inquiries and visits with a next action due, their lines
+   * that still need a quotation, and for the service desk the lines that ask for service. Nothing is approved here.
+   */
+  private async followUps(u: AuthUser, scope: string[] | null, now: Date): Promise<MyWorkGroup[]> {
+    const open = { tenantId: u.tenantId, status: 'OP', isActive: true, branchId: { in: u.branches.map((b) => b.id) } };
+    const include = { party: { select: { name: true } }, branch: { select: { code: true } } } as const;
+    const sees = (kind: string) => u.permissions.includes(kind === 'INQUIRY' ? 'sal.inquiry.view' : 'sal.visit.view');
+    const item = (r: { id: string; docNo: string; kind: string; prospectName: string | null; party: { name: string } | null; branch: { code: string } }, since: Date): MyWorkItem => ({
+      id: r.id, number: r.docNo, party: r.party?.name ?? r.prospectName, branch: r.branch.code, amount: '0.00', waitingSince: since, ageDays: ageInDays(since, now), step: null, link: `/sales/${r.kind === 'INQUIRY' ? 'inquiries' : 'visits'}/${r.id}`,
+    });
+    const out: MyWorkGroup[] = [];
+    const add = (type: string, label: string, items: MyWorkItem[]) => { if (items.length) out.push({ type, label, items }); };
+    const today = new Date(now.toISOString().slice(0, 10));
+    const due = await this.prisma.salesActivity.findMany({ where: { ...open, ownerId: u.userId, nextActionOn: { lte: today } }, include, orderBy: { nextActionOn: 'asc' }, take: 200 });
+    add('sal.follow_up', 'Follow-ups due', due.filter((r) => sees(r.kind)).map((r) => item(r, r.nextActionOn!)));
+    if (u.permissions.includes('sal.quotation.create')) {
+      const rows = await this.prisma.salesActivity.findMany({ where: { ...open, ownerId: u.userId, lines: { some: { quotationRequired: true, quotationId: null } } }, include, orderBy: { docDate: 'asc' }, take: 200 });
+      add('sal.to_quote', 'Quotations asked for', rows.filter((r) => sees(r.kind)).map((r) => item(r, r.docDate)));
+    }
+    if (u.permissions.includes('ser.service_request.create')) {
+      const rows = await this.prisma.salesActivity.findMany({ where: { ...open, ...(scope ? { party: partyScope(scope) } : {}), lines: { some: { serviceRequired: true, serviceRequestId: null } } }, include, orderBy: { docDate: 'asc' }, take: 200 });
+      add('ser.to_request', 'Service asked for by sales', rows.filter((r) => sees(r.kind)).map((r) => item(r, r.docDate)));
+    }
+    return out;
+  }
+
   async list(u: AuthUser): Promise<{ groups: MyWorkGroup[]; total: number }> {
     const scope = await scopeUserIds(this.prisma, u);
     const now = new Date();
@@ -383,6 +410,7 @@ export class MyWorkService {
       }
       if (items.length) groups.push({ type: src.docType, label: src.label, items });
     }
+    groups.push(...(await this.followUps(u, scope, now)));
     return { groups, total: groups.reduce((n, g) => n + g.items.length, 0) };
   }
 }

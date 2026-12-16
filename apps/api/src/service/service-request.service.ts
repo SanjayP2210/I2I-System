@@ -245,15 +245,16 @@ export class ServiceRequestService {
   }
 
   /** Creates a draft request, numbered from the SR series of the branch in the same transaction (no gaps). */
-  create(u: AuthUser, ctx: WorkContext, dto: ServiceRequestDto) {
-    return this.prisma.$transaction(async (tx) => {
-      const { header, visits, teamIds } = await this.prepare(tx, u, ctx, dto);
-      const docNo = await this.numbering.next({ tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode }, SERVICE_REQUEST_DOC.series, tx);
-      const row = await tx.serviceRequest.create({ data: { ...header, tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, docNo, status: 'DR', enteredBy: u.userId, createdBy: u.userId, updatedBy: u.userId } });
-      await this.writeChildren(tx, u, row.id, visits, teamIds);
-      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: DOC, entityId: row.id, after: { docNo, ...header, visits, teamIds } }, tx);
-      return this.get(u, ctx, row.id, tx);
-    });
+  create(u: AuthUser, ctx: WorkContext, dto: ServiceRequestDto) { return this.prisma.$transaction((tx) => this.createIn(tx, u, ctx, dto)); }
+
+  /** Creates a draft request in the caller's transaction (5f: the service asked for on an inquiry or visit). */
+  async createIn(tx: Tx, u: AuthUser, ctx: WorkContext, dto: ServiceRequestDto) {
+    const { header, visits, teamIds } = await this.prepare(tx, u, ctx, dto);
+    const docNo = await this.numbering.next({ tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode }, SERVICE_REQUEST_DOC.series, tx);
+    const row = await tx.serviceRequest.create({ data: { ...header, tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, docNo, status: 'DR', enteredBy: u.userId, createdBy: u.userId, updatedBy: u.userId } });
+    await this.writeChildren(tx, u, row.id, visits, teamIds);
+    await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: DOC, entityId: row.id, after: { docNo, ...header, visits, teamIds } }, tx);
+    return this.get(u, ctx, row.id, tx);
   }
 
   private async refuse(u: AuthUser, row: { id: string; status: string }, action: ServiceRequestAction) {

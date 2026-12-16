@@ -1,6 +1,6 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-16 (Phase 5: 5a merged in PR #35; 5b in PR #37; 5c in PR #38; 5d in PR #39; 5e challan returns built on `feat/phase5e-challan-return`).
+Last updated 2026-12-16 (Phase 5: 5a merged in PR #35; 5b to 5e in PRs #37 to #40; 5f Sales Activity built on `feat/phase5f-sales-activity`).
 
 ## Summary
 
@@ -11,7 +11,7 @@ Last updated 2026-12-16 (Phase 5: 5a merged in PR #35; 5b in PR #37; 5c in PR #3
 | 2 | **Closed 2026-12-11** (branch `feat/phase2-closeout`). The "done when" in `14_BUILD_PLAN.md` holds: one order runs from quotation to invoice end to end, checked step by step against the code and run in the browser by `e2e/phase1.spec.ts` (one order: quotation, acceptance, draft order, booking, approval, gate 1, planning, BOM, production order, gate 2, challan with serials, invoice, IRN through the test GSP, order Executed; then Ctrl+K and Search find its documents). Phase-end checks: unit and API tests, the Playwright path, `docs/openapi.json` (193 paths), `docs/DEMO_PHASE2.md`. Not in the "done when", carried on: a real GSP adapter (next), stock (Phase 3), receipts and the open item (Phase 4). History: slice 2a built and tested: Quotation and Proforma (numbering, GST rate by date, totals, maker-checker approval, statuses with reasons, revisions, quotation.accepted), Sales own-party scope, My work (first version). Slice 2b built and tested: Order Entry, Order Clearance (gate 1), Order Stock Block (partly: stock reads zero until Phase 3), split, revisions, {B} in default patterns. Slice 2c built and tested: order edit path (hold, edit, approve again), part codes, master BOM, order BOM, planning dates, production order. Slice 2d-1 built and tested: payment status, Invoice Clearance (gate 2) with override log, Invoice Entry, their pages, and the addendum (Support books orders, proforma from an order, tax category). Slice 2d-2 built and tested: Dispatch Challan, dispatch serial register, e-invoice and e-way bill jobs through a GSP adapter (FAKE test provider), GSP credentials encrypted in Settings. Close-out: global search and Ctrl+K document search; every Phase 2 event checked |
 | 3 | **Closed 2026-12-12.** Merged (PR #24 to #26); its "done when" e2e and browser steps first passed in CI on main at `6ca6c2c`, after PR #32 fixed the GRN, QC and close-out tests (they had not run in CI since 3f-1) and the GRN page's Pending PO items. The "done when" runs as one e2e (`apps/api/test/phase3-closeout.e2e-spec.ts`): minimum stock level to indent (from the Min/Max report), PO, GRN on QC hold, QC accept and reject, returnable gate pass and its return GRN, job card, requisition, issue, production return with scrap, Issue Return All, and checks that the stock ledger, Stock Statement, Stock Valuation, Stock in WIP, Item Consumption and the job card cost agree. Slices: 3a stock foundation, 3a-2 godown and journal, 3b shortage and indent, 3c purchase order, 3d gate pass and GRN, 3e QC and rejection, 3f-1 issue and job card (PR #25), 3f-2 reports, Daily Inspection and close-out |
 | 4 | **Closed 2026-12-12.** Merged in order: PR #32 (main's test fixes and the 4b-fix voucher balance check; PR #28 closed as included), #29 (4c-1), #30 (4c-2), #31 (close-out). Main's CI on `6ca6c2c` is green: build, unit, e2e (with the Phase 4 "done when") and the browser path (20 steps, with `e2e/phase4.spec.ts`). The "done when" (an invoice is collected and a bill is paid with allocation) runs as one e2e (`apps/api/test/phase4-closeout.e2e-spec.ts`): quotation, order, Order Clearance, Invoice Clearance (credit client), invoice, e-invoice through the FAKE GSP, receipt with allocation; indent, PO, GRN, QC, vendor bill with the three-way match and TDS, debit note, vendor payment with allocation; then the ledgers, open items, Trial Balance, Profit and Loss, Balance Sheet, Cash and Bank Book, Day Book, GST summary, TDS report and the books check agree with figures worked out by hand. Browser path `e2e/phase4.spec.ts`; demo `docs/DEMO_PHASE4.md`. Slices: 4a receipts and open items (PR #23), 4b bills, payments, notes, opening balances (PR #27), 4b-fix voucher balance check, 4c-1 expense bills, note leftovers, credit note e-invoice, TDS challans and return, 4c-2 books of account and the books check, 4d close-out. Year-end closing designed (docs/17), not built |
-| 5 | In progress. 5a merged in PR #35; 5b (PR #37), 5c (PR #38), 5d (PR #39) and 5e (branch `feat/phase5e-challan-return`) built |
+| 5 | In progress. 5a merged in PR #35; 5b to 5e (PRs #37 to #40) and 5f (branch `feat/phase5f-sales-activity`) built |
 | 6 | Not started |
 
 ## What is built
@@ -55,6 +55,19 @@ Last updated 2026-12-16 (Phase 5: 5a merged in PR #35; 5b in PR #37; 5c in PR #3
 - Already correct: quotations, proformas, master approvals (party, item, ledger), vendor prices, BOMs, production orders, job cards, indents, purchase orders, gate passes, GRNs, issues, issue and production returns, QC inward, rejection memos, Daily Inspection, service requests.
 - Earlier on 2026-12-14 (PR #35): refusal audits written with the transaction client were rolled back with the refusal; `refuseAudited` (common/refusal.ts) writes them on their own connection (Daily Inspection and Service Request had the bug).
 - Tests: unit tests for the shared check (approval.spec); e2e "maker cannot reject" per document in payables, accounts, invoices, dispatch-einvoice, stock and stock-journal suites (written; CI runs them). openapi.json unchanged.
+
+## Done: Phase 5 slice 5f, Sales Activity (branch `feat/phase5f-sales-activity`, 2026-12-16)
+
+- **API, pages and rules** as in 04 "inquiries and visit reports" and 07. Migration `20270104090000_phase5f_sales_activity`. `SalesDocsService.createIn` and `ServiceRequestService.createIn` let a hand-off commit with its activity.
+- **Tests**: unit `activity.spec`; e2e `sales-activity.e2e-spec`; web `activityForm.test`.
+
+Choices made in 5f (confirm or change):
+
+1. No approval step on inquiries and visit reports, as 06 says; maker-checker starts at the quotation and the service request.
+2. One table holds both kinds, so the hand-offs, My work and the rules are the same.
+3. How an inquiry came (email, phone, verbal, website, exhibition, visit, reference, other) is a neutral first list: the legacy options were not captured.
+4. A hand-off makes a draft; the desk that owns the document finishes it.
+5. Daily Diary, Minutes of Meeting and the exhibition register (12 Sales 2.3, 2.4, 6) are not built: they were not in the slice.
 
 ## Done: Phase 5 slice 5e, challan returns (branch `feat/phase5e-challan-return`, 2026-12-16)
 
@@ -122,7 +135,7 @@ Phase 5 slices, in dependency order (5a needed nothing from Accounts, so it was 
 | **5c (built, `feat/phase5c-repair-jobcard`)** | Repair Job Card (RJC): machine received on a REP GRN, chargeable or warranty, parts issued, chargeable ones invoiced on the SINV series, warranty ones closed without one; return on a repair-return challan | 5a, Phase 3 GRN and issue |
 | **5d (built, `feat/phase5d-sales-return`)** | Sales Return (SRT): against an invoice with its serials, customer-return GRN, QC, decision replace (order), repair (5c job card) or credit (Phase 4 credit note) | 5b, 5c, Phase 4 notes |
 | **5e (built, `feat/phase5e-challan-return`)** | Returnable and sample challan return: goods back into stock against the challan, overdue list | Phase 2d-2 challan, Phase 3 stock |
-| 5f | Sales Activity: Inquiry and Visit Report; a product line hands off to a quotation or a service request | 5a |
+| **5f (built, `feat/phase5f-sales-activity`)** | Sales Activity: Inquiry and Visit Report; a product line hands off to a quotation or a service request | 5a |
 | 5g | Communication: email and SMS templates, message log, bulk messages | none |
 | 5h | Staff Expenses: cash voucher, petrol bill, T.A. bill, tour advance, event; reporting-head approval; payment through Accounts | Phase 4 payments |
 | Close-out | Phase 5 "done when" check, Playwright path, demo, Swagger export | all |
@@ -728,8 +741,8 @@ Totals (84 pages, Home `/` not counted; recounted in 4a with Vendor Price Master
 | Shell | Global search results | /search | 2 | Built | Phase 2 close-out: documents (quotation, proforma, order, production order, challan, invoice) by number or party, parties by code, name or GSTIN, items by code or name; each type only with its view right; documents in the chosen branch and year and the Sales scope; grouped by type with status and a link. Ctrl+K shows pages, then 3 records per type, then "See all results". Missing: other phases' documents as they are built, search by serial number (use the serial register) |
 | Shell | Profile and password | /profile | 1 | Built | Own name, username, email, branches and roles; change own password (current password checked, other sessions signed out, audited). An admin can still reset any password (Users) |
 | Shell | Management View | /dashboard/management | 6 | Not started | |
-| A Sales | Inquiry Entry | /sales/inquiries | 5 | Not started | |
-| A Sales | Visit Entry | /sales/visits | 5 | Not started | |
+| A Sales | Inquiry Entry | /sales/inquiries | 5 | Built | 5f: customer or prospect, source, products that hand off to a quotation or service request, owner and team, next action in My work, close and cancel, export. Missing: exhibition register, standard remarks |
+| A Sales | Visit Entry | /sales/visits | 5 | Built | 5f: visit type, team, link to the inquiry, products and hand-offs as on an inquiry, next action in My work, export. Missing: the Others grid (head and remarks), print |
 | A Sales | Sales Activity | /sales/activity | 5 | Not started | |
 | A Sales | Customer Quotation Entry | /sales/quotations | 2 | Built | List (status and customer filters, saved filters, export), form and record view: party (approved customers in scope), contact, items (unit, HSN, GST rate in force on the date), qty, list rate, discount, cost and margin (hideable), CGST/SGST or IGST by state, payment and delivery terms, business terms, validity, notes, totals; QT numbering per branch; submit, approve (maker-checker, limits, Approval Rules), reject and cancel with a reason, close, customer accepted (event), revise (R1, R2 ...). Missing: PDF print, inquiry link, currency, principal |
 | A Sales | Proforma Invoice | /sales/proformas | 2 | Built | Created from an accepted quotation (lines, terms, prices copied; GST at the proforma date), PRO numbering, customer PO, its own approval and statuses. Also from an order of an advance-payment customer (2d-1). Missing: advance received (Phase 4), print |
@@ -825,7 +838,7 @@ Totals (84 pages, Home `/` not counted; recounted in 4a with Vendor Price Master
 | I Admin and masters | Staff Expenses | /expenses | 5 | Not started | |
 
 ## Next
-- Phase 5: next slice 5f Sales Activity, then 5g Communication, 5h Staff Expenses, close-out.
+- Phase 5: next slice 5g Communication, then 5h Staff Expenses, close-out.
 0. Review and merge `feat/phase4c1-expense-bills` (after `feat/phase4b-fix`; CI runs the e2e suites not run locally). Earlier: review and merge `feat/phase4b-bills-payments` (CI runs unit, e2e and the Playwright path; the full e2e suite and Playwright were not run locally). Then: look at the 4a balance-trigger test (Known issues in 4b); a Phase 4 Playwright step and demo; notes' e-invoice; bills without a GRN; year-end closing and carry-forward before a second financial year (16_OPEN_QUESTIONS).
 2. Owner: choose the GSP (01 #10 names none) and get sandbox credentials; then build its adapter behind `GspAdapter` and test it against the sandbox. Until then production cannot issue IRNs (FAKE is refused there).
 3. Phase 3 (stores): stock ledger, so Order Stock Block has real stock, stock leaves on the challan, production shows material availability, and the serial register links to production orders; shortage, indent, PO, gate pass, GRN, QC.

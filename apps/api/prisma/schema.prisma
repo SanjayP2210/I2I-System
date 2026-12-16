@@ -85,6 +85,7 @@ model Branch {
   freeReplacements FreeReplacement[]
   repairJobcards   RepairJobcard[]
   salesReturns     SalesReturn[]
+  salesActivities  SalesActivity[]
 
   @@unique([tenantId, code])
   @@index([stateId])
@@ -134,13 +135,14 @@ model User {
   rowVersion        Int           @default(1) @map("row_version")
 
   // Reporting tree (08 User Master): Sales' own-party scope covers the user and everyone reporting to them, at any depth.
-  reportsToId      String?     @map("reports_to_id") @db.Uuid
-  reportsTo        User?       @relation("ReportsTo", fields: [reportsToId], references: [id])
-  reports          User[]      @relation("ReportsTo")
-  marketedParties  Party[]     @relation("MarketingUser")
-  quotationsQuoted Quotation[] @relation("QuoteBy")
-  ordersOwned      Order[]     @relation("OrderBy")
-  ordersSupported  Order[]     @relation("OrderBy2")
+  reportsToId      String?         @map("reports_to_id") @db.Uuid
+  reportsTo        User?           @relation("ReportsTo", fields: [reportsToId], references: [id])
+  reports          User[]          @relation("ReportsTo")
+  marketedParties  Party[]         @relation("MarketingUser")
+  quotationsQuoted Quotation[]     @relation("QuoteBy")
+  ordersOwned      Order[]         @relation("OrderBy")
+  ordersSupported  Order[]         @relation("OrderBy2")
+  ownedActivities  SalesActivity[]
 
   @@unique([tenantId, username])
   @@index([reportsToId])
@@ -471,6 +473,7 @@ model Party {
   freeReplacements FreeReplacement[]
   repairJobcards   RepairJobcard[]
   salesReturns     SalesReturn[]
+  salesActivities  SalesActivity[]
 
   @@unique([tenantId, code])
   @@index([tenantId, name])
@@ -556,6 +559,7 @@ model Item {
   repairJobcards       RepairJobcard[]
   repairJobcardLines   RepairJobcardLine[]
   salesReturnLines     SalesReturnLine[]
+  salesActivityLines   SalesActivityLine[]
 
   @@unique([tenantId, code])
   @@index([tenantId, name])
@@ -769,6 +773,7 @@ model Uom {
   repairJobcards       RepairJobcard[]
   repairJobcardLines   RepairJobcardLine[]
   salesReturnLines     SalesReturnLine[]
+  salesActivityLines   SalesActivityLine[]
 
   @@unique([tenantId, code])
   @@map("mst_uom")
@@ -920,57 +925,58 @@ model Machine {
 // ---------- Sales documents (Phase 2a): quotation and proforma. 03_DATABASE "Sales"; rules in packages/shared sales.ts ----------
 
 model Quotation {
-  id              String          @id @default(uuid()) @db.Uuid
-  tenantId        String          @map("tenant_id") @db.Uuid
-  branchId        String          @map("branch_id") @db.Uuid
-  branch          Branch          @relation(fields: [branchId], references: [id])
-  fyCode          String          @map("fy_code")
-  docNo           String          @map("doc_no") // from the Number Series, issued in the save's transaction
-  docDate         DateTime        @map("doc_date") @db.Date
-  partyId         String          @map("party_id") @db.Uuid
-  party           Party           @relation(fields: [partyId], references: [id])
-  contactName     String?         @map("contact_name")
-  contactPhone    String?         @map("contact_phone")
-  contactEmail    String?         @map("contact_email")
-  paymentTermId   String?         @map("payment_term_id") @db.Uuid
-  paymentTerm     PaymentTerm?    @relation(fields: [paymentTermId], references: [id])
-  deliveryTerms   String?         @map("delivery_terms")
-  terms           Json            @default("[]") // business terms: [{ term, text }]
+  id              String              @id @default(uuid()) @db.Uuid
+  tenantId        String              @map("tenant_id") @db.Uuid
+  branchId        String              @map("branch_id") @db.Uuid
+  branch          Branch              @relation(fields: [branchId], references: [id])
+  fyCode          String              @map("fy_code")
+  docNo           String              @map("doc_no") // from the Number Series, issued in the save's transaction
+  docDate         DateTime            @map("doc_date") @db.Date
+  partyId         String              @map("party_id") @db.Uuid
+  party           Party               @relation(fields: [partyId], references: [id])
+  contactName     String?             @map("contact_name")
+  contactPhone    String?             @map("contact_phone")
+  contactEmail    String?             @map("contact_email")
+  paymentTermId   String?             @map("payment_term_id") @db.Uuid
+  paymentTerm     PaymentTerm?        @relation(fields: [paymentTermId], references: [id])
+  deliveryTerms   String?             @map("delivery_terms")
+  terms           Json                @default("[]") // business terms: [{ term, text }]
   notes           String?
-  validUntil      DateTime?       @map("valid_until") @db.Date
-  revision        Int             @default(0) // 0 first; Revise raises it and keeps the number
-  revisions       Json            @default("[]") // earlier revisions: [{ revision, at, by, snapshot }]
-  quoteById       String?         @map("quote_by_id") @db.Uuid // the sales person who owns the quote
-  quoteBy         User?           @relation("QuoteBy", fields: [quoteById], references: [id])
-  acceptedAt      DateTime?       @map("accepted_at") // customer accepted (event quotation.accepted)
+  validUntil      DateTime?           @map("valid_until") @db.Date
+  revision        Int                 @default(0) // 0 first; Revise raises it and keeps the number
+  revisions       Json                @default("[]") // earlier revisions: [{ revision, at, by, snapshot }]
+  quoteById       String?             @map("quote_by_id") @db.Uuid // the sales person who owns the quote
+  quoteBy         User?               @relation("QuoteBy", fields: [quoteById], references: [id])
+  acceptedAt      DateTime?           @map("accepted_at") // customer accepted (event quotation.accepted)
   lines           QuotationLine[]
   proformas       Proforma[]
   orders          Order[]
-  intraState      Boolean         @default(true) @map("intra_state") // party state = branch state: CGST + SGST, else IGST
-  subTotal        Decimal         @default(0) @map("sub_total") @db.Decimal(18, 2)
-  discountTotal   Decimal         @default(0) @map("discount_total") @db.Decimal(18, 2)
-  taxableTotal    Decimal         @default(0) @map("taxable_total") @db.Decimal(18, 2)
-  cgstTotal       Decimal         @default(0) @map("cgst_total") @db.Decimal(18, 2)
-  sgstTotal       Decimal         @default(0) @map("sgst_total") @db.Decimal(18, 2)
-  igstTotal       Decimal         @default(0) @map("igst_total") @db.Decimal(18, 2)
-  taxTotal        Decimal         @default(0) @map("tax_total") @db.Decimal(18, 2)
-  grandTotal      Decimal         @default(0) @map("grand_total") @db.Decimal(18, 2)
-  nonTaxableTotal Decimal         @default(0) @map("non_taxable_total") @db.Decimal(18, 2) // nil rated, exempt, non-GST and zero-rated value
+  intraState      Boolean             @default(true) @map("intra_state") // party state = branch state: CGST + SGST, else IGST
+  subTotal        Decimal             @default(0) @map("sub_total") @db.Decimal(18, 2)
+  discountTotal   Decimal             @default(0) @map("discount_total") @db.Decimal(18, 2)
+  taxableTotal    Decimal             @default(0) @map("taxable_total") @db.Decimal(18, 2)
+  cgstTotal       Decimal             @default(0) @map("cgst_total") @db.Decimal(18, 2)
+  sgstTotal       Decimal             @default(0) @map("sgst_total") @db.Decimal(18, 2)
+  igstTotal       Decimal             @default(0) @map("igst_total") @db.Decimal(18, 2)
+  taxTotal        Decimal             @default(0) @map("tax_total") @db.Decimal(18, 2)
+  grandTotal      Decimal             @default(0) @map("grand_total") @db.Decimal(18, 2)
+  nonTaxableTotal Decimal             @default(0) @map("non_taxable_total") @db.Decimal(18, 2) // nil rated, exempt, non-GST and zero-rated value
   // Status (06 common set): DR, SB, AU, RJ, CL, CN (check constraint). Maker-checker through ApprovalService.
-  status          String          @default("DR")
+  status          String              @default("DR")
   reason          String? // why it was rejected, cancelled or closed
-  enteredBy       String?         @map("entered_by") @db.Uuid
-  submittedAt     DateTime?       @map("submitted_at")
-  approvalStep    Int?            @map("approval_step") // the Approval Rules step it waits at; null = single step
-  approverIds     String[]        @default([]) @map("approver_ids") @db.Uuid // who approved earlier steps
-  authBy          String?         @map("auth_by") @db.Uuid
-  authAt          DateTime?       @map("auth_at")
-  isActive        Boolean         @default(true) @map("is_active")
-  createdAt       DateTime        @default(now()) @map("created_at")
-  createdBy       String?         @map("created_by") @db.Uuid
-  updatedAt       DateTime        @default(now()) @updatedAt @map("updated_at")
-  updatedBy       String?         @map("updated_by") @db.Uuid
-  rowVersion      Int             @default(1) @map("row_version")
+  enteredBy       String?             @map("entered_by") @db.Uuid
+  submittedAt     DateTime?           @map("submitted_at")
+  approvalStep    Int?                @map("approval_step") // the Approval Rules step it waits at; null = single step
+  approverIds     String[]            @default([]) @map("approver_ids") @db.Uuid // who approved earlier steps
+  authBy          String?             @map("auth_by") @db.Uuid
+  authAt          DateTime?           @map("auth_at")
+  isActive        Boolean             @default(true) @map("is_active")
+  createdAt       DateTime            @default(now()) @map("created_at")
+  createdBy       String?             @map("created_by") @db.Uuid
+  updatedAt       DateTime            @default(now()) @updatedAt @map("updated_at")
+  updatedBy       String?             @map("updated_by") @db.Uuid
+  rowVersion      Int                 @default(1) @map("row_version")
+  activityLines   SalesActivityLine[]
 
   @@unique([tenantId, branchId, docNo])
   @@index([tenantId, branchId, fyCode, status])
@@ -4282,6 +4288,7 @@ model ServiceRequest {
   order            Order?                @relation(fields: [orderId], references: [id])
   repairJobcards   RepairJobcard[]
   salesReturns     SalesReturn[]
+  activityLines    SalesActivityLine[]
 
   @@unique([tenantId, branchId, docNo])
   @@index([tenantId, branchId, fyCode, status])
@@ -4626,4 +4633,95 @@ model SalesReturnLine {
   @@index([uomId])
   @@index([serialId])
   @@map("ser_sales_return_line")
+}
+
+/// Sales Activity (5f; 12 Sales 2.1, 2.2): an inquiry or a visit report. Its product lines hand off to a quotation or a
+/// service request, and keep the number they made.
+model SalesActivity {
+  id            String          @id @default(uuid()) @db.Uuid
+  tenantId      String          @map("tenant_id") @db.Uuid
+  branchId      String          @map("branch_id") @db.Uuid
+  branch        Branch          @relation(fields: [branchId], references: [id])
+  fyCode        String          @map("fy_code")
+  docNo         String          @map("doc_no")
+  docDate       DateTime        @map("doc_date") @db.Date
+  kind          String // INQUIRY or VISIT (check)
+  // The customer, or the name of a prospect not in Party Master yet (one of the two: check).
+  partyId       String?         @map("party_id") @db.Uuid
+  party         Party?          @relation(fields: [partyId], references: [id])
+  prospectName  String?         @map("prospect_name")
+  contactPerson String?         @map("contact_person")
+  contactPhone  String?         @map("contact_phone")
+  contactEmail  String?         @map("contact_email")
+  address       String?
+  source        String? // INQUIRY_SOURCES, on an inquiry (check)
+  exhibition    String?
+  visitType     String?         @map("visit_type") // VISIT_TYPES, on a visit (check)
+  // The inquiry a visit follows up.
+  inquiryId     String?         @map("inquiry_id") @db.Uuid
+  inquiry       SalesActivity?  @relation("InquiryVisits", fields: [inquiryId], references: [id])
+  visits        SalesActivity[] @relation("InquiryVisits")
+  ownerId       String          @map("owner_id") @db.Uuid
+  owner         User            @relation(fields: [ownerId], references: [id])
+  teamIds       String[]        @default([]) @map("team_ids") @db.Uuid
+  introRemarks  String?         @map("intro_remarks")
+  conclusion    String?
+  remarks       String?
+  nextAction    String?         @map("next_action")
+  nextActionOn  DateTime?       @map("next_action_on") @db.Date
+  status        String          @default("OP") // ACTIVITY_STATUSES (check)
+  reason        String?
+  closeRemarks  String?         @map("close_remarks")
+  closedOn      DateTime?       @map("closed_on") @db.Date
+  closedBy      String?         @map("closed_by") @db.Uuid
+  enteredBy     String?         @map("entered_by") @db.Uuid
+  isActive      Boolean         @default(true) @map("is_active")
+  createdAt     DateTime        @default(now()) @map("created_at")
+  createdBy     String?         @map("created_by") @db.Uuid
+  updatedAt     DateTime        @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?         @map("updated_by") @db.Uuid
+  rowVersion    Int             @default(1) @map("row_version")
+
+  lines SalesActivityLine[]
+
+  @@unique([tenantId, branchId, docNo])
+  @@index([tenantId, branchId, fyCode, kind, status])
+  @@index([branchId])
+  @@index([partyId])
+  @@index([inquiryId])
+  @@index([ownerId, nextActionOn])
+  @@map("sal_activity")
+}
+
+model SalesActivityLine {
+  id                String          @id @default(uuid()) @db.Uuid
+  tenantId          String          @map("tenant_id") @db.Uuid
+  docId             String          @map("doc_id") @db.Uuid
+  doc               SalesActivity   @relation(fields: [docId], references: [id], onDelete: Cascade)
+  seq               Int
+  itemId            String          @map("item_id") @db.Uuid
+  item              Item            @relation(fields: [itemId], references: [id])
+  uomId             String          @map("uom_id") @db.Uuid
+  uom               Uom             @relation(fields: [uomId], references: [id])
+  qty               Decimal         @default(1) @db.Decimal(18, 4)
+  remarks           String?
+  quotationRequired Boolean         @default(false) @map("quotation_required")
+  quotationId       String?         @map("quotation_id") @db.Uuid
+  quotation         Quotation?      @relation(fields: [quotationId], references: [id])
+  serviceRequired   Boolean         @default(false) @map("service_required")
+  serviceRequestId  String?         @map("service_request_id") @db.Uuid
+  serviceRequest    ServiceRequest? @relation(fields: [serviceRequestId], references: [id])
+  isActive          Boolean         @default(true) @map("is_active")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  createdBy         String?         @map("created_by") @db.Uuid
+  updatedAt         DateTime        @default(now()) @updatedAt @map("updated_at")
+  updatedBy         String?         @map("updated_by") @db.Uuid
+  rowVersion        Int             @default(1) @map("row_version")
+
+  @@unique([docId, seq])
+  @@index([itemId])
+  @@index([uomId])
+  @@index([quotationId])
+  @@index([serviceRequestId])
+  @@map("sal_activity_line")
 }

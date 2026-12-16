@@ -41,6 +41,8 @@ const ApprovalRuleForm = lazy(() => import('@/pages/system/ApprovalRuleForm'));
 const Devices = lazy(() => import('@/pages/system/Devices'));
 const PendingApprovals = lazy(() => import('@/pages/masters/PendingApprovals'));
 const DeviceForm = lazy(() => import('@/pages/system/DeviceForm'));
+const ActivityList = lazy(() => import('@/pages/sales/ActivityList'));
+const ActivityPage = lazy(() => import('@/pages/sales/ActivityPage'));
 const SalesList = lazy(() => import('@/pages/sales/SalesList'));
 const SalesDocPage = lazy(() => import('@/pages/sales/SalesDocPage'));
 const MyWork = lazy(() => import('@/pages/MyWork'));
@@ -182,6 +184,12 @@ export default function App() {
         <Route path="profile" element={<Profile />} />
         <Route path="my-work" element={<MyWork />} />
         <Route path="search" element={<Search />} />
+        <Route path="sales/inquiries" element={guard('sal.inquiry.view', <ActivityList key="inquiries" kind="INQUIRY" />)} />
+        <Route path="sales/inquiries/new" element={guard('sal.inquiry.create', <ActivityPage key="new-inquiry" kind="INQUIRY" />)} />
+        <Route path="sales/inquiries/:id" element={guard('sal.inquiry.view', <ActivityPage key="inquiry" kind="INQUIRY" />)} />
+        <Route path="sales/visits" element={guard('sal.visit.view', <ActivityList key="visits" kind="VISIT" />)} />
+        <Route path="sales/visits/new" element={guard('sal.visit.create', <ActivityPage key="new-visit" kind="VISIT" />)} />
+        <Route path="sales/visits/:id" element={guard('sal.visit.view', <ActivityPage key="visit" kind="VISIT" />)} />
         <Route path="sales/quotations" element={guard('sal.quotation.view', <SalesList kind="quotation" />)} />
         <Route path="sales/quotations/:id" element={guard('sal.quotation.view', <SalesDocPage kind="quotation" />)} />
         <Route path="sales/proformas" element={guard('sal.proforma.view', <SalesList kind="proforma" />)} />

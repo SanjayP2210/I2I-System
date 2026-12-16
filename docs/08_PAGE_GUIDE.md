@@ -6,8 +6,8 @@ How each screen of the new ERP works, cluster by cluster, in the order a user me
 
 | Page | What the user does | What the system does | Next |
 |---|---|---|---|
-| Inquiry Entry | Sales records a lead: party, contact, machine interest, source (client, exhibition, visit) | Creates the lead; checks for a duplicate party; shows follow-ups due | Visit or quotation |
-| Visit Entry | Records a visit with date, people, outcome and next action ({T}/VR) | Links to the lead; adds the next action to My work | Quotation |
+| Inquiry Entry | Sales records a lead: customer or prospect, contact, how it came, the products, what each needs (quotation, service) and the next action | Numbers it (INQ); refuses a prospect that is already a party; shows follow-ups due in My work; makes the quotation or service request from its lines | Visit, quotation or service request |
+| Visit Entry | Sales or Service records a visit with type, people, products, outcome and next action ({T}/VR) | Links to the inquiry; adds the next action to My work; hands off like an inquiry | Quotation or service request |
 | Sales Activity | One page for daily diary, minutes of meeting, application update, exhibition entry and visit report | Groups entries by customer and by day | Reports and follow-ups |
 | Customer Quotation Entry | Picks the party and items, sets price, business terms and payment terms ({T}/QT) | Fills prices from the item master; Sales head authorises; PDF is produced; Open and Close are filters on the list | Proforma or order |
 | Proforma Invoice | Raised when the client must pay in advance ({T}/PRO) | Copies items from the quotation; tracks the advance received | Order Entry |

@@ -46,7 +46,8 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'mst.godown': ['stores'],
   'mst.machine': ['sales', 'service'],
   'sal.inquiry': ['sales'],
-  'sal.visit': ['sales'],
+  // 5f: service engineers write visit reports too.
+  'sal.visit': ['sales', 'service'],
   'sal.quotation': ['sales'],
   'sal.proforma': ['sales'],
   // Support (order control) books and edits orders; Sales views them (01 #38). Approval stays with another user.
@@ -139,6 +140,9 @@ const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   // 5c: Service reads the repair GRN, the godowns its parts come from and the challan the machine goes back on; Stores reads the job card.
   'mst.godown': ['purchase', 'production', 'quality', 'service'],
   'dis.challan': ['service'],
+  // 5f: Service reads the inquiry that asks for service; Sales reads the request it led to, and picks the items of an inquiry.
+  'sal.inquiry': ['service'],
+  'ser.service_request': ['sales'],
   'ser.repair_jobcard': ['stores'],
   // 5d: Stores receives a sales return, Quality inspects it, Accounts credits it.
   'ser.sales_return': ['stores', 'quality', 'accounts'],
@@ -158,7 +162,7 @@ const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'sto.stock_report': ['purchase', 'production', 'quality'],
   // 5a: Service picks the customer and the product of a service request.
   'mst.party': ['purchase', 'stores', 'service'],
-  'mst.item': ['service'],
+  'mst.item': ['service', 'sales'],
 };
 
 /** Every user has staff expenses (05: base access), so every seeded role gets them. */

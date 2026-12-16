@@ -5,6 +5,8 @@
  */
 export const DEFAULT_SERIES: Readonly<Record<string, string>> = {
   VR: '{T}/VR/{N:4}/{FY}',
+  // Inquiries (5f), per branch like visit reports.
+  INQ: '{T}/INQ/{N:4}/{FY}',
   // Quotation, proforma and order carry the branch code {B} by default: their series run per branch, so the code
   // tells two branches' numbers apart. Invoices never carry it (one series per GSTIN).
   QT: '{T}/{B}/QT/{N:5}/{FY}',
@@ -60,7 +62,7 @@ export const DEFAULT_SERIES: Readonly<Record<string, string>> = {
 
 /** What each series numbers, for the Number Series page. */
 export const SERIES_LABELS: Readonly<Record<string, string>> = {
-  VR: 'Visit report', QT: 'Quotation', PRO: 'Proforma invoice', OP: 'Order', PROD: 'Production order', IND: 'Indent', REQ: 'Requisition',
+  VR: 'Visit report', INQ: 'Inquiry', QT: 'Quotation', PRO: 'Proforma invoice', OP: 'Order', PROD: 'Production order', IND: 'Indent', REQ: 'Requisition',
   POI: 'Purchase order', GR: 'Goods receipt note', QC: 'QC inward (GAM)', RJM: 'Rejection memo', DI: 'Daily inspection',RJC: 'Repair job card', SR: 'Service request', FR: 'Free replacement request',
   DC: 'Dispatch challan', SRT: 'Sales return', INV: 'Goods invoice', SINV: 'Service invoice', FOC: 'Free replacement invoice',
   RGP: 'Returnable gate pass', NGP: 'Non-returnable gate pass',

@@ -160,6 +160,7 @@ export class SalesReturnController {
 @Module({
   imports: [MastersModule, DispatchModule, OrdersModule, StoresModule, AccountsModule],
   providers: [WarrantyService, ServiceRequestService, AfterSalesSource, FreeReplacementService, RepairJobcardService, SalesReturnService],
+  exports: [ServiceRequestService],
   controllers: [WarrantyController, ServiceRequestController, FreeReplacementController, RepairJobcardController, SalesReturnController],
 })
 export class ServiceModule {}

@@ -30,8 +30,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 | Page | Route | Module | Role | Phase |
 |---|---|---|---|---|
-| Inquiry Entry | /sales/inquiries | SalesModule | sales | 5 |
-| Visit Entry | /sales/visits | SalesModule | sales | 5 |
+| Inquiry Entry | /sales/inquiries | SalesModule | sales | 5 (built 5f) |
+| Visit Entry | /sales/visits | SalesModule | sales, service | 5 (built 5f) |
 | Sales Activity | /sales/activity | SalesModule | sales | 5 |
 | Customer Quotation Entry | /sales/quotations | SalesModule | sales | 2 |
 | Proforma Invoice | /sales/proformas | SalesModule | sales | 2 |
@@ -184,6 +184,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 
 ## What is built
+
+Phase 5f (built 2026-12-16): Inquiries `/sales/inquiries` and Visit Reports `/sales/visits`, each with `/new` and `/:id`: customer or prospect, contact, products with Quotation required and Service required, conclusion, next action; Make quotation and Make service request above the form; Report a visit from an inquiry. My work shows follow-ups due and the hand-offs that wait.
 
 Phase 5e (built 2026-12-16): Challan Returns `/dispatch/challan-returns` (goods out on returnable and sample challans, overdue first, export); the challan form asks for the expected return date and an issued one shows Receive goods back (quantities, serial numbers, godown), which opens the draft return GRN.
 

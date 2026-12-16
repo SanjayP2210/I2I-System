@@ -5,7 +5,7 @@ import { formatDate, formatINR } from '@/lib/format';
 import { MyWorkGroup } from '@/lib/types';
 import { Alert, Badge, Card, Loading, PageHeader } from '@/components/ui';
 
-/** /my-work: documents and masters waiting for me to approve, grouped by type, oldest first, with their age. */
+/** /my-work: documents and masters waiting for me to approve, and sales follow-ups and hand-offs (5f), grouped by type, oldest first, with their age. */
 export default function MyWork() {
   const work = useQuery({ queryKey: ['my-work'], queryFn: () => api<{ groups: MyWorkGroup[]; total: number }>('/my-work'), refetchInterval: 60_000 });
   if (work.isLoading) return <Loading />;
@@ -13,8 +13,8 @@ export default function MyWork() {
   const { groups, total } = work.data!;
   return (
     <>
-      <PageHeader title="My work" description={total ? `${total} waiting for you to approve, in every branch you work in` : 'Nothing is waiting for you'} />
-      {!groups.length && <Alert tone="info">You are all caught up. Items appear here when someone submits a document or master that you may approve.</Alert>}
+      <PageHeader title="My work" description={total ? `${total} waiting for you, in every branch you work in` : 'Nothing is waiting for you'} />
+      {!groups.length && <Alert tone="info">You are all caught up. Items appear here when someone submits a document or master that you may approve, or a follow-up of yours is due.</Alert>}
       <div className="max-w-5xl space-y-4">
         {groups.map((g) => (
           <Card key={g.type} className="space-y-2 p-0">

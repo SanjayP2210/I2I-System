@@ -169,18 +169,21 @@ export class SalesDocsService {
     return { data, lines: out };
   }
 
-  async create(u: AuthUser, ctx: WorkContext, kind: SalesDocKind, dto: SalesDocDto, extra: Record<string, unknown> = {}) {
-    return this.prisma.$transaction(async (tx) => {
-      const { data, lines: ls } = await this.prepare(tx, u, ctx, kind, dto);
-      // Numbered on save, in this transaction: refused for a closed year, never reused (06 Numbering).
-      const docNo = await this.numbering.next({ tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode }, SALES_DOCS[kind].series, tx);
-      const row = await header(tx, kind).create({
-        data: { ...data, ...extra, tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, docNo, status: 'DR', enteredBy: u.userId, createdBy: u.userId, updatedBy: u.userId },
-      });
-      await lines(tx, kind).createMany({ data: ls.map((l) => ({ ...l, docId: row.id })) });
-      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: SALES_DOCS[kind].docType, entityId: row.id, after: { docNo, ...data, ...extra, lines: ls } }, tx);
-      return this.get(u, ctx, kind, row.id, tx);
+  create(u: AuthUser, ctx: WorkContext, kind: SalesDocKind, dto: SalesDocDto, extra: Record<string, unknown> = {}) {
+    return this.prisma.$transaction((tx) => this.createIn(tx, u, ctx, kind, dto, extra));
+  }
+
+  /** Creates a draft in the caller's transaction (5f: the quotation of an inquiry or visit). */
+  async createIn(tx: Tx, u: AuthUser, ctx: WorkContext, kind: SalesDocKind, dto: SalesDocDto, extra: Record<string, unknown> = {}) {
+    const { data, lines: ls } = await this.prepare(tx, u, ctx, kind, dto);
+    // Numbered on save, in this transaction: refused for a closed year, never reused (06 Numbering).
+    const docNo = await this.numbering.next({ tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode }, SALES_DOCS[kind].series, tx);
+    const row = await header(tx, kind).create({
+      data: { ...data, ...extra, tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, docNo, status: 'DR', enteredBy: u.userId, createdBy: u.userId, updatedBy: u.userId },
     });
+    await lines(tx, kind).createMany({ data: ls.map((l) => ({ ...l, docId: row.id })) });
+    await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: SALES_DOCS[kind].docType, entityId: row.id, after: { docNo, ...data, ...extra, lines: ls } }, tx);
+    return this.get(u, ctx, kind, row.id, tx);
   }
 
   /** Changes a draft or rejected document (a rejected one goes back to draft). The user saving it becomes its maker. */

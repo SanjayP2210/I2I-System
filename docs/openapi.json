@@ -3735,6 +3735,506 @@
         ]
       }
     },
+    "/api/v1/sales/inquiries": {
+      "get": {
+        "operationId": "InquiriesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ]
+      },
+      "post": {
+        "operationId": "InquiriesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/inquiries/export": {
+      "get": {
+        "operationId": "InquiriesController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/inquiries/people": {
+      "get": {
+        "operationId": "InquiriesController_people",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/inquiries/{id}": {
+      "get": {
+        "operationId": "InquiriesController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ]
+      },
+      "put": {
+        "operationId": "InquiriesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateActivityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/inquiries/{id}/quotation": {
+      "post": {
+        "operationId": "InquiriesController_quotation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/inquiries/{id}/service-request": {
+      "post": {
+        "operationId": "InquiriesController_service",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityServiceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/inquiries/{id}/close": {
+      "post": {
+        "operationId": "InquiriesController_close",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityCloseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/inquiries/{id}/cancel": {
+      "post": {
+        "operationId": "InquiriesController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/visits": {
+      "get": {
+        "operationId": "VisitsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ]
+      },
+      "post": {
+        "operationId": "VisitsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/visits/export": {
+      "get": {
+        "operationId": "VisitsController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/visits/people": {
+      "get": {
+        "operationId": "VisitsController_people",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/visits/{id}": {
+      "get": {
+        "operationId": "VisitsController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ]
+      },
+      "put": {
+        "operationId": "VisitsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateActivityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/visits/{id}/quotation": {
+      "post": {
+        "operationId": "VisitsController_quotation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/visits/{id}/service-request": {
+      "post": {
+        "operationId": "VisitsController_service",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityServiceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/visits/{id}/close": {
+      "post": {
+        "operationId": "VisitsController_close",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityCloseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/visits/{id}/cancel": {
+      "post": {
+        "operationId": "VisitsController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ]
+      }
+    },
     "/api/v1/sales/quotations/export": {
       "get": {
         "operationId": "QuotationsController_export",
@@ -4515,9 +5015,9 @@
         ]
       }
     },
-    "/api/v1/orders/export": {
+    "/api/v1/service/warranty": {
       "get": {
-        "operationId": "OrdersController_export",
+        "operationId": "WarrantyController_list",
         "parameters": [],
         "responses": {
           "200": {
@@ -4525,13 +5025,13 @@
           }
         },
         "tags": [
-          "orders"
+          "service"
         ]
       }
     },
-    "/api/v1/orders/saved-filters": {
+    "/api/v1/service/warranty/export": {
       "get": {
-        "operationId": "OrdersController_savedFilters",
+        "operationId": "WarrantyController_export",
         "parameters": [],
         "responses": {
           "200": {
@@ -4539,18 +5039,32 @@
           }
         },
         "tags": [
-          "orders"
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/requests": {
+      "get": {
+        "operationId": "ServiceRequestController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
         ]
       },
       "post": {
-        "operationId": "OrdersController_saveFilter",
+        "operationId": "ServiceRequestController_create",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SavedFilterDto"
+                "$ref": "#/components/schemas/ServiceRequestDto"
               }
             }
           }
@@ -4561,13 +5075,55 @@
           }
         },
         "tags": [
-          "orders"
+          "service"
         ]
       }
     },
-    "/api/v1/orders/saved-filters/{id}": {
-      "delete": {
-        "operationId": "OrdersController_deleteFilter",
+    "/api/v1/service/requests/export": {
+      "get": {
+        "operationId": "ServiceRequestController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/requests/serial-lookup": {
+      "get": {
+        "operationId": "ServiceRequestController_lookup",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/requests/engineers": {
+      "get": {
+        "operationId": "ServiceRequestController_engineers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/requests/{id}": {
+      "get": {
+        "operationId": "ServiceRequestController_get",
         "parameters": [
           {
             "name": "id",
@@ -4584,191 +5140,11 @@
           }
         },
         "tags": [
-          "orders"
+          "service"
         ]
-      }
-    },
-    "/api/v1/orders/clearance": {
-      "get": {
-        "operationId": "OrdersController_clearanceList",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "orders"
-        ]
-      }
-    },
-    "/api/v1/orders/planning": {
-      "get": {
-        "operationId": "OrdersController_planning",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "orders"
-        ]
-      }
-    },
-    "/api/v1/orders/stock-blocks": {
-      "get": {
-        "operationId": "OrdersController_blocks",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "orders"
-        ]
-      }
-    },
-    "/api/v1/orders/stock-blocks/{blockId}/release": {
-      "post": {
-        "operationId": "OrdersController_releaseBlock",
-        "parameters": [
-          {
-            "name": "blockId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReleaseBlockDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "orders"
-        ]
-      }
-    },
-    "/api/v1/orders/invoice-clearance": {
-      "get": {
-        "operationId": "OrdersController_invoiceClearance",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "orders"
-        ]
-      }
-    },
-    "/api/v1/orders/invoice-clearance/{cid}": {
-      "get": {
-        "operationId": "OrdersController_invoiceClearanceGet",
-        "parameters": [
-          {
-            "name": "cid",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "orders"
-        ]
-      }
-    },
-    "/api/v1/orders/invoice-clearance/{cid}/release": {
-      "post": {
-        "operationId": "OrdersController_invoiceClearanceRelease",
-        "parameters": [
-          {
-            "name": "cid",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InvoiceClearanceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "orders"
-        ]
-      }
-    },
-    "/api/v1/orders/invoice-clearance/{cid}/override": {
-      "post": {
-        "operationId": "OrdersController_invoiceClearanceOverride",
-        "parameters": [
-          {
-            "name": "cid",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InvoiceClearanceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "orders"
-        ]
-      }
-    },
-    "/api/v1/orders/{id}/payment-status": {
+      },
       "put": {
-        "operationId": "OrdersController_paymentStatus",
+        "operationId": "ServiceRequestController_update",
         "parameters": [
           {
             "name": "id",
@@ -4784,7 +5160,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PaymentStatusDto"
+                "$ref": "#/components/schemas/UpdateServiceRequestDto"
               }
             }
           }
@@ -4795,13 +5171,244 @@
           }
         },
         "tags": [
-          "orders"
+          "service"
         ]
       }
     },
-    "/api/v1/orders": {
+    "/api/v1/service/requests/{id}/submit": {
+      "post": {
+        "operationId": "ServiceRequestController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/requests/{id}/approve": {
+      "post": {
+        "operationId": "ServiceRequestController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/requests/{id}/reject": {
+      "post": {
+        "operationId": "ServiceRequestController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/requests/{id}/cancel": {
+      "post": {
+        "operationId": "ServiceRequestController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/requests/{id}/visits": {
+      "put": {
+        "operationId": "ServiceRequestController_visits",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceVisitsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/requests/{id}/bill": {
+      "post": {
+        "operationId": "ServiceRequestController_bill",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceBillDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/requests/{id}/close": {
+      "post": {
+        "operationId": "ServiceRequestController_close",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceCloseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/free-replacements": {
       "get": {
-        "operationId": "OrdersController_list",
+        "operationId": "FreeReplacementController_list",
         "parameters": [],
         "responses": {
           "200": {
@@ -4809,18 +5416,18 @@
           }
         },
         "tags": [
-          "orders"
+          "service"
         ]
       },
       "post": {
-        "operationId": "OrdersController_create",
+        "operationId": "FreeReplacementController_create",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OrderDto"
+                "$ref": "#/components/schemas/FreeReplacementDto"
               }
             }
           }
@@ -4831,13 +5438,41 @@
           }
         },
         "tags": [
-          "orders"
+          "service"
         ]
       }
     },
-    "/api/v1/orders/{id}": {
+    "/api/v1/service/free-replacements/export": {
       "get": {
-        "operationId": "OrdersController_get",
+        "operationId": "FreeReplacementController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/free-replacements/invoices": {
+      "get": {
+        "operationId": "FreeReplacementController_invoices",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/free-replacements/invoices/{id}": {
+      "get": {
+        "operationId": "FreeReplacementController_invoiceGoods",
         "parameters": [
           {
             "name": "id",
@@ -4854,11 +5489,34 @@
           }
         },
         "tags": [
-          "orders"
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/free-replacements/{id}": {
+      "get": {
+        "operationId": "FreeReplacementController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
         ]
       },
       "put": {
-        "operationId": "OrdersController_update",
+        "operationId": "FreeReplacementController_update",
         "parameters": [
           {
             "name": "id",
@@ -4874,7 +5532,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateOrderDto"
+                "$ref": "#/components/schemas/UpdateFreeReplacementDto"
               }
             }
           }
@@ -4885,13 +5543,13 @@
           }
         },
         "tags": [
-          "orders"
+          "service"
         ]
       }
     },
-    "/api/v1/orders/{id}/book": {
+    "/api/v1/service/free-replacements/{id}/submit": {
       "post": {
-        "operationId": "OrdersController_book",
+        "operationId": "FreeReplacementController_submit",
         "parameters": [
           {
             "name": "id",
@@ -4907,7 +5565,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OrderActDto"
+                "$ref": "#/components/schemas/ServiceActDto"
               }
             }
           }
@@ -4918,13 +5576,13 @@
           }
         },
         "tags": [
-          "orders"
+          "service"
         ]
       }
     },
-    "/api/v1/orders/{id}/approve": {
+    "/api/v1/service/free-replacements/{id}/approve": {
       "post": {
-        "operationId": "OrdersController_approve",
+        "operationId": "FreeReplacementController_approve",
         "parameters": [
           {
             "name": "id",
@@ -4940,7 +5598,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OrderActDto"
+                "$ref": "#/components/schemas/ServiceActDto"
               }
             }
           }
@@ -4951,13 +5609,13 @@
           }
         },
         "tags": [
-          "orders"
+          "service"
         ]
       }
     },
-    "/api/v1/orders/{id}/hold": {
+    "/api/v1/service/free-replacements/{id}/reject": {
       "post": {
-        "operationId": "OrdersController_hold",
+        "operationId": "FreeReplacementController_reject",
         "parameters": [
           {
             "name": "id",
@@ -4973,7 +5631,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OrderActDto"
+                "$ref": "#/components/schemas/ServiceActDto"
               }
             }
           }
@@ -4984,13 +5642,13 @@
           }
         },
         "tags": [
-          "orders"
+          "service"
         ]
       }
     },
-    "/api/v1/orders/{id}/release": {
+    "/api/v1/service/free-replacements/{id}/cancel": {
       "post": {
-        "operationId": "OrdersController_release",
+        "operationId": "FreeReplacementController_cancel",
         "parameters": [
           {
             "name": "id",
@@ -5006,7 +5664,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OrderActDto"
+                "$ref": "#/components/schemas/ServiceActDto"
               }
             }
           }
@@ -5017,13 +5675,77 @@
           }
         },
         "tags": [
-          "orders"
+          "service"
         ]
       }
     },
-    "/api/v1/orders/{id}/cancel": {
+    "/api/v1/service/repairs": {
+      "get": {
+        "operationId": "RepairJobcardController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      },
       "post": {
-        "operationId": "OrdersController_cancel",
+        "operationId": "RepairJobcardController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepairJobcardDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/repairs/export": {
+      "get": {
+        "operationId": "RepairJobcardController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/repairs/invoices": {
+      "get": {
+        "operationId": "RepairJobcardController_invoices",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/repairs/invoices/{id}": {
+      "get": {
+        "operationId": "RepairJobcardController_invoiceGoods",
         "parameters": [
           {
             "name": "id",
@@ -5034,29 +5756,61 @@
             }
           }
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OrderActDto"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "description": ""
           }
         },
         "tags": [
-          "orders"
+          "service"
         ]
       }
     },
-    "/api/v1/orders/{id}/finish": {
-      "post": {
-        "operationId": "OrdersController_finish",
+    "/api/v1/service/repairs/serial-lookup": {
+      "get": {
+        "operationId": "RepairJobcardController_lookup",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/repairs/engineers": {
+      "get": {
+        "operationId": "RepairJobcardController_engineers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/repairs/pending-grns": {
+      "get": {
+        "operationId": "RepairJobcardController_pendingGrns",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/repairs/{id}": {
+      "get": {
+        "operationId": "RepairJobcardController_get",
         "parameters": [
           {
             "name": "id",
@@ -5067,128 +5821,17 @@
             }
           }
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OrderActDto"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "description": ""
           }
         },
         "tags": [
-          "orders"
+          "service"
         ]
-      }
-    },
-    "/api/v1/orders/{id}/split": {
-      "post": {
-        "operationId": "OrdersController_split",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SplitDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "orders"
-        ]
-      }
-    },
-    "/api/v1/orders/{id}/clear": {
-      "post": {
-        "operationId": "OrdersController_clear",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ClearanceDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "orders"
-        ]
-      }
-    },
-    "/api/v1/orders/{id}/plan": {
-      "post": {
-        "operationId": "OrdersController_plan",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OrderActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "orders"
-        ]
-      }
-    },
-    "/api/v1/orders/{id}/plan-dates": {
+      },
       "put": {
-        "operationId": "OrdersController_planDates",
+        "operationId": "RepairJobcardController_update",
         "parameters": [
           {
             "name": "id",
@@ -5204,7 +5847,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PlanDatesDto"
+                "$ref": "#/components/schemas/UpdateRepairJobcardDto"
               }
             }
           }
@@ -5215,13 +5858,13 @@
           }
         },
         "tags": [
-          "orders"
+          "service"
         ]
       }
     },
-    "/api/v1/orders/{id}/stock-blocks": {
+    "/api/v1/service/repairs/{id}/submit": {
       "post": {
-        "operationId": "OrdersController_block",
+        "operationId": "RepairJobcardController_submit",
         "parameters": [
           {
             "name": "id",
@@ -5237,7 +5880,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StockBlockDto"
+                "$ref": "#/components/schemas/ServiceActDto"
               }
             }
           }
@@ -5248,7 +5891,1432 @@
           }
         },
         "tags": [
-          "orders"
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/repairs/{id}/approve": {
+      "post": {
+        "operationId": "RepairJobcardController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/repairs/{id}/reject": {
+      "post": {
+        "operationId": "RepairJobcardController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/repairs/{id}/cancel": {
+      "post": {
+        "operationId": "RepairJobcardController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/repairs/{id}/done": {
+      "post": {
+        "operationId": "RepairJobcardController_done",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepairDoneDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/repairs/{id}/bill": {
+      "post": {
+        "operationId": "RepairJobcardController_bill",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/repairs/{id}/return": {
+      "post": {
+        "operationId": "RepairJobcardController_returnMachine",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/repairs/{id}/close": {
+      "post": {
+        "operationId": "RepairJobcardController_close",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceCloseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/returns": {
+      "get": {
+        "operationId": "SalesReturnController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      },
+      "post": {
+        "operationId": "SalesReturnController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesReturnDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/returns/export": {
+      "get": {
+        "operationId": "SalesReturnController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/returns/invoices": {
+      "get": {
+        "operationId": "SalesReturnController_invoices",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/returns/invoices/{id}": {
+      "get": {
+        "operationId": "SalesReturnController_invoiceGoods",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/returns/{id}": {
+      "get": {
+        "operationId": "SalesReturnController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      },
+      "put": {
+        "operationId": "SalesReturnController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSalesReturnDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/returns/{id}/submit": {
+      "post": {
+        "operationId": "SalesReturnController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/returns/{id}/approve": {
+      "post": {
+        "operationId": "SalesReturnController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/returns/{id}/reject": {
+      "post": {
+        "operationId": "SalesReturnController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/returns/{id}/cancel": {
+      "post": {
+        "operationId": "SalesReturnController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/returns/{id}/receive": {
+      "post": {
+        "operationId": "SalesReturnController_receive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnReceiveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/service/returns/{id}/settle": {
+      "post": {
+        "operationId": "SalesReturnController_settle",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnSettleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/api/v1/dispatch/invoices/godowns": {
+      "get": {
+        "operationId": "InvoicesController_godowns",
+        "parameters": [
+          {
+            "name": "itemIds",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/invoices": {
+      "get": {
+        "operationId": "InvoicesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      },
+      "post": {
+        "operationId": "InvoicesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/invoices/eligible": {
+      "get": {
+        "operationId": "InvoicesController_eligible",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/invoices/from-order/{orderId}": {
+      "get": {
+        "operationId": "InvoicesController_fromOrder",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/invoices/{id}": {
+      "get": {
+        "operationId": "InvoicesController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      },
+      "put": {
+        "operationId": "InvoicesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInvoiceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/invoices/{id}/submit": {
+      "post": {
+        "operationId": "InvoicesController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/invoices/{id}/approve": {
+      "post": {
+        "operationId": "InvoicesController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/invoices/{id}/reject": {
+      "post": {
+        "operationId": "InvoicesController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/invoices/{id}/cancel": {
+      "post": {
+        "operationId": "InvoicesController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/invoices/{id}/serials": {
+      "put": {
+        "operationId": "InvoicesController_serials",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SerialsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/invoices/{id}/einvoice": {
+      "get": {
+        "operationId": "InvoicesController_einvoiceJobs",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/invoices/{id}/einvoice/retry": {
+      "post": {
+        "operationId": "InvoicesController_einvoiceRetry",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/einvoice/pending": {
+      "get": {
+        "operationId": "EinvoiceController_pending",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/challans/godowns": {
+      "get": {
+        "operationId": "ChallansController_godowns",
+        "parameters": [
+          {
+            "name": "itemIds",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/challans": {
+      "get": {
+        "operationId": "ChallansController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      },
+      "post": {
+        "operationId": "ChallansController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChallanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/challans/returns": {
+      "get": {
+        "operationId": "ChallansController_returns",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/challans/returns/export": {
+      "get": {
+        "operationId": "ChallansController_exportReturns",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/challans/{id}/receive": {
+      "post": {
+        "operationId": "ChallansController_receive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChallanReceiveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/challans/eligible": {
+      "get": {
+        "operationId": "ChallansController_eligible",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/challans/from-order/{orderId}": {
+      "get": {
+        "operationId": "ChallansController_fromOrder",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      },
+      "post": {
+        "operationId": "ChallansController_createFromOrder",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/challans/{id}": {
+      "get": {
+        "operationId": "ChallansController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      },
+      "put": {
+        "operationId": "ChallansController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateChallanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/challans/{id}/submit": {
+      "post": {
+        "operationId": "ChallansController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/challans/{id}/approve": {
+      "post": {
+        "operationId": "ChallansController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/challans/{id}/reject": {
+      "post": {
+        "operationId": "ChallansController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/challans/{id}/cancel": {
+      "post": {
+        "operationId": "ChallansController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/challans/{id}/serials": {
+      "put": {
+        "operationId": "ChallansController_serials",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SerialsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/challans/{id}/invoice": {
+      "post": {
+        "operationId": "ChallansController_toInvoice",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/dispatch/serials": {
+      "get": {
+        "operationId": "SerialsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "dispatch"
+        ]
+      }
+    },
+    "/api/v1/settings/gsp-credentials": {
+      "get": {
+        "operationId": "GspCredentialsController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "settings"
+        ]
+      },
+      "put": {
+        "operationId": "GspCredentialsController_put",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GspCredentialsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "settings"
         ]
       }
     },
@@ -8931,9 +10999,9 @@
         ]
       }
     },
-    "/api/v1/settings/gsp-credentials": {
+    "/api/v1/orders/export": {
       "get": {
-        "operationId": "GspCredentialsController_get",
+        "operationId": "OrdersController_export",
         "parameters": [],
         "responses": {
           "200": {
@@ -8941,18 +11009,130 @@
           }
         },
         "tags": [
-          "settings"
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/saved-filters": {
+      "get": {
+        "operationId": "OrdersController_savedFilters",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
         ]
       },
-      "put": {
-        "operationId": "GspCredentialsController_put",
+      "post": {
+        "operationId": "OrdersController_saveFilter",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/GspCredentialsDto"
+                "$ref": "#/components/schemas/SavedFilterDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/saved-filters/{id}": {
+      "delete": {
+        "operationId": "OrdersController_deleteFilter",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/clearance": {
+      "get": {
+        "operationId": "OrdersController_clearanceList",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/planning": {
+      "get": {
+        "operationId": "OrdersController_planning",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/stock-blocks": {
+      "get": {
+        "operationId": "OrdersController_blocks",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/stock-blocks/{blockId}/release": {
+      "post": {
+        "operationId": "OrdersController_releaseBlock",
+        "parameters": [
+          {
+            "name": "blockId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseBlockDto"
               }
             }
           }
@@ -8963,7 +11143,596 @@
           }
         },
         "tags": [
-          "settings"
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/invoice-clearance": {
+      "get": {
+        "operationId": "OrdersController_invoiceClearance",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/invoice-clearance/{cid}": {
+      "get": {
+        "operationId": "OrdersController_invoiceClearanceGet",
+        "parameters": [
+          {
+            "name": "cid",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/invoice-clearance/{cid}/release": {
+      "post": {
+        "operationId": "OrdersController_invoiceClearanceRelease",
+        "parameters": [
+          {
+            "name": "cid",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceClearanceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/invoice-clearance/{cid}/override": {
+      "post": {
+        "operationId": "OrdersController_invoiceClearanceOverride",
+        "parameters": [
+          {
+            "name": "cid",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceClearanceActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/{id}/payment-status": {
+      "put": {
+        "operationId": "OrdersController_paymentStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders": {
+      "get": {
+        "operationId": "OrdersController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      },
+      "post": {
+        "operationId": "OrdersController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/{id}": {
+      "get": {
+        "operationId": "OrdersController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      },
+      "put": {
+        "operationId": "OrdersController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/{id}/book": {
+      "post": {
+        "operationId": "OrdersController_book",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/{id}/approve": {
+      "post": {
+        "operationId": "OrdersController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/{id}/hold": {
+      "post": {
+        "operationId": "OrdersController_hold",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/{id}/release": {
+      "post": {
+        "operationId": "OrdersController_release",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/{id}/cancel": {
+      "post": {
+        "operationId": "OrdersController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/{id}/finish": {
+      "post": {
+        "operationId": "OrdersController_finish",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/{id}/split": {
+      "post": {
+        "operationId": "OrdersController_split",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SplitDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/{id}/clear": {
+      "post": {
+        "operationId": "OrdersController_clear",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClearanceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/{id}/plan": {
+      "post": {
+        "operationId": "OrdersController_plan",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderActDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/{id}/plan-dates": {
+      "put": {
+        "operationId": "OrdersController_planDates",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanDatesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/{id}/stock-blocks": {
+      "post": {
+        "operationId": "OrdersController_block",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockBlockDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "orders"
         ]
       }
     },
@@ -9839,825 +12608,6 @@
         },
         "tags": [
           "production"
-        ]
-      }
-    },
-    "/api/v1/dispatch/invoices/godowns": {
-      "get": {
-        "operationId": "InvoicesController_godowns",
-        "parameters": [
-          {
-            "name": "itemIds",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/invoices": {
-      "get": {
-        "operationId": "InvoicesController_list",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      },
-      "post": {
-        "operationId": "InvoicesController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InvoiceDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/invoices/eligible": {
-      "get": {
-        "operationId": "InvoicesController_eligible",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/invoices/from-order/{orderId}": {
-      "get": {
-        "operationId": "InvoicesController_fromOrder",
-        "parameters": [
-          {
-            "name": "orderId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/invoices/{id}": {
-      "get": {
-        "operationId": "InvoicesController_get",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      },
-      "put": {
-        "operationId": "InvoicesController_update",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateInvoiceDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/invoices/{id}/submit": {
-      "post": {
-        "operationId": "InvoicesController_submit",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InvoiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/invoices/{id}/approve": {
-      "post": {
-        "operationId": "InvoicesController_approve",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InvoiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/invoices/{id}/reject": {
-      "post": {
-        "operationId": "InvoicesController_reject",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InvoiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/invoices/{id}/cancel": {
-      "post": {
-        "operationId": "InvoicesController_cancel",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InvoiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/invoices/{id}/serials": {
-      "put": {
-        "operationId": "InvoicesController_serials",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SerialsDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/invoices/{id}/einvoice": {
-      "get": {
-        "operationId": "InvoicesController_einvoiceJobs",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/invoices/{id}/einvoice/retry": {
-      "post": {
-        "operationId": "InvoicesController_einvoiceRetry",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RowVersionDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/einvoice/pending": {
-      "get": {
-        "operationId": "EinvoiceController_pending",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/challans/godowns": {
-      "get": {
-        "operationId": "ChallansController_godowns",
-        "parameters": [
-          {
-            "name": "itemIds",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/challans": {
-      "get": {
-        "operationId": "ChallansController_list",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      },
-      "post": {
-        "operationId": "ChallansController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChallanDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/challans/returns": {
-      "get": {
-        "operationId": "ChallansController_returns",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/challans/returns/export": {
-      "get": {
-        "operationId": "ChallansController_exportReturns",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/challans/{id}/receive": {
-      "post": {
-        "operationId": "ChallansController_receive",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChallanReceiveDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/challans/eligible": {
-      "get": {
-        "operationId": "ChallansController_eligible",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/challans/from-order/{orderId}": {
-      "get": {
-        "operationId": "ChallansController_fromOrder",
-        "parameters": [
-          {
-            "name": "orderId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      },
-      "post": {
-        "operationId": "ChallansController_createFromOrder",
-        "parameters": [
-          {
-            "name": "orderId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/challans/{id}": {
-      "get": {
-        "operationId": "ChallansController_get",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      },
-      "put": {
-        "operationId": "ChallansController_update",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateChallanDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/challans/{id}/submit": {
-      "post": {
-        "operationId": "ChallansController_submit",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InvoiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/challans/{id}/approve": {
-      "post": {
-        "operationId": "ChallansController_approve",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InvoiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/challans/{id}/reject": {
-      "post": {
-        "operationId": "ChallansController_reject",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InvoiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/challans/{id}/cancel": {
-      "post": {
-        "operationId": "ChallansController_cancel",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InvoiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/challans/{id}/serials": {
-      "put": {
-        "operationId": "ChallansController_serials",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SerialsDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/challans/{id}/invoice": {
-      "post": {
-        "operationId": "ChallansController_toInvoice",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
-        ]
-      }
-    },
-    "/api/v1/dispatch/serials": {
-      "get": {
-        "operationId": "SerialsController_list",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "dispatch"
         ]
       }
     },
@@ -13135,1456 +15085,6 @@
           "stores"
         ]
       }
-    },
-    "/api/v1/service/warranty": {
-      "get": {
-        "operationId": "WarrantyController_list",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/warranty/export": {
-      "get": {
-        "operationId": "WarrantyController_export",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/requests": {
-      "get": {
-        "operationId": "ServiceRequestController_list",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      },
-      "post": {
-        "operationId": "ServiceRequestController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServiceRequestDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/requests/export": {
-      "get": {
-        "operationId": "ServiceRequestController_export",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/requests/serial-lookup": {
-      "get": {
-        "operationId": "ServiceRequestController_lookup",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/requests/engineers": {
-      "get": {
-        "operationId": "ServiceRequestController_engineers",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/requests/{id}": {
-      "get": {
-        "operationId": "ServiceRequestController_get",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      },
-      "put": {
-        "operationId": "ServiceRequestController_update",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateServiceRequestDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/requests/{id}/submit": {
-      "post": {
-        "operationId": "ServiceRequestController_submit",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/requests/{id}/approve": {
-      "post": {
-        "operationId": "ServiceRequestController_approve",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/requests/{id}/reject": {
-      "post": {
-        "operationId": "ServiceRequestController_reject",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/requests/{id}/cancel": {
-      "post": {
-        "operationId": "ServiceRequestController_cancel",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/requests/{id}/visits": {
-      "put": {
-        "operationId": "ServiceRequestController_visits",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServiceVisitsDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/requests/{id}/bill": {
-      "post": {
-        "operationId": "ServiceRequestController_bill",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServiceBillDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/requests/{id}/close": {
-      "post": {
-        "operationId": "ServiceRequestController_close",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServiceCloseDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/free-replacements": {
-      "get": {
-        "operationId": "FreeReplacementController_list",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      },
-      "post": {
-        "operationId": "FreeReplacementController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FreeReplacementDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/free-replacements/export": {
-      "get": {
-        "operationId": "FreeReplacementController_export",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/free-replacements/invoices": {
-      "get": {
-        "operationId": "FreeReplacementController_invoices",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/free-replacements/invoices/{id}": {
-      "get": {
-        "operationId": "FreeReplacementController_invoiceGoods",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/free-replacements/{id}": {
-      "get": {
-        "operationId": "FreeReplacementController_get",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      },
-      "put": {
-        "operationId": "FreeReplacementController_update",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateFreeReplacementDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/free-replacements/{id}/submit": {
-      "post": {
-        "operationId": "FreeReplacementController_submit",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/free-replacements/{id}/approve": {
-      "post": {
-        "operationId": "FreeReplacementController_approve",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/free-replacements/{id}/reject": {
-      "post": {
-        "operationId": "FreeReplacementController_reject",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/free-replacements/{id}/cancel": {
-      "post": {
-        "operationId": "FreeReplacementController_cancel",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/repairs": {
-      "get": {
-        "operationId": "RepairJobcardController_list",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      },
-      "post": {
-        "operationId": "RepairJobcardController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RepairJobcardDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/repairs/export": {
-      "get": {
-        "operationId": "RepairJobcardController_export",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/repairs/invoices": {
-      "get": {
-        "operationId": "RepairJobcardController_invoices",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/repairs/invoices/{id}": {
-      "get": {
-        "operationId": "RepairJobcardController_invoiceGoods",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/repairs/serial-lookup": {
-      "get": {
-        "operationId": "RepairJobcardController_lookup",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/repairs/engineers": {
-      "get": {
-        "operationId": "RepairJobcardController_engineers",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/repairs/pending-grns": {
-      "get": {
-        "operationId": "RepairJobcardController_pendingGrns",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/repairs/{id}": {
-      "get": {
-        "operationId": "RepairJobcardController_get",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      },
-      "put": {
-        "operationId": "RepairJobcardController_update",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateRepairJobcardDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/repairs/{id}/submit": {
-      "post": {
-        "operationId": "RepairJobcardController_submit",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/repairs/{id}/approve": {
-      "post": {
-        "operationId": "RepairJobcardController_approve",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/repairs/{id}/reject": {
-      "post": {
-        "operationId": "RepairJobcardController_reject",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/repairs/{id}/cancel": {
-      "post": {
-        "operationId": "RepairJobcardController_cancel",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/repairs/{id}/done": {
-      "post": {
-        "operationId": "RepairJobcardController_done",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RepairDoneDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/repairs/{id}/bill": {
-      "post": {
-        "operationId": "RepairJobcardController_bill",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/repairs/{id}/return": {
-      "post": {
-        "operationId": "RepairJobcardController_returnMachine",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/repairs/{id}/close": {
-      "post": {
-        "operationId": "RepairJobcardController_close",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServiceCloseDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/returns": {
-      "get": {
-        "operationId": "SalesReturnController_list",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      },
-      "post": {
-        "operationId": "SalesReturnController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SalesReturnDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/returns/export": {
-      "get": {
-        "operationId": "SalesReturnController_export",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/returns/invoices": {
-      "get": {
-        "operationId": "SalesReturnController_invoices",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/returns/invoices/{id}": {
-      "get": {
-        "operationId": "SalesReturnController_invoiceGoods",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/returns/{id}": {
-      "get": {
-        "operationId": "SalesReturnController_get",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      },
-      "put": {
-        "operationId": "SalesReturnController_update",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateSalesReturnDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/returns/{id}/submit": {
-      "post": {
-        "operationId": "SalesReturnController_submit",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/returns/{id}/approve": {
-      "post": {
-        "operationId": "SalesReturnController_approve",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/returns/{id}/reject": {
-      "post": {
-        "operationId": "SalesReturnController_reject",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/returns/{id}/cancel": {
-      "post": {
-        "operationId": "SalesReturnController_cancel",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServiceActDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/returns/{id}/receive": {
-      "post": {
-        "operationId": "SalesReturnController_receive",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReturnReceiveDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
-    },
-    "/api/v1/service/returns/{id}/settle": {
-      "post": {
-        "operationId": "SalesReturnController_settle",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReturnSettleDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "service"
-        ]
-      }
     }
   },
   "info": {
@@ -14720,6 +15220,26 @@
         "type": "object",
         "properties": {}
       },
+      "ActivityDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateActivityDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "SalesActDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ActivityServiceDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ActivityCloseDto": {
+        "type": "object",
+        "properties": {}
+      },
       "SalesDocDto": {
         "type": "object",
         "properties": {}
@@ -14728,51 +15248,103 @@
         "type": "object",
         "properties": {}
       },
-      "SalesActDto": {
-        "type": "object",
-        "properties": {}
-      },
       "FromQuotationDto": {
         "type": "object",
         "properties": {}
       },
-      "ReleaseBlockDto": {
+      "ServiceRequestDto": {
         "type": "object",
         "properties": {}
       },
-      "InvoiceClearanceActDto": {
+      "UpdateServiceRequestDto": {
         "type": "object",
         "properties": {}
       },
-      "PaymentStatusDto": {
+      "ServiceActDto": {
         "type": "object",
         "properties": {}
       },
-      "OrderDto": {
+      "ServiceVisitsDto": {
         "type": "object",
         "properties": {}
       },
-      "UpdateOrderDto": {
+      "ServiceBillDto": {
         "type": "object",
         "properties": {}
       },
-      "OrderActDto": {
+      "ServiceCloseDto": {
         "type": "object",
         "properties": {}
       },
-      "SplitDto": {
+      "FreeReplacementDto": {
         "type": "object",
         "properties": {}
       },
-      "ClearanceDto": {
+      "UpdateFreeReplacementDto": {
         "type": "object",
         "properties": {}
       },
-      "PlanDatesDto": {
+      "RepairJobcardDto": {
         "type": "object",
         "properties": {}
       },
-      "StockBlockDto": {
+      "UpdateRepairJobcardDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "RepairDoneDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "SalesReturnDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateSalesReturnDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ReturnReceiveDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ReturnSettleDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "InvoiceDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateInvoiceDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "InvoiceActDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "SerialsDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "RowVersionDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ChallanReceiveDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ChallanDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateChallanDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "GspCredentialsDto": {
         "type": "object",
         "properties": {}
       },
@@ -14876,10 +15448,6 @@
         "type": "object",
         "properties": {}
       },
-      "RowVersionDto": {
-        "type": "object",
-        "properties": {}
-      },
       "OpeningDto": {
         "type": "object",
         "properties": {}
@@ -14896,7 +15464,43 @@
         "type": "object",
         "properties": {}
       },
-      "GspCredentialsDto": {
+      "ReleaseBlockDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "InvoiceClearanceActDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "PaymentStatusDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "OrderDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateOrderDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "OrderActDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "SplitDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ClearanceDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "PlanDatesDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "StockBlockDto": {
         "type": "object",
         "properties": {}
       },
@@ -14945,34 +15549,6 @@
         "properties": {}
       },
       "JobCardActDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "InvoiceDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "UpdateInvoiceDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "InvoiceActDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "SerialsDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "ChallanReceiveDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "ChallanDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "UpdateChallanDto": {
         "type": "object",
         "properties": {}
       },
@@ -15081,66 +15657,6 @@
         "properties": {}
       },
       "UpdateInspectionDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "ServiceRequestDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "UpdateServiceRequestDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "ServiceActDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "ServiceVisitsDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "ServiceBillDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "ServiceCloseDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "FreeReplacementDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "UpdateFreeReplacementDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "RepairJobcardDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "UpdateRepairJobcardDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "RepairDoneDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "SalesReturnDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "UpdateSalesReturnDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "ReturnReceiveDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "ReturnSettleDto": {
         "type": "object",
         "properties": {}
       }
