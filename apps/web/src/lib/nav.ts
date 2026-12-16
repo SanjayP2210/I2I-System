@@ -1,4 +1,4 @@
-import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale, PackageSearch, ClipboardPen, Gauge, HandHelping, ShoppingBag, Stamp, ListPlus, TableProperties, BadgeIndianRupee, DoorOpen, PackageCheck, Hourglass, Microscope, TimerReset, MessageSquareWarning, FileX2, BarChart3, Wallet, NotebookPen, CalendarClock, Landmark, BookText, Workflow, PackageMinus, Undo2, Wrench, Calculator, CalendarDays, PackageX, Flame, ArrowDownUp, SearchCheck, Construction, ReceiptIndianRupee, CreditCard, FileDiff, Vault, BadgePercent, Briefcase, FileClock, BookUser, ArrowRightLeft, TicketPercent, Ticket, FileCheck2, SquareEqual, BookCopy, PiggyBank, TrendingUp, Columns2, Sigma, CheckCheck } from 'lucide-react';
+import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale, PackageSearch, ClipboardPen, Gauge, HandHelping, ShoppingBag, Stamp, ListPlus, TableProperties, BadgeIndianRupee, DoorOpen, PackageCheck, Hourglass, Microscope, TimerReset, MessageSquareWarning, FileX2, BarChart3, Wallet, NotebookPen, CalendarClock, Landmark, BookText, Workflow, PackageMinus, Undo2, Wrench, Calculator, CalendarDays, PackageX, Flame, ArrowDownUp, SearchCheck, Construction, ReceiptIndianRupee, CreditCard, FileDiff, Vault, BadgePercent, Briefcase, FileClock, BookUser, ArrowRightLeft, TicketPercent, Ticket, FileCheck2, SquareEqual, BookCopy, PiggyBank, TrendingUp, Columns2, Sigma, CheckCheck, Headset, ShieldPlus } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
 /** One sidebar entry. `permission` is what the route needs (a list: any one of them); the sidebar, Ctrl+K and route guard all read it. */
@@ -149,6 +149,14 @@ export const NAV: NavGroup[] = [
       { label: 'Ledger Master', path: '/masters/ledgers', permission: 'mst.ledger.view', icon: BookOpen, keywords: 'account opening balance' },
       { label: 'Currency Master', path: '/masters/currencies', permission: 'mst.currency.view', icon: Coins, keywords: 'currency exchange rate inr usd' },
       { label: 'Payment Terms', path: '/masters/payment-terms', permission: 'mst.payment_term.view', icon: HandCoins, keywords: 'advance credit days terms' },
+    ],
+  },
+  {
+    // 07 section H (Phase 5a): service requests and the warranty of machines sold.
+    label: 'After-sales',
+    items: [
+      { label: 'Service Requests', path: '/service/requests', permission: 'ser.service_request.view', icon: Headset, keywords: 'service request complaint call engineer visit breakdown installation warranty sr' },
+      { label: 'Warranty Register', path: '/service/warranty', permission: 'ser.warranty.view', icon: ShieldPlus, keywords: 'warranty serial machine sold expiry guarantee' },
     ],
   },
   {

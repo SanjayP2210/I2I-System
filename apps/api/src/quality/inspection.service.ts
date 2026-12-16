@@ -12,6 +12,7 @@ import { listPage, paging } from '../common/list';
 import { ExportColumn } from '../common/list-tools';
 import { NumberingService } from '../numbering/numbering.service';
 import { ApprovalService } from '../workflow/approval.service';
+import { refuseAudited } from '../common/refusal';
 import { MasterApprovalService } from '../masters/master-approval';
 import { fail } from '../stores/gate-pass.service';
 import type { InspectionDto, InspectionListQuery, QcActDto, UpdateInspectionDto } from './quality.dto';
@@ -230,8 +231,7 @@ export class InspectionService {
           break;
         case 'approve': {
           if (makers.includes(u.userId)) {
-            await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'APPROVE_REFUSED', entity: DOC, entityId: id, reason: 'the inspector or entry user cannot approve own inspection' }, tx);
-            throw new ForbiddenException({ code: 'MAKER_CHECKER', message: 'You inspected or entered this inspection, so another user must approve it' });
+            await refuseAudited(this.audit, { tenantId: u.tenantId, userId: u.userId, action: 'APPROVE_REFUSED', entity: DOC, entityId: id, reason: 'the inspector or entry user cannot approve own inspection' }, new ForbiddenException({ code: 'MAKER_CHECKER', message: 'You inspected or entered this inspection, so another user must approve it' }));
           }
           const d = await this.approvals.approve(u, { docType: DOC, docId: id, amount: 0, entryUserId: before.enteredBy ?? before.inspectorId, atStep: before.approvalStep, approvedBy: before.approverIds }, tx);
           const approverIds = [...before.approverIds, u.userId];
@@ -241,8 +241,7 @@ export class InspectionService {
         }
         case 'reject':
           if (makers.includes(u.userId)) {
-            await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'REJECT_REFUSED', entity: DOC, entityId: id, reason: 'the inspector or entry user cannot reject own inspection' }, tx);
-            throw new ForbiddenException({ code: 'MAKER_CHECKER', message: 'You inspected or entered this inspection, so another user must reject it' });
+            await refuseAudited(this.audit, { tenantId: u.tenantId, userId: u.userId, action: 'REJECT_REFUSED', entity: DOC, entityId: id, reason: 'the inspector or entry user cannot reject own inspection' }, new ForbiddenException({ code: 'MAKER_CHECKER', message: 'You inspected or entered this inspection, so another user must reject it' }));
           }
           data = { status: 'RJ', reason };
           break;

@@ -143,7 +143,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 | Page | Route | Module | Role | Phase |
 |---|---|---|---|---|
-| Service Request | /service/requests | ServiceModule | service | 5 |
+| Service Request | /service/requests | ServiceModule | service | 5 (built 5a) |
+| Warranty Register | /service/warranty | ServiceModule | service, sales | 5 (built 5a) |
 | Free Replacement Req | /service/free-replacements | ServiceModule | service | 5 |
 | Repair JobCard | /service/repairs | ServiceModule | service | 5 |
 | Sales Return | /service/returns | ServiceModule | service, sales | 5 |
@@ -182,6 +183,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 
 
 ## What is built
+
+Phase 5a (built 2026-12-14, warranty and service request; ServiceModule): Service Requests `/service/requests` (req. no, date, customer, service type, product with serial, warranty, complaint by, service by, charges, close date, status; filters status, service type, type of service, warranty, dates; search; export), `/service/requests/new` and `/service/requests/:id` (find the machine by its serial number: product, customer, invoice, warranty on the request date and earlier requests; or choose the product; service type, type of service, complaint, complaint by and mobile, Service By, Request By, team, charges unless non-chargeable with the estimate, visits grid; the form while draft or rejected; the record with Submit, Approve and assign (not the entry user), Reject and Cancel with a reason; while assigned, the visits and Close with closing date and remarks). Warranty Register `/service/warranty` (serial, item, customer, invoice, warranty from and to, status on a chosen date; filter warranty, ending between; search; export). Item Master: Warranty (months). Settings: Default warranty (months). Sidebar group After-sales.
 
 Phase 4b (built 2026-12-12, bills, payments, notes, opening balances; AccountsModule): Vendor Bills `/accounts/vendor-bills`, `/new`, `/:id` (list: number, date, vendor, vendor bill no, PO, GRN, match, totals, TDS, net payable; form: vendor, PO or GRN, vendor invoice no and date, lines pulled from what QC accepted and is not billed, TDS section, round-off; record: the three-way match per line, the payable open item and what settled it, postings; Admin override of a mismatch with a reason on the page), Vendor Payments `/accounts/vendor-payments`, `/new`, `/:id` (as Receipts: open bills oldest first, part payment, advance, TDS, cheque details and print name, allocate later, cancel with reason), Debit and Credit Notes `/accounts/notes`, `/new`, `/:id` (kind, the bill or invoice, its lines with room left, QC rejection memos on a debit note, tax, adjustment), Opening Balances `/accounts/opening-balances`, `/new`, `/:id` (ledger lines and open bills, running Dr, Cr and suspense; locked once approved), TDS Sections `/accounts/tds-sections`, `/new`, `/:id` (dated rates, approval, end a rate), reports Vendor Outstanding, Payables Ageing, Vendor Ledger, Bill-wise Settlement, TDS Report (filters, totals, export). Ledger Mapping, Settings (bill tolerances), Party Master (credit limit, TDS section) and Invoice Clearance (credit position) extended.
 

@@ -412,6 +412,8 @@ export class InvoiceService {
       assertVersionMatched(res.count);
       const lines = await tx.invoiceLine.findMany({ where: { docId: id } });
       await this.serials.record(tx, u, { kind: 'invoice', id, docLabel: `invoice ${inv.docNo ?? '(draft)'}`, branchId: inv.branchId, fyCode: inv.fyCode, partyId: inv.partyId, lines }, dto.lines);
+      // 5a: serials added to an issued invoice take their warranty from it at once.
+      if (inv.status === 'AU') await this.serials.stampWarranty(tx, u.tenantId, id);
       return this.get(u, ctx, id, tx);
     });
   }

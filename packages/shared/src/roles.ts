@@ -106,6 +106,8 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'acc.gst_summary': ['accounts', 'owner'],
   'acc.books_check': ['accounts', 'owner'],
   'ser.service_request': ['service'],
+  // 5a: Service works the Warranty Register; Sales reads it to answer customers.
+  'ser.warranty': ['service', 'sales'],
   'ser.free_replacement': ['service'],
   'ser.repair_jobcard': ['service'],
   'ser.sales_return': ['service', 'sales'],
@@ -122,7 +124,7 @@ const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   // 3c: Purchase names the sales order a PO serves and picks the vendor from the parties.
   'ord.order': ['sales', 'purchase'],
   // 3d: Stores picks the vendor or party of a gate pass or GRN, the currency, and the PO it receives against; Quality sees GRNs waiting for QC.
-  'mst.party': ['purchase', 'stores'],
+  // (mst.party is listed below with Service added in 5a.)
   'pur.po': ['stores'],
   'sto.grn': ['quality'],
   // 3e: Stores sees rejection memos to send the goods back on a return gate pass; Purchase sees them to decide on a reopen.
@@ -149,6 +151,9 @@ const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'sto.issue': ['production'],
   // 3f-2: Purchase reads the Min/Max report it indents from, Production the consumption, Quality the stock it holds.
   'sto.stock_report': ['purchase', 'production', 'quality'],
+  // 5a: Service picks the customer and the product of a service request.
+  'mst.party': ['purchase', 'stores', 'service'],
+  'mst.item': ['service'],
 };
 
 /** Every user has staff expenses (05: base access), so every seeded role gets them. */

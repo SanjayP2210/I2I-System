@@ -54,7 +54,7 @@ export interface Item extends MasterApprovalFields {
   uom: { id: string; code: string; name: string };
   hsn: { id: string; code: string; description: string; taxCategory?: string; tax: { code: string; rate: string } } | null;
   salesRate: string; purchaseRate?: string; isActive: boolean; rowVersion: number;
-  itemGroup?: string | null; itemType?: string | null; source?: string | null; taxCategory?: string | null;
+  itemGroup?: string | null; itemType?: string | null; source?: string | null; taxCategory?: string | null; warrantyMonths?: number | null;
 }
 
 export interface Ledger extends MasterApprovalFields {

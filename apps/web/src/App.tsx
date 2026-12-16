@@ -81,6 +81,9 @@ const StockInWip = lazy(() => import('@/pages/stores/StockInWip'));
 const StockReport = lazy(() => import('@/pages/stores/StockReport'));
 const DailyInspectionList = lazy(() => import('@/pages/quality/DailyInspectionList'));
 const DailyInspectionPage = lazy(() => import('@/pages/quality/DailyInspectionPage'));
+const ServiceRequestList = lazy(() => import('@/pages/service/ServiceRequestList'));
+const ServiceRequestPage = lazy(() => import('@/pages/service/ServiceRequestPage'));
+const WarrantyRegister = lazy(() => import('@/pages/service/WarrantyRegister'));
 const JobCardList = lazy(() => import('@/pages/production/JobCardList'));
 const JobCardPage = lazy(() => import('@/pages/production/JobCardPage'));
 const GatePassList = lazy(() => import('@/pages/stores/GatePassList'));
@@ -225,6 +228,10 @@ export default function App() {
         <Route path="quality/daily-inspection" element={guard('qc.inspection.view', <DailyInspectionList />)} />
         <Route path="quality/daily-inspection/new" element={guard('qc.inspection.create', <DailyInspectionPage key="new" />)} />
         <Route path="quality/daily-inspection/:id" element={guard('qc.inspection.view', <DailyInspectionPage />)} />
+        <Route path="service/requests" element={guard('ser.service_request.view', <ServiceRequestList />)} />
+        <Route path="service/requests/new" element={guard('ser.service_request.create', <ServiceRequestPage key="new" />)} />
+        <Route path="service/requests/:id" element={guard('ser.service_request.view', <ServiceRequestPage />)} />
+        <Route path="service/warranty" element={guard('ser.warranty.view', <WarrantyRegister />)} />
         <Route path="quality/inward/:id" element={guard('qc.inward.view', <QcInwardPage />)} />
         <Route path="quality/pending" element={guard('qc.inward.view', <QcPending />)} />
         <Route path="quality/rejection-memos" element={guard('qc.rejection_memo.view', <RejectionMemoList />)} />

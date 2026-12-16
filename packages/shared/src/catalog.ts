@@ -155,6 +155,8 @@ export const MODULES: readonly CatalogModule[] = [
   ] },
   { key: 'ser', label: 'After-sales', resources: [
     res('service_request', 'Service Request', DOCUMENT),
+    // 5a: machines sold with their serial numbers and warranty (from the dispatch serial register and the invoice date).
+    res('warranty', 'Warranty Register', REPORT),
     res('free_replacement', 'Free Replacement', DOCUMENT),
     res('repair_jobcard', 'Repair Job Card', DOCUMENT),
     res('sales_return', 'Sales Return', DOCUMENT),

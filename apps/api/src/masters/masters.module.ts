@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, MaxLength, Min, ValidateIf } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { Prisma } from '@prisma/client';
 import { TAX_CATEGORY_CODES, ITEM_SOURCES, LEDGER_GROUPS, MASTER_APPROVAL_STATUSES, MasterApprovalStatus, nextPartCode, PARTY_TYPES, partCodePrefix } from '@erp/shared';
 import { tenantSettings } from '../common/password';
@@ -51,6 +51,8 @@ export class ItemDto {
   @IsOptional() @IsIn([...Object.keys(ITEM_SOURCES), null]) source?: string | null;
   /** Overrides the HSN code's tax category for this item (01 #41); null = the HSN code's. */
   @IsOptional() @IsIn([...TAX_CATEGORY_CODES, null]) taxCategory?: string | null;
+  /** Months of warranty from the invoice date (5a); null = the company's default (Settings: defaultWarrantyMonths). */
+  @IsOptional() @IsInt() @Min(0) @Max(240) warrantyMonths?: number | null;
   /** Unit (UOM master). */
   @IsUUID() uomId: string;
   /** HSN or SAC code (HSN master); the item's GST rate is this code's rate. */

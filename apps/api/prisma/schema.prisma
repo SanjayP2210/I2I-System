@@ -56,6 +56,7 @@ model Branch {
   issueReturns    IssueReturn[]
   jobCards        JobCard[]
   qcInspections   QcInspection[]
+  serviceRequests ServiceRequest[]
   createdAt       DateTime        @default(now()) @map("created_at")
   createdBy       String?         @map("created_by") @db.Uuid
   updatedAt       DateTime        @default(now()) @updatedAt @map("updated_at")
@@ -442,6 +443,7 @@ model Party {
   shippedInvoices Invoice[]        @relation("InvoiceShipTo")
   challans        Challan[]
   dispatchSerials DispatchSerial[]
+  serviceRequests ServiceRequest[]
   vendorPrices    VendorPrice[]    @relation("VendorPriceVendor")
   purchaseOrders  PurchaseOrder[]  @relation("PurchaseOrderVendor")
   gatePasses      GatePass[]       @relation("GatePassParty")
@@ -507,6 +509,8 @@ model Item {
   source      String? // ITEM_SOURCES: MFG_INHOUSE, MFG_OUTSOURCE, BOUGHT_OUT (check constraint)
   // Overrides the HSN code's tax category for this item (01 #41); null = the HSN code's. TAX_CATEGORIES (check constraint)
   taxCategory String? @map("tax_category")
+  // Months of warranty from the invoice date (5a); null = the company's defaultWarrantyMonths. Check 0 to 240.
+  warrantyMonths Int? @map("warranty_months")
 
   quotationLines    QuotationLine[]
   proformaLines     ProformaLine[]
@@ -520,6 +524,7 @@ model Item {
   invoiceLines      InvoiceLine[]
   challanLines      ChallanLine[]
   dispatchSerials   DispatchSerial[]
+  serviceRequests   ServiceRequest[]
   openingStockLines OpeningStockLine[]
   stockJournalLines StockJournalLine[]
   stockLedger       StockLedger[]
@@ -1612,6 +1617,7 @@ model Invoice {
   authBy           String?       @map("auth_by") @db.Uuid
   authAt           DateTime?     @map("auth_at")
   lines            InvoiceLine[]
+  serviceRequests  ServiceRequest[]
   isActive         Boolean       @default(true) @map("is_active")
   createdAt        DateTime      @default(now()) @map("created_at")
   createdBy        String?       @map("created_by") @db.Uuid
@@ -1789,6 +1795,11 @@ model DispatchSerial {
   invoiceLine    InvoiceLine? @relation(fields: [invoiceLineId], references: [id])
   status         String       @default("LIVE") // LIVE or RELEASED (check constraint)
   releasedReason String?      @map("released_reason")
+  // Warranty (5a): from the date of the issued invoice for the item's warrantyMonths (or the company default);
+  // stamped by ServiceModule on invoice.issued, and when serials are added to an issued invoice. Null = not known yet.
+  warrantyStart  DateTime?    @map("warranty_start") @db.Date
+  warrantyEnd    DateTime?    @map("warranty_end") @db.Date
+  serviceRequests ServiceRequest[]
   isActive       Boolean      @default(true) @map("is_active")
   createdAt      DateTime     @default(now()) @map("created_at")
   createdBy      String?      @map("created_by") @db.Uuid
@@ -4156,4 +4167,121 @@ model TdsChallan {
   @@index([tenantId, branchId, fyCode, sectionCode])
   @@index([branchId])
   @@map("acc_tds_challan")
+}
+
+// ---------- After-sales (ser_), Phase 5 ----------
+
+/// Service Request (5a; 08; 12 Sales 5.2): a customer's call about a machine, found by its serial number in the dispatch
+/// serial register, with the warranty on the request date. Numbered from the SR series of the branch on saving; draft,
+/// submit, approve (Approval Rules on ser.service_request, on the estimated charges; maker-checker) to Assigned; the
+/// engineer's visits are recorded while assigned; closed with closing remarks when every visit is done.
+model ServiceRequest {
+  id               String          @id @default(uuid()) @db.Uuid
+  tenantId         String          @map("tenant_id") @db.Uuid
+  branchId         String          @map("branch_id") @db.Uuid
+  branch           Branch          @relation(fields: [branchId], references: [id])
+  fyCode           String          @map("fy_code")
+  docNo            String          @map("doc_no")
+  docDate          DateTime        @map("doc_date") @db.Date
+  partyId          String          @map("party_id") @db.Uuid
+  party            Party           @relation(fields: [partyId], references: [id])
+  // The product (required); with a serial it is the serial's item.
+  itemId           String          @map("item_id") @db.Uuid
+  item             Item            @relation(fields: [itemId], references: [id])
+  serialId         String?         @map("serial_id") @db.Uuid
+  serial           DispatchSerial? @relation(fields: [serialId], references: [id])
+  // The issued invoice the machine was sold on (the serial's invoice when a serial is named).
+  invoiceId        String?         @map("invoice_id") @db.Uuid
+  invoice          Invoice?        @relation(fields: [invoiceId], references: [id])
+  // Warranty on the request date, kept as it was when saved: WARRANTY_STATUS_CODES (check).
+  warrantyStatus   String          @default("UNKNOWN") @map("warranty_status")
+  warrantyEnd      DateTime?       @map("warranty_end") @db.Date
+  serviceType      String          @map("service_type") // SERVICE_TYPE_CODES (check)
+  serviceNature    String          @map("service_nature") // SERVICE_NATURE_CODES (check)
+  complaint        String
+  complaintBy      String?         @map("complaint_by")
+  complaintMobile  String?         @map("complaint_mobile")
+  // The engineer sent (required) and who asked for the service on the company's side (required); active users of the branch.
+  serviceById      String          @map("service_by_id") @db.Uuid
+  requestById      String          @map("request_by_id") @db.Uuid
+  perDayCharges    Decimal         @default(0) @map("per_day_charges") @db.Decimal(18, 2)
+  lumpSum          Decimal         @default(0) @map("lump_sum") @db.Decimal(18, 2)
+  travelCharges    Decimal         @default(0) @map("travel_charges") @db.Decimal(18, 2)
+  boardingCharges  Decimal         @default(0) @map("boarding_charges") @db.Decimal(18, 2)
+  // Per-day charges times the days on site plus lump sum, travel and boarding: the approval amount (serviceCharges).
+  estimatedCharges Decimal         @default(0) @map("estimated_charges") @db.Decimal(18, 2)
+  remarks          String?
+  closingRemarks   String?         @map("closing_remarks")
+  closedOn         DateTime?       @map("closed_on") @db.Date
+  closedBy         String?         @map("closed_by") @db.Uuid
+  status           String          @default("DR") // SERVICE_REQUEST_STATUSES (check)
+  reason           String?
+  cancelledBy      String?         @map("cancelled_by") @db.Uuid
+  cancelledAt      DateTime?       @map("cancelled_at")
+  enteredBy        String?         @map("entered_by") @db.Uuid
+  submittedAt      DateTime?       @map("submitted_at")
+  approvalStep     Int?            @map("approval_step")
+  approverIds      String[]        @default([]) @map("approver_ids") @db.Uuid
+  authBy           String?         @map("auth_by") @db.Uuid
+  authAt           DateTime?       @map("auth_at")
+  isActive         Boolean         @default(true) @map("is_active")
+  createdAt        DateTime        @default(now()) @map("created_at")
+  createdBy        String?         @map("created_by") @db.Uuid
+  updatedAt        DateTime        @default(now()) @updatedAt @map("updated_at")
+  updatedBy        String?         @map("updated_by") @db.Uuid
+  rowVersion       Int             @default(1) @map("row_version")
+
+  visits ServiceRequestVisit[]
+  team   ServiceRequestTeam[]
+
+  @@unique([tenantId, branchId, docNo])
+  @@index([tenantId, branchId, fyCode, status])
+  @@index([branchId])
+  @@index([partyId])
+  @@index([itemId])
+  @@index([serialId])
+  @@index([invoiceId])
+  @@index([serviceById])
+  @@map("ser_service_request")
+}
+
+/// The Services grid of a service request: each visit's dates, remarks and status (ASSIGNED, DONE).
+model ServiceRequestVisit {
+  id         String         @id @default(uuid()) @db.Uuid
+  tenantId   String         @map("tenant_id") @db.Uuid
+  docId      String         @map("doc_id") @db.Uuid
+  doc        ServiceRequest @relation(fields: [docId], references: [id], onDelete: Cascade)
+  seq        Int
+  fromDate   DateTime       @map("from_date") @db.Date
+  toDate     DateTime       @map("to_date") @db.Date
+  remarks    String?
+  status     String         @default("ASSIGNED") // VISIT_STATUS_CODES (check)
+  isActive   Boolean        @default(true) @map("is_active")
+  createdAt  DateTime       @default(now()) @map("created_at")
+  createdBy  String?        @map("created_by") @db.Uuid
+  updatedAt  DateTime       @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?        @map("updated_by") @db.Uuid
+  rowVersion Int            @default(1) @map("row_version")
+
+  @@unique([docId, seq])
+  @@map("ser_service_request_visit")
+}
+
+/// The Team grid of a service request: users who go with the engineer.
+model ServiceRequestTeam {
+  id         String         @id @default(uuid()) @db.Uuid
+  tenantId   String         @map("tenant_id") @db.Uuid
+  docId      String         @map("doc_id") @db.Uuid
+  doc        ServiceRequest @relation(fields: [docId], references: [id], onDelete: Cascade)
+  userId     String         @map("user_id") @db.Uuid
+  isActive   Boolean        @default(true) @map("is_active")
+  createdAt  DateTime       @default(now()) @map("created_at")
+  createdBy  String?        @map("created_by") @db.Uuid
+  updatedAt  DateTime       @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?        @map("updated_by") @db.Uuid
+  rowVersion Int            @default(1) @map("row_version")
+
+  @@unique([docId, userId])
+  @@index([userId])
+  @@map("ser_service_request_team")
 }
