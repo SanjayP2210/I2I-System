@@ -48,7 +48,7 @@ Management View was built in 6e (2026-12-17): `/dashboard/management`, Reporting
 | Order Stock Block (built 2b: list; blocking on the order record) | /orders/stock-block | OrdersModule | order_control | 2 |
 | Production Planning (built 2c: board; dates on the order record) | /orders/planning | OrdersModule | order_control | 2 |
 | Invoice Clearance (built 2d-1: worklist and record view) | /orders/invoice-clearance | OrdersModule | order_control, admin (override) | 2 |
-| Order Report | /reports/orders | ReportsModule | order_control, owner | 6 |
+| Order Report (built, Phase 6 follow-up) | /reports/orders | OrderInvoiceReportsModule | order_control, owner | 6 |
 
 ### C. Purchase
 
@@ -107,7 +107,7 @@ Management View was built in 6e (2026-12-17): `/dashboard/management`, Reporting
 | Dispatch Challan (built 2d-2) | /dispatch/challans | DispatchModule | billing, stores | 2 |
 | Challan Returns (built 5e) | /dispatch/challan-returns | DispatchModule | billing, stores | 5 |
 | Pending IRN (built 2d-2) | /dispatch/einvoice/pending | DispatchModule, IntegrationsModule | billing | 2 |
-| Invoice Report | /reports/invoices | ReportsModule | billing, owner | 6 |
+| Invoice Report (built, Phase 6 follow-up) | /reports/invoices | OrderInvoiceReportsModule | billing, owner | 6 |
 
 ### G. Accounts
 
@@ -118,6 +118,7 @@ Management View was built in 6e (2026-12-17): `/dashboard/management`, Reporting
 | Opening Balances (built 4b) | /accounts/opening-balances | AccountsModule | accounts | 4 |
 | TDS Sections (built 4b) | /accounts/tds-sections | AccountsModule | accounts | 4 |
 | Receipt (built 4a) | /accounts/receipts | AccountsModule | accounts | 4 |
+| Cheque Return (built, Phase 6 follow-up) | /accounts/cheque-returns, /new, /:id | AccountsModule | accounts | 6 |
 | Journal (built 4a) | /accounts/journals | AccountsModule | accounts | 4 |
 | Debit and Credit Notes (built 4b; QC accepted and rejected beside a sales return credit note, Phase 5 wrap-up) | /accounts/notes | AccountsModule | accounts | 4 |
 | Vendor Outstanding (built 4b) | /accounts/vendor-outstanding | AccountsModule | accounts, owner | 4 |
@@ -212,6 +213,8 @@ Phase 4b (built 2026-12-12, bills, payments, notes, opening balances; AccountsMo
 Phase 4c-2 (built 2026-12-12, books of account): Trial Balance `/accounts/trial-balance` (ledger, nature, opening Dr and Cr, debit, credit, closing Dr and Cr; totals row; the check line "debits equal credits"; each ledger opens its Ledger View), Day Book `/accounts/day-book` (every posting in order, voucher type filter, totals), Cash and Bank Book `/accounts/cash-bank-book` (each cash and bank ledger of the Ledger Mapping with opening, receipts, payments and closing; choose one for its book with running balance), Profit and Loss `/accounts/profit-loss` (income and expenses side by side, net profit or loss), Balance Sheet `/accounts/balance-sheet` (as on a date; liabilities and capital with the year's profit and earlier years' not closed, assets, an unclassified section when a ledger group has no nature; the check line), GST Summary `/accounts/gst-summary` (month, branch, GSTIN, output and input CGST, SGST, IGST, net payable) and Books Check `/accounts/books-check` (the three checks with Agrees or Does not agree and the parties that differ). Every report: from, to (the year chosen at the top), ledger group, All my branches, export when permitted; no opening for a role hiding opening_balance.
 
 Phase 6b (built 2026-12-17): a Print button on every document page with a layout (shown with the document's Print right; downloads the PDF), a PDF button beside Export on every list and report, and Print layout (`/admin/settings/print`, linked from Settings).
+
+Phase 6 follow-up (built 2026-12-17): Order Report `/reports/orders` and Invoice Report `/reports/invoices` (a button per view, filters kept while the view changes, totals of every row, Export and PDF; a document number opens its document, a month, region, customer, industry or item the list behind its figures). Cheque Returns `/accounts/cheque-returns` (pick the receipt that came back, of any year; also from a link on a posted receipt, which shows its return). Year-end Closing: the closing stock per branch with its journal, reversal and what is still to do, and Propose again. A closing-stock journal on `/accounts/journals/:id` says what it is and cannot be changed. Ledger Mapping: the two stock ledgers. Party Master and its import: Region and Industry. Print buttons on Indent, Requisition, Job Card, Production Order and Cheque Return.
 
 Phase 4c-1 (built 2026-12-12): Vendor Bills take expense and service lines (an "Expense and service lines" card on the form: expense ledger, description, SAC code, tax category, quantity, rate, discount; the record lists them apart from the three-way match; list filter Kind), so a bill needs no GRN for freight, repairs, rent, power or services. Debit and Credit Notes: a posted note with an unadjusted amount shows "Apply to other bills" (or invoices) on the page with the party's open items and amounts (oldest first by default) and lists what the note settled; a credit note shows its e-invoice (status, IRN, acknowledgement, jobs, Retry for a failed job). TDS Challans `/accounts/tds-challans`, `/new`, `/:id` (section, period, challan no and date, BSR code, paid on, TDS, interest, fee; deactivate with a reason on the page) and TDS Return `/accounts/tds-return` (deductions with their challan, section summary deducted, deposited and to deposit, export as one workbook).
 

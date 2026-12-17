@@ -4,7 +4,8 @@ Status: **built in slice 6a** (2026-12-17, branch `feat/phase6a-year-end`). The 
 16_OPEN_QUESTIONS.md. Where the build differs from the design below, this holds:
 - two closes: a soft close (Accounts; adjustments still allowed with approval) and a hard close (Admin, locked, a reason);
 - the closing journals are made and posted inside the hard close (maker: who soft closed; checker: the Admin), not as drafts;
-- no closing-stock journal is posted by the system (question 4);
+- the soft close proposes the closing-stock journal of each branch; it is approved before the hard close and reversed on the next year's first day (question 4, built in the Phase 6 follow-up; 04 "Closing stock");
+- a receipt of a closed year that the bank returns is reversed by a cheque return in the new year (04 "Cheque returns");
 - the lock is `sys_fy.close_state` (OPEN, SOFT, HARD) with a database trigger on both ledgers, besides the books lock date;
 - tables and API: 03_DATABASE (6a rows) and 04_MODULES_AND_EVENTS "Year-end closing".
 
