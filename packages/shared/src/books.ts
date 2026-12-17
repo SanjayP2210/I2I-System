@@ -86,17 +86,32 @@ export function trialBalanceTotals(rows: readonly TrialBalanceRow[]): TrialBalan
 }
 
 export interface PnlRow { ledgerId: string; code: string; name: string; group: string; nature: BookNature; amount: number }
-export interface ProfitAndLoss { income: PnlRow[]; expense: PnlRow[]; totalIncome: number; totalExpense: number; result: number; resultLabel: string }
+/**
+ * The ledger the closing-stock journals credit and what its rows hold of last year's closing stock (the journal reversed on
+ * the year's first day, debit less credit): Profit and Loss shows it apart, as opening stock.
+ */
+export interface StockInPnl { ledgerId: string | null; opening: number }
+export interface ProfitAndLoss { openingStock: number; closingStock: number; income: PnlRow[]; expense: PnlRow[]; totalIncome: number; totalExpense: number; result: number; resultLabel: string }
 
 /**
  * Profit and Loss for the period: each income ledger at credit less debit, each expense ledger at debit less credit (the
- * period's rows only; opening balance vouchers are left out). Result = income less expense: a profit when positive.
+ * period's rows only; opening balance vouchers are left out). Result = income less expense: a profit when positive. The stock
+ * ledger gives two lines: last year's stock brought in (Opening stock, an expense) and this year's (Closing stock, income).
  */
-export function profitAndLoss(sums: readonly LedgerSums[]): ProfitAndLoss {
+export function profitAndLoss(sums: readonly LedgerSums[], stock: StockInPnl = { ledgerId: null, opening: 0 }): ProfitAndLoss {
+  const openingStock = r2(stock.opening);
+  let closingStock = 0;
   const income: PnlRow[] = [];
   const expense: PnlRow[] = [];
   for (const s of sums) {
     const nature = natureOf(s.group);
+    if (s.ledgerId === stock.ledgerId && isProfitAndLoss(nature)) {
+      const row = { ledgerId: s.ledgerId, code: s.code, group: s.group };
+      closingStock = r2(s.credit - s.debit + openingStock);
+      if (openingStock) expense.push({ ...row, name: 'Opening stock', nature: 'EXPENSE', amount: openingStock });
+      if (closingStock) income.push({ ...row, name: 'Closing stock', nature: 'INCOME', amount: closingStock });
+      continue;
+    }
     if (nature === 'INCOME') { const amount = r2(s.credit - s.debit); if (amount) income.push({ ledgerId: s.ledgerId, code: s.code, name: s.name, group: s.group, nature, amount }); }
     if (nature === 'EXPENSE') { const amount = r2(s.debit - s.credit); if (amount) expense.push({ ledgerId: s.ledgerId, code: s.code, name: s.name, group: s.group, nature, amount }); }
   }
@@ -105,7 +120,7 @@ export function profitAndLoss(sums: readonly LedgerSums[]): ProfitAndLoss {
   const totalIncome = r2(income.reduce((t, r) => t + r.amount, 0));
   const totalExpense = r2(expense.reduce((t, r) => t + r.amount, 0));
   const result = r2(totalIncome - totalExpense);
-  return { income, expense, totalIncome, totalExpense, result, resultLabel: result < 0 ? 'Net loss' : 'Net profit' };
+  return { openingStock, closingStock, income, expense, totalIncome, totalExpense, result, resultLabel: result < 0 ? 'Net loss' : 'Net profit' };
 }
 
 export interface BalanceSheetRow { ledgerId: string | null; code: string; name: string; group: string; nature: BookNature; amount: number }

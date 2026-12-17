@@ -45,7 +45,7 @@ export function validateParty(r: Record<string, string>) {
   if (!(PARTY_TYPES as readonly string[]).includes(type)) return { error: `invalid type ${r.type}` };
   const gstin = r.gstin?.toUpperCase();
   if (gstin && !GSTIN_RE.test(gstin)) return { error: `invalid GSTIN ${r.gstin}` };
-  return { ok: { code: r.code, name: r.name, type, gstin: gstin || undefined, city: r.city || undefined, state: r.state || undefined, paymentTerm: r.paymentterm || undefined, phone: r.phone || undefined, email: r.email || undefined } };
+  return { ok: { code: r.code, name: r.name, type, gstin: gstin || undefined, city: r.city || undefined, state: r.state || undefined, region: r.region?.trim().slice(0, 80) || undefined, industry: r.industry?.trim().slice(0, 80) || undefined, paymentTerm: r.paymentterm || undefined, phone: r.phone || undefined, email: r.email || undefined } };
 }
 
 export function validateItem(r: Record<string, string>) {
@@ -136,7 +136,7 @@ function resolve(kind: ImportKind, ok: Record<string, any>, l: Lookups): Prepare
       const cityId = cityName ? l.cities.get(`${stateId}|${norm(cityName)}`) : undefined;
       return {
         key: ok.code.toLowerCase(),
-        data: { code: ok.code, name: ok.name, type: ok.type, gstin: ok.gstin, phone: ok.phone, email: ok.email, stateId, cityId, paymentTermId },
+        data: { code: ok.code, name: ok.name, type: ok.type, gstin: ok.gstin, phone: ok.phone, email: ok.email, stateId, cityId, paymentTermId, region: ok.region, industry: ok.industry },
         ...(cityName && !cityId ? { newCity: { stateId: stateId!, name: cityName } } : {}),
       };
     }

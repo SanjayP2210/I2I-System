@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import type { CloseCheck, YearCloseStatus, YearState } from '@erp/shared';
+import type { AccDocStatus, CloseCheck, YearCloseStatus, YearState } from '@erp/shared';
 import { formatINR, formatNumber } from '@/lib/format';
 import { Badge } from '@/components/ui';
 
@@ -15,6 +15,8 @@ export interface YearCloseDetail {
   id: string; fyCode: string; nextFyCode: string; yearEnd: string; status: YearCloseStatus; closeState: YearState; rowVersion: number; remarks: string | null; checks: CloseCheck[] | null; amount: string;
   enteredBy: string | null; enteredByName: string | null; submittedAt: string | null; authByName: string | null; authAt: string | null; reason: string | null; reopenedByName: string | null; reopenedAt: string | null; reopenReason: string | null;
   branches: { id: string; branchCode: string; branchName: string; income: string; expense: string; result: string; stockValue?: string; voucherNo: string | null }[];
+  /** The closing stock of each branch of the user: its value, what the books hold, its journal and what is still to do. */
+  closingStock?: { branchId: string; branchCode: string; value?: number; booked?: number; problem: string | null; journal: { id: string; docNo: string | null; status: AccDocStatus } | null; reversalNo: string | null }[];
   proof: { pass: boolean; sections: ProofTotals[] } | null;
 }
 export interface ProofRow {

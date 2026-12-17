@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PrintButton } from '@/components/PrintButton';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PROD_REASON_ACTIONS, ProdAction, prodActionRefusal } from '@erp/shared';
@@ -65,7 +66,7 @@ export default function ProdOrderPage() {
     <>
       <PageHeader title={isNew ? 'New production order' : `Production order ${p!.docNo}`}
         description={p ? `${p.order.party.name} · order ${p.order.docNo} · ${p.branch.name}` : 'For a cleared order in planning: one product, its quantity and dates; numbered when saved'}
-        actions={p && <ProdStatusBadge status={p.status} started={!!p.startedAt} />} />
+        actions={p && <><ProdStatusBadge status={p.status} started={!!p.startedAt} /><PrintButton doc="production-orders" id={p.id} /></>} />
       {p && <Actions prod={p} onDone={done} />}
       {editable ? (
         <form className="max-w-4xl space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>

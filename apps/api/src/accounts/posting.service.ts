@@ -44,7 +44,7 @@ export class PostingService {
   async mapping(db: Db, tenantId: string) {
     return (await db.ledgerMapping.findUnique({ where: { tenantId } }))
       ?? { tenantId, salesLedgerId: null, cgstLedgerId: null, sgstLedgerId: null, igstLedgerId: null, roundOffLedgerId: null, receivableLedgerId: null,
-      purchaseLedgerId: null, cgstInLedgerId: null, sgstInLedgerId: null, igstInLedgerId: null, payableLedgerId: null, tdsPayableLedgerId: null, openingSuspenseLedgerId: null, reservesLedgerId: null,
+      purchaseLedgerId: null, cgstInLedgerId: null, sgstInLedgerId: null, igstInLedgerId: null, payableLedgerId: null, tdsPayableLedgerId: null, openingSuspenseLedgerId: null, reservesLedgerId: null, closingStockLedgerId: null, stockChangeLedgerId: null,
       bankLedgerIds: [] as string[], cashLedgerIds: [] as string[], lockedUntil: null as Date | null, rowVersion: 0 };
   }
 

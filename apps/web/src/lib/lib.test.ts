@@ -60,7 +60,7 @@ describe('navigation', () => {
     expect(NAV.find((g) => g.label === 'Stores')!.items.map((i) => i.path)).toEqual(['/stores/stock-statement', '/stores/item-ledger', '/stores/stock-journal', '/stores/opening-stock', '/stores/gate-passes', '/stores/grn', '/stores/grn-pending', '/stores/requisitions',
       '/stores/issues', '/stores/issue-returns', '/stores/wip', '/stores/stock/valuation', '/stores/stock/ageing', '/stores/stock/non-moving', '/stores/stock/consumption', '/stores/stock/min-max']);
     expect(NAV.find((g) => g.label === 'Accounts')!.items.map((i) => i.path)).toEqual([
-      '/accounts/receipts', '/accounts/journals', '/accounts/receivables', '/accounts/party-balance', '/accounts/ledger', '/accounts/ledger-mapping',
+      '/accounts/receipts', '/accounts/cheque-returns', '/accounts/journals', '/accounts/receivables', '/accounts/party-balance', '/accounts/ledger', '/accounts/ledger-mapping',
       '/accounts/vendor-bills', '/accounts/vendor-payments', '/accounts/notes', '/accounts/opening-balances', '/accounts/tds-sections',
       '/accounts/vendor-outstanding', '/accounts/payables-ageing', '/accounts/vendor-ledger', '/accounts/bill-settlement', '/accounts/tds-report',
       '/accounts/tds-challans', '/accounts/tds-return',

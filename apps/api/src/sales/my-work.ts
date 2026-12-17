@@ -1,7 +1,7 @@
 import { Controller, Get, Injectable } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
-import { ageInDays, BULK_MESSAGE_DOC, EXPENSE_CLAIM_TYPES, FREE_REPLACEMENT_DOC, REPAIR_DOC, SALES_RETURN_DOC, SERVICE_REQUEST_DOC, JOURNAL_DOC, RECEIPT_DOC, NOTE_DOC, NOTE_KINDS, NoteKind, OPENING_DOC, PAYMENT_DOC, VENDOR_BILL_DOC, BOM_DOC, CHALLAN_DOC, GATE_PASS_DOC, GRN_DOC, INDENT_DOC, INVOICE_DOC, ISSUE_DOC, ISSUE_RETURN_DOC, JOB_CARD_DOC, ORDER_DOC, PO_DOC, PROD_ORDER_DOC, QC_INWARD_DOC, REJECTION_MEMO_DOC, SALES_DOCS, VENDOR_PRICE_DOC, withRevision } from '@erp/shared';
+import { ageInDays, BULK_MESSAGE_DOC, EXPENSE_CLAIM_TYPES, FREE_REPLACEMENT_DOC, REPAIR_DOC, SALES_RETURN_DOC, SERVICE_REQUEST_DOC, JOURNAL_DOC, RECEIPT_DOC, CHEQUE_RETURN_DOC, NOTE_DOC, NOTE_KINDS, NoteKind, OPENING_DOC, PAYMENT_DOC, VENDOR_BILL_DOC, BOM_DOC, CHALLAN_DOC, GATE_PASS_DOC, GRN_DOC, INDENT_DOC, INVOICE_DOC, ISSUE_DOC, ISSUE_RETURN_DOC, JOB_CARD_DOC, ORDER_DOC, PO_DOC, PROD_ORDER_DOC, QC_INWARD_DOC, REJECTION_MEMO_DOC, SALES_DOCS, VENDOR_PRICE_DOC, withRevision } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuthUser, CurrentUser } from '../common/auth';
 import { partyScope, scopeUserIds } from '../common/sales-scope';
@@ -299,6 +299,15 @@ export class MyWorkService {
         enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/accounts/receipts/${r.id}`,
       })),
     };
+    const chequeReturns: Source = {
+      docType: CHEQUE_RETURN_DOC.docType, label: 'Cheque returns',
+      load: async (u, scope) => (await this.prisma.chequeReturn.findMany({
+        where: { tenantId: u.tenantId, status: 'SB', isActive: true, branchId: branchIn(u), ...(scope ? { party: partyScope(scope) } : {}) }, include: { party: { select: { name: true } }, receipt: { select: { docNo: true } }, branch: { select: { code: true } } }, orderBy: { submittedAt: 'asc' }, take: 500,
+      })).map((r) => ({
+        id: r.id, number: `Return of ${r.receipt.docNo ?? 'a receipt'}`, party: r.party.name, branch: r.branch.code, amount: r.amount, since: r.submittedAt ?? r.updatedAt,
+        enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/accounts/cheque-returns/${r.id}`,
+      })),
+    };
     const journals: Source = {
       docType: JOURNAL_DOC.docType, label: 'Journals',
       load: async (u) => (await this.prisma.accVoucher.findMany({
@@ -397,7 +406,7 @@ export class MyWorkService {
         enteredBy: r.enteredBy, step: r.approvalStep, approverIds: r.approverIds, link: `/expenses/${t.path}/${r.id}`,
       })),
     }));
-    return [...docs, orders, boms, prodOrders, jobCards, invoices, challans, indents, pos, gatePasses, grns, gams, memos, issues, issueReturns, vendorBills, receipts, payments, journals, notes, openings, serviceRequests, freeReplacements, repairs, salesReturns, bulkMessages, ...expenses, ...masters, prices];
+    return [...docs, orders, boms, prodOrders, jobCards, invoices, challans, indents, pos, gatePasses, grns, gams, memos, issues, issueReturns, vendorBills, receipts, chequeReturns, payments, journals, notes, openings, serviceRequests, freeReplacements, repairs, salesReturns, bulkMessages, ...expenses, ...masters, prices];
   }
 
   /**

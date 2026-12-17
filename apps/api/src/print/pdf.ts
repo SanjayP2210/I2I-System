@@ -1,5 +1,6 @@
 import PDFDocument from 'pdfkit';
 import * as QRCode from 'qrcode';
+import { PdfText, TextStyle } from './pdf-text';
 
 /** One column of a printed table: its share of the width and its side. */
 export interface PdfColumn { header: string; width: number; right?: boolean }
@@ -27,35 +28,23 @@ export interface PrintDoc {
   landscape?: boolean;
 }
 
-/**
- * Text the built-in PDF fonts can draw (Windows-1252): the rupee sign becomes Rs, anything else outside it a question
- * mark, so a name in another script never breaks a page.
- */
-export function pdfText(v: unknown): string {
-  return String(v ?? '').replace(/₹\s?/g, 'Rs ').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/\r/g, '').replace(/\t/g, ' ').replace(/[^\n\x20-\x7E\xA0-\xFF•]/g, '?');
-}
-
 const M = 36;
 const GREY = '#555555';
 const LINE = '#BBBBBB';
-const FONT = 'Helvetica';
-const BOLD = 'Helvetica-Bold';
 
-/** Draws a document as a PDF (A4; tables repeat their header on each page; page x of y). */
+/** Draws a document as a PDF (A4; tables repeat their header on each page; page x of y). The fonts are embedded (pdf-text.ts). */
 export async function renderPdf(head: PdfLetterhead, d: PrintDoc): Promise<Buffer> {
-  const doc = new PDFDocument({ size: 'A4', layout: d.landscape ? 'landscape' : 'portrait', margin: M, bufferPages: true, info: { Title: pdfText(d.title), Producer: 'I2I ERP System', Creator: 'I2I ERP System' } });
+  const doc = new PDFDocument({ size: 'A4', layout: d.landscape ? 'landscape' : 'portrait', margin: M, bufferPages: true, info: { Title: d.title, Producer: 'I2I ERP System', Creator: 'I2I ERP System' } });
   const chunks: Buffer[] = [];
   const done = new Promise<Buffer>((resolve, reject) => { doc.on('data', (c: Buffer) => chunks.push(c)); doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject); });
+  const t = new PdfText(doc);
   const W = doc.page.width - 2 * M;
   const bottom = () => doc.page.height - M - 22;
   let y = M;
   const room = (h: number) => { if (y + h > bottom()) { doc.addPage(); y = M; } };
   const rule = () => { doc.moveTo(M, y).lineTo(M + W, y).lineWidth(0.6).strokeColor(LINE).stroke(); y += 6; };
-  const text = (s: string, x: number, at: number, w: number, o: { size?: number; bold?: boolean; color?: string; align?: 'left' | 'right' | 'center' } = {}) => {
-    doc.font(o.bold ? BOLD : FONT).fontSize(o.size ?? 9).fillColor(o.color ?? '#000000').text(pdfText(s), x, at, { width: w, align: o.align ?? 'left' });
-    return doc.y;
-  };
-  const height = (s: string, w: number, size = 9, bold = false) => doc.font(bold ? BOLD : FONT).fontSize(size).heightOfString(pdfText(s) || ' ', { width: w });
+  const text = (s: string, x: number, at: number, w: number, o: TextStyle = {}) => t.draw(s, x, at, w, o);
+  const height = (s: string, w: number, size = 9, bold = false) => t.height(s, w, size, bold);
 
   // Letterhead: the logo on the left when there is one, the company beside it.
   let x = M;
@@ -96,24 +85,26 @@ export async function renderPdf(head: PdfLetterhead, d: PrintDoc): Promise<Buffe
     y = Math.max(ey, d.einvoice.qr ? at + size : ey) + 6;
   }
 
-  for (const t of d.tables) {
-    const total = t.columns.reduce((s, c) => s + c.width, 0);
-    const widths = t.columns.map((c) => (c.width / total) * W);
-    const size = d.landscape || t.columns.length > 8 ? 7.5 : 8.5;
+  for (const tb of d.tables) {
+    const total = tb.columns.reduce((s, c) => s + c.width, 0);
+    const widths = tb.columns.map((c) => (c.width / total) * W);
+    const size = d.landscape || tb.columns.length > 8 ? 7.5 : 8.5;
     const draw = (cells: string[], bold: boolean, fill?: string) => {
-      const h = Math.max(...cells.map((c, i) => height(c, widths[i] - 6, size, bold))) + 5;
-      if (y + h > bottom()) { doc.addPage(); y = M; if (!fill) draw(t.columns.map((c) => c.header), true, '#EEEEEE'); }
+      // A figure never breaks over two lines: it is printed smaller when its column is too narrow.
+      const sizes = cells.map((c, i) => (tb.columns[i].right && !fill ? t.fit(c, widths[i] - 6, size, bold) : size));
+      const h = Math.max(...cells.map((c, i) => height(c, widths[i] - 6, sizes[i], bold))) + 5;
+      if (y + h > bottom()) { doc.addPage(); y = M; if (!fill) draw(tb.columns.map((c) => c.header), true, '#EEEEEE'); }
       if (fill) doc.rect(M, y, W, h).fill(fill);
       let cx = M;
-      cells.forEach((c, i) => { text(c, cx + 3, y + 3, widths[i] - 6, { size, bold, align: t.columns[i].right ? 'right' : 'left' }); cx += widths[i]; });
+      cells.forEach((c, i) => { text(c, cx + 3, y + 3, widths[i] - 6, { size: sizes[i], bold, align: tb.columns[i].right ? 'right' : 'left' }); cx += widths[i]; });
       y += h;
       doc.moveTo(M, y).lineTo(M + W, y).lineWidth(0.4).strokeColor(LINE).stroke();
     };
-    if (t.title) { room(34); y = text(t.title, M, y + 2, W, { size: 9, bold: true }) + 3; }
-    draw(t.columns.map((c) => c.header), true, '#EEEEEE');
-    for (const r of t.rows) draw(r, false);
-    if (!t.rows.length) draw(t.columns.map((_, i) => (i === 0 ? 'None' : '')), false);
-    if (t.totalRow) draw(t.totalRow, true);
+    if (tb.title) { room(34); y = text(tb.title, M, y + 2, W, { size: 9, bold: true }) + 3; }
+    draw(tb.columns.map((c) => c.header), true, '#EEEEEE');
+    for (const r of tb.rows) draw(r, false);
+    if (!tb.rows.length) draw(tb.columns.map((_, i) => (i === 0 ? 'None' : '')), false);
+    if (tb.totalRow) draw(tb.totalRow, true);
     y += 8;
   }
 
@@ -151,7 +142,7 @@ export async function renderPdf(head: PdfLetterhead, d: PrintDoc): Promise<Buffe
     text(`Page ${i + 1} of ${pages.count}`, M + W * 0.75, fy, W * 0.25, { size: 7.5, color: GREY, align: 'right' });
     if (d.watermark) {
       doc.save().rotate(-35, { origin: [doc.page.width / 2, doc.page.height / 2] }).opacity(0.1);
-      doc.font(BOLD).fontSize(84).fillColor('#000000').text(pdfText(d.watermark), 0, doc.page.height / 2 - 42, { width: doc.page.width, align: 'center', lineBreak: false });
+      t.draw(d.watermark, 0, doc.page.height / 2 - 48, doc.page.width, { size: 84, bold: true, align: 'center' });
       doc.restore();
     }
   }

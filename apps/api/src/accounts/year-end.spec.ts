@@ -1,5 +1,5 @@
 import {
-  ADJUSTMENT_DOC_TYPES, ALL_PERMISSIONS, carryProof, CloseCheck, closeRefusal, closingJournal, closingStock, defaultRolePermissions, LedgerSums, outstandingAtClose, StockMove, voucherRefusal,
+  ADJUSTMENT_DOC_TYPES, ALL_PERMISSIONS, carryProof, CloseCheck, closeRefusal, closingJournal, closingStock, closingStockLines, closingStockProblem, defaultRolePermissions, LedgerSums, outstandingAtClose, StockMove, voucherRefusal,
   yearActionRefusal, yearLockRefusal,
 } from '@erp/shared';
 import { assertYearTakes, PENDING_STATUSES, yearScope } from '../common/year-scope';
@@ -85,6 +85,33 @@ describe('Year-end closing (6a)', () => {
       const c = closingStock('WEIGHTED_AVG', [m('1', 10, 0, 100), m('2', 10, 0, 200), m('3', 5, 0, 999), m('4', 0, 5, 999, 'G1', 'FRESH', '3')]);
       expect(c).toMatchObject({ qty: 20, value: 3000, rate: 150 });
       expect(c.buckets).toEqual([{ godownId: 'G1', locationId: null, stockType: 'FRESH', qty: 20, rate: 150, value: 3000 }]);
+    });
+  });
+
+  describe('the closing-stock journal', () => {
+    it('debits the asset and credits profit and loss at the stock\'s value; its reversal swaps them; nil makes none', () => {
+      expect(closingStockLines(2290, 'ASSET', 'PNL')).toEqual([{ ledgerId: 'ASSET', debit: 2290, credit: 0 }, { ledgerId: 'PNL', debit: 0, credit: 2290 }]);
+      expect(closingStockLines(2290, 'ASSET', 'PNL', true)).toEqual([{ ledgerId: 'PNL', debit: 2290, credit: 0 }, { ledgerId: 'ASSET', debit: 0, credit: 2290 }]);
+      expect(closingStockLines(-10.5, 'ASSET', 'PNL')).toEqual([{ ledgerId: 'PNL', debit: 10.5, credit: 0 }, { ledgerId: 'ASSET', debit: 0, credit: 10.5 }]);
+      expect(closingStockLines(0, 'ASSET', 'PNL')).toEqual([]);
+      for (const v of [2290, -10.5]) expect(voucherRefusal(closingStockLines(v, 'A', 'P'))).toBeNull();
+    });
+
+    it('is done only when approved and the books hold the stock\'s value', () => {
+      const j = (status: 'DR' | 'SB' | 'AU' | 'RJ', amount = 100) => ({ status, amount });
+      expect(closingStockProblem({ value: 100, booked: 100, journal: j('AU') })).toBeNull();
+      expect(closingStockProblem({ value: 0, booked: 0, journal: null })).toBeNull();
+      expect(closingStockProblem({ value: 100, booked: 0, journal: null })).toContain('propose it');
+      for (const s of ['DR', 'SB', 'RJ'] as const) expect(closingStockProblem({ value: 100, booked: 0, journal: j(s) })).toContain('approve it');
+      expect(closingStockProblem({ value: 120, booked: 0, journal: j('DR') })).toContain('propose it again');
+      expect(closingStockProblem({ value: 120, booked: 100, journal: j('AU') })).toContain('cancel the journal');
+      expect(closingStockProblem({ value: 100, booked: 150, journal: j('AU') })).toContain('another amount');
+      expect(closingStockProblem({ value: 0, booked: 50, journal: null })).toContain('another amount');
+    });
+
+    it('the closing journal then moves a profit that includes the closing stock', () => {
+      const r = closingJournal([S('SALES', 'INCOME', 0, 0, 0, 1000), S('PURCHASE', 'EXPENSE', 0, 0, 310, 0), S('STOCK-CHANGE', 'INCOME', 0, 0, 0, 2290), S('CLOSING-STOCK', 'ASSET', 0, 0, 2290, 0)], 'RES');
+      expect(r).toMatchObject({ income: 3290, expense: 310, result: 2980 });
     });
   });
 

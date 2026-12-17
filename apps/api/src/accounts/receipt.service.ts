@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import {
-  ACC_DOC_STATUS_LABEL, ACC_VOUCHER, AccDocAction, accDocActionRefusal, AccDocStatus, allocateOldestFirst, allocationRefusal, RECEIPT_ALLOCATED, RECEIPT_DOC, receiptSplit,
+  ACC_VOUCHER, RECEIPT_STATUS_LABEL, ReceiptStatus, AccDocAction, accDocActionRefusal, AccDocStatus, allocateOldestFirst, allocationRefusal, RECEIPT_ALLOCATED, RECEIPT_DOC, receiptSplit,
 } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
@@ -70,7 +70,7 @@ export class ReceiptService {
 
   /** Export columns; the instrument columns read bankDetails, so a role hiding bank_details gets none of them. */
   readonly exportColumns: ExportColumn<ReturnType<ReceiptService['shape']> & Record<string, any>>[] = [
-    { header: 'Number', field: 'docNo' }, { header: 'Date', field: 'docDate' }, { header: 'Status', field: 'status', value: (r) => ACC_DOC_STATUS_LABEL[r.status as AccDocStatus] ?? r.status },
+    { header: 'Number', field: 'docNo' }, { header: 'Date', field: 'docDate' }, { header: 'Status', field: 'status', value: (r) => RECEIPT_STATUS_LABEL[r.status as ReceiptStatus] ?? r.status },
     { header: 'Party code', field: 'party', value: (r) => r.party?.code }, { header: 'Party', field: 'partyName', value: (r) => r.party?.name },
     { header: 'Bank or cash', field: 'ledger', value: (r) => r.ledger?.name }, { header: 'Order', field: 'order', value: (r) => r.order?.docNo ?? '' },
     { header: 'Mode', field: 'mode' }, { header: 'Instrument number', field: 'bankDetails', value: (r) => r.bankDetails?.instrumentNo ?? '' },
@@ -105,6 +105,7 @@ export class ReceiptService {
           orderBy: { createdAt: 'asc' },
           include: { openItem: { select: { id: true, docNo: true, docDate: true, dueDate: true, amount: true, settledAmount: true, status: true, orderId: true } } },
         },
+        chequeReturns: { where: { status: { not: 'CN' } }, select: { id: true, docNo: true, docDate: true, fyCode: true, status: true } },
       },
     });
     const postings = row.voucherId

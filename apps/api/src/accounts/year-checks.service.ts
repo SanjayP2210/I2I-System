@@ -3,13 +3,17 @@ import { Prisma } from '@prisma/client';
 import { balanceSheet, balanceSheetCheck, CheckLevel, CloseCheck, closeRefusal, partyOpenItemsCheck, SALES_POSTING, trialBalance, trialBalanceCheck } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuthUser } from '../common/auth';
-import { PENDING_STATUSES } from '../common/year-scope';
+import { nextOpenYear, PENDING_STATUSES } from '../common/year-scope';
+import { hidesCost } from '../stores/opening-stock.service';
+import { ClosingStockService } from './closing-stock.service';
 import { BooksScope, BooksService } from './books.service';
 import { num, PostingService, ymd } from './posting.service';
 
 type Db = Prisma.TransactionClient;
 export type Year = NonNullable<Awaited<ReturnType<PrismaService['financialYear']['findFirst']>>>;
-const DAY = 86_400_000;
+/** Stock values in the checks are purchase cost: left out for a role that hides it. */
+export const checksFor = (u: AuthUser, checks: CloseCheck[]): CloseCheck[] =>
+  (hidesCost(u) ? checks.map((c) => (c.code === 'CLOSING_STOCK' ? { ...c, details: c.details.map(({ amount: _a, ...d }) => d) } : c)) : checks);
 
 /** Documents that post to the books or the stock, or are numbered in the year: none may be left as a draft, waiting or rejected. */
 const POSTING_DOCS: readonly { model: string; label: string; link: string; where?: object }[] = [
@@ -17,7 +21,7 @@ const POSTING_DOCS: readonly { model: string; label: string; link: string; where
   { model: 'grn', label: 'Goods receipt notes', link: '/stores/grn' }, { model: 'qcInward', label: 'QC inward', link: '/quality/inward' }, { model: 'rejectionMemo', label: 'Rejection memos', link: '/quality/rejection-memos' },
   { model: 'gatePass', label: 'Gate passes', link: '/stores/gate-passes' }, { model: 'issue', label: 'Issues to production', link: '/stores/issues' }, { model: 'issueReturn', label: 'Issue and production returns', link: '/stores/issue-returns' },
   { model: 'stockJournal', label: 'Stock journals', link: '/stores/stock-journal' }, { model: 'openingStock', label: 'Opening stock', link: '/stores/opening-stock' },
-  { model: 'accVoucher', label: 'Journals', link: '/accounts/journals', where: { sourceType: null } }, { model: 'receipt', label: 'Receipts', link: '/accounts/receipts' },
+  { model: 'accVoucher', label: 'Journals', link: '/accounts/journals', where: { sourceType: null, purpose: null } }, { model: 'receipt', label: 'Receipts', link: '/accounts/receipts' }, { model: 'chequeReturn', label: 'Cheque returns', link: '/accounts/cheque-returns' },
   { model: 'payment', label: 'Vendor payments', link: '/accounts/vendor-payments' }, { model: 'vendorBill', label: 'Vendor and expense bills', link: '/accounts/vendor-bills' }, { model: 'note', label: 'Debit and credit notes', link: '/accounts/notes' },
   { model: 'openingBalance', label: 'Opening balances', link: '/accounts/opening-balances' }, { model: 'expenseClaim', label: 'Staff expense claims', link: '/expenses' }, { model: 'salesReturn', label: 'Sales returns', link: '/service/returns' },
 ];
@@ -38,7 +42,7 @@ type Counter = { groupBy(a: object): Promise<{ status: string; _count: { _all: n
  */
 @Injectable()
 export class YearChecksService {
-  constructor(private prisma: PrismaService, private posting: PostingService, private books: BooksService) {}
+  constructor(private prisma: PrismaService, private posting: PostingService, private books: BooksService, private closing: ClosingStockService) {}
 
   async year(db: Db, tenantId: string, fyCode: string): Promise<Year> {
     const fy = await db.financialYear.findFirst({ where: { tenantId, code: fyCode, isActive: true } });
@@ -48,7 +52,7 @@ export class YearChecksService {
 
   /** The open year that starts the day after this one ends. */
   nextYear(db: Db, tenantId: string, fy: Year) {
-    return db.financialYear.findFirst({ where: { tenantId, isActive: true, isOpen: true, closeState: 'OPEN', startDate: new Date(fy.endDate.getTime() + DAY) } });
+    return nextOpenYear(db, tenantId, fy.endDate);
   }
 
   /** The books scope of one or more branches over the whole year. */
@@ -60,7 +64,7 @@ export class YearChecksService {
   async view(u: AuthUser, fyCode: string) {
     const fy = await this.year(this.prisma, u.tenantId, fyCode);
     const checks = await this.run(this.prisma, u.tenantId, fy);
-    return { fyCode, closeState: fy.closeState, rowVersion: fy.rowVersion, checks, canClose: !closeRefusal(checks, true), needsAcknowledge: closeRefusal(checks, false)?.code === 'WARNINGS_NOT_ACKNOWLEDGED' };
+    return { fyCode, closeState: fy.closeState, rowVersion: fy.rowVersion, checks: checksFor(u, checks), canClose: !closeRefusal(checks, true), needsAcknowledge: closeRefusal(checks, false)?.code === 'WARNINGS_NOT_ACKNOWLEDGED' };
   }
 
   async run(db: Db, tenantId: string, fy: Year): Promise<CloseCheck[]> {
@@ -130,6 +134,8 @@ export class YearChecksService {
       WHERE s."tenant_id" = ${tenantId}::uuid AND s."txn_date" <= ${end}::date AND s."stock_type" = 'QC_HOLD'
       GROUP BY i."code" HAVING SUM(s."qty_in" - s."qty_out") > 0 LIMIT 50`);
     add('PENDING_QC', 'No goods wait for QC', 'WARN', !qc.length, qc.length ? `${qc.length} item(s) are on QC hold: they carry forward on hold and are inspected in the next year` : 'None', qc.map((q) => ({ label: q.item, count: num(q.qty), link: '/quality/inward' })));
+
+    out.push(...await this.closing.checks(db, tenantId, fy));
 
     const carried: CloseCheck['details'] = [];
     for (const d of CARRIED_DOCS) {

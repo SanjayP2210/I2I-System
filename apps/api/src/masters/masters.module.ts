@@ -1,5 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { Prisma } from '@prisma/client';
 import { TAX_CATEGORY_CODES, ITEM_SOURCES, LEDGER_GROUPS, MASTER_APPROVAL_STATUSES, MasterApprovalStatus, nextPartCode, PARTY_TYPES, partCodePrefix } from '@erp/shared';
@@ -29,6 +30,9 @@ class PartyDto {
   @IsOptional() @IsUUID() stateId?: string | null;
   @IsOptional() @IsString() phone?: string;
   @IsOptional() @IsString() email?: string;
+  /** Phase 6: the sales region (blank: the state stands for it) and the industry, for the Order and Invoice Reports. */
+  @IsOptional() @Transform(({ value }) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') || null : value)) @IsString() @MaxLength(80) region?: string | null;
+  @IsOptional() @Transform(({ value }) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') || null : value)) @IsString() @MaxLength(80) industry?: string | null;
   /** 5g: the party asked for no promotional messages. */
   @IsOptional() @IsBoolean() noPromotions?: boolean;
   @IsOptional() @IsUUID() paymentTermId?: string | null;
@@ -362,7 +366,7 @@ const COMMON_EXPORT: ExportColumn[] = [
 ];
 const PARTY_EXPORT: ExportColumn[] = [
   { header: 'Code', field: 'code' }, { header: 'Name', field: 'name' }, { header: 'Type', field: 'type' }, { header: 'GSTIN', field: 'gstin' },
-  { header: 'PAN', field: 'pan' }, { header: 'City', field: 'city' }, { header: 'State', field: 'state' }, { header: 'Payment terms', field: 'paymentTerm' },
+  { header: 'PAN', field: 'pan' }, { header: 'City', field: 'city' }, { header: 'State', field: 'state' }, { header: 'Region', field: 'region' }, { header: 'Industry', field: 'industry' }, { header: 'Payment terms', field: 'paymentTerm' },
   { header: 'Phone', field: 'phone' }, { header: 'Email', field: 'email' }, ...COMMON_EXPORT,
 ];
 const ITEM_EXPORT: ExportColumn[] = [

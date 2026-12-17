@@ -13,7 +13,7 @@ const col = createColumnHelper<LedgerViewRow>();
 /** Where a ledger row's document opens. */
 const DOC_PATH: Record<string, string> = {
   'acc.vendor_bill': '/accounts/vendor-bills', 'acc.payment': '/accounts/vendor-payments', 'acc.note': '/accounts/notes',
-  'acc.opening_balance': '/accounts/opening-balances', 'acc.journal': '/accounts/journals', 'acc.receipt': '/accounts/receipts', 'dis.invoice': '/dispatch/invoices',
+  'acc.opening_balance': '/accounts/opening-balances', 'acc.journal': '/accounts/journals', 'acc.receipt': '/accounts/receipts', 'acc.cheque_return': '/accounts/cheque-returns', 'dis.invoice': '/dispatch/invoices',
 };
 
 /**

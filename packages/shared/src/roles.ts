@@ -92,6 +92,7 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'acc.vendor_bill': ['accounts'],
   'acc.payment': ['accounts'],
   'acc.receipt': ['accounts'],
+  'acc.cheque_return': ['accounts'],
   'acc.journal': ['accounts'],
   'acc.note': ['accounts'],
   'acc.open_item': ['accounts'],

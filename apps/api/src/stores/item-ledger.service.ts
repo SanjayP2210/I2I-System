@@ -71,7 +71,7 @@ export class ItemLedgerService {
   columns(u: AuthUser): ExportColumn<ItemLedgerRow>[] {
     const cols: ExportColumn<ItemLedgerRow>[] = [
       { header: 'Date', field: 'txnDate' }, { header: 'Voucher', field: 'voucherCode' }, { header: 'Document', field: 'docNo' },
-      { header: 'In', field: 'qtyIn' }, { header: 'Out', field: 'qtyOut' }, { header: 'Balance', field: 'balance' },
+      { header: 'In', field: 'qtyIn' }, { header: 'Out', field: 'qtyOut' }, { header: 'Balance', field: 'balance', money: false },
       { header: 'Stock type', field: 'stockTypeLabel' }, { header: 'Godown', field: 'godownCode' }, { header: 'Location', field: 'locationCode' },
       { header: 'Remarks', field: 'remarks' },
     ];

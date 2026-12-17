@@ -19,6 +19,8 @@ const Users = lazy(() => import('@/pages/system/Users'));
 const UserForm = lazy(() => import('@/pages/system/UserForm'));
 const Settings = lazy(() => import('@/pages/system/Settings'));
 const ManagementView = lazy(() => import('@/pages/reports/ManagementView'));
+const OrderReport = lazy(() => import('@/pages/reports/OrderInvoiceReport').then((m) => ({ default: m.OrderReport })));
+const InvoiceReport = lazy(() => import('@/pages/reports/OrderInvoiceReport').then((m) => ({ default: m.InvoiceReport })));
 const ScheduledJobs = lazy(() => import('@/pages/system/ScheduledJobs'));
 const Connections = lazy(() => import('@/pages/system/Connections'));
 const PrintProfilePage = lazy(() => import('@/pages/system/PrintProfilePage'));
@@ -125,6 +127,8 @@ const IndentPage = lazy(() => import('@/pages/purchase/IndentPage'));
 const StockLevels = lazy(() => import('@/pages/purchase/StockLevels'));
 const ReceiptList = lazy(() => import('@/pages/accounts/ReceiptList'));
 const ReceiptPage = lazy(() => import('@/pages/accounts/ReceiptPage'));
+const ChequeReturnList = lazy(() => import('@/pages/accounts/ChequeReturnList'));
+const ChequeReturnPage = lazy(() => import('@/pages/accounts/ChequeReturnPage'));
 const JournalList = lazy(() => import('@/pages/accounts/JournalList'));
 const JournalPage = lazy(() => import('@/pages/accounts/JournalPage'));
 const Receivables = lazy(() => import('@/pages/accounts/Receivables'));
@@ -199,6 +203,8 @@ export default function App() {
         <Route path="admin/audit" element={guard('sys.audit.view', <Audit />)} />
         <Route path="profile" element={<Profile />} />
         <Route path="dashboard/management" element={guard('rpt.management.view', <ManagementView />)} />
+        <Route path="reports/orders" element={guard('rpt.order.view', <OrderReport />)} />
+        <Route path="reports/invoices" element={guard('rpt.invoice.view', <InvoiceReport />)} />
         <Route path="my-work" element={<MyWork />} />
         <Route path="search" element={<Search />} />
         <Route path="admin/communication" element={guard('sys.message.view', <MessageLog />)} />
@@ -297,6 +303,8 @@ export default function App() {
         <Route path="purchase/stock-levels" element={guard('pur.stock_level.view', <StockLevels />)} />
         <Route path="accounts/receipts" element={guard('acc.receipt.view', <ReceiptList />)} />
         <Route path="accounts/receipts/:id" element={guard('acc.receipt.view', <ReceiptPage />)} />
+        <Route path="accounts/cheque-returns" element={guard('acc.cheque_return.view', <ChequeReturnList />)} />
+        <Route path="accounts/cheque-returns/:id" element={guard('acc.cheque_return.view', <ChequeReturnPage />)} />
         <Route path="accounts/journals" element={guard('acc.journal.view', <JournalList />)} />
         <Route path="accounts/journals/:id" element={guard('acc.journal.view', <JournalPage />)} />
         <Route path="accounts/receivables" element={guard('acc.open_item.view', <Receivables />)} />

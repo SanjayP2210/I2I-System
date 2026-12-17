@@ -138,7 +138,7 @@ export class StockReportsService {
       const qty = round(mine.reduce((s, m) => s + m.qtyIn - m.qtyOut, 0), 4);
       if (qty === 0) continue;
       const usableQty = round(mine.filter((m) => m.usable).reduce((s, m) => s + m.qtyIn - m.qtyOut, 0), 4);
-      out.push({ ...itemCols(info.find((i) => i.id === itemId)!), qty, usableQty, ...(show ? { rate: v.rate, value: round(qty * v.rate, 2) } : {}) });
+      out.push({ ...itemCols(info.find((i) => i.id === itemId)!), qty, usableQty, ...(show ? { rate: v.rate, value: q.godownId ? round(qty * v.rate, 2) : v.value } : {}) });
     }
     return out.sort((a, b) => a.itemCode.localeCompare(b.itemCode));
   }
@@ -193,7 +193,7 @@ export class StockReportsService {
     const cols: ExportColumn<AgeingRow>[] = [...ITEM_HEAD, { header: 'Quantity', field: 'qty' }, ...(show ? [{ header: 'Value', field: 'value' }] : []), { header: 'Oldest (days)', field: 'oldestDays' }];
     for (const b of stockAgeBuckets(this.edges(q))) {
       cols.push({ header: `${b.label} qty`, field: `buckets.${b.key}.qty`, value: (r) => r.buckets[b.key]?.qty ?? 0 });
-      if (show) cols.push({ header: `${b.label} value`, field: `buckets.${b.key}.value`, value: (r) => r.buckets[b.key]?.value ?? 0 });
+      if (show) cols.push({ header: `${b.label} value`, field: `buckets.${b.key}.value`, value: (r) => r.buckets[b.key]?.value ?? 0, money: true });
     }
     return cols;
   }

@@ -42,6 +42,8 @@ export class YearCloseController {
   /** Soft close: from now on the year takes only adjustment journals and stock journals, with approval. */
   @Post('soft-close') @HttpCode(200) @RequirePerm('acc.year_close.create') soft(@CurrentUser() u: AuthUser, @Body() d: SoftCloseDto) { return this.svc.softClose(u, d); }
   @Get(':id') @RequirePerm('acc.year_close.view') get(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.svc.get(u, id); }
+  /** Proposes the closing-stock journals again from the Stock Valuation (a soft-closed year; approved journals stay). */
+  @Post(':id/closing-stock') @HttpCode(200) @RequirePerm('acc.year_close.create') closingStock(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.svc.proposeClosingStock(u, id); }
   /** Hard close (Admin, another user than the one who soft closed, a reason): posts the closing journals, freezes the closing figures and locks the year. */
   @Post(':id/hard-close') @HttpCode(200) @RequirePerm('acc.year_close.approve') hard(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: YearCloseActDto) { return this.svc.hardClose(u, id, d); }
   /** Sends a soft-closed year back (another user, a reason): the year is open again. */

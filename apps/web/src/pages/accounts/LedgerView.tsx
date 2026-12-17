@@ -12,7 +12,7 @@ import { Badge, Card, Field, Input, PageHeader } from '@/components/ui';
 const col = createColumnHelper<LedgerViewRow>();
 
 /** Where a ledger row's document opens. */
-const DOC_PATH: Record<string, string> = { 'acc.receipt': '/accounts/receipts', 'acc.journal': '/accounts/journals', 'dis.invoice': '/dispatch/invoices' };
+const DOC_PATH: Record<string, string> = { 'acc.receipt': '/accounts/receipts', 'acc.cheque_return': '/accounts/cheque-returns', 'acc.journal': '/accounts/journals', 'dis.invoice': '/dispatch/invoices' };
 
 /**
  * /accounts/ledger?ledgerId=: one ledger's rows in the branch (the working year unless dates are given) with the

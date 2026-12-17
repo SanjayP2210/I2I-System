@@ -36,7 +36,7 @@ const APPROVALS: readonly { model: string; docType: string; label: string; path:
   { model: 'indent', docType: 'pur.indent', label: 'Indents', path: '/purchase/indents' }, { model: 'purchaseOrder', docType: 'pur.po', label: 'Purchase orders', path: '/purchase/orders' },
   { model: 'grn', docType: 'sto.grn', label: 'Goods receipt notes', path: '/stores/grn' }, { model: 'qcInward', docType: 'qc.inward', label: 'QC inward', path: '/quality/inward' },
   { model: 'challan', docType: 'dis.challan', label: 'Dispatch challans', path: '/dispatch/challans' }, { model: 'invoice', docType: 'dis.invoice', label: 'Invoices', path: '/dispatch/invoices' },
-  { model: 'receipt', docType: 'acc.receipt', label: 'Receipts', path: '/accounts/receipts' }, { model: 'payment', docType: 'acc.payment', label: 'Vendor payments', path: '/accounts/vendor-payments' },
+  { model: 'receipt', docType: 'acc.receipt', label: 'Receipts', path: '/accounts/receipts' }, { model: 'chequeReturn', docType: 'acc.cheque_return', label: 'Cheque returns', path: '/accounts/cheque-returns' }, { model: 'payment', docType: 'acc.payment', label: 'Vendor payments', path: '/accounts/vendor-payments' },
   { model: 'vendorBill', docType: 'acc.vendor_bill', label: 'Vendor bills', path: '/accounts/vendor-bills' }, { model: 'note', docType: 'acc.note', label: 'Debit and credit notes', path: '/accounts/notes' },
   { model: 'accVoucher', docType: 'acc.journal', label: 'Journals', path: '/accounts/journals', where: { status: 'SB', sourceType: null } },
   { model: 'serviceRequest', docType: 'ser.service_request', label: 'Service requests', path: '/service/requests' }, { model: 'freeReplacement', docType: 'ser.free_replacement', label: 'Free replacements', path: '/service/free-replacements' },
@@ -164,7 +164,7 @@ export class ManagementController {
   /** The same figures as a list, .xlsx or ?format=pdf. Audited EXPORT. */
   @Get('export') @RequirePerm('rpt.management.export')
   export(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: ManagementQuery) {
-    return exportList(this.svc.audit, u, 'management-view', [{ header: 'Section', field: 'section' }, { header: 'Figure', field: 'figure' }, { header: 'Value', field: 'value' }], async () => managementRows(await this.svc.view(u, ctx, q)), q);
+    return exportList(this.svc.audit, u, 'management-view', [{ header: 'Section', field: 'section' }, { header: 'Figure', field: 'figure' }, { header: 'Value', field: 'value', money: (r: { money?: boolean }) => !!r.money }], async () => managementRows(await this.svc.view(u, ctx, q)), q);
   }
 }
 

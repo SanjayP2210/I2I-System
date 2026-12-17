@@ -13,10 +13,12 @@ const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
  * Accounting voucher types (sys_voucher_type rows with no stock effect): prefix and restart rule come from the number
  * series named by the type, as for stock vouchers. A sales voucher takes the invoice's number, so it has no series.
  */
-export const ACC_VOUCHER = { SALES: 'SV', RECEIPT: 'RCT', JOURNAL: 'JV', PURCHASE: 'PB', PAYMENT: 'PMT', DEBIT_NOTE: 'DN', CREDIT_NOTE: 'CRN', OPENING: 'OPB' } as const;
+export const ACC_VOUCHER = { SALES: 'SV', RECEIPT: 'RCT', JOURNAL: 'JV', PURCHASE: 'PB', PAYMENT: 'PMT', DEBIT_NOTE: 'DN', CREDIT_NOTE: 'CRN', OPENING: 'OPB', CHEQUE_RETURN: 'CQR' } as const;
 export type AccVoucherCode = (typeof ACC_VOUCHER)[keyof typeof ACC_VOUCHER];
 
 export const RECEIPT_DOC = { docType: 'acc.receipt', label: 'Receipt', voucher: ACC_VOUCHER.RECEIPT } as const;
+/** A bounced receipt, reversed in the working year (Phase 6 follow-up). */
+export const CHEQUE_RETURN_DOC = { docType: 'acc.cheque_return', label: 'Cheque return', voucher: ACC_VOUCHER.CHEQUE_RETURN } as const;
 export const JOURNAL_DOC = { docType: 'acc.journal', label: 'Journal', voucher: ACC_VOUCHER.JOURNAL } as const;
 /** The sales posting of an issued invoice: its source document type. */
 export const SALES_POSTING = { docType: 'dis.invoice', voucher: ACC_VOUCHER.SALES } as const;
@@ -30,22 +32,37 @@ export const INVOICE_ISSUED = 'invoice.issued';
 export const ACC_DOC_STATUSES = ['DR', 'SB', 'AU', 'RJ', 'CN'] as const;
 export type AccDocStatus = (typeof ACC_DOC_STATUSES)[number];
 export const ACC_DOC_STATUS_LABEL: Record<AccDocStatus, string> = { DR: 'Draft', SB: 'Submitted', AU: 'Posted', RJ: 'Rejected', CN: 'Cancelled' };
+/** A receipt has one more: Returned (RT), when a cheque return was posted for it. It is then no money received any more. */
+export const RECEIPT_STATUSES = [...ACC_DOC_STATUSES, 'RT'] as const;
+export type ReceiptStatus = (typeof RECEIPT_STATUSES)[number];
+export const RECEIPT_STATUS_LABEL: Record<ReceiptStatus, string> = { ...ACC_DOC_STATUS_LABEL, RT: 'Returned' };
 export const ACC_DOC_ACTIONS = ['edit', 'submit', 'approve', 'reject', 'cancel', 'allocate'] as const;
 export type AccDocAction = (typeof ACC_DOC_ACTIONS)[number];
 
 /** Why an action is not allowed on a receipt or journal in this status, or null. Allocating an advance needs a posted receipt. */
-export function accDocActionRefusal(label: string, status: AccDocStatus, action: AccDocAction): string | null {
-  const is = `${label} is ${ACC_DOC_STATUS_LABEL[status] ?? status}`;
+export function accDocActionRefusal(label: string, status: AccDocStatus | ReceiptStatus, action: AccDocAction): string | null {
+  const is = `${label} is ${RECEIPT_STATUS_LABEL[status] ?? status}`;
   switch (action) {
     case 'edit': case 'submit': return status === 'DR' || status === 'RJ' ? null : `${is}: only a draft or rejected one is changed or submitted`;
     case 'approve': case 'reject': return status === 'SB' ? null : `${is}: only a submitted one is approved or rejected`;
-    case 'cancel': return status === 'CN' ? `${is} already` : null;
+    case 'cancel': return status === 'CN' ? `${is} already` : status === 'RT' ? `${is}: cancel its cheque return instead` : null;
     case 'allocate': return status === 'AU' ? null : `${is}: only a posted receipt's advance is allocated`;
   }
 }
 
 export const RECEIPT_MODES = { CASH: 'Cash', CHEQUE: 'Cheque', NEFT: 'NEFT', RTGS: 'RTGS', UPI: 'UPI', CARD: 'Card', OTHER: 'Other' } as const;
 export type ReceiptMode = keyof typeof RECEIPT_MODES;
+
+/**
+ * Why a receipt cannot be returned by the bank, or null: only a posted receipt that came through a bank, and the return is
+ * not dated before it. The receipt may be of any year, a closed one too: the return is posted in the working year.
+ */
+export function chequeReturnRefusal(r: { status: string; mode: string; docNo: string | null; docDate: string }, returnDate: string): Refusal | null {
+  if (r.status !== 'AU') return { code: 'RECEIPT_NOT_POSTED', message: `Receipt ${r.docNo ?? ''} is ${(RECEIPT_STATUS_LABEL[r.status as ReceiptStatus] ?? r.status).toLowerCase()}: only a posted receipt is returned`, field: 'receiptId' };
+  if (r.mode === 'CASH') return { code: 'CASH_RECEIPT', message: 'A cash receipt does not come back from the bank: cancel the receipt instead', field: 'receiptId' };
+  if (returnDate.slice(0, 10) < r.docDate.slice(0, 10)) return { code: 'RETURN_BEFORE_RECEIPT', message: `The return cannot be dated before the receipt (${r.docDate.slice(0, 10)})`, field: 'docDate' };
+  return null;
+}
 
 export const OPEN_ITEM_STATUSES = { OPEN: 'Open', SETTLED: 'Settled', CANCELLED: 'Cancelled' } as const;
 export type OpenItemStatus = keyof typeof OPEN_ITEM_STATUSES;
@@ -76,11 +93,14 @@ export const STANDARD_LEDGERS: readonly { code: string; name: string; group: 'AS
   { code: 'OPENING-SUSPENSE', name: 'Opening balance suspense', group: 'LIABILITY' },
   // 6a: the year's profit or loss goes here at the year-end close.
   { code: 'RESERVES', name: 'Profit and loss account (reserves)', group: 'LIABILITY' },
+  // 6 follow-up: the closing-stock journal of the year-end close, Dr the asset, Cr the profit and loss side.
+  { code: 'CLOSING-STOCK', name: 'Closing stock', group: 'ASSET' },
+  { code: 'STOCK-CHANGE', name: 'Opening and closing stock (profit and loss)', group: 'INCOME' },
 ];
 /** Which standard ledger each mapping entry starts with. */
 export const STANDARD_LEDGER_MAPPING = {
   sales: 'SALES', cgst: 'CGST-OUT', sgst: 'SGST-OUT', igst: 'IGST-OUT', roundOff: 'ROUND-OFF', receivable: 'DEBTORS', bank: 'BANK', cash: 'CASH',
-  purchase: 'PURCHASE', cgstIn: 'CGST-IN', sgstIn: 'SGST-IN', igstIn: 'IGST-IN', payable: 'CREDITORS', tdsPayable: 'TDS-PAYABLE', openingSuspense: 'OPENING-SUSPENSE', reserves: 'RESERVES',
+  purchase: 'PURCHASE', cgstIn: 'CGST-IN', sgstIn: 'SGST-IN', igstIn: 'IGST-IN', payable: 'CREDITORS', tdsPayable: 'TDS-PAYABLE', openingSuspense: 'OPENING-SUSPENSE', reserves: 'RESERVES', closingStock: 'CLOSING-STOCK', stockChange: 'STOCK-CHANGE',
 } as const;
 
 // ---------------------------------------------------------------- double entry

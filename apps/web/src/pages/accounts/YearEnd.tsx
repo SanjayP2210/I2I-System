@@ -73,7 +73,7 @@ export default function YearEnd() {
         {year && c && year.closeState === 'OPEN' && can(user, 'acc.year_close.create') && (
           <Card className="space-y-3">
             <h2 className="text-sm font-semibold">Step 2. Soft close</h2>
-            <p className="text-sm text-muted-foreground">After the soft close the year takes only adjustment journals and stock journals, each approved by another user. An Admin then hard closes it: the year is locked and its profit or loss goes to reserves.</p>
+            <p className="text-sm text-muted-foreground">After the soft close the year takes only adjustment journals and stock journals, each approved by another user. It also proposes a closing-stock journal for each branch from the Stock Valuation, for Accounts to check and approve. An Admin then hard closes it: the year is locked and its profit or loss goes to reserves.</p>
             <Field label="Remarks" htmlFor="remarks"><Textarea id="remarks" rows={2} maxLength={500} value={remarks} onChange={(e) => setRemarks(e.target.value)} /></Field>
             {c.needsAcknowledge && <label className="flex items-center gap-2 text-sm"><Checkbox checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> I have read the warnings above and want to go on</label>}
             <SaveError error={soft.error} />

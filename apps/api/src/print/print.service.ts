@@ -5,7 +5,7 @@ import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, WorkContext } from '../common/auth';
 import { hiddenKeys, stripHiddenDeep } from '../common/hidden-fields';
-import { cellValue, ExportColumn, setReportPdf } from '../common/list-tools';
+import { cellValue, ExportColumn, moneyText, setReportPdf } from '../common/list-tools';
 import { assertVersionMatched, versionBump } from '../common/versioning';
 import { SalesDocsService } from '../sales/sales-docs.service';
 import { OrdersService } from '../orders/orders.service';
@@ -16,6 +16,11 @@ import { GrnService } from '../stores/grn.service';
 import { IssueService } from '../stores/issue.service';
 import { hidesCost } from '../stores/opening-stock.service';
 import { PurchaseOrderService } from '../purchase/purchase-order.service';
+import { IndentService } from '../purchase/indent.service';
+import { RequisitionService } from '../purchase/requisition.service';
+import { JobCardService } from '../production/job-card.service';
+import { ProdOrderService } from '../production/prod-order.service';
+import { ChequeReturnService } from '../accounts/cheque-return.service';
 import { QcInwardService } from '../quality/qc-inward.service';
 import { ReceiptService } from '../accounts/receipt.service';
 import { PaymentService } from '../accounts/payment.service';
@@ -35,6 +40,7 @@ const ITEM = { select: { code: true, name: true, hsn: { select: { code: true } }
 const UOM = { select: { code: true } } as const;
 const HSN = { select: { code: true } } as const;
 const NO = { select: { docNo: true } } as const;
+const ORDER_OF = { select: { docNo: true, deliveryDate: true, party: { select: { name: true } } } } as const;
 const NAMED = { select: { code: true, name: true } } as const;
 const LOC = { select: { code: true } } as const;
 const SERIAL = { select: { serialNo: true } } as const;
@@ -43,7 +49,9 @@ const taxedLines = { orderBy: seq, include: { item: ITEM, uom: UOM, hsn: HSN } }
 const branch = { select: { code: true, name: true, address: true, gstin: true, state: { select: { name: true, gstStateCode: true } } } } as const;
 const bills = { orderBy: { createdAt: 'asc' }, include: { openItem: { select: { docNo: true, docDate: true, amount: true } } } } as const;
 /** Purchase cost, left out of the print for a role that hides the purchase rate (as their services do on screen). */
-const COST_DOCS: readonly PrintDocKey[] = ['purchase-orders', 'grn', 'qc-inward', 'issues', 'gate-passes'];
+const COST_DOCS: readonly PrintDocKey[] = ['purchase-orders', 'grn', 'qc-inward', 'issues', 'gate-passes', 'indents'];
+/** A job card hides what its material costs; the cost of its work (hours at a rate) stays, as on screen. */
+const JOB_COST_KEYS = new Set(['materialAmount', 'totalAmount', 'estimatedAmount', 'costAmount']);
 const COST_KEYS = new Set(['rate', 'discPct', 'netRate', 'amount', 'value', 'cgstAmount', 'sgstAmount', 'igstAmount', 'totalValue', 'totalAmount', 'baseTotal', 'subTotal', 'discountTotal', 'taxableTotal', 'nonTaxableTotal', 'cgstTotal', 'sgstTotal', 'igstTotal', 'taxTotal', 'grandTotal']);
 const BANK_KEYS = new Set(['instrumentNo', 'instrumentDate', 'bankName', 'bankDetails']);
 
@@ -82,6 +90,11 @@ export class PrintService implements OnModuleInit {
       case 'notes': await this.svc(NoteService).get(u, ctx, id); return;
       case 'vendor-bills': await this.svc(VendorBillService).get(u, ctx, id); return;
       case 'journals': await this.svc(JournalService).get(u, ctx, id); return;
+      case 'indents': await this.svc(IndentService).get(u, ctx, id); return;
+      case 'requisitions': await this.svc(RequisitionService).get(u, ctx, id); return;
+      case 'job-cards': await this.svc(JobCardService).get(u, ctx, id); return;
+      case 'production-orders': await this.svc(ProdOrderService).get(u, ctx, id); return;
+      case 'cheque-returns': await this.svc(ChequeReturnService).get(u, ctx, id); return;
       case 'service-requests': await this.svc(ServiceRequestService).get(u, ctx, id); return;
       case 'repairs': await this.svc(RepairJobcardService).get(u, ctx, id); return;
       case 'sales-returns': await this.svc(SalesReturnService).get(u, ctx, id); return;
@@ -101,7 +114,7 @@ export class PrintService implements OnModuleInit {
       case 'challans': return p.challan.findFirstOrThrow({ where, include: { branch, party: PARTY, order: NO, lines: { orderBy: seq, include: { item: ITEM, uom: UOM, serials: SERIAL } } } });
       case 'gate-passes': return p.gatePass.findFirstOrThrow({ where, include: { branch, party: PARTY, godown: NAMED, rejectionMemo: NO, lines: { orderBy: seq, include: { item: ITEM, uom: UOM, location: LOC } } } });
       case 'purchase-orders': return p.purchaseOrder.findFirstOrThrow({ where, include: { branch, vendor: PARTY, currency: NAMED, paymentTerm: NAMED, lines: taxedLines } });
-      case 'grn': return p.grn.findFirstOrThrow({ where, include: { branch, vendor: PARTY, po: NO, godown: NAMED, voucherType: NAMED, lines: { orderBy: seq, include: { item: ITEM, uom: UOM, location: LOC } } } });
+      case 'grn': return p.grn.findFirstOrThrow({ where, include: { branch, vendor: PARTY, po: NO, currency: NAMED, godown: NAMED, voucherType: NAMED, lines: { orderBy: seq, include: { item: ITEM, uom: UOM, location: LOC } } } });
       case 'qc-inward': return p.qcInward.findFirstOrThrow({ where, include: { branch, vendor: PARTY, grn: NO, godown: NAMED, lines: { orderBy: seq, include: { item: ITEM, uom: UOM, location: LOC, rejectionReason: { select: { name: true } } } } } });
       case 'issues': return p.issue.findFirstOrThrow({ where, include: { branch, requisition: NO, jobCard: NO, prodOrder: NO, order: NO, godown: NAMED, lines: { orderBy: seq, include: { item: ITEM, uom: UOM, location: LOC } } } });
       case 'receipts': return p.receipt.findFirstOrThrow({ where, include: { branch, party: PARTY, ledger: NAMED, order: NO, allocations: bills } });
@@ -109,6 +122,11 @@ export class PrintService implements OnModuleInit {
       case 'notes': return p.note.findFirstOrThrow({ where, include: { branch, party: PARTY, lines: taxedLines } });
       case 'vendor-bills': return p.vendorBill.findFirstOrThrow({ where, include: { branch, vendor: PARTY, po: NO, grn: NO, tdsSection: NAMED, lines: { orderBy: seq, include: { item: ITEM, uom: UOM, hsn: HSN, ledger: NAMED } } } });
       case 'journals': return p.accVoucher.findFirstOrThrow({ where, include: { branch, lines: { orderBy: seq, include: { ledger: NAMED } } } });
+      case 'indents': return p.indent.findFirstOrThrow({ where, include: { branch, order: NO, prodOrder: NO, requisition: NO, lines: { orderBy: seq, include: { item: ITEM, uom: UOM } } } });
+      case 'requisitions': return p.requisition.findFirstOrThrow({ where, include: { branch, order: NO, prodOrder: NO, jobCard: NO, godown: NAMED, lines: { orderBy: seq, include: { item: ITEM, uom: UOM } } } });
+      case 'job-cards': return p.jobCard.findFirstOrThrow({ where, include: { branch, order: ORDER_OF, prodOrder: NO, parentProdOrder: NO, godown: NAMED, machine: NAMED, item: ITEM, uom: UOM, materials: { orderBy: seq, include: { item: ITEM, uom: UOM } }, processes: { orderBy: seq } } });
+      case 'production-orders': return p.prodOrder.findFirstOrThrow({ where, include: { branch, order: ORDER_OF, item: ITEM, uom: UOM, progress: { orderBy: { entryDate: 'asc' } }, jobCards: { where: { status: { not: 'CN' } }, orderBy: { docDate: 'asc' }, select: { docNo: true, docDate: true, status: true, qty: true, completedQty: true } } } });
+      case 'cheque-returns': return p.chequeReturn.findFirstOrThrow({ where, include: { branch, party: PARTY, ledger: NAMED, receipt: { select: { docNo: true, docDate: true, mode: true, instrumentNo: true, instrumentDate: true, bankName: true } } } });
       case 'service-requests': return p.serviceRequest.findFirstOrThrow({ where, include: { branch, party: PARTY, item: ITEM, serial: SERIAL, invoice: NO, visits: { orderBy: seq } } });
       case 'repairs': return p.repairJobcard.findFirstOrThrow({ where, include: { branch, party: PARTY, item: ITEM, uom: UOM, serial: SERIAL, grnLine: { select: { doc: NO } }, lines: { orderBy: seq, include: { item: ITEM, uom: UOM } } } });
       case 'sales-returns': return p.salesReturn.findFirstOrThrow({ where, include: { branch, party: PARTY, invoice: NO, creditNote: NO, lines: { orderBy: seq, include: { item: ITEM, uom: UOM, serial: SERIAL } } } });
@@ -133,6 +151,7 @@ export class PrintService implements OnModuleInit {
     await this.assertReadable(u, ctx, doc, id);
     let d = stripHiddenDeep(plain(await this.load(u.tenantId, doc, id)), hiddenKeys(u.hiddenFields)) as Row;
     if (COST_DOCS.includes(doc) && hidesCost(u)) d = stripHiddenDeep(d, COST_KEYS);
+    if (doc === 'job-cards' && hidesCost(u)) d = stripHiddenDeep(d, JOB_COST_KEYS);
     if (u.hiddenFields.includes('bank_details')) d = stripHiddenDeep(d, BANK_KEYS);
     const { head, profile, gstin, state } = await this.letterhead(u.tenantId, d.branch);
     const ids = [d.enteredBy, d.authBy, d.qcBy, d.serviceById].filter(Boolean) as string[];
@@ -208,6 +227,8 @@ const raw = (c: ExportColumn, r: unknown) => cellValue(c.value ? c.value(r as ne
 const show = (c: ExportColumn, r: unknown): string => {
   const v = raw(c, r);
   if (v === null) return '';
+  const money = moneyText(c, r, v);
+  if (money !== null) return money;
   if (v instanceof Date) return v.toISOString().slice(0, 10).split('-').reverse().join('-');
   if (typeof v === 'number') return v.toLocaleString('en-IN', { maximumFractionDigits: 4, minimumFractionDigits: Number.isInteger(v) ? 0 : 2 });
   return typeof v === 'boolean' ? (v ? 'Yes' : 'No') : /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split('-').reverse().join('-') : v;

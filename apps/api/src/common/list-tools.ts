@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException, StreamableFile } from '@nestjs/common';
 import { IsObject, IsString, Matches, MaxLength } from 'class-validator';
 import * as ExcelJS from 'exceljs';
+import { printMoney } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from './audit.service';
 import { AuthUser } from './auth';
@@ -10,7 +11,29 @@ import { hiddenKeys } from './hidden-fields';
 export const EXPORT_LIMIT = 10_000;
 
 /** One column of an export: the header people see and the API field it comes from (dropped when that field is hidden). */
-export interface ExportColumn<R = any> { header: string; field: string; value?: (r: R) => unknown }
+export interface ExportColumn<R = any> { header: string; field: string; value?: (r: R) => unknown; /** An amount of money, printed with its sign; left out: by the field (MONEY_FIELDS). */ money?: boolean | ((r: R) => boolean) }
+
+/** Fields that hold an amount of money in the reports. A column can say it itself (money: true or false). */
+const MONEY_FIELDS: ReadonlySet<string> = new Set([
+  'adjustedAmount', 'advance', 'allocatedAmount', 'amount', 'balance', 'balanceLabel', 'base', 'basic', 'billTotal', 'cgstIn', 'cgstOut', 'charges', 'closing', 'closingCr', 'closingDr', 'closingLabel', 'confirmedAmount', 'credit',
+  'debit', 'deducted', 'deposited', 'difference', 'estimatedCharges', 'fee', 'grandTotal', 'igstIn', 'igstOut', 'input', 'interest', 'invoiceTotal', 'materialAmount', 'net', 'netAmount', 'netPayable', 'netRate', 'noted', 'onBasic', 'opening',
+  'openingBalance', 'openingCr', 'openingDr', 'output', 'outstanding', 'overdue', 'paid', 'payments', 'pendingAmount', 'processAmount', 'purchaseRate', 'rate', 'receipts', 'salesRate', 'sgstIn', 'sgstOut', 'stockValue', 'tax', 'taxTotal',
+  'taxableIn', 'taxableOut', 'taxableTotal', 'tds', 'tdsAmount', 'total', 'totalAmount', 'totalCredit', 'totalDebit', 'totalValue', 'value',
+]);
+
+/**
+ * An amount as a printed report shows it, with the rupee sign (or the row's own currency code), or null when the column
+ * holds no money. Balances given as text ("1200.00 Dr") keep their side.
+ */
+export function moneyText(c: ExportColumn, row: unknown, v: unknown): string | null {
+  const on = typeof c.money === 'function' ? c.money(row) : c.money ?? (MONEY_FIELDS.has(c.field) && !c.header.includes('%'));
+  if (!on) return null;
+  const cur = (row as { currency?: string | { code?: string } | null } | null)?.currency;
+  const currency = (typeof cur === 'string' ? cur : cur?.code) || 'INR';
+  if (typeof v === 'number') return printMoney(v, currency);
+  const side = typeof v === 'string' ? /^(-?\d+(?:\.\d+)?)( (?:Dr|Cr))?$/.exec(v) : null;
+  return side ? `${printMoney(side[1], currency)}${side[2] ?? ''}` : null;
+}
 
 /** Turns a value into what a spreadsheet cell can hold: numbers stay numbers, nested masters show their name. */
 export function cellValue(v: unknown): string | number | boolean | Date | null {

@@ -55,6 +55,8 @@ export const DEFAULT_SERIES: Readonly<Record<string, string>> = {
   CRN: '{T}/{B}/CRN/{N:5}/{FY}',
   // OB is a legacy order status, never a series: opening balances use OPB.
   OPB: '{T}/{B}/OPB/{N:5}/{FY}',
+  // Cheque returns (Phase 6 follow-up), per branch.
+  CQR: '{T}/{B}/CQR/{N:5}/{FY}',
   // Each company sets these in Settings (01_DECISIONS #31). The defaults are neutral: no company code, and invoice
   // numbers stay within the 16 characters GST allows.
   INV: 'INV/{FY}/{N:4}',
@@ -71,7 +73,7 @@ export const SERIES_LABELS: Readonly<Record<string, string>> = {
   DC: 'Dispatch challan', SRT: 'Sales return', INV: 'Goods invoice', SINV: 'Service invoice', FOC: 'Free replacement invoice',
   RGP: 'Returnable gate pass', NGP: 'Non-returnable gate pass',
   OS: 'Opening stock', ISP: 'Issue for production', IR: 'Issue return', PR: 'Production return', AD: 'Stock journal', JC: 'Manufacturing job card',
-  RCT: 'Receipt', JV: 'Journal voucher', PB: 'Purchase bill', PMT: 'Vendor payment', DN: 'Debit note', CRN: 'Credit note', OPB: 'Opening balance',
+  RCT: 'Receipt', JV: 'Journal voucher', PB: 'Purchase bill', PMT: 'Vendor payment', DN: 'Debit note', CRN: 'Credit note', OPB: 'Opening balance', CQR: 'Cheque return',
 };
 
 /**

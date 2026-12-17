@@ -118,7 +118,7 @@ export class AccountsReportService {
     return [
       { header: 'Party code', field: 'partyCode' }, { header: 'Party', field: 'partyName' }, { header: 'Bills', field: 'bills' }, { header: 'Oldest due', field: 'oldestDue' },
       { header: 'Outstanding', field: 'outstanding' }, { header: 'Overdue', field: 'overdue' },
-      ...buckets.map((b): ExportColumn<ReceivableRow> => ({ header: b.label, field: `buckets.${b.key}`, value: (r) => r.buckets[b.key] ?? 0 })),
+      ...buckets.map((b): ExportColumn<ReceivableRow> => ({ header: b.label, field: `buckets.${b.key}`, value: (r) => r.buckets[b.key] ?? 0, money: true })),
       { header: 'Advance', field: 'advance' }, { header: 'Net', field: 'net' },
     ];
   }

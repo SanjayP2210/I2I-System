@@ -132,6 +132,8 @@ export const MODULES: readonly CatalogModule[] = [
     res('vendor_bill', 'Vendor Bill', [...DOCUMENT, 'override']),
     res('payment', 'Payment', DOCUMENT),
     res('receipt', 'Receipt', DOCUMENT),
+    // 6 follow-up: a bounced receipt, reversed by a voucher of the working year.
+    res('cheque_return', 'Cheque Return', DOCUMENT),
     res('journal', 'Journal', DOCUMENT),
     res('note', 'Debit and Credit Notes', DOCUMENT),
     // 4a: open items by party with ageing (Receivables) and party balances; ledger rows with running balance (Ledger View).

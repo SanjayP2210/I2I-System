@@ -54,19 +54,22 @@ export function addBuckets(buckets: readonly { key: string; label: string }[], r
   return buckets.map((b) => ({ key: b.key, label: b.label, amount: r2(rows.reduce((s, r) => s + (r.buckets[b.key] ?? 0), 0)) }));
 }
 
+export interface ManagementRow { section: string; figure: string; value: number; /** The value is an amount of money, not a count. */ money?: boolean }
+
 /** The figures as rows, for the export: one line per figure, hidden ones left out. */
-export function managementRows(v: ManagementView): { section: string; figure: string; value: number }[] {
-  const out: { section: string; figure: string; value: number }[] = [];
-  const add = (section: string, figure: string, value: number | undefined) => { if (value !== undefined) out.push({ section, figure, value }); };
-  add('Sales', 'Sales before tax, less credit notes', v.sales.net); add('Sales', 'Tax', v.sales.tax); add('Sales', 'Invoiced total', v.sales.total); add('Sales', 'Credit notes before tax', v.sales.creditNotes); add('Sales', 'Invoices', v.sales.invoices);
-  add('Collections', 'Received', v.collections.amount); add('Collections', 'Receipts', v.collections.receipts);
+export function managementRows(v: ManagementView): ManagementRow[] {
+  const out: ManagementRow[] = [];
+  const add = (section: string, figure: string, value: number | undefined) => { if (value !== undefined) out.push({ section, figure, value, money: true }); };
+  const count = (section: string, figure: string, value: number) => { out.push({ section, figure, value }); };
+  add('Sales', 'Sales before tax, less credit notes', v.sales.net); add('Sales', 'Tax', v.sales.tax); add('Sales', 'Invoiced total', v.sales.total); add('Sales', 'Credit notes before tax', v.sales.creditNotes); count('Sales', 'Invoices', v.sales.invoices);
+  add('Collections', 'Received', v.collections.amount); count('Collections', 'Receipts', v.collections.receipts);
   for (const m of v.months) { add(`Month ${m.month}`, 'Sales before tax', m.sales); add(`Month ${m.month}`, 'Collections', m.collections); }
   add('Receivables', 'Outstanding', v.receivables.outstanding); add('Receivables', 'Overdue', v.receivables.overdue); add('Receivables', 'Advances held', v.receivables.advance);
   for (const b of v.receivables.buckets) add('Receivables', b.label, b.amount);
   add('Payables', 'Outstanding', v.payables.outstanding); add('Payables', 'Overdue', v.payables.overdue); add('Payables', `Due within ${DUE_SOON_DAYS} days`, v.payables.dueSoon);
-  add('Stock', 'Value', v.stock.value); add('Stock', 'Items in stock', v.stock.items); add('Stock', 'Order lines short', v.shortage.items); add('Stock', 'Items below minimum', v.shortage.belowMinimum);
-  add('Production', 'Orders in progress', v.production.orders); add('Production', 'Quantity still to make', v.production.pendingQty); add('Production', 'Open job cards', v.production.jobCards); add('Production', 'Material in WIP (lines)', v.wip.lines); add('Production', 'WIP value', v.wip.value);
-  for (const a of v.approvals.types) add('Waiting for approval', a.label, a.count);
-  add('Service', 'Open service requests', v.service.open); add('Service', 'Warranty claims in the period', v.warranty.claims); add('Service', 'Free replacements in the period', v.warranty.freeReplacements);
+  add('Stock', 'Value', v.stock.value); count('Stock', 'Items in stock', v.stock.items); count('Stock', 'Order lines short', v.shortage.items); count('Stock', 'Items below minimum', v.shortage.belowMinimum);
+  count('Production', 'Orders in progress', v.production.orders); count('Production', 'Quantity still to make', v.production.pendingQty); count('Production', 'Open job cards', v.production.jobCards); count('Production', 'Material in WIP (lines)', v.wip.lines); add('Production', 'WIP value', v.wip.value);
+  for (const a of v.approvals.types) count('Waiting for approval', a.label, a.count);
+  count('Service', 'Open service requests', v.service.open); count('Service', 'Warranty claims in the period', v.warranty.claims); count('Service', 'Free replacements in the period', v.warranty.freeReplacements);
   return out;
 }

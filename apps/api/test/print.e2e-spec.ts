@@ -68,4 +68,25 @@ describe('Print layouts and PDFs (6b, e2e)', () => {
     expect((await w.t.prisma.auditLog.findFirstOrThrow({ where: { tenantId: w.co.id, entity: 'trial-balance', action: 'EXPORT' } })).after).toMatchObject({ format: 'pdf' });
     expect((await w.api(await w.seeded('stores')).get('/accounts/books/trial-balance/export?format=pdf')).status).toBe(403);
   });
+
+  it('indent, requisition, job card and production order print; cost, keys and branch are checked', async () => {
+    const { prisma } = w.t;
+    const base = { tenantId: w.co.id, branchId: w.co.branchId, fyCode: '2627', docDate: new Date('2026-08-01') };
+    const line = { tenantId: w.co.id, seq: 1, itemId: w.pump, uomId: w.co.uomId, qty: 2 };
+    const ids: Record<string, string> = {};
+    ids.indents = (await prisma.indent.create({ data: { ...base, docNo: 'IND-PR-1', department: 'PRODUCTION', manualReason: 'Sample', status: 'AU', totalQty: 2, totalValue: 1200, lines: { create: [{ ...line, rate: 600, source: 'MANUAL' }] } } })).id;
+    ids.requisitions = (await prisma.requisition.create({ data: { ...base, docNo: 'REQ-PR-1', status: 'OP', lines: { create: [line] } } })).id;
+    const made = await prisma.prodOrder.create({ data: { ...base, docNo: 'PROD-PR-1', orderId: inv.orderId, itemId: w.pump, uomId: w.co.uomId, qty: 2, status: 'AU' } });
+    ids['production-orders'] = made.id;
+    ids['job-cards'] = (await prisma.jobCard.create({ data: { ...base, docNo: 'JC-PR-1', prodOrderId: made.id, orderId: inv.orderId, itemId: w.pump, uomId: w.co.uomId, qty: 2, status: 'AU', materials: { create: [{ tenantId: w.co.id, seq: 1, itemId: w.valve, uomId: w.co.uomId, qtyPer: 1, requiredQty: 2 }] } } })).id;
+    for (const [doc, id] of Object.entries(ids)) {
+      const r = await pdf(w.maker, `/print/${doc}/${id}`);
+      expect([doc, r.status, r.body.subarray(0, 5).toString()]).toEqual([doc, 200, '%PDF-']);
+      expect((await w.api(w.maker, 'WK').get(`/print/${doc}/${id}`)).status).toBe(404);
+      expect((await w.api(await otherCompany(w, `Other ${doc}`)).get(`/print/${doc}/${id}`)).status).toBe(404);
+    }
+    const reader = await w.withKeys(['pur.indent.view', 'sto.requisition.view', 'prd.order.view', 'prd.jobcard.view'], 'Reads only');
+    for (const [doc, id] of Object.entries(ids)) expect((await w.api(reader).get(`/print/${doc}/${id}`)).status).toBe(403);
+    expect(await prisma.auditLog.count({ where: { tenantId: w.co.id, action: 'PRINT', entityId: { in: Object.values(ids) } } })).toBe(4);
+  });
 });

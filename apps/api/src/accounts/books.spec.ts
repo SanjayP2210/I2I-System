@@ -85,6 +85,16 @@ describe('Books of account (4c-2)', () => {
     it('a loss is negative', () => {
       expect(profitAndLoss([S('SALES', 'INCOME', 0, 0, 0, 100), S('RENT', 'EXPENSE', 0, 0, 250.25, 0)])).toMatchObject({ result: -150.25, resultLabel: 'Net loss' });
     });
+
+    it('shows last year\'s closing stock as opening stock and this year\'s as closing stock; the result is the same', () => {
+      const sums = [S('SALES', 'INCOME', 0, 0, 0, 1000), S('STOCK', 'INCOME', 0, 0, 400, 650)];
+      const pl = profitAndLoss(sums, { ledgerId: sums[1].ledgerId, opening: 400 });
+      expect(pl).toMatchObject({ openingStock: 400, closingStock: 650, totalIncome: 1650, totalExpense: 400, result: 1250 });
+      expect([pl.expense.map((r) => r.name), pl.income.map((r) => r.name)]).toEqual([['Opening stock'], ['Sample SALES', 'Closing stock']]);
+      expect(pl.result).toBe(profitAndLoss(sums).result);
+      // A cancelled closing-stock journal (posted and reversed) leaves no line.
+      expect(profitAndLoss([S('STOCK', 'INCOME', 0, 0, 650, 650)], { ledgerId: 'id-STOCK', opening: 0 })).toMatchObject({ income: [], expense: [], closingStock: 0 });
+    });
   });
 
   describe('balance sheet', () => {

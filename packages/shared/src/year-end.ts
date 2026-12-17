@@ -9,7 +9,8 @@
  */
 import type { LedgerSums } from './books';
 import { isProfitAndLoss, natureOf } from './books';
-import type { Refusal, VoucherLineInput } from './accounts';
+import { ACC_DOC_STATUS_LABEL } from './accounts';
+import type { AccDocStatus, Refusal, VoucherLineInput } from './accounts';
 import { fifoLayers, StockMove, valuate } from './stock';
 import type { StockValuation } from './settings';
 
@@ -120,6 +121,41 @@ export function closingStock(method: StockValuation, moves: readonly (StockMove 
     .map((b) => ({ ...b, rate: v.rate, value: r2(v.qty ? (v.value * b.qty) / v.qty : b.qty * v.rate) }));
   if (buckets.length) buckets[0].value = r2(buckets[0].value + v.value - buckets.reduce((s, b) => s + b.value, 0));
   return { ...v, buckets, layers: fifoLayers(moves) };
+}
+
+/** Journals the system proposes: the closing stock of a year, and its reversal on the next year's first day. */
+export const JOURNAL_PURPOSES = { CLOSING_STOCK: 'Closing stock', CLOSING_STOCK_REVERSAL: 'Opening stock (closing stock reversed)' } as const;
+export type JournalPurpose = keyof typeof JOURNAL_PURPOSES;
+
+/**
+ * The closing-stock journal of one branch: the stock's value goes to the closing-stock ledger (an asset) and to the credit
+ * of the profit and loss stock ledger. `reversal` swaps the sides: the same value is the next year's opening stock. No
+ * lines for a value of nil; a value below zero (negative stock allowed) swaps the sides too.
+ */
+export function closingStockLines(value: number, assetLedgerId: string, pnlLedgerId: string, reversal = false): VoucherLineInput[] {
+  const v = r2(reversal ? -value : value);
+  if (!v) return [];
+  const a = Math.abs(v);
+  return [{ ledgerId: v > 0 ? assetLedgerId : pnlLedgerId, debit: a, credit: 0 }, { ledgerId: v > 0 ? pnlLedgerId : assetLedgerId, debit: 0, credit: a }];
+}
+
+export interface ClosingStockPosition {
+  /** The branch's Stock Valuation on the year's last day, at the company's valuation method. */
+  value: number;
+  /** The closing-stock ledger's balance on that day. */
+  booked: number;
+  /** The branch's live closing-stock journal, or null. */
+  journal: { status: AccDocStatus; amount: number } | null;
+}
+
+/** What is still to do for a branch's closing stock before the hard close, or null: an approved journal, and the books at the stock's value. */
+export function closingStockProblem(p: ClosingStockPosition): string | null {
+  const { journal: j } = p;
+  if (!j && r2(p.value)) return 'no closing-stock journal yet: propose it';
+  if (j && j.amount !== Math.abs(r2(p.value))) return j.status === 'AU' ? 'the stock changed after its journal was approved: cancel the journal, then propose it again' : 'the stock changed since the journal was proposed: propose it again';
+  if (j && j.status !== 'AU') return `its journal is ${ACC_DOC_STATUS_LABEL[j.status].toLowerCase()}: submit and approve it`;
+  if (r2(p.booked) !== r2(p.value)) return 'the closing-stock ledger holds another amount: move what was there before to profit and loss with a journal';
+  return null;
 }
 
 // ---------------------------------------------------------------- the proof: opening equals prior closing

@@ -29,7 +29,7 @@ export default function JournalPage() {
   const qc = useQueryClient();
   const doc = useQuery({ queryKey: ['journal', id], queryFn: () => api<Journal>(`${PATH}/${id}`), enabled: !isNew });
   const d = doc.data;
-  const editable = isNew ? can(user, 'acc.journal.create') : !!d && can(user, 'acc.journal.edit') && !accDocActionRefusal('Journal', d.status, 'edit');
+  const editable = isNew ? can(user, 'acc.journal.create') : !!d && !d.purpose && can(user, 'acc.journal.edit') && !accDocActionRefusal('Journal', d.status, 'edit');
   const [form, setForm] = useState<JournalForm>(emptyJournalForm());
   useEffect(() => { if (d) setForm(formFromJournal(d)); }, [d]);
   const setLine = (i: number, patch: Partial<JournalForm['lines'][number]>) => setForm((f) => ({ ...f, lines: f.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) }));
@@ -50,7 +50,13 @@ export default function JournalPage() {
     <>
       <PageHeader title={isNew ? 'New journal' : d!.docNo ? `Journal ${d!.docNo}` : 'Journal (not posted yet)'}
         description={d ? d.adjustReason : 'An adjustment between ledgers: debits must equal credits'} actions={d && <><AccStatusBadge status={d.status} /><PrintButton doc="journals" id={d.id} /></>} />
-      {d && <AccActions<Journal> path={PATH} resource="acc.journal" label="Journal" d={d} onDone={done} />}
+      {d?.purpose === 'CLOSING_STOCK' && (
+        <Alert tone="info">
+          Proposed by the year-end close from the Stock Valuation: check it, then submit it; another user approves it. Its amounts are not typed. {d.reversals?.length ? `Reversed by ${d.reversals[0].docNo} on ${formatDate(d.reversals[0].docDate)}.` : 'Approving it also posts its reversal on the first day of the next year.'}
+        </Alert>
+      )}
+      {d?.purpose === 'CLOSING_STOCK_REVERSAL' && <Alert tone="info">The opening stock: the closing-stock journal {d.reversalOf?.docNo} of the year before, reversed. Cancelling that journal cancels this one.</Alert>}
+      {d && d.purpose !== 'CLOSING_STOCK_REVERSAL' && <AccActions<Journal> path={PATH} resource="acc.journal" label="Journal" d={d} onDone={done} />}
       {editable && (
         <form className="max-w-6xl space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
           <Card className="grid gap-3 sm:grid-cols-3">

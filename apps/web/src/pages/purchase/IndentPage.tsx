@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PrintButton } from '@/components/PrintButton';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { INDENT_DEPARTMENT_CODES, INDENT_DEPARTMENTS, INDENT_REASON_ACTIONS, IndentDepartment, indentActionRefusal } from '@erp/shared';
@@ -56,7 +57,7 @@ export default function IndentPage() {
     <>
       <PageHeader title={isNew ? 'New manual indent' : `Indent ${d!.docNo}${d!.revision ? ` (revision ${d!.revision})` : ''}`}
         description={d ? `${d.branch.name} · ${INDENT_DEPARTMENTS[d.department as IndentDepartment] ?? d.department}` : 'Customised parts of an order, indented by hand with a reason'}
-        actions={d && <IndentStatusBadge status={d.status} />} />
+        actions={d && <><IndentStatusBadge status={d.status} /><PrintButton doc="indents" id={d.id} /></>} />
       {d && <Actions d={d} onDone={done} />}
       {editable && (
         <form className="max-w-6xl space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>

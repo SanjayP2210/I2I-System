@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PrintButton } from '@/components/PrintButton';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { JOB_CARD_STATUS_LABEL, JOB_CARD_TYPE_CODES, JOB_CARD_TYPES, jobCardActionRefusal, JobCardType } from '@erp/shared';
@@ -96,7 +97,7 @@ export default function JobCardPage() {
   return (
     <>
       <PageHeader title={isNew ? 'New job card' : `Job card ${d!.docNo}`} description={d ? `${JOB_CARD_TYPES[d.jcType]} · ${d.item.code} · ${d.branch.name}` : 'The shop-floor card for a production order'}
-        actions={d && <DocStatusBadge status={d.status} labels={JOB_CARD_STATUS_LABEL} />} />
+        actions={d && <><DocStatusBadge status={d.status} labels={JOB_CARD_STATUS_LABEL} /><PrintButton doc="job-cards" id={d.id} /></>} />
       {d && <DocActions path={PATH} d={d} available={jobCardActions(user, d)} note={note} onDone={done} />}
       {d && live && (
         <Card className="mb-4 flex flex-wrap items-end gap-2">

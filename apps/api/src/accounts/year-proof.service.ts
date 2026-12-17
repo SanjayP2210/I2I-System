@@ -1,11 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { carryProof, CarryRow, closingStock, outstandingAtClose, STOCK_TYPES, StockMove, StockType, StockValuation } from '@erp/shared';
+import { carryProof, CarryRow, outstandingAtClose, STOCK_TYPES, StockType } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser } from '../common/auth';
 import { listPage, paging } from '../common/list';
 import { exportSheets, ExportSheet } from '../common/list-tools';
+import { branchStockAt } from '../stores/branch-stock';
 import { hidesCost } from '../stores/opening-stock.service';
 import { BooksService } from './books.service';
 import { fail, num, ymd } from './posting.service';
@@ -20,8 +21,6 @@ const DAY = 86_400_000;
 export const ITEM_KINDS = { RECEIVABLE: 'Receivable', PAYABLE: 'Payable', RECEIPT: 'Receipt on account', PAYMENT: 'Payment on account', DEBIT_NOTE: 'Debit note not adjusted', CREDIT_NOTE: 'Credit note not adjusted' } as const;
 type ItemKind = keyof typeof ITEM_KINDS;
 interface OpenRow { branchId: string; partyId: string; kind: ItemKind; sourceId: string; docNo: string | null; docDate: Date; dueDate: Date | null; outstanding: number }
-interface StockRow { branchId: string; itemId: string; godownId: string; locationId: string | null; stockType: string; qty: number; rate: number; value: number }
-interface LayerRow { branchId: string; itemId: string; seq: number; qty: number; rate: number }
 type CloseRow = { id: string; fyCode: string; authAt: Date | null };
 type ProofRow = CarryRow & Record<string, unknown>;
 
@@ -49,26 +48,7 @@ export class YearProofService {
   }
 
   /** A branch's stock by item, godown, location and type, and each item's FIFO layers. */
-  async stockAt(db: Db, tenantId: string, branchId: string, asOf: Date): Promise<{ stock: StockRow[]; layers: LayerRow[] }> {
-    const settings = (await db.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { settings: true } })).settings as { stockValuation?: StockValuation } | null;
-    const rows = await db.stockLedger.findMany({
-      where: { tenantId, branchId, txnDate: { lte: asOf } }, orderBy: [{ txnDate: 'asc' }, { seq: 'asc' }],
-      select: { id: true, itemId: true, godownId: true, locationId: true, stockType: true, qtyIn: true, qtyOut: true, rate: true, reversesId: true },
-    });
-    const byItem = new Map<string, (StockMove & { godownId: string; locationId: string | null; stockType: string })[]>();
-    for (const r of rows) {
-      const list = byItem.get(r.itemId) ?? byItem.set(r.itemId, []).get(r.itemId)!;
-      list.push({ id: r.id, qtyIn: num(r.qtyIn), qtyOut: num(r.qtyOut), rate: num(r.rate), reversesId: r.reversesId, godownId: r.godownId, locationId: r.locationId, stockType: r.stockType });
-    }
-    const stock: StockRow[] = [];
-    const layers: LayerRow[] = [];
-    for (const [itemId, moves] of byItem) {
-      const c = closingStock(settings?.stockValuation ?? 'WEIGHTED_AVG', moves);
-      for (const b of c.buckets) stock.push({ branchId, itemId, ...b });
-      c.layers.forEach((l, i) => layers.push({ branchId, itemId, seq: i + 1, ...l }));
-    }
-    return { stock, layers };
-  }
+  stockAt(db: Db, tenantId: string, branchId: string, asOf: Date) { return branchStockAt(db, tenantId, branchId, asOf); }
 
   /** Open bills and money on account as they were open at the close: their own dates are kept, so ageing continues. */
   async openAt(db: Db, tenantId: string, branchIds: string[] | undefined, fy: { code: string; endDate: Date }, closedAt: Date): Promise<OpenRow[]> {
@@ -87,7 +67,8 @@ export class YearProofService {
     const doc = { id: true, branchId: true, partyId: true, docNo: true, docDate: true, allocations } as const;
     const [items, receipts, payments, notes] = await Promise.all([
       db.openItem.findMany({ where: { ...base, OR: [{ status: 'OPEN' }, { status: 'SETTLED', updatedAt: { gte: dayAfter } }, { status: 'CANCELLED', cancelledAt: { gte: dayAfter } }] }, select: { ...doc, side: true, dueDate: true, amount: true } }),
-      db.receipt.findMany({ where: { ...base, status: 'AU' }, select: { ...doc, amount: true } }),
+      // A receipt whose cheque came back in the new year was money on account when the year closed.
+      db.receipt.findMany({ where: { ...base, OR: [{ status: 'AU' }, { status: 'RT', returnedAt: { gt: closedAt } }] }, select: { ...doc, amount: true } }),
       db.payment.findMany({ where: { ...base, status: 'AU' }, select: { ...doc, amount: true } }),
       db.note.findMany({ where: { ...base, status: 'AU' }, select: { ...doc, total: true, kind: true } }),
     ]);
