@@ -17,6 +17,7 @@ Last updated 2026-12-17 (Phase 5 closed; wrap-up merged in PR #45, commit `73615
 ## Done: Phase 6d scheduled jobs (branch `feat/phase6d-scheduled-jobs`, based on 6c)
 - JobsModule: five jobs, all off until an Admin turns them on; the page Scheduled Jobs with last run, run log and Run now; mails through the Communication module.
 - They need an email provider (6c) and an email address on each user (User Master).
+- My work now also lists receipts and journals waiting for approval (they were missing since 4a). Still not listed there, so not reminded: opening stock, stock journals, daily inspections, TDS sections, year-end closes.
 - Known: the time zone is India for every company; reminders to customers are not built (an owner decision).
 
 ## Done: Phase 6c adapters (branch `feat/phase6c-adapters`, based on 6b)
