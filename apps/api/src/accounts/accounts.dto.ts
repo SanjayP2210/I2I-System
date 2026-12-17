@@ -52,6 +52,9 @@ export class AccActDto {
 export class ReceiptListQuery extends ListQuery {
   @IsOptional() @IsIn(ACC_DOC_STATUSES) status?: string;
   @IsOptional() @IsUUID() partyId?: string;
+  /** 6e: receipts dated from / to. */
+  @IsOptional() @IsDateString() from?: string;
+  @IsOptional() @IsDateString() to?: string;
 }
 
 /** The receipt form's open items of a party with the default allocation of an amount. */

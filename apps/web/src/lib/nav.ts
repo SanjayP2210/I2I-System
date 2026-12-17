@@ -1,4 +1,4 @@
-import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale, PackageSearch, ClipboardPen, Gauge, HandHelping, ShoppingBag, Stamp, ListPlus, TableProperties, BadgeIndianRupee, DoorOpen, PackageCheck, Hourglass, Microscope, TimerReset, MessageSquareWarning, FileX2, BarChart3, Wallet, NotebookPen, CalendarClock, Landmark, BookText, Workflow, PackageMinus, Undo2, Wrench, Calculator, CalendarDays, PackageX, Flame, ArrowDownUp, SearchCheck, Construction, ReceiptIndianRupee, CreditCard, FileDiff, Vault, BadgePercent, Briefcase, FileClock, BookUser, ArrowRightLeft, TicketPercent, Ticket, FileCheck2, SquareEqual, BookCopy, PiggyBank, TrendingUp, Columns2, Sigma, AlarmClock, CheckCheck, LockKeyhole, Headset, Gift, Drill, WalletCards, MessagesSquare, UserSearch, Footprints, CornerDownLeft, PackageOpen, ShieldPlus } from 'lucide-react';
+import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale, PackageSearch, ClipboardPen, Gauge, HandHelping, ShoppingBag, Stamp, ListPlus, TableProperties, BadgeIndianRupee, DoorOpen, PackageCheck, Hourglass, Microscope, TimerReset, MessageSquareWarning, FileX2, BarChart3, Wallet, NotebookPen, CalendarClock, Landmark, BookText, Workflow, PackageMinus, Undo2, Wrench, Calculator, CalendarDays, PackageX, Flame, ArrowDownUp, SearchCheck, Construction, ReceiptIndianRupee, CreditCard, FileDiff, Vault, BadgePercent, Briefcase, FileClock, BookUser, ArrowRightLeft, TicketPercent, Ticket, FileCheck2, SquareEqual, BookCopy, PiggyBank, TrendingUp, Columns2, Sigma, AlarmClock, CheckCheck, LayoutDashboard, LockKeyhole, Headset, Gift, Drill, WalletCards, MessagesSquare, UserSearch, Footprints, CornerDownLeft, PackageOpen, ShieldPlus } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
 /** One sidebar entry. `permission` is what the route needs (a list: any one of them); the sidebar, Ctrl+K and route guard all read it. */
@@ -21,7 +21,7 @@ export interface NavGroup {
  * masters, shows as two groups: Masters (shared masters) and System (administration). A group shows only when the
  * user may open one of its pages, so each role sees its own clusters.
  */
-export const CLUSTERS = ['Sales', 'Orders', 'Purchase', 'Stores', 'Quality', 'Production', 'Dispatch', 'Accounts', 'After-sales', 'Staff Expenses', 'Masters', 'System'] as const;
+export const CLUSTERS = ['Management', 'Sales', 'Orders', 'Purchase', 'Stores', 'Quality', 'Production', 'Dispatch', 'Accounts', 'After-sales', 'Staff Expenses', 'Masters', 'System'] as const;
 export type Cluster = (typeof CLUSTERS)[number];
 
 /** Pending Approvals opens for anyone who may approve parties, items or ledgers; it lists only those they may approve. */
@@ -29,6 +29,13 @@ export const MASTER_APPROVER_KEYS = ['mst.party.approve', 'mst.item.approve', 'm
 
 /** Sidebar grouped by cluster. Later phases add Sales, Orders, Purchase, ... groups in CLUSTERS order. */
 export const NAV: NavGroup[] = [
+  {
+    // 6e: the Owner's dashboard comes first.
+    label: 'Management',
+    items: [
+      { label: 'Management View', path: '/dashboard/management', permission: 'rpt.management.view', icon: LayoutDashboard, keywords: 'management view dashboard owner sales collections ageing payables stock approvals warranty' },
+    ],
+  },
   {
     // 07 section A (Phase 2a).
     label: 'Sales',

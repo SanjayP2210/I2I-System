@@ -26,6 +26,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Profile and password (own details, branches, roles; change own password, which signs out other sessions) | /profile | 1 |
 | Management View | /dashboard/management | 6 |
 
+Management View was built in 6e (2026-12-17): `/dashboard/management`, ReportingModule, roles owner and admin.
+
 ### A. Sales
 
 | Page | Route | Module | Role | Phase |

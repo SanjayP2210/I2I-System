@@ -75,7 +75,7 @@ export class InvoiceService {
     const where = await this.where(this.prisma, u, ctx, {
       ...extra,
       ...(q.status ? { status: q.status } : {}), ...(q.invoiceType ? { invoiceType: q.invoiceType } : {}), ...(q.orderId ? { orderId: q.orderId } : {}),
-      ...(q.einvoiceStatus ? { einvoiceStatus: q.einvoiceStatus } : {}),
+      ...(q.einvoiceStatus ? { einvoiceStatus: q.einvoiceStatus } : {}), ...(q.from || q.to ? { docDate: { ...(q.from ? { gte: new Date(q.from.slice(0, 10)) } : {}), ...(q.to ? { lte: new Date(q.to.slice(0, 10)) } : {}) } } : {}),
       ...(q.q ? { OR: [{ docNo: { contains: q.q, mode: 'insensitive' } }, { order: { docNo: { contains: q.q, mode: 'insensitive' } } }, { party: { name: { contains: q.q, mode: 'insensitive' } } }] } : {}),
     });
     const [items, total] = await Promise.all([

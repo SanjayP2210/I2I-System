@@ -50,6 +50,9 @@ export class InvoiceListQuery extends ListQuery {
   @IsOptional() @IsIn(INVOICE_TYPE_CODES) invoiceType?: string;
   @IsOptional() @IsUUID() orderId?: string;
   @IsOptional() @IsIn(EINVOICE_STATUS_CODES) einvoiceStatus?: string;
+  /** 6e: invoices dated from / to. */
+  @IsOptional() @IsDateString() from?: string;
+  @IsOptional() @IsDateString() to?: string;
 }
 
 // ---------------------------------------------------------------- Dispatch Challan

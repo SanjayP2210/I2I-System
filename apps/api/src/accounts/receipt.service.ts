@@ -57,7 +57,7 @@ export class ReceiptService {
   private listWhere(u: AuthUser, ctx: WorkContext, q: ReceiptListQuery) {
     const text = q.q?.trim();
     return this.where(u, ctx, {
-      ...(q.status ? { status: q.status } : {}), ...(q.partyId ? { partyId: q.partyId } : {}),
+      ...(q.status ? { status: q.status } : {}), ...(q.partyId ? { partyId: q.partyId } : {}), ...(q.from || q.to ? { docDate: { ...(q.from ? { gte: new Date(q.from.slice(0, 10)) } : {}), ...(q.to ? { lte: new Date(q.to.slice(0, 10)) } : {}) } } : {}),
       ...(text ? { OR: [{ docNo: { contains: text, mode: 'insensitive' } }, { party: { name: { contains: text, mode: 'insensitive' } } }, { party: { code: { contains: text, mode: 'insensitive' } } }] } : {}),
     });
   }

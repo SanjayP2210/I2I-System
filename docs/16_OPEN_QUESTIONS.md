@@ -189,6 +189,7 @@ The code already answers these open questions (audit of 2026-12-11, code on main
 
 - Discount limits per role, with an approval step when a line's discount is above the role's limit (order-entry review 5.2 #6). Not built; the limits will be role settings, never hardcoded.
 - Question for the owners: which report do they read each week? (also asked in the flow and pre-sales reviews above). It decides what the Phase 6 owner dashboard shows first.
+  - 6e (2026-12-17): the Management View was built with default tiles (04 ReportingModule). Confirm or change them, and say whether top customers, order book by region and red flags (10) are wanted.
 
 ## Still open on GST (Phase 2)
 

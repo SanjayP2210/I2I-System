@@ -17493,6 +17493,34 @@
           "scheduled-jobs"
         ]
       }
+    },
+    "/api/v1/reports/management": {
+      "get": {
+        "operationId": "ManagementController_view",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/reports/management/export": {
+      "get": {
+        "operationId": "ManagementController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "reports"
+        ]
+      }
     }
   },
   "info": {

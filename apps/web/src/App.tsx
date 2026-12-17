@@ -18,6 +18,7 @@ const RoleForm = lazy(() => import('@/pages/system/RoleForm'));
 const Users = lazy(() => import('@/pages/system/Users'));
 const UserForm = lazy(() => import('@/pages/system/UserForm'));
 const Settings = lazy(() => import('@/pages/system/Settings'));
+const ManagementView = lazy(() => import('@/pages/reports/ManagementView'));
 const ScheduledJobs = lazy(() => import('@/pages/system/ScheduledJobs'));
 const Connections = lazy(() => import('@/pages/system/Connections'));
 const PrintProfilePage = lazy(() => import('@/pages/system/PrintProfilePage'));
@@ -197,6 +198,7 @@ export default function App() {
         <Route path="admin/import" element={guard('sys.import.create', <Import />)} />
         <Route path="admin/audit" element={guard('sys.audit.view', <Audit />)} />
         <Route path="profile" element={<Profile />} />
+        <Route path="dashboard/management" element={guard('rpt.management.view', <ManagementView />)} />
         <Route path="my-work" element={<MyWork />} />
         <Route path="search" element={<Search />} />
         <Route path="admin/communication" element={guard('sys.message.view', <MessageLog />)} />

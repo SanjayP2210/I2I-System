@@ -38,3 +38,4 @@ export * from './year-end';
 export * from './print';
 export * from './connections';
 export * from './jobs';
+export * from './management';

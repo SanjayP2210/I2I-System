@@ -479,3 +479,12 @@ Reminders and alerts the system mails by itself. Rules in packages/shared `jobs.
 - **A run** writes its messages, the counts and its audit row in one transaction, then hands the messages to the Communication module (`com_message`, the company's email provider). A run tried again after an error (3 attempts, then FAILED and the dead-letter queue) never sends twice. No email provider: FAILED with the reason. People without a valid email address are counted.
 - **API**: `GET /scheduled-jobs` (sys.scheduled_job.view: switch, hour, limits, last run), `GET /scheduled-jobs/runs` (the run log), `PUT /scheduled-jobs/:job` (.edit, rowVersion), `POST /scheduled-jobs/:job/run` (.create: now, also when off; JOB_RUNNING while one runs).
 - Customers are never mailed by a job: only users of the company.
+## ReportingModule (built in Phase 6e)
+
+`GET /reports/management` (rpt.management.view; `?allBranches=true&from=&to=`) is the Management View; `/export` (rpt.management.export) gives the same figures as a list, .xlsx or `?format=pdf`. It stores nothing and reads through the services of the reports it opens, so a tile and its report agree.
+
+- **Of the period** (dates inside the working year; default the year up to today): sales before tax less credit notes, with tax, total and count; collections (posted receipts); both by month; warranty claims (service requests in warranty) and free replacements approved.
+- **As it stands now**: receivables with ageing and advances; payables outstanding, overdue and due within 7 days; stock value and items; order lines short and items below minimum; production orders in progress with the quantity still to make and open job cards; WIP; documents waiting for approval by type, any year, with the age of the oldest; open service requests.
+- Each tile has a `drill` (path and the key that opens it). Branch: the working branch, or every branch the user works in. The lists open for the working branch.
+- Stock and WIP values are left out for a role hiding the purchase rate. A role that sees its own parties only is refused (OWN_PARTIES_ONLY).
+- The invoice and receipt lists take `?from=&to=` (document date).

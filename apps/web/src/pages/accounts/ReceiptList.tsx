@@ -18,7 +18,7 @@ const col = createColumnHelper<ReceiptRow>();
 export default function ReceiptList() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const list = useServerList<ReceiptRow>('receipt', '/accounts/receipts', ['status', 'partyId']);
+  const list = useServerList<ReceiptRow>('receipt', '/accounts/receipts', ['status', 'partyId', 'from', 'to']);
   const data = list.query.data as (Page<ReceiptRow> & { summary?: { amount: string; allocated: string } }) | undefined;
   const rows = data?.items ?? [];
   const columns = [
