@@ -33,6 +33,7 @@ const RefForm = lazy(() => import('@/pages/masters/reference').then((m) => ({ de
 /** Reference masters: key in MASTERS, route under /masters, permission prefix. */
 const REFERENCE: [string, string, string][] = [
   ['states', 'geography/states', 'mst.geography'], ['cities', 'geography/cities', 'mst.geography'], ['countries', 'geography/countries', 'mst.geography'],
+  ['regions', 'regions', 'mst.region'], ['industries', 'industries', 'mst.industry'],
   ['currencies', 'currencies', 'mst.currency'], ['payment-terms', 'payment-terms', 'mst.payment_term'], ['uoms', 'uoms', 'mst.uom'],
   ['tax-rates', 'tax-rates', 'mst.tax'], ['hsn', 'hsn', 'mst.hsn'], ['godowns', 'godowns', 'mst.godown'], ['machines', 'machines', 'mst.machine'],
   ['voucher-types', 'voucher-types', 'sys.voucher_type'], ['location-types', 'location-types', 'sto.location'], ['locations', 'locations', 'sto.location'],

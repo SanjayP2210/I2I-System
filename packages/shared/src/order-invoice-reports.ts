@@ -81,8 +81,8 @@ export const INVOICE_REPORT_VIEWS: Readonly<Record<InvoiceReportView, View>> = {
 /** Where a customer without a region or an industry is counted, so nothing drops out of a total. */
 export const NOT_SET = 'Not set';
 /** The customer's sales region: the one on the Party Master, else its state. */
-export const regionOf = (p: { region?: string | null; state?: { name: string } | null }): string => p.region?.trim() || p.state?.name || NOT_SET;
-export const industryOf = (p: { industry?: string | null }): string => p.industry?.trim() || NOT_SET;
+export const regionOf = (p: { region?: { name: string } | null; state?: { name: string } | null }): string => p.region?.name || p.state?.name || NOT_SET;
+export const industryOf = (p: { industry?: { name: string } | null }): string => p.industry?.name || NOT_SET;
 
 /** What is left of an order line after its issued invoices: the quantity, and its share of the line's value. */
 export function pendingLine(l: { qty: number; amount: number; invoicedQty: number }): { pendingQty: number; pendingValue: number } {

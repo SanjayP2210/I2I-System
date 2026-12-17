@@ -1,6 +1,5 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
 import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { Prisma } from '@prisma/client';
 import { TAX_CATEGORY_CODES, ITEM_SOURCES, LEDGER_GROUPS, MASTER_APPROVAL_STATUSES, MasterApprovalStatus, nextPartCode, PARTY_TYPES, partCodePrefix } from '@erp/shared';
@@ -30,9 +29,9 @@ class PartyDto {
   @IsOptional() @IsUUID() stateId?: string | null;
   @IsOptional() @IsString() phone?: string;
   @IsOptional() @IsString() email?: string;
-  /** Phase 6: the sales region (blank: the state stands for it) and the industry, for the Order and Invoice Reports. */
-  @IsOptional() @Transform(({ value }) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') || null : value)) @IsString() @MaxLength(80) region?: string | null;
-  @IsOptional() @Transform(({ value }) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') || null : value)) @IsString() @MaxLength(80) industry?: string | null;
+  /** The sales region (blank: the state stands for it) and the industry, from their masters: the Order and Invoice Reports group by them. */
+  @IsOptional() @IsUUID() regionId?: string | null;
+  @IsOptional() @IsUUID() industryId?: string | null;
   /** 5g: the party asked for no promotional messages. */
   @IsOptional() @IsBoolean() noPromotions?: boolean;
   @IsOptional() @IsUUID() paymentTermId?: string | null;
@@ -168,6 +167,8 @@ export class MastersService {
       stateId = (await tx.state.findFirst({ where: { tenantId, gstStateCode: gstin.slice(0, 2) }, select: { id: true } }))?.id ?? null;
     }
     if (dto.paymentTermId && !(await tx.paymentTerm.count({ where: { id: dto.paymentTermId, tenantId } }))) throw new NotFoundException('Payment term not found');
+    if (dto.regionId && !(await tx.region.count({ where: { id: dto.regionId, tenantId } }))) throw new NotFoundException('Region not found');
+    if (dto.industryId && !(await tx.industry.count({ where: { id: dto.industryId, tenantId } }))) throw new NotFoundException('Industry not found');
     if (dto.tdsSectionId && !(await tx.tdsSection.count({ where: { id: dto.tdsSectionId, tenantId, approvalStatus: 'APPROVED', isActive: true } }))) {
       throw new BadRequestException({ code: 'MASTER_NOT_APPROVED', message: 'Choose an approved, active TDS section', fieldErrors: [{ field: 'tdsSectionId', message: 'Not approved' }] });
     }
@@ -202,6 +203,8 @@ export class MastersService {
     city: { select: { id: true, name: true } },
     state: { select: { id: true, code: true, name: true, gstStateCode: true } },
     paymentTerm: { select: { id: true, code: true, name: true } },
+    region: { select: { id: true, name: true } },
+    industry: { select: { id: true, name: true } },
     // 4a: the party's own ledger (made when a customer is approved).
     ledger: { select: { id: true, code: true, name: true } },
   } as const;

@@ -12,9 +12,9 @@ describe('Order Report and Invoice Report', () => {
   });
 
   it('the region is the party\'s, else its state; blanks are counted as Not set, never dropped', () => {
-    expect(regionOf({ region: ' West ', state: { name: 'Goa' } })).toBe('West');
-    expect(regionOf({ region: '  ', state: { name: 'Goa' } })).toBe('Goa');
-    expect([regionOf({}), industryOf({ industry: null }), industryOf({ industry: 'Foundry' })]).toEqual([NOT_SET, NOT_SET, 'Foundry']);
+    expect(regionOf({ region: { name: 'West' }, state: { name: 'Goa' } })).toBe('West');
+    expect(regionOf({ region: null, state: { name: 'Goa' } })).toBe('Goa');
+    expect([regionOf({}), industryOf({ industry: null }), industryOf({ industry: { name: 'Foundry' } })]).toEqual([NOT_SET, NOT_SET, 'Foundry']);
   });
 
   it('days late: only after the delivery date', () => {

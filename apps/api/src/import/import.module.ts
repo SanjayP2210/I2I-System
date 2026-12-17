@@ -2,7 +2,7 @@ import { BadRequestException, Controller, Injectable, Module, Param, Post, Query
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiTags } from '@nestjs/swagger';
 import * as ExcelJS from 'exceljs';
-import { LEDGER_GROUPS, PARTY_TYPES, splitGst, GST_START_DATE, DEFAULT_SETTINGS, masterStatusOnSave } from '@erp/shared';
+import { LEDGER_GROUPS, PARTY_TYPES, splitGst, GST_START_DATE, DEFAULT_SETTINGS, masterStatusOnSave, nameKey } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
@@ -45,7 +45,7 @@ export function validateParty(r: Record<string, string>) {
   if (!(PARTY_TYPES as readonly string[]).includes(type)) return { error: `invalid type ${r.type}` };
   const gstin = r.gstin?.toUpperCase();
   if (gstin && !GSTIN_RE.test(gstin)) return { error: `invalid GSTIN ${r.gstin}` };
-  return { ok: { code: r.code, name: r.name, type, gstin: gstin || undefined, city: r.city || undefined, state: r.state || undefined, region: r.region?.trim().slice(0, 80) || undefined, industry: r.industry?.trim().slice(0, 80) || undefined, paymentTerm: r.paymentterm || undefined, phone: r.phone || undefined, email: r.email || undefined } };
+  return { ok: { code: r.code, name: r.name, type, gstin: gstin || undefined, city: r.city || undefined, state: r.state || undefined, region: r.region || undefined, industry: r.industry || undefined, paymentTerm: r.paymentterm || undefined, phone: r.phone || undefined, email: r.email || undefined } };
 }
 
 export function validateItem(r: Record<string, string>) {
@@ -86,10 +86,12 @@ export function validateHsn(r: Record<string, string>) {
 const norm = (s: string) => s.trim().toLowerCase();
 
 /** Finds the company's masters by the codes and names a spreadsheet uses. Loaded once per import. */
-class Lookups {
+export class Lookups {
   states = new Map<string, string>();      // name, code or GST code -> id
   stateGst = new Map<string, string>();    // GST code -> id
   cities = new Map<string, string>();      // stateId|name -> id
+  regions = new Map<string, string>();     // nameKey -> id
+  industries = new Map<string, string>();  // nameKey -> id
   terms = new Map<string, string>();       // code -> id
   uoms = new Map<string, string>();        // code -> id
   hsn = new Map<string, string>();         // code -> id
@@ -97,9 +99,11 @@ class Lookups {
 
   static async load(prisma: PrismaService, tenantId: string) {
     const l = new Lookups();
-    const [states, cities, terms, uoms, hsn, taxes] = await Promise.all([
+    const [states, cities, regions, industries, terms, uoms, hsn, taxes] = await Promise.all([
       prisma.state.findMany({ where: { tenantId, isActive: true }, select: { id: true, code: true, name: true, gstStateCode: true } }),
       prisma.city.findMany({ where: { tenantId }, select: { id: true, stateId: true, name: true } }),
+      prisma.region.findMany({ where: { tenantId, isActive: true }, select: { id: true, name: true } }),
+      prisma.industry.findMany({ where: { tenantId, isActive: true }, select: { id: true, name: true } }),
       prisma.paymentTerm.findMany({ where: { tenantId, isActive: true }, select: { id: true, code: true } }),
       prisma.uom.findMany({ where: { tenantId, isActive: true }, select: { id: true, code: true } }),
       prisma.hsn.findMany({ where: { tenantId, isActive: true }, select: { id: true, code: true } }),
@@ -110,6 +114,8 @@ class Lookups {
       if (s.gstStateCode) { l.states.set(s.gstStateCode, s.id); l.stateGst.set(s.gstStateCode, s.id); }
     }
     for (const c of cities) l.cities.set(`${c.stateId}|${norm(c.name)}`, c.id);
+    for (const r of regions) l.regions.set(nameKey(r.name), r.id);
+    for (const i of industries) l.industries.set(nameKey(i.name), i.id);
     for (const t of terms) l.terms.set(t.code.toUpperCase(), t.id);
     for (const u of uoms) l.uoms.set(u.code.toUpperCase(), u.id);
     for (const h of hsn) l.hsn.set(h.code, h.id);
@@ -118,10 +124,10 @@ class Lookups {
   }
 }
 
-type Prepared = { key: string; data: Record<string, unknown>; newCity?: { stateId: string; name: string } };
+export type Prepared = { key: string; data: Record<string, unknown>; newCity?: { stateId: string; name: string } };
 
 /** Turns a validated row into data for its table, or an error naming what is missing. */
-function resolve(kind: ImportKind, ok: Record<string, any>, l: Lookups): Prepared | { error: string } {
+export function resolve(kind: ImportKind, ok: Record<string, any>, l: Lookups): Prepared | { error: string } {
   switch (kind) {
     case 'parties': {
       let stateId = ok.state ? l.states.get(norm(ok.state)) : undefined;
@@ -132,11 +138,15 @@ function resolve(kind: ImportKind, ok: Record<string, any>, l: Lookups): Prepare
       if (ok.city && !stateId) return { error: `city ${ok.city} needs a state (state column or GSTIN)` };
       const paymentTermId = ok.paymentTerm ? l.terms.get(ok.paymentTerm.toUpperCase()) : undefined;
       if (ok.paymentTerm && !paymentTermId) return { error: `unknown payment term ${ok.paymentTerm}` };
+      const regionId = ok.region ? l.regions.get(nameKey(ok.region)) : undefined;
+      if (ok.region && !regionId) return { error: `unknown region ${ok.region}: add it first (Regions)` };
+      const industryId = ok.industry ? l.industries.get(nameKey(ok.industry)) : undefined;
+      if (ok.industry && !industryId) return { error: `unknown industry ${ok.industry}: add it first (Industries)` };
       const cityName = ok.city?.trim();
       const cityId = cityName ? l.cities.get(`${stateId}|${norm(cityName)}`) : undefined;
       return {
         key: ok.code.toLowerCase(),
-        data: { code: ok.code, name: ok.name, type: ok.type, gstin: ok.gstin, phone: ok.phone, email: ok.email, stateId, cityId, paymentTermId, region: ok.region, industry: ok.industry },
+        data: { code: ok.code, name: ok.name, type: ok.type, gstin: ok.gstin, phone: ok.phone, email: ok.email, stateId, cityId, paymentTermId, regionId, industryId },
         ...(cityName && !cityId ? { newCity: { stateId: stateId!, name: cityName } } : {}),
       };
     }

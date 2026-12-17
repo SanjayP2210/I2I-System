@@ -56,6 +56,8 @@ describe('Reference masters (e2e)', () => {
     ['countries', () => ({ code: 'NP', name: 'Nepal' }), { name: 'Nepal (updated)' }, 'code'],
     ['states', () => ({ countryId: ids.countryA, code: 'XS', name: 'Sample State', gstStateCode: null }), { name: 'Sample State 2' }, 'code'],
     ['cities', () => ({ stateId: ids.stateA, name: 'Sampleville', stdCode: '020' }), { stdCode: '0212' }, 'name'],
+    ['regions', () => ({ name: 'Sample Zone' }), { isActive: false }, 'name'],
+    ['industries', () => ({ name: 'Sample Industry' }), { isActive: false }, 'name'],
     ['currencies', () => ({ code: 'CHF', name: 'Swiss Franc', symbol: 'CHF', rateToInr: 95.1234 }), { rateToInr: 96.5 }, 'code'],
     ['payment-terms', () => ({ code: 'ADV30', name: '30% advance, balance 45 days after dispatch', advancePct: 30, balancePct: 70, trigger: 'DISPATCH', days: 45 }), { days: 60 }, 'code'],
     ['uoms', () => ({ code: 'KIT', name: 'Kits' }), { name: 'Kit' }, 'code'],
@@ -117,6 +119,22 @@ describe('Reference masters (e2e)', () => {
       expect((await api(a).post('/cities', { stateId: ids.stateB, name: 'Foreign City' })).status).toBe(404);
       expect((await api(a).post('/hsn', { code: '84589100', description: 'X', taxId: ids.taxB })).status).toBe(404);
       expect((await api(a).post('/godowns', { branchId: B.branchId, code: 'FOREIGN', name: 'X' })).status).toBe(404);
+    });
+
+    it('regions and industries stay in their company: a party cannot take another company\'s, and both may use the same name', async () => {
+      const made: Record<string, string> = {};
+      for (const [path, name] of [['regions', 'Beta Zone'], ['industries', 'Beta Industry']]) {
+        made[path] = (await api(b).post(`/${path}`, { name })).body.id;
+        expect((await api(a).get(`/${path}?q=Beta`)).body.total).toBe(0);
+        expect((await api(a).post(`/${path}`, { name })).status).toBe(201);
+        // The same name in other capitals and spacing is the same one, in the same company only.
+        expect((await api(a).post(`/${path}`, { name: `  ${name.toUpperCase().replace(' ', '   ')} ` })).body.code).toBe('DUPLICATE');
+      }
+      const party = { code: 'ISO-1', name: 'Isolation Sample Co', type: 'CUSTOMER' };
+      expect((await api(a).post('/parties', { ...party, regionId: made.regions })).status).toBe(404);
+      expect((await api(a).post('/parties', { ...party, industryId: made.industries })).status).toBe(404);
+      const own = await api(b).post('/parties', { ...party, regionId: made.regions, industryId: made.industries });
+      expect(own.body).toMatchObject({ region: { name: 'Beta Zone' }, industry: { name: 'Beta Industry' } });
     });
 
     it('two states cannot share a GST state code', async () => {
