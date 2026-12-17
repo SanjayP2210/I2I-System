@@ -17,18 +17,24 @@ export const BULK_MESSAGE_DOC = { docType: 'sys.bulk_message', series: 'BM', lab
 
 // ---------------------------------------------------------------- providers and settings
 
-/** Email and SMS providers. Only test providers so far: the owner has not named the real ones (16 Open questions). */
+/** Email and SMS providers. SMTP (6c) is the company's own mail server. No real SMS provider yet (16 Open questions). */
 export const MESSAGE_PROVIDERS = {
-  FAKE: { name: 'Test provider: always succeeds, sends nothing', test: true },
-  FAKE_FAIL: { name: 'Test provider: always fails (retry test)', test: true },
+  SMTP: { name: 'Own mail server (SMTP)', test: false, channels: ['EMAIL'] },
+  FAKE: { name: 'Test provider: always succeeds, sends nothing', test: true, channels: ['EMAIL', 'SMS'] },
+  FAKE_FAIL: { name: 'Test provider: always fails (retry test)', test: true, channels: ['EMAIL', 'SMS'] },
 } as const;
 export type MessageProvider = keyof typeof MESSAGE_PROVIDERS;
 export const MESSAGE_PROVIDER_CODES = Object.keys(MESSAGE_PROVIDERS) as MessageProvider[];
+export const providersFor = (channel: Channel): MessageProvider[] => MESSAGE_PROVIDER_CODES.filter((p) => (MESSAGE_PROVIDERS[p].channels as readonly string[]).includes(channel));
 export const isMessageProvider = (v: string): v is MessageProvider => Object.prototype.hasOwnProperty.call(MESSAGE_PROVIDERS, v);
 
 /** A company's messaging settings (no secrets). */
-export interface MessagingSettings { emailProvider: string; emailFrom: string; emailFromName: string; smsProvider: string; smsSenderId: string; maxAttempts: number; bulkMaxRecipients: number }
-export const DEFAULT_MESSAGING: MessagingSettings = { emailProvider: '', emailFrom: '', emailFromName: '', smsProvider: '', smsSenderId: '', maxAttempts: 3, bulkMaxRecipients: 1000 };
+export interface MessagingSettings { emailProvider: string; emailFrom: string; emailFromName: string; smsProvider: string; smsSenderId: string; maxAttempts: number; bulkMaxRecipients: number;
+  /** 6c: the mail server. Its password is stored encrypted apart, never in settings. */
+  smtpHost: string; smtpPort: number; smtpSecurity: 'STARTTLS' | 'TLS'; smtpUsername: string }
+export const DEFAULT_MESSAGING: MessagingSettings = { emailProvider: '', emailFrom: '', emailFromName: '', smsProvider: '', smsSenderId: '', maxAttempts: 3, bulkMaxRecipients: 1000, smtpHost: '', smtpPort: 587, smtpSecurity: 'STARTTLS', smtpUsername: '' };
+/** Ports a mail server takes messages on. */
+export const SMTP_PORTS = [25, 465, 587, 2525] as const;
 export const messagingSettingsOf = (s: Partial<MessagingSettings> | null | undefined): MessagingSettings => ({ ...DEFAULT_MESSAGING, ...(s ?? {}) });
 
 /** Why a channel cannot send, or null: no provider chosen, an unknown one, or a test provider in production. */
@@ -36,6 +42,9 @@ export function providerRefusal(channel: Channel, s: MessagingSettings, producti
   const p = channel === 'EMAIL' ? s.emailProvider : s.smsProvider;
   if (!p) return `No ${CHANNELS[channel]} provider is chosen: set it in Settings first`;
   if (!isMessageProvider(p)) return `${CHANNELS[channel]} provider "${p}" is not available: choose one in Settings`;
+  if (!(MESSAGE_PROVIDERS[p].channels as readonly string[]).includes(channel)) return `${MESSAGE_PROVIDERS[p].name} does not send ${CHANNELS[channel]}`;
+  if (p === 'SMTP' && !s.smtpHost.trim()) return 'Enter the mail server in Settings first';
+  if (p === 'SMTP' && !s.emailFrom.trim()) return 'Enter the sender address in Settings first';
   return MESSAGE_PROVIDERS[p].test && production ? `${p} is a test provider and is not used in production` : null;
 }
 

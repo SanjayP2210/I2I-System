@@ -12,6 +12,8 @@ import { ExportColumn } from '../common/list-tools';
 import { partyScope, scopeUserIds } from '../common/sales-scope';
 import { JobOutcome, JobQueue } from '../integrations/job-queue';
 import { day, Db, fail, Tx, userNames } from '../service/ser-docs';
+import { SecretBoxError } from '../integrations/secret-box';
+import { EmailCredentialService } from './email-settings';
 import { messageAdapterFor, MessageError } from './message.adapter';
 import type { MessageListQuery, RetryDto, SendMessageDto, TemplateDto, TemplateListQuery, UpdateTemplateDto } from './communication.dto';
 
@@ -36,7 +38,7 @@ const INCLUDE = { party: { select: { id: true, code: true, name: true } }, templ
 @Injectable()
 export class MessageService implements OnModuleInit {
   private readonly log = new Logger('Messages');
-  constructor(private prisma: PrismaService, readonly audit: AuditService, private queue: MessageQueue) {}
+  constructor(private prisma: PrismaService, readonly audit: AuditService, private queue: MessageQueue, private creds: EmailCredentialService) {}
 
   onModuleInit() { this.queue.start('messages', (id, attempt) => this.process(id, attempt)); }
 
@@ -182,7 +184,8 @@ export class MessageService implements OnModuleInit {
     const s = await this.settings(this.prisma, m.tenantId);
     const channel = m.channel as Channel;
     try {
-      const { ref } = await messageAdapterFor(m.provider).send({
+      const password = m.provider === 'SMTP' ? await this.creds.load(m.tenantId) : '';
+      const { ref } = await messageAdapterFor(m.provider, { settings: s, password }).send({
         id, channel, to: m.address, subject: m.subject, body: m.body, from: channel === 'EMAIL' ? s.emailFrom : s.smsSenderId, fromName: s.emailFromName, dltTemplateId: m.template?.dltTemplateId ?? null,
       });
       await this.prisma.$transaction(async (tx) => {
@@ -192,11 +195,12 @@ export class MessageService implements OnModuleInit {
       return 'DONE';
     } catch (e) {
       const error = (e instanceof Error ? e.message : String(e)).slice(0, 500);
-      const again = (e instanceof MessageError ? e.retryable : true) && attempt < m.maxAttempts;
+      const again = (e instanceof MessageError ? e.retryable : !(e instanceof SecretBoxError)) && attempt < m.maxAttempts;
       await this.prisma.$transaction(async (tx) => {
         await tx.message.update({ where: { id }, data: { attempts: attempt, error, ...(again ? {} : { status: 'FAILED', rowVersion: { increment: 1 } }) } });
         if (!again) await this.audit.log({ tenantId: m.tenantId, userId: m.queuedBy ?? undefined, action: 'SEND_FAILED', entity: MESSAGE, entityId: id, after: { provider: m.provider, attempt }, reason: error }, tx);
       });
+      if (!again) await this.queue.deadLetter(id, error).catch((x: unknown) => this.log.error(`Dead letter of ${id}: ${(x as Error).message}`));
       return again ? 'RETRY' : 'DONE';
     }
   }

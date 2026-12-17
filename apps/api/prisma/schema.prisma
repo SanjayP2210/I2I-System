@@ -1919,6 +1919,10 @@ model EinvoiceLog {
   queuedBy       String?   @map("queued_by") @db.Uuid
   startedAt      DateTime? @map("started_at")
   finishedAt     DateTime? @map("finished_at")
+  // 6c: the GSP's own answer to a failed attempt, and when the job failed for good (the dead letter).
+  httpStatus     Int?      @map("http_status")
+  errorCode      String?   @map("error_code")
+  deadLetteredAt DateTime? @map("dead_lettered_at")
   isActive       Boolean   @default(true) @map("is_active")
   createdAt      DateTime  @default(now()) @map("created_at")
   createdBy      String?   @map("created_by") @db.Uuid
@@ -5164,4 +5168,19 @@ model PrintProfile {
   rowVersion Int      @default(1) @map("row_version")
 
   @@map("sys_print_profile")
+}
+
+/// 6c: the company's SMTP password, encrypted (secret-box.ts, key from the environment). One row per company.
+model EmailCredential {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @unique @map("tenant_id") @db.Uuid
+  secretEnc  String   @map("secret_enc")
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+
+  @@map("int_email_credential")
 }

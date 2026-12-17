@@ -30,6 +30,8 @@ export class JobQueue implements OnModuleDestroy {
   private handler?: JobHandler;
   private queue?: Queue;
   private worker?: Worker;
+  /** Jobs that failed for good (6c), kept for the operator: `<name>-dead`. Nothing works it; the log row is what users see. */
+  private dead?: Queue;
   private readonly running = new Set<Promise<void>>();
   private closed = false;
 
@@ -42,6 +44,7 @@ export class JobQueue implements OnModuleDestroy {
     const connection = redisOptions(process.env.REDIS_URL as string);
     const prefix = process.env.QUEUE_PREFIX || 'erp';
     this.queue = new Queue(name, { connection, prefix });
+    this.dead = new Queue(`${name}-dead`, { connection, prefix });
     this.worker = new Worker(name, async (job) => {
       const outcome = await handler(job.data.logId, job.attemptsMade + 1);
       if (outcome === 'RETRY') throw new Error('Retry');
@@ -73,10 +76,16 @@ export class JobQueue implements OnModuleDestroy {
     void p.finally(() => this.running.delete(p));
   }
 
+  /** Puts a job that failed for good in the dead-letter queue (with Redis; else the log row alone keeps it). */
+  async deadLetter(logId: string, reason: string): Promise<void> {
+    await this.dead?.add('dead', { logId, reason: reason.slice(0, 500) }, { jobId: `${logId}-dead-${Date.now()}`, removeOnComplete: 5000 });
+  }
+
   async onModuleDestroy() {
     this.closed = true;
     await Promise.allSettled([...this.running]);
     await this.worker?.close();
     await this.queue?.close();
+    await this.dead?.close();
   }
 }

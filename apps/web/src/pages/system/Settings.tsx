@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CONFIGURABLE_SERIES, ConfigurableSeries, DEDUCTOR_TYPE_CODES, DEDUCTOR_TYPES, DEFAULT_SERIES, GSP_PROVIDER_CODES, GSP_PROVIDERS, MESSAGE_PROVIDER_CODES, MESSAGE_PROVIDERS, invalidSeriesPattern, longestDocNo } from '@erp/shared';
+import { CONFIGURABLE_SERIES, ConfigurableSeries, DEDUCTOR_TYPE_CODES, DEDUCTOR_TYPES, DEFAULT_SERIES, GSP_PROVIDER_CODES, GSP_PROVIDERS, MESSAGE_PROVIDERS, providersFor, invalidSeriesPattern, longestDocNo } from '@erp/shared';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { can } from '@/lib/permissions';
@@ -33,7 +33,7 @@ export default function Settings() {
 
   return (
     <>
-      <PageHeader title="Settings" description={`Company-wide rules for ${user?.tenantName}`} actions={<Link to="/admin/settings/print"><Button variant="secondary">Print layout</Button></Link>} />
+      <PageHeader title="Settings" description={`Company-wide rules for ${user?.tenantName}`} actions={<><Link to="/admin/settings/connections"><Button variant="secondary">Email and GSP connections</Button></Link><Link to="/admin/settings/print"><Button variant="secondary">Print layout</Button></Link></>} />
       <form onSubmit={handleSubmit((v) => { if (!badPatterns) save.mutate({ ...v, rowVersion: settings.data!.rowVersion }); })} className="max-w-3xl space-y-4" noValidate>
         <SaveError error={save.error} />
         {save.isSuccess && !isDirty && <Alert tone="success">Settings saved.</Alert>}
@@ -131,7 +131,7 @@ export default function Settings() {
             <div className="grid gap-3 border-t pt-3 sm:grid-cols-3">
               {(['emailProvider', 'smsProvider'] as const).map((k) => (
                 <Field key={k} label={k === 'emailProvider' ? 'Email provider' : 'SMS provider'} htmlFor={k} hint="Test providers send nothing and are refused in production">
-                  <Select id={k} {...register(`messaging.${k}`)}><option value="">None</option>{MESSAGE_PROVIDER_CODES.map((c) => <option key={c} value={c}>{MESSAGE_PROVIDERS[c].name}</option>)}</Select>
+                  <Select id={k} {...register(`messaging.${k}`)}><option value="">None</option>{providersFor(k === 'emailProvider' ? 'EMAIL' : 'SMS').map((c) => <option key={c} value={c}>{MESSAGE_PROVIDERS[c].name}</option>)}</Select>
                 </Field>
               ))}
               <Field label="Send emails from" htmlFor="emailFrom"><Input id="emailFrom" type="email" maxLength={200} {...register('messaging.emailFrom')} /></Field>

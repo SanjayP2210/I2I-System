@@ -130,6 +130,8 @@ export const EINVOICE_DOC = { docType: 'dis.einvoice', label: 'E-invoice' } as c
 export const GSP_PROVIDERS = {
   FAKE: { name: 'Test provider: always succeeds', test: true },
   FAKE_FAIL: { name: 'Test provider: always fails (retry test)', test: true },
+  /** 6c: a real GSP over HTTPS, with the addresses and account of the company's contract. */
+  HTTP: { name: 'GSP over HTTPS (address and account from your GSP)', test: false },
 } as const;
 export type GspProvider = keyof typeof GSP_PROVIDERS;
 export const GSP_PROVIDER_CODES = Object.keys(GSP_PROVIDERS) as GspProvider[];
@@ -165,8 +167,10 @@ export interface GspSettings {
   maxAttempts: number;
   /** Hours after generation within which the GST portal allows an IRN to be cancelled. */
   irnCancelHours: number;
+  /** 6c, for provider HTTP: the GSP's web address, its paths (blank: the government API's), its profile and the time to wait for an answer. */
+  baseUrl: string; authPath: string; generatePath: string; cancelPath: string; profile: string; timeoutSeconds: number;
 }
-export const DEFAULT_GSP: GspSettings = { provider: '', username: '', enabled: false, maxAttempts: 3, irnCancelHours: 24 };
+export const DEFAULT_GSP: GspSettings = { provider: '', username: '', enabled: false, maxAttempts: 3, irnCancelHours: 24, baseUrl: '', authPath: '', generatePath: '', cancelPath: '', profile: 'standard', timeoutSeconds: 30 };
 /** The company's GSP settings over the defaults (older companies saved fewer fields). */
 export const gspSettingsOf = (s: Partial<GspSettings> | null | undefined): GspSettings => ({ ...DEFAULT_GSP, ...(s ?? {}) });
 

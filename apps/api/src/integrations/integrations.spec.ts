@@ -36,7 +36,7 @@ describe('Secret box (GSP credentials at rest)', () => {
 
 describe('GSP adapter', () => {
   it('FAKE gives an IRN, acknowledgement and signed QR, and an e-way bill only with transport details', async () => {
-    const a = gspAdapterFor('FAKE', 'test');
+    const a = gspAdapterFor('FAKE', undefined, 'test');
     const r = await a.generateIrn(payload(), { username: 'u', password: 'p', clientId: 'c', clientSecret: 's' });
     expect(r.irn).toMatch(/^[0-9a-f]{64}$/);
     expect(r.ackNo).toMatch(/^\d{15}$/);
@@ -50,14 +50,14 @@ describe('GSP adapter', () => {
   it('FAKE refuses a buyer without GSTIN for good (not retryable); FAKE_FAIL fails as if the GSP were down (retryable)', async () => {
     const creds = { username: '', password: '', clientId: '', clientSecret: '' };
     await expect(new FakeGspAdapter().generateIrn(payload({ BuyerDtls: { Gstin: '', LglNm: 'B2C', Pos: '24' } }), creds)).rejects.toMatchObject({ retryable: false });
-    await expect(gspAdapterFor('FAKE_FAIL', 'test').generateIrn(payload(), creds)).rejects.toMatchObject({ retryable: true });
-    await expect(gspAdapterFor('FAKE_FAIL', 'test').cancelIrn('x', 'r', creds)).rejects.toBeInstanceOf(GspError);
-    expect((await gspAdapterFor('FAKE', 'test').cancelIrn('abc', 'Wrong entry', creds)).cancelDate).toBeTruthy();
+    await expect(gspAdapterFor('FAKE_FAIL', undefined, 'test').generateIrn(payload(), creds)).rejects.toMatchObject({ retryable: true });
+    await expect(gspAdapterFor('FAKE_FAIL', undefined, 'test').cancelIrn('x', 'r', creds)).rejects.toBeInstanceOf(GspError);
+    expect((await gspAdapterFor('FAKE', undefined, 'test').cancelIrn('abc', 'Wrong entry', creds)).cancelDate).toBeTruthy();
   });
   it('refuses an unknown provider, and the test providers in production', () => {
-    expect(() => gspAdapterFor('', 'test')).toThrow('is not available');
-    expect(() => gspAdapterFor('SOMEGSP', 'test')).toThrow(GspError);
-    expect(() => gspAdapterFor('FAKE', 'production')).toThrow('not used in production');
+    expect(() => gspAdapterFor('', undefined, 'test')).toThrow('is not available');
+    expect(() => gspAdapterFor('SOMEGSP', undefined, 'test')).toThrow(GspError);
+    expect(() => gspAdapterFor('FAKE', undefined, 'production')).toThrow('not used in production');
   });
   it('error messages never carry the credentials', () => {
     const creds = { password: 'Secret#123', clientSecret: 'cs-998877', clientId: 'cid-1' };

@@ -36,3 +36,4 @@ export * from './books';
 export * from './tds26q';
 export * from './year-end';
 export * from './print';
+export * from './connections';

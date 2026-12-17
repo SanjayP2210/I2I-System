@@ -18,6 +18,7 @@ const RoleForm = lazy(() => import('@/pages/system/RoleForm'));
 const Users = lazy(() => import('@/pages/system/Users'));
 const UserForm = lazy(() => import('@/pages/system/UserForm'));
 const Settings = lazy(() => import('@/pages/system/Settings'));
+const Connections = lazy(() => import('@/pages/system/Connections'));
 const PrintProfilePage = lazy(() => import('@/pages/system/PrintProfilePage'));
 const Import = lazy(() => import('@/pages/system/Import'));
 const Audit = lazy(() => import('@/pages/system/Audit'));
@@ -189,6 +190,7 @@ export default function App() {
         <Route path="admin/users" element={guard('sys.user.view', <Users />)} />
         <Route path="admin/users/:id" element={guard('sys.user.view', <UserForm />)} />
         <Route path="admin/settings" element={guard('sys.setting.view', <Settings />)} />
+        <Route path="admin/settings/connections" element={guard('sys.setting.view', <Connections />)} />
         <Route path="admin/settings/print" element={guard('sys.setting.view', <PrintProfilePage />)} />
         <Route path="admin/import" element={guard('sys.import.create', <Import />)} />
         <Route path="admin/audit" element={guard('sys.audit.view', <Audit />)} />

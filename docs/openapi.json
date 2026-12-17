@@ -15334,6 +15334,84 @@
         ]
       }
     },
+    "/api/v1/settings/email-credentials": {
+      "get": {
+        "operationId": "EmailCredentialsController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "settings"
+        ]
+      },
+      "put": {
+        "operationId": "EmailCredentialsController_put",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailCredentialsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/settings/connections": {
+      "get": {
+        "operationId": "ConnectionsController_states",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/settings/connections/email/test": {
+      "post": {
+        "operationId": "ConnectionsController_email",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/settings/connections/gsp/test": {
+      "post": {
+        "operationId": "ConnectionsController_gsp",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "settings"
+        ]
+      }
+    },
     "/api/v1/communication/templates": {
       "get": {
         "operationId": "MessageTemplatesController_list",
@@ -17911,6 +17989,10 @@
         "properties": {}
       },
       "UpdateInspectionDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "EmailCredentialsDto": {
         "type": "object",
         "properties": {}
       },

@@ -444,3 +444,22 @@ PDF prints of documents and reports, made on the server with pdfkit and the buil
 - Tax invoice: supplier and recipient GSTIN and state code, number, date, HSN, quantity and unit, taxable value, each tax with its rate, the HSN tax table, place of supply (the bill-to customer's state), reverse charge, serial numbers, amount in words, and the IRN, acknowledgement and signed QR code once the e-invoice is made.
 - Reports: every `/export` route also takes `?format=pdf` (same key, filters and hidden columns; landscape; at most 2,000 rows, PDF_TOO_LARGE above it). Audited EXPORT with format pdf.
 - `GET|PUT /settings/print-profile` (sys.setting.view, .edit): the letterhead, bank details, closing lines and logo (a data URL; null removes it), with rowVersion.
+## Outside connections (built in Phase 6c)
+
+**States.** `GET /settings/connections` (sys.setting.view) gives email, SMS and the GSP each a state: NOT_CONFIGURED with what is missing, TEST (a test provider, nothing is really sent) or READY. `POST /settings/connections/email/test` and `/gsp/test` (sys.setting.edit) sign in with the saved settings and send nothing; the result is `{ ok, message }`, audited TEST_CONNECTION. Test providers are refused in production, when queued and when sent.
+
+**Email (provider SMTP).** The company's own mail server: `settings.messaging` smtpHost, smtpPort (25, 465, 587, 2525), smtpSecurity (STARTTLS or TLS: never unencrypted, the certificate is checked), smtpUsername; the password goes to `PUT /settings/email-credentials` and is stored encrypted. `SmtpMessageAdapter` (nodemailer) sits behind `MessageAdapter`. Messages run as before: com_message QUEUED, a BullMQ job with back-off, SENT when the server takes the message, FAILED on the last attempt or a final refusal (a user may send again). A bounce goes to the sender's mailbox; the ERP does not read it.
+
+**GSP (provider HTTP).** `HttpGspAdapter` behind `GspAdapter`: sign-in with a token cache (in memory, per company and account), a signing hook per request, error mapping (GspError with retryable, HTTP status and codes), one repeat after an expired token, and reading back an IRN that exists already when a first answer was lost. `settings.gsp` holds baseUrl (a public https name only), authPath, generatePath, cancelPath (blank: the government API's paths), profile and timeoutSeconds. A GSP that differs (encryption, another body shape) is a `GspProfile` in `GSP_HTTP_PROFILES` (integrations/http-gsp.adapter.ts), not a new adapter.
+
+**Retry and dead letter.** Every attempt is on int_einvoice_log (status, attempts, error, http_status, error_code). A job that fails for good is FAILED with dead_lettered_at and, with Redis, a copy in the queue `einvoice-dead` (messages: `messages-dead`) for the operator. The user's way back is Retry on the invoice or note, or Send again in the Message Log.
+
+### What the owner must supply
+
+| For | What | Where it goes |
+|---|---|---|
+| Server | GSP_CREDENTIALS_KEY (32 bytes), REDIS_URL, NODE_ENV=production | Environment of the API |
+| Email | Mail server name, port and security; a mailbox with its username and password (an app password when the mailbox has two-step sign-in); the sender address and name. SPF, DKIM and DMARC set for the sender's domain by whoever runs its DNS | Settings, Email and GSP connections |
+| GSP | A contract with a GSP; its sandbox and production addresses; per company: API username and password (made on the e-invoice portal for that GSP), client ID and client secret | Settings, Email and GSP connections, and GSP credentials |
+| GSP, before going live | The GSP's API document, so the profile can be checked: paths, header names, whether the sign-in and the body are encrypted, error codes. Then a run in its sandbox: generate, duplicate, cancel, an invoice with transport details | The developer |
+| SMS | The provider, its API document, the DLT entity and template ids, the sender id | Not built: 16 Open questions |
