@@ -26,6 +26,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Profile and password (own details, branches, roles; change own password, which signs out other sessions) | /profile | 1 |
 | Management View | /dashboard/management | 6 |
 
+Management View was built in 6e (2026-12-17): `/dashboard/management`, ReportingModule, roles owner and admin.
+
 ### A. Sales
 
 | Page | Route | Module | Role | Phase |
@@ -134,6 +136,8 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Books Check (built 4c-2) | /accounts/books-check | AccountsModule | accounts, owner | 4 |
 | Year-end Closing (built 6a) | /accounts/year-end, /accounts/year-end/:id | AccountsModule | admin, accounts, owner (view) | 6 |
 | Print layout (built 6b) | /admin/settings/print | PrintModule | admin | 6 |
+| Email and GSP connections (built 6c) | /admin/settings/connections | CommunicationModule, IntegrationsModule | admin | 6 |
+| Scheduled Jobs (built 6d) | /admin/scheduled-jobs | JobsModule | admin | 6 |
 | Ledger View (built 4a) | /accounts/ledger | AccountsModule | accounts | 4 |
 | Ledger Mapping (built 4a) | /accounts/ledger-mapping | AccountsModule | accounts | 4 |
 | Party Balance (built 4a) | /accounts/party-balance | AccountsModule | accounts, owner | 4 |

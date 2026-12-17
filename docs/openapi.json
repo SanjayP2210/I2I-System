@@ -15334,6 +15334,84 @@
         ]
       }
     },
+    "/api/v1/settings/email-credentials": {
+      "get": {
+        "operationId": "EmailCredentialsController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "settings"
+        ]
+      },
+      "put": {
+        "operationId": "EmailCredentialsController_put",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailCredentialsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/settings/connections": {
+      "get": {
+        "operationId": "ConnectionsController_states",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/settings/connections/email/test": {
+      "post": {
+        "operationId": "ConnectionsController_email",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/settings/connections/gsp/test": {
+      "post": {
+        "operationId": "ConnectionsController_gsp",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "settings"
+        ]
+      }
+    },
     "/api/v1/communication/templates": {
       "get": {
         "operationId": "MessageTemplatesController_list",
@@ -17331,6 +17409,118 @@
           "print"
         ]
       }
+    },
+    "/api/v1/scheduled-jobs": {
+      "get": {
+        "operationId": "ScheduledJobsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "scheduled-jobs"
+        ]
+      }
+    },
+    "/api/v1/scheduled-jobs/runs": {
+      "get": {
+        "operationId": "ScheduledJobsController_runs",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "scheduled-jobs"
+        ]
+      }
+    },
+    "/api/v1/scheduled-jobs/{job}": {
+      "put": {
+        "operationId": "ScheduledJobsController_update",
+        "parameters": [
+          {
+            "name": "job",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateJobDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "scheduled-jobs"
+        ]
+      }
+    },
+    "/api/v1/scheduled-jobs/{job}/run": {
+      "post": {
+        "operationId": "ScheduledJobsController_run",
+        "parameters": [
+          {
+            "name": "job",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "scheduled-jobs"
+        ]
+      }
+    },
+    "/api/v1/reports/management": {
+      "get": {
+        "operationId": "ManagementController_view",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/reports/management/export": {
+      "get": {
+        "operationId": "ManagementController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "reports"
+        ]
+      }
     }
   },
   "info": {
@@ -17914,6 +18104,10 @@
         "type": "object",
         "properties": {}
       },
+      "EmailCredentialsDto": {
+        "type": "object",
+        "properties": {}
+      },
       "TemplateDto": {
         "type": "object",
         "properties": {}
@@ -17955,6 +18149,10 @@
         "properties": {}
       },
       "PrintProfileDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateJobDto": {
         "type": "object",
         "properties": {}
       }

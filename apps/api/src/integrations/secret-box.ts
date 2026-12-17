@@ -8,7 +8,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
 export class SecretBoxError extends Error {}
 
 export function secretKey(raw = process.env.GSP_CREDENTIALS_KEY): Buffer {
-  if (!raw) throw new SecretBoxError('GSP_CREDENTIALS_KEY is not set: the server cannot store GSP credentials');
+  if (!raw) throw new SecretBoxError('GSP_CREDENTIALS_KEY is not set: the server cannot store credentials');
   const key = /^[0-9a-f]{64}$/i.test(raw) ? Buffer.from(raw, 'hex') : Buffer.from(raw, 'base64');
   if (key.length !== 32) throw new SecretBoxError('GSP_CREDENTIALS_KEY must be 32 bytes (64 hex characters or base64)');
   return key;

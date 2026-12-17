@@ -8,6 +8,8 @@ process.env.DATABASE_URL = urlFor(runDatabaseName());
 // REDIS_URL is set (CI), so runs never share a queue. Without REDIS_URL the jobs run in-process.
 process.env.GSP_CREDENTIALS_KEY = randomBytes(32).toString('hex');
 process.env.GSP_RETRY_DELAY_MS = '20';
+// 6d: no scheduler in the tests: they call the tick themselves.
+process.env.JOBS_TICK_MS = '0';
 process.env.QUEUE_PREFIX = runDatabaseName();
 process.env.JWT_SECRET = randomBytes(32).toString('hex');
 process.env.ACCESS_TOKEN_TTL = '15m';

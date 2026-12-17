@@ -28,7 +28,7 @@ const columns = [
 export default function InvoiceList() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const list = useServerList<InvoiceRow>('invoices', '/dispatch/invoices', ['status', 'invoiceType']);
+  const list = useServerList<InvoiceRow>('invoices', '/dispatch/invoices', ['status', 'invoiceType', 'from', 'to']);
   return (
     <>
       <PageHeader title="Invoices" description="Invoices from orders released by Invoice Clearance: a draft is submitted, then approved, which gives it its number"

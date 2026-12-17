@@ -7,6 +7,6 @@ import { JobQueue } from './job-queue';
 @Module({
   providers: [JobQueue, GspCredentialService, EinvoiceService],
   controllers: [GspCredentialsController],
-  exports: [EinvoiceService],
+  exports: [EinvoiceService, GspCredentialService],
 })
 export class IntegrationsModule {}

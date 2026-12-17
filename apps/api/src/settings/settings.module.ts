@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Get, Injectable, Module, Put } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsEmail, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
-import { DEDUCTOR_TYPE_CODES, gspSettingsOf, MESSAGE_PROVIDER_CODES, messagingSettingsOf, PAN_PATTERN, TAN_PATTERN, tdsReturnSettingsOf } from '@erp/shared';
+import { DEDUCTOR_TYPE_CODES, gspSettingsOf, gspAddressRefusal, messagingSettingsOf, providersFor, SMTP_PORTS, PAN_PATTERN, TAN_PATTERN, tdsReturnSettingsOf } from '@erp/shared';
 import { Type } from 'class-transformer';
 import { CONFIGURABLE_SERIES, DEFAULT_SETTINGS, invalidSeriesPattern, isConfigurableSeries, partCodePatternRefusal, TenantSettings } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
@@ -21,17 +21,29 @@ class GspDto {
   @IsOptional() @IsInt() @Min(1) @Max(10) maxAttempts?: number;
   /** Hours after generation within which an IRN may be cancelled on the GST portal (1 to 72). */
   @IsOptional() @IsInt() @Min(1) @Max(72) irnCancelHours?: number;
+  /** 6c, provider HTTP: the GSP's https address and paths (blank: the government API's), and the seconds to wait for an answer. */
+  @IsOptional() @IsString() @MaxLength(300) baseUrl?: string;
+  @IsOptional() @IsString() @MaxLength(200) authPath?: string;
+  @IsOptional() @IsString() @MaxLength(200) generatePath?: string;
+  @IsOptional() @IsString() @MaxLength(200) cancelPath?: string;
+  @IsOptional() @IsIn(['', 'standard']) profile?: string;
+  @IsOptional() @IsInt() @Min(5) @Max(120) timeoutSeconds?: number;
 }
 class MessagingDto {
-  @IsIn(['', ...MESSAGE_PROVIDER_CODES]) emailProvider: string;
+  @IsIn(['', ...providersFor('EMAIL')]) emailProvider: string;
   @ValidateIf((_o, v) => !!v) @IsEmail() emailFrom: string;
   @IsString() @MaxLength(100) emailFromName: string;
-  @IsIn(['', ...MESSAGE_PROVIDER_CODES]) smsProvider: string;
+  @IsIn(['', ...providersFor('SMS')]) smsProvider: string;
   @IsString() @MaxLength(11) smsSenderId: string;
   /** Attempts per message before it is marked failed (1 to 10). */
   @IsOptional() @IsInt() @Min(1) @Max(10) maxAttempts?: number;
   /** The most recipients one bulk message may have (1 to 10000). */
   @IsOptional() @IsInt() @Min(1) @Max(10_000) bulkMaxRecipients?: number;
+  /** 6c: the mail server (provider SMTP). The password goes to /settings/email-credentials. */
+  @IsOptional() @ValidateIf((_o, v) => !!v) @Matches(/^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/, { message: 'smtpHost: the name of the mail server, for example mail.company.com' }) smtpHost?: string;
+  @IsOptional() @IsIn(SMTP_PORTS) smtpPort?: number;
+  @IsOptional() @IsIn(['STARTTLS', 'TLS']) smtpSecurity?: 'STARTTLS' | 'TLS';
+  @IsOptional() @IsString() @MaxLength(200) smtpUsername?: string;
 }
 /** The deductor of the TDS return file (Form 26Q). Every box may be blank (a company that files no return); the file refuses what it needs. */
 class TdsReturnDto {
@@ -146,6 +158,9 @@ export class SettingsService {
       // The TAN and PANs are kept in capitals, text trimmed, as the file carries them.
       tdsReturn: dto.tdsReturn ? cleanTdsReturn({ ...before.tdsReturn, ...dto.tdsReturn }) : before.tdsReturn,
     };
+    // 6c: an address outside the GSP's own public https host is never saved, whichever provider is chosen.
+    const bad = after.gsp.baseUrl.trim() ? gspAddressRefusal(after.gsp) : null;
+    if (bad) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: `GSP address: ${bad}`, fieldErrors: [{ field: 'gsp.baseUrl', message: bad }] });
     await this.prisma.$transaction(async (tx) => {
       // Optimistic locking on the company row: a stale rowVersion changes nothing and gets 409.
       const res = await tx.tenant.updateMany({ where: { id: u.tenantId, rowVersion }, data: { settings: after as object, ...versionBump(u) } });

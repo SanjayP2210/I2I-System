@@ -47,9 +47,9 @@ describe('providers (5g)', () => {
     expect(providerRefusal('EMAIL', s, false)).toBeNull();
     expect(providerRefusal('EMAIL', s, true)).toMatch(/not used in production/);
     expect(providerRefusal('SMS', s, false)).toMatch(/not available/);
-    expect(() => messageAdapterFor('FAKE', 'production')).toThrow(/not used in production/);
-    expect(() => messageAdapterFor('', 'test')).toThrow(/not available/);
-    expect(messageAdapterFor('FAKE', 'test')).toBeInstanceOf(FakeMessageAdapter);
+    expect(() => messageAdapterFor('FAKE', undefined, 'production')).toThrow(/not used in production/);
+    expect(() => messageAdapterFor('', undefined, 'test')).toThrow(/not available/);
+    expect(messageAdapterFor('FAKE', undefined, 'test')).toBeInstanceOf(FakeMessageAdapter);
   });
 });
 
@@ -59,7 +59,7 @@ describe('the sending job (5g)', () => {
     const update = jest.fn().mockResolvedValue({});
     const prisma: Record<string, any> = { message: { findUnique: jest.fn().mockResolvedValue(m), update }, tenant: { findUniqueOrThrow: jest.fn().mockResolvedValue({ settings: {} }) }, $transaction: jest.fn((fn: (t: unknown) => unknown): unknown => fn(prisma)) };
     const audit = { log: jest.fn().mockResolvedValue({}) };
-    return { svc: new MessageService(prisma as never, audit as never, { start: jest.fn() } as never), update, audit };
+    return { svc: new MessageService(prisma as never, audit as never, { start: jest.fn(), deadLetter: jest.fn().mockResolvedValue(undefined) } as never, { load: jest.fn().mockResolvedValue('') } as never), update, audit };
   };
   it('marks a sent message with its reference and time, audited', async () => {
     const { svc, update, audit } = make(message);

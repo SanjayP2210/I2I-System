@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
-import { GSP_PROVIDERS, isGspProvider } from '@erp/shared';
+import { GSP_PROVIDERS, GspSettings, isGspProvider } from '@erp/shared';
+import { HttpGspAdapter } from './http-gsp.adapter';
 
 /**
  * The GSP adapter (01 #10): one interface for every GST Suvidha Provider. Each company picks its provider in Settings
@@ -29,12 +30,15 @@ export interface CancelResult { cancelDate: string; raw: unknown }
 
 /** A failed call. `retryable`: the network or the provider failed and a later attempt may pass; false: the GSP refused the data. */
 export class GspError extends Error {
-  constructor(message: string, readonly retryable: boolean) { super(message); }
+  constructor(message: string, readonly retryable: boolean, /** The GSP's own answer: HTTP status and error codes (6c, kept in int_einvoice_log). */ readonly answer?: { status: number; codes: string[] }) { super(message); }
 }
 
 export interface GspAdapter {
   generateIrn(payload: EinvoicePayload, creds: GspCredentials): Promise<IrnResult>;
-  cancelIrn(irn: string, reason: string, creds: GspCredentials): Promise<CancelResult>;
+  /** `gstin`: the seller's, which the GSP signs in for. */
+  cancelIrn(irn: string, reason: string, creds: GspCredentials, gstin?: string): Promise<CancelResult>;
+  /** Signs in and nothing else (6c: the Test connection button). */
+  testConnection(creds: GspCredentials, gstin: string): Promise<void>;
 }
 
 const digits = (seed: string, n: number) => BigInt(`0x${createHash('sha256').update(seed).digest('hex').slice(0, 15)}`).toString().padStart(n, '1').slice(0, n);
@@ -64,15 +68,23 @@ export class FakeGspAdapter implements GspAdapter {
     const cancelDate = new Date().toISOString();
     return { cancelDate, raw: { Irn: irn, CancelDate: cancelDate, test: true } };
   }
+
+  async testConnection(): Promise<void> {
+    if (this.fail) throw new GspError('GSP not reachable (test provider FAKE_FAIL)', true);
+  }
 }
 
 /**
  * The adapter for a company's provider. Test providers are refused in production. Throws a GspError that is not
  * retryable when the provider is unknown, so the job fails at once with a clear message.
  */
-export function gspAdapterFor(provider: string, env = process.env.NODE_ENV): GspAdapter {
+export function gspAdapterFor(provider: string, real?: { company: string; settings: GspSettings }, env = process.env.NODE_ENV): GspAdapter {
   if (!isGspProvider(provider)) throw new GspError(`GSP provider "${provider || '(none)'}" is not available: choose one in Settings`, false);
   if (GSP_PROVIDERS[provider].test && env === 'production') throw new GspError(`${provider} is a test provider and is not used in production`, false);
+  if (provider === 'HTTP') {
+    if (!real) throw new GspError('The GSP settings are missing', false);
+    return new HttpGspAdapter(real.company, real.settings);
+  }
   return new FakeGspAdapter(provider === 'FAKE_FAIL');
 }
 

@@ -444,3 +444,47 @@ PDF prints of documents and reports, made on the server with pdfkit and the buil
 - Tax invoice: supplier and recipient GSTIN and state code, number, date, HSN, quantity and unit, taxable value, each tax with its rate, the HSN tax table, place of supply (the bill-to customer's state), reverse charge, serial numbers, amount in words, and the IRN, acknowledgement and signed QR code once the e-invoice is made.
 - Reports: every `/export` route also takes `?format=pdf` (same key, filters and hidden columns; landscape; at most 2,000 rows, PDF_TOO_LARGE above it). Audited EXPORT with format pdf.
 - `GET|PUT /settings/print-profile` (sys.setting.view, .edit): the letterhead, bank details, closing lines and logo (a data URL; null removes it), with rowVersion.
+## Outside connections (built in Phase 6c)
+
+**States.** `GET /settings/connections` (sys.setting.view) gives email, SMS and the GSP each a state: NOT_CONFIGURED with what is missing, TEST (a test provider, nothing is really sent) or READY. `POST /settings/connections/email/test` and `/gsp/test` (sys.setting.edit) sign in with the saved settings and send nothing; the result is `{ ok, message }`, audited TEST_CONNECTION. Test providers are refused in production, when queued and when sent.
+
+**Email (provider SMTP).** The company's own mail server: `settings.messaging` smtpHost, smtpPort (25, 465, 587, 2525), smtpSecurity (STARTTLS or TLS: never unencrypted, the certificate is checked), smtpUsername; the password goes to `PUT /settings/email-credentials` and is stored encrypted. `SmtpMessageAdapter` (nodemailer) sits behind `MessageAdapter`. Messages run as before: com_message QUEUED, a BullMQ job with back-off, SENT when the server takes the message, FAILED on the last attempt or a final refusal (a user may send again). A bounce goes to the sender's mailbox; the ERP does not read it.
+
+**GSP (provider HTTP).** `HttpGspAdapter` behind `GspAdapter`: sign-in with a token cache (in memory, per company and account), a signing hook per request, error mapping (GspError with retryable, HTTP status and codes), one repeat after an expired token, and reading back an IRN that exists already when a first answer was lost. `settings.gsp` holds baseUrl (a public https name only), authPath, generatePath, cancelPath (blank: the government API's paths), profile and timeoutSeconds. A GSP that differs (encryption, another body shape) is a `GspProfile` in `GSP_HTTP_PROFILES` (integrations/http-gsp.adapter.ts), not a new adapter.
+
+**Retry and dead letter.** Every attempt is on int_einvoice_log (status, attempts, error, http_status, error_code). A job that fails for good is FAILED with dead_lettered_at and, with Redis, a copy in the queue `einvoice-dead` (messages: `messages-dead`) for the operator. The user's way back is Retry on the invoice or note, or Send again in the Message Log.
+
+### What the owner must supply
+
+| For | What | Where it goes |
+|---|---|---|
+| Server | GSP_CREDENTIALS_KEY (32 bytes), REDIS_URL, NODE_ENV=production | Environment of the API |
+| Email | Mail server name, port and security; a mailbox with its username and password (an app password when the mailbox has two-step sign-in); the sender address and name. SPF, DKIM and DMARC set for the sender's domain by whoever runs its DNS | Settings, Email and GSP connections |
+| GSP | A contract with a GSP; its sandbox and production addresses; per company: API username and password (made on the e-invoice portal for that GSP), client ID and client secret | Settings, Email and GSP connections, and GSP credentials |
+| GSP, before going live | The GSP's API document, so the profile can be checked: paths, header names, whether the sign-in and the body are encrypted, error codes. Then a run in its sandbox: generate, duplicate, cancel, an invoice with transport details | The developer |
+| SMS | The provider, its API document, the DLT entity and template ids, the sender id | Not built: 16 Open questions |
+## JobsModule (built in Phase 6d)
+
+Reminders and alerts the system mails by itself. Rules in packages/shared `jobs.ts` (`JOBS`, `jobDue`, `receivablePlan`, `approvalPlan`, the mail texts); `JobRunners` finds what to tell and whom, `ScheduledJobsService` runs and logs.
+
+| Job | Who is told | Limits (Settings, with their defaults) |
+|---|---|---|
+| RECEIVABLE_REMINDERS | Overdue bills to the party's marketing person; older ones also to the reporting head, the oldest also to the next head. No marketing person: those who enter receipts in the branch | first reminder 1 day, head 30, next head 60, repeat 7 |
+| APPROVAL_REMINDERS | Each approver, by My work's own rules; what waits too long also to their reporting head | 1 day, head 3, repeat 1 |
+| MIN_STOCK_ALERTS | Items below minimum in a branch (the Min/Max report's figures, no rates) to those there who raise indents | repeat 3 |
+| WARRANTY_EXPIRY | Machines whose warranty ends soon, to the marketing person and those who raise service requests in the branch | within 30 days, repeat 7 |
+| DAILY_DIGEST | One mail per person with counts they may see: approvals, overdue bills, low stock, open service requests | none |
+
+- **When**: a tick every JOBS_TICK_MS (15 minutes; 0 turns it off) looks for jobs that are on, whose hour in India has come and that have not run today. With Redis the tick and the runs are BullMQ jobs, else a timer in the process. A server that was down at the hour catches up the same day.
+- **A run** writes its messages, the counts and its audit row in one transaction, then hands the messages to the Communication module (`com_message`, the company's email provider). A run tried again after an error (3 attempts, then FAILED and the dead-letter queue) never sends twice. No email provider: FAILED with the reason. People without a valid email address are counted.
+- **API**: `GET /scheduled-jobs` (sys.scheduled_job.view: switch, hour, limits, last run), `GET /scheduled-jobs/runs` (the run log), `PUT /scheduled-jobs/:job` (.edit, rowVersion), `POST /scheduled-jobs/:job/run` (.create: now, also when off; JOB_RUNNING while one runs).
+- Customers are never mailed by a job: only users of the company.
+## ReportingModule (built in Phase 6e)
+
+`GET /reports/management` (rpt.management.view; `?allBranches=true&from=&to=`) is the Management View; `/export` (rpt.management.export) gives the same figures as a list, .xlsx or `?format=pdf`. It stores nothing and reads through the services of the reports it opens, so a tile and its report agree.
+
+- **Of the period** (dates inside the working year; default the year up to today): sales before tax less credit notes, with tax, total and count; collections (posted receipts); both by month; warranty claims (service requests in warranty) and free replacements approved.
+- **As it stands now**: receivables with ageing and advances; payables outstanding, overdue and due within 7 days; stock value and items; order lines short and items below minimum; production orders in progress with the quantity still to make and open job cards; WIP; documents waiting for approval by type, any year, with the age of the oldest; open service requests.
+- Each tile has a `drill` (path and the key that opens it). Branch: the working branch, or every branch the user works in. The lists open for the working branch.
+- Stock and WIP values are left out for a role hiding the purchase rate. A role that sees its own parties only is refused (OWN_PARTIES_ONLY).
+- The invoice and receipt lists take `?from=&to=` (document date).

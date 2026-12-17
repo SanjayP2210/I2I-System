@@ -147,7 +147,7 @@ const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'dis.challan': ['service'],
   // 5f: Service reads the inquiry that asks for service; Sales reads the request it led to, and picks the items of an inquiry.
   'sal.inquiry': ['service'],
-  'ser.service_request': ['sales'],
+  'ser.service_request': ['sales', 'owner'],
   'ser.repair_jobcard': ['stores'],
   // 5d: Stores receives a sales return, Quality inspects it, Accounts credits it.
   'ser.sales_return': ['stores', 'quality', 'accounts'],
@@ -155,16 +155,21 @@ const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'sys.voucher_type': ['stores', 'purchase', 'billing'],
   'sto.location': ['purchase', 'quality', 'production'],
   // 3b: Production and Stores see the shortage list; Purchase sees requisitions, production orders and order BOMs it buys for.
-  'pur.shortage': ['production', 'stores'],
+  'pur.shortage': ['production', 'stores', 'owner'],
   'pur.stock_level': ['production'],
   'sto.requisition': ['purchase'],
-  'prd.order': ['purchase', 'stores'],
+  'prd.order': ['purchase', 'stores', 'owner'],
   'prd.order_bom': ['purchase', 'production'],
   // 3f-1: Stores sees the job cards it issues to; Production sees the issues made for its job cards.
   'prd.jobcard': ['stores'],
   'sto.issue': ['production'],
   // 3f-2: Purchase reads the Min/Max report it indents from, Production the consumption, Quality the stock it holds.
-  'sto.stock_report': ['purchase', 'production', 'quality'],
+  'sto.stock_report': ['purchase', 'production', 'quality', 'owner'],
+  // 6e: the Owner opens the reports behind the Management View's tiles.
+  'dis.invoice': ['owner'],
+  'acc.receipt': ['owner'],
+  'acc.open_item': ['owner'],
+  'sto.stock': ['owner'],
   // 6a: the Owner reads the year-end close and its carry-forward proof.
   'acc.year_close': ['owner'],
   // 5a: Service picks the customer and the product of a service request.

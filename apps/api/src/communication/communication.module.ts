@@ -4,6 +4,8 @@ import { AuthUser, Context, CurrentUser, RequirePerm, WorkContext } from '../com
 import { exportList } from '../common/list-tools';
 import { BulkMessageService, BulkRow } from './bulk-message.service';
 import { MessageQueue, MessageRow, MessageService } from './message.service';
+import { ConnectionsController, ConnectionService, EmailCredentialsController, EmailCredentialService } from './email-settings';
+import { IntegrationsModule } from '../integrations/integrations.module';
 import { BulkActDto, BulkListQuery, BulkMessageDto, MessageListQuery, RetryDto, SendMessageDto, TemplateDto, TemplateListQuery, UpdateBulkMessageDto, UpdateTemplateDto } from './communication.dto';
 
 /** Email and SMS templates of the company. */
@@ -55,8 +57,9 @@ export class BulkMessagesController {
 
 /** CommunicationModule (04, I; com_; Phase 5g): templates, the message log and bulk messages, sent in the background through a provider adapter. */
 @Module({
-  providers: [MessageQueue, MessageService, BulkMessageService],
-  controllers: [MessageTemplatesController, MessagesController, BulkMessagesController],
+  imports: [IntegrationsModule],
+  providers: [MessageQueue, EmailCredentialService, ConnectionService, MessageService, BulkMessageService],
+  controllers: [EmailCredentialsController, ConnectionsController, MessageTemplatesController, MessagesController, BulkMessagesController],
   exports: [MessageService],
 })
 export class CommunicationModule {}
