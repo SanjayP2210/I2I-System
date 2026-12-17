@@ -8,6 +8,7 @@ import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
 import { assertVersionMatched, versionBump } from '../common/versioning';
+import { isStaging, realProviders, STAGING_PROVIDER_REFUSAL } from '../common/runtime';
 
 /** A TAN or PAN may be typed in small letters: it is kept in capitals (cleanTdsReturn). */
 const TAN_ANY_CASE = new RegExp(TAN_PATTERN.source, 'i');
@@ -161,6 +162,9 @@ export class SettingsService {
     // 6c: an address outside the GSP's own public https host is never saved, whichever provider is chosen.
     const bad = after.gsp.baseUrl.trim() ? gspAddressRefusal(after.gsp) : null;
     if (bad) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: `GSP address: ${bad}`, fieldErrors: [{ field: 'gsp.baseUrl', message: bad }] });
+    // Staging (APP_ENV=staging) never saves a real provider: it would refuse to start with one (common/runtime.ts).
+    const real = isStaging() ? realProviders(after) : [];
+    if (real.length) throw new BadRequestException({ code: 'STAGING_TEST_PROVIDERS_ONLY', message: `${STAGING_PROVIDER_REFUSAL} (${real.join(', ')})` });
     await this.prisma.$transaction(async (tx) => {
       // Optimistic locking on the company row: a stale rowVersion changes nothing and gets 409.
       const res = await tx.tenant.updateMany({ where: { id: u.tenantId, rowVersion }, data: { settings: after as object, ...versionBump(u) } });

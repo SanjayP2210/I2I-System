@@ -1,0 +1,3 @@
+# STAGING_ACCESS=ip: only the addresses in ALLOWED_IPS (space-separated, CIDR allowed) reach the site.
+@not_allowed not remote_ip {$ALLOWED_IPS}
+respond @not_allowed "Forbidden" 403

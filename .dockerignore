@@ -1,0 +1,18 @@
+# Docker build context is the repo root (apps/api/Dockerfile, apps/web/Dockerfile). Keep it small and secret-free.
+**/node_modules
+**/dist
+**/coverage
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.github
+.claude
+docs
+e2e
+x
+test-results
+playwright-report
+infra/staging/backups
+**/*.log

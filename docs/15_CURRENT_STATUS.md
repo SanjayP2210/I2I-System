@@ -1,6 +1,6 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-17 (Phase 6 follow-up merged in PR #53, merge commit `986aa94`; Phase 6a to 6e merged; 6c to 6e in PR #51, merge commit `b9da3b6`: year-end closing, print and PDF, email and GSP adapters, scheduled jobs, Management View).
+Last updated 2026-12-18 (staging deploy on branch `feat/staging-deploy`, PR open; before that: Phase 6 follow-up merged in PR #53, merge commit `986aa94`; Phase 6a to 6e merged; 6c to 6e in PR #51, merge commit `b9da3b6`: year-end closing, print and PDF, email and GSP adapters, scheduled jobs, Management View).
 
 ## Summary
 
@@ -14,7 +14,16 @@ Last updated 2026-12-17 (Phase 6 follow-up merged in PR #53, merge commit `986aa
 | 5 | **Closed 2026-12-16** (19:47 UTC): 5a in PR #35 and 5b to the close-out in PRs #37 to #44, all merged; the close-out merge commit is `e04dd9b`. The "done when" e2e and the browser path passed in CI before the merge. Wrap-up merged in PR #45, merge commit `7361584`: see "Done: Phase 5 wrap-up". |
 | 6 | Slices 6a to 6e **merged 2026-12-17**: 6a year-end closing (PR #47, `4e8eb8b`), 6b print and PDF (PR #48, `dce8573`), then 6c adapters, 6d scheduled jobs and 6e Management View together in PR #51 (`b9da3b6`; PR #49 was marked merged with it, PR #50 closed as included). CI (build, unit, e2e, browser path) passed on each merged branch. The follow-up (**merged 2026-12-17**, PR #53, `986aa94`; CI passed: build, unit, e2e, browser path) adds the closing stock, cheque returns, print fonts and layouts, the Order Report and the Invoice Report. Still open before Phase 6 closes: the email and GSP accounts and a GSP sandbox run (04 "What the owner must supply"), and the owner's answers in 16 |
 
-## Done: Region and Industry masters (PR #55, branch `fix/region-industry-lists`, waiting for CI and the owner's review)
+## Done: staging deploy (branch `feat/staging-deploy`, 2026-12-18, PR open; CI runs on push)
+- Docker images: `apps/api/Dockerfile` (API and worker, one image; fonts copied beside dist; non-root; `prisma` moved to dependencies for `migrate deploy`) and `apps/web/Dockerfile` (nginx, non-root, port 8080). Both build on arm64 and x86-64.
+- `infra/staging/`: compose (postgres 16, redis 7, a one-shot migrate service, api, worker, web, Caddy with automatic HTTPS for `STAGING_HOSTNAME`); only 80 and 443 are published; database and Redis on an internal network. Caddy: basic auth or IP allowlist (`STAGING_ACCESS`), noindex header, robots.txt. Scripts: backup (nightly, retention), restore, reset, update.
+- API: `APP_ENV=staging` forces the FAKE providers (adapters, message queueing and Settings refuse real ones) and stops the start when a company has one; startup checks the PDF fonts; `PROCESS_ROLE=api|worker|all` with `dist/worker.js` for BullMQ; the entrypoint refuses to start on a pending migration or schema drift; public `GET /api/v1/health`.
+- Seed `src/staging/seed-staging.ts`: ABC Traders (sample) and XYZ Industries (sample), one user per role, masters, sample quotations and a requisition; one generated password per user, printed once. The demo seed now shares `src/demo/seed-company.ts`.
+- Web: STAGING strip on every page when built with `VITE_APP_ENV=staging`.
+- Docs: `docs/STAGING.md` (Oracle Always Free, DuckDNS, every step and troubleshooting), `docs/TESTER_FEEDBACK.md`.
+- Not checked without a real server: the Docker builds, Caddy config and certificate, the compose start, the scripts and the seed against a database (Docker was not running locally). Next: the owner follows docs/STAGING.md on the server; report the first failing line.
+
+## Done: Region and Industry masters (PR #55, merged)
 - Regions `/masters/regions` and Industries `/masters/industries`: dropdowns on Party Master, kept by Admin (keys mst.region.* and mst.industry.*). Order Report, Invoice Report, the party export and the import read them.
 - Migration `20270114090000_region_industry_masters` seeds both lists, merges the free text (case and spacing) and drops the two text columns. **Back up first**: after it the old spellings are gone.
 - The import now refuses a region or industry that is not in the list (it took any text before).

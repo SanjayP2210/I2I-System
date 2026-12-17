@@ -1,0 +1,43 @@
+# Caddy: the only service reachable from the internet (ports 80 and 443). It gets and renews the HTTPS certificate
+# for STAGING_HOSTNAME by itself (Let's Encrypt), so a DuckDNS name, a paid domain or a VPS work with no code change.
+# Access (STAGING_ACCESS): basic (user and password), ip (allowlist), basic_ip (both) or open. See docs/STAGING.md.
+{$STAGING_HOSTNAME} {
+	encode zstd gzip
+
+	header {
+		# Never in a search engine; plus the usual browser safety headers.
+		X-Robots-Tag "noindex, nofollow, noarchive"
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# route keeps the order below: robots first (public), then the access check, then the app.
+	route {
+		handle /robots.txt {
+			respond <<TXT
+				User-agent: *
+				Disallow: /
+				TXT 200
+		}
+
+		import /etc/caddy/access/{$STAGING_ACCESS:basic}.caddy
+
+		handle /api/* {
+			reverse_proxy api:3000
+		}
+		handle /docs* {
+			reverse_proxy api:3000
+		}
+		handle {
+			reverse_proxy web:8080
+		}
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

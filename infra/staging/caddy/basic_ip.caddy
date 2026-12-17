@@ -1,0 +1,6 @@
+# STAGING_ACCESS=basic_ip: the allowlist first, then the user and password.
+@not_allowed not remote_ip {$ALLOWED_IPS}
+respond @not_allowed "Forbidden" 403
+basic_auth {
+	{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
+}

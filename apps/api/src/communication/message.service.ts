@@ -15,6 +15,7 @@ import { day, Db, fail, Tx, userNames } from '../service/ser-docs';
 import { SecretBoxError } from '../integrations/secret-box';
 import { EmailCredentialService } from './email-settings';
 import { messageAdapterFor, MessageError } from './message.adapter';
+import { isProductionEnv, isStaging, realProviders, STAGING_PROVIDER_REFUSAL } from '../common/runtime';
 import type { MessageListQuery, RetryDto, SendMessageDto, TemplateDto, TemplateListQuery, UpdateTemplateDto } from './communication.dto';
 
 /** The queue of the messages: its own instance, beside the e-invoice one. */
@@ -50,9 +51,11 @@ export class MessageService implements OnModuleInit {
   /** The company's provider for a channel; refused when none is chosen, or a test one is in production. */
   async provider(db: Db, tenantId: string, channel: Channel) {
     const s = await this.settings(db, tenantId);
-    const why = providerRefusal(channel, s, process.env.NODE_ENV === 'production');
+    const name = channel === 'EMAIL' ? s.emailProvider : s.smsProvider;
+    // Staging (APP_ENV=staging) refuses a real provider here too, so nothing is even queued for it.
+    const why = providerRefusal(channel, s, isProductionEnv()) ?? (isStaging() && realProviders({ messaging: { emailProvider: name } }).length ? STAGING_PROVIDER_REFUSAL : null);
     if (why) throw fail('PROVIDER_NOT_SET', why);
-    return { name: channel === 'EMAIL' ? s.emailProvider : s.smsProvider, settings: s };
+    return { name, settings: s };
   }
 
   // ---------------------------------------------------------------- templates

@@ -1,0 +1,4 @@
+# STAGING_ACCESS=basic: one user and password for the whole site (BASIC_AUTH_USER, BASIC_AUTH_HASH from caddy hash-password).
+basic_auth {
+	{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
+}

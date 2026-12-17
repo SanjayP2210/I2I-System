@@ -10,6 +10,7 @@ import { open, seal, SecretBoxError } from '../integrations/secret-box';
 import { GspCredentialService } from '../integrations/gsp-credentials';
 import { gspAdapterFor, GspError, safeError } from '../integrations/gsp.adapter';
 import { messageAdapterFor, MessageError } from './message.adapter';
+import { isProductionEnv } from '../common/runtime';
 
 export class EmailCredentialsDto {
   /** The SMTP password; blank keeps the stored one. Never returned. */
@@ -21,7 +22,7 @@ export class EmailCredentialsDto {
 }
 export interface EmailCredentialsView { hasPassword: boolean; updatedAt: Date | null; rowVersion: number }
 export interface TestResult { ok: boolean; message: string }
-const isProduction = () => process.env.NODE_ENV === 'production';
+const isProduction = () => isProductionEnv();
 
 /**
  * The company's SMTP password (6c): stored only encrypted (int_email_credential, the same key as the GSP credentials),

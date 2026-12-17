@@ -1,0 +1,165 @@
+# Staging: one server, sample data only (docs/STAGING.md). Run from this folder: docker compose up -d --build
+# Only Caddy publishes ports (80 and 443). PostgreSQL and Redis sit on an internal network with no published port.
+# Every value comes from .env beside this file (template: .env.example). Never commit .env.
+name: erp-staging
+
+x-api-build: &api-build
+  context: ../..
+  dockerfile: apps/api/Dockerfile
+
+x-api-env: &api-env
+  NODE_ENV: production
+  APP_ENV: staging
+  TZ: ${TZ:-Asia/Kolkata}
+  DATABASE_URL: postgresql://${POSTGRES_USER:?set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-erp}?schema=public
+  REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379/0
+  QUEUE_PREFIX: ${QUEUE_PREFIX:-erp-staging}
+  JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+  GSP_CREDENTIALS_KEY: ${GSP_CREDENTIALS_KEY:?set GSP_CREDENTIALS_KEY in .env}
+  ACCESS_TOKEN_TTL: ${ACCESS_TOKEN_TTL:-15m}
+  REFRESH_TOKEN_DAYS: ${REFRESH_TOKEN_DAYS:-7}
+  LOGIN_IP_MAX_FAILURES: ${LOGIN_IP_MAX_FAILURES:-50}
+  LOGIN_IP_WINDOW_MINUTES: ${LOGIN_IP_WINDOW_MINUTES:-15}
+  JOBS_TICK_MS: ${JOBS_TICK_MS:-900000}
+  GSP_RETRY_DELAY_MS: ${GSP_RETRY_DELAY_MS:-30000}
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-erp}
+      TZ: ${TZ:-Asia/Kolkata}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [backend]
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes:
+      - redisdata:/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+  # One-shot: applies the pending migrations, then exits. The API and the worker start only after it succeeded.
+  migrate:
+    build: *api-build
+    image: erp-api:staging
+    command: ["migrate"]
+    restart: "no"
+    environment: *api-env
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+    logging: *logging
+
+  api:
+    build: *api-build
+    image: erp-api:staging
+    command: ["api"]
+    restart: unless-stopped
+    environment:
+      <<: *api-env
+      PROCESS_ROLE: api
+      PORT: "3000"
+    networks: [backend, edge]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Background jobs (BullMQ on Redis): e-invoice, messages, scheduled jobs. Same image, no port.
+  worker:
+    build: *api-build
+    image: erp-api:staging
+    command: ["worker"]
+    restart: unless-stopped
+    environment:
+      <<: *api-env
+      PROCESS_ROLE: worker
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      # The worker is healthy while it can reach Redis (it has no HTTP port).
+      test: ["CMD", "node", "-e", "const s=require('net').connect(6379,'redis',()=>{s.end();process.exit(0)});s.on('error',()=>process.exit(1));setTimeout(()=>process.exit(1),4000)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *logging
+
+  web:
+    build:
+      context: ../..
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_APP_ENV: staging
+    image: erp-web:staging
+    restart: unless-stopped
+    networks: [edge]
+    logging: *logging
+
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      STAGING_HOSTNAME: ${STAGING_HOSTNAME:?set STAGING_HOSTNAME in .env}
+      STAGING_ACCESS: ${STAGING_ACCESS:-basic}
+      BASIC_AUTH_USER: ${BASIC_AUTH_USER:-}
+      BASIC_AUTH_HASH: ${BASIC_AUTH_HASH:-}
+      ALLOWED_IPS: ${ALLOWED_IPS:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy:/etc/caddy/access:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [edge]
+    depends_on: [api, web]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *logging
+
+networks:
+  # No route to the internet and nothing published: the database, Redis, the worker and the migrations.
+  backend:
+    internal: true
+  # Caddy, the API and the web app.
+  edge: {}
+
+volumes:
+  pgdata:
+  redisdata:
+  caddy_data:
+  caddy_config:

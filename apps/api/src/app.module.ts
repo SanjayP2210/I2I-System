@@ -36,10 +36,11 @@ import { ReportingModule } from './reports/management.module';
 import { OrderInvoiceReportsModule } from './reports/order-invoice-reports.module';
 import { PrintModule } from './print/print.module';
 import { EventEmitterModule } from '@nestjs/event-emitter';
+import { HealthModule } from './health';
 
 @Module({
   imports: [
-    PrismaModule, AuditCoreModule, EventEmitterModule.forRoot(),
+    PrismaModule, AuditCoreModule, EventEmitterModule.forRoot(), HealthModule,
     JwtModule.register({ global: true, secret: process.env.JWT_SECRET }),
     AuthModule, RolesModule, UsersModule, SettingsModule, TenantModule, MastersModule, ReferenceMastersModule, ImportModule, AuditModule, WorkflowModule, NumberingModule, DevicesModule, SalesModule, OrdersModule, ProductionModule, DispatchModule, SearchModule, StoresModule, IssueModule, PurchaseModule, QualityModule, StockReportsModule, AccountsModule, ServiceModule, CommunicationModule, ExpenseModule, PrintModule, JobsModule, ReportingModule, OrderInvoiceReportsModule,
   ],

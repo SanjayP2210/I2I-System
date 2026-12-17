@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
 import { GSP_PROVIDERS, GspSettings, isGspProvider } from '@erp/shared';
 import { HttpGspAdapter } from './http-gsp.adapter';
+import { isStaging, STAGING_PROVIDER_REFUSAL } from '../common/runtime';
 
 /**
  * The GSP adapter (01 #10): one interface for every GST Suvidha Provider. Each company picks its provider in Settings
@@ -80,7 +81,9 @@ export class FakeGspAdapter implements GspAdapter {
  */
 export function gspAdapterFor(provider: string, real?: { company: string; settings: GspSettings }, env = process.env.NODE_ENV): GspAdapter {
   if (!isGspProvider(provider)) throw new GspError(`GSP provider "${provider || '(none)'}" is not available: choose one in Settings`, false);
-  if (GSP_PROVIDERS[provider].test && env === 'production') throw new GspError(`${provider} is a test provider and is not used in production`, false);
+  // Staging (APP_ENV=staging): only the test providers, whatever the company chose.
+  if (!GSP_PROVIDERS[provider].test && isStaging()) throw new GspError(STAGING_PROVIDER_REFUSAL, false);
+  if (GSP_PROVIDERS[provider].test && env === 'production' && !isStaging()) throw new GspError(`${provider} is a test provider and is not used in production`, false);
   if (provider === 'HTTP') {
     if (!real) throw new GspError('The GSP settings are missing', false);
     return new HttpGspAdapter(real.company, real.settings);
