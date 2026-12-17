@@ -110,6 +110,7 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'acc.balance_sheet': ['accounts', 'owner'],
   'acc.gst_summary': ['accounts', 'owner'],
   'acc.books_check': ['accounts', 'owner'],
+  'acc.year_close': ['accounts'],
   'ser.service_request': ['service'],
   // 5a: Service works the Warranty Register; Sales reads it to answer customers.
   'ser.warranty': ['service', 'sales'],
@@ -164,6 +165,8 @@ const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'sto.issue': ['production'],
   // 3f-2: Purchase reads the Min/Max report it indents from, Production the consumption, Quality the stock it holds.
   'sto.stock_report': ['purchase', 'production', 'quality'],
+  // 6a: the Owner reads the year-end close and its carry-forward proof.
+  'acc.year_close': ['owner'],
   // 5a: Service picks the customer and the product of a service request.
   'mst.party': ['purchase', 'stores', 'service'],
   'mst.item': ['service', 'sales'],

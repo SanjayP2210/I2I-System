@@ -107,6 +107,7 @@ function fakeTx(effect: string, method: 'FIFO' | 'WEIGHTED_AVG' = 'FIFO') {
     tenant: { findUniqueOrThrow: jest.fn().mockResolvedValue({ settings: { stockValuation: method } }) },
     voucherType: { findFirst: jest.fn().mockResolvedValue({ id: 'vt', code: 'X', name: 'X', stockEffect: effect, isActive: true }) },
     auditLog: { create: jest.fn().mockResolvedValue({ id: 'a' }) },
+    financialYear: { findMany: jest.fn().mockResolvedValue([]) }, // no closed year (6a)
     location: { findMany: jest.fn().mockResolvedValue([]) },
     stockLedger: {
       create: jest.fn(async ({ data }) => { const r = { id: `r${++seq}`, seq, ...data }; rows.push(r); return r; }),

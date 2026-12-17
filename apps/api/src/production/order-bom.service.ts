@@ -4,6 +4,7 @@ import { orderBomDiff, orderBomEditRefusal, orderBomLinesRefusal, orderBomStatus
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, WorkContext } from '../common/auth';
+import { PENDING_STATUSES, yearScope } from '../common/year-scope';
 import { assertVersionMatched, versionBump } from '../common/versioning';
 import { listPage, paging } from '../common/list';
 import { partyScope, scopeUserIds } from '../common/sales-scope';
@@ -19,7 +20,7 @@ const ENTITY = 'prd.order_bom';
 /** Orders of the request's branch and year inside the user's party scope (Sales scope), as Order Entry lists them. */
 export async function orderScope(db: Db, u: AuthUser, ctx: WorkContext): Promise<Prisma.OrderWhereInput> {
   const scope = await scopeUserIds(db, u);
-  return { tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, ...(scope ? { party: partyScope(scope) } : {}) };
+  return { tenantId: u.tenantId, branchId: ctx.branchId, ...yearScope(ctx, PENDING_STATUSES.order), ...(scope ? { party: partyScope(scope) } : {}) };
 }
 
 /**

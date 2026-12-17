@@ -62,6 +62,8 @@ export function dbRuleRefusal(err: unknown, correlation: string): ErrorBody | nu
   if (/does not balance/i.test(text)) {
     return { statusCode: HttpStatus.UNPROCESSABLE_ENTITY, code: 'VOUCHER_NOT_BALANCED', message: 'The voucher does not balance: its debits and credits differ, so nothing was posted', correlationId: correlation };
   }
+  const year = /YEAR_(HARD|SOFT)_CLOSED: ([^\n"\\]+)/.exec(text);
+  if (year) return { statusCode: HttpStatus.BAD_REQUEST, code: `YEAR_${year[1]}_CLOSED`, message: year[2].trim(), correlationId: correlation };
   if (/append-only|\blocked\b/i.test(text)) {
     return { statusCode: HttpStatus.CONFLICT, code: 'RECORD_LOCKED', message: 'This record is posted or locked and cannot be changed: post a reversing entry instead', correlationId: correlation };
   }

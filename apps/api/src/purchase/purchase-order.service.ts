@@ -8,6 +8,7 @@ import {
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, WorkContext } from '../common/auth';
+import { PENDING_STATUSES, yearScope } from '../common/year-scope';
 import { assertVersionMatched, versionBump } from '../common/versioning';
 import { listPage, paging } from '../common/list';
 import { ExportColumn } from '../common/list-tools';
@@ -68,7 +69,7 @@ export class PurchaseOrderService {
   ) {}
 
   private where(u: AuthUser, ctx: WorkContext, extra: Prisma.PurchaseOrderWhereInput = {}): Prisma.PurchaseOrderWhereInput {
-    return { tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, ...extra };
+    return { tenantId: u.tenantId, branchId: ctx.branchId, ...yearScope(ctx, PENDING_STATUSES.purchase), ...extra };
   }
 
   /** Strips money for a role that hides the purchase rate. */
@@ -491,7 +492,7 @@ export class PurchaseOrderService {
       where: {
         tenantId: u.tenantId, ...(q.itemId ? { itemId: q.itemId } : {}),
         doc: {
-          branchId: ctx.branchId, fyCode: ctx.fyCode, ...(q.status ? { status: q.status } : {}), ...(q.vendorId ? { vendorId: q.vendorId } : {}), ...(q.orderId ? { orderId: q.orderId } : {}),
+          branchId: ctx.branchId, ...yearScope(ctx, PENDING_STATUSES.purchase), ...(q.status ? { status: q.status } : {}), ...(q.vendorId ? { vendorId: q.vendorId } : {}), ...(q.orderId ? { orderId: q.orderId } : {}),
           ...(q.from || q.to ? { docDate: { ...(q.from ? { gte: day(q.from) } : {}), ...(q.to ? { lte: day(q.to) } : {}) } } : {}),
         },
         ...(text ? { OR: [{ item: { code: { contains: text, mode: 'insensitive' } } }, { item: { name: { contains: text, mode: 'insensitive' } } }, { doc: { docNo: { contains: text, mode: 'insensitive' } } }, { doc: { vendor: { name: { contains: text, mode: 'insensitive' } } } }] } : {}),

@@ -94,9 +94,20 @@ export class OpeningService {
     return fy.startDate;
   }
 
+  /**
+   * 6a: opening balances are typed once, at go-live. After a year was closed the next year's opening is derived from the
+   * rows of the years before it, so an entry would count twice (OPENING_DERIVED).
+   */
+  private async assertNotDerived(tx: Tx, tenantId: string, ctx: WorkContext, yearStart: Date) {
+    if (!ctx.carriedFy?.length) return;
+    const earlier = await tx.ledgerEntry.findFirst({ where: { tenantId, branchId: ctx.branchId, txnDate: { lt: yearStart } }, select: { id: true } });
+    if (earlier) throw fail('OPENING_DERIVED', `The opening balances of ${ctx.fyCode} come from the closing of the year before: nothing is typed`);
+  }
+
   private async prepare(tx: Tx, u: AuthUser, ctx: WorkContext, dto: OpeningDto) {
     const { tenantId } = u;
     const docDate = await this.yearStart(tx, tenantId, ctx.fyCode);
+    await this.assertNotDerived(tx, tenantId, ctx, docDate);
     const lines = [];
     const checks = [];
     for (const [i, l] of dto.lines.entries()) {

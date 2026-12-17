@@ -77,18 +77,23 @@ model Branch {
   openItems     OpenItem[]
   receipts      Receipt[]
 
-  vendorBills      VendorBill[]
-  payments         Payment[]
-  notes            Note[]
-  openingBalances  OpeningBalance[]
-  tdsChallans      TdsChallan[]
-  freeReplacements FreeReplacement[]
-  repairJobcards   RepairJobcard[]
-  salesReturns     SalesReturn[]
-  salesActivities  SalesActivity[]
-  bulkMessages     BulkMessage[]
-  messages         Message[]
-  expenseClaims    ExpenseClaim[]
+  vendorBills       VendorBill[]
+  payments          Payment[]
+  notes             Note[]
+  openingBalances   OpeningBalance[]
+  tdsChallans       TdsChallan[]
+  freeReplacements  FreeReplacement[]
+  repairJobcards    RepairJobcard[]
+  salesReturns      SalesReturn[]
+  salesActivities   SalesActivity[]
+  bulkMessages      BulkMessage[]
+  messages          Message[]
+  expenseClaims     ExpenseClaim[]
+  yearCloseBranches YearCloseBranch[]
+  yearCloseLedgers  YearCloseLedger[]
+  yearCloseItems    YearCloseItem[]
+  yearCloseStock    YearCloseStock[]
+  yearCloseLayers   YearCloseLayer[]
 
   @@unique([tenantId, code])
   @@index([stateId])
@@ -104,6 +109,7 @@ model FinancialYear {
   endDate    DateTime @map("end_date") @db.Date
   isCurrent  Boolean  @default(false) @map("is_current") // the year offered first at login; one per company
   isOpen     Boolean  @default(true) @map("is_open") // a closed year takes no new documents or numbers
+  closeState String   @default("OPEN") @map("close_state") // 6a: OPEN, SOFT (adjustments only), HARD (locked; the year_lock trigger refuses ledger rows) (check)
   isActive   Boolean  @default(true) @map("is_active")
   createdAt  DateTime @default(now()) @map("created_at")
   createdBy  String?  @map("created_by") @db.Uuid
@@ -482,6 +488,7 @@ model Party {
   bulkRecipients    BulkRecipient[]
   messages          Message[]
   expenseClaimsPaid ExpenseClaim[]
+  yearCloseItems    YearCloseItem[]
 
   @@unique([tenantId, code])
   @@index([tenantId, name])
@@ -568,6 +575,8 @@ model Item {
   repairJobcardLines   RepairJobcardLine[]
   salesReturnLines     SalesReturnLine[]
   salesActivityLines   SalesActivityLine[]
+  yearCloseStock       YearCloseStock[]
+  yearCloseLayers      YearCloseLayer[]
 
   @@unique([tenantId, code])
   @@index([tenantId, name])
@@ -622,6 +631,8 @@ model Ledger {
   openingLines       OpeningBalanceLine[]
   vendorBillLines    VendorBillLine[]
   expenseClaimLines  ExpenseClaimLine[]
+  mapReserves        LedgerMapping[]      @relation("MapReserves")
+  yearCloseLedgers   YearCloseLedger[]
 
   @@unique([tenantId, code])
   @@index([tenantId, approvalStatus])
@@ -905,6 +916,7 @@ model Godown {
   updatedBy          String?             @map("updated_by") @db.Uuid
   rowVersion         Int                 @default(1) @map("row_version")
   repairJobcardLines RepairJobcardLine[]
+  yearCloseStock     YearCloseStock[]
 
   @@unique([tenantId, code])
   @@index([branchId])
@@ -2013,6 +2025,7 @@ model Location {
   challanLines      ChallanLine[]
   invoiceLines      InvoiceLine[]
   stockLedger       StockLedger[]
+  yearCloseStock    YearCloseStock[]
 
   @@unique([tenantId, godownId, code])
   @@index([godownId])
@@ -3428,6 +3441,9 @@ model LedgerMapping {
   tdsPayableLedger        Ledger? @relation("MapTdsPayable", fields: [tdsPayableLedgerId], references: [id])
   openingSuspenseLedgerId String? @map("opening_suspense_ledger_id") @db.Uuid
   openingSuspenseLedger   Ledger? @relation("MapOpeningSuspense", fields: [openingSuspenseLedgerId], references: [id])
+  /// 6a: the year's profit or loss goes to this ledger at the year-end close.
+  reservesLedgerId        String? @map("reserves_ledger_id") @db.Uuid
+  reservesLedger          Ledger? @relation("MapReserves", fields: [reservesLedgerId], references: [id])
 
   @@index([salesLedgerId])
   @@index([cgstLedgerId])
@@ -3442,6 +3458,7 @@ model LedgerMapping {
   @@index([payableLedgerId])
   @@index([tdsPayableLedgerId])
   @@index([openingSuspenseLedgerId])
+  @@index([reservesLedgerId])
   @@map("acc_ledger_mapping")
 }
 
@@ -4013,65 +4030,65 @@ model Payment {
 /// Debit note (against a vendor bill) or credit note (against a sales invoice) (12 Accounts 6): tax effect, posting and
 /// adjustment of the source's open item. A debit note may carry QC rejection memos of the bill's GRN lines.
 model Note {
-  id             String          @id @default(uuid()) @db.Uuid
-  tenantId       String          @map("tenant_id") @db.Uuid
-  branchId       String          @map("branch_id") @db.Uuid
-  branch         Branch          @relation(fields: [branchId], references: [id])
-  fyCode         String          @map("fy_code")
-  kind           String // NOTE_KINDS: DEBIT, CREDIT (check)
-  voucherTypeId  String          @map("voucher_type_id") @db.Uuid
-  voucherType    VoucherType     @relation(fields: [voucherTypeId], references: [id])
-  docNo          String?         @map("doc_no") // DN or CRN series on posting
-  docDate        DateTime        @map("doc_date") @db.Date
-  partyId        String          @map("party_id") @db.Uuid
-  party          Party           @relation(fields: [partyId], references: [id])
-  sourceType     String          @map("source_type") // acc.vendor_bill or dis.invoice
-  sourceId       String          @map("source_id") @db.Uuid
-  sourceNo       String?         @map("source_no")
-  noteReason     String          @default("OTHER") @map("note_reason") // NOTE_REASONS (check)
-  intraState     Boolean         @default(true) @map("intra_state")
-  basic          Decimal         @default(0) @db.Decimal(18, 2)
-  cgstTotal      Decimal         @default(0) @map("cgst_total") @db.Decimal(18, 2)
-  sgstTotal      Decimal         @default(0) @map("sgst_total") @db.Decimal(18, 2)
-  igstTotal      Decimal         @default(0) @map("igst_total") @db.Decimal(18, 2)
-  taxTotal       Decimal         @default(0) @map("tax_total") @db.Decimal(18, 2)
-  total          Decimal         @default(0) @db.Decimal(18, 2)
+  id               String          @id @default(uuid()) @db.Uuid
+  tenantId         String          @map("tenant_id") @db.Uuid
+  branchId         String          @map("branch_id") @db.Uuid
+  branch           Branch          @relation(fields: [branchId], references: [id])
+  fyCode           String          @map("fy_code")
+  kind             String // NOTE_KINDS: DEBIT, CREDIT (check)
+  voucherTypeId    String          @map("voucher_type_id") @db.Uuid
+  voucherType      VoucherType     @relation(fields: [voucherTypeId], references: [id])
+  docNo            String?         @map("doc_no") // DN or CRN series on posting
+  docDate          DateTime        @map("doc_date") @db.Date
+  partyId          String          @map("party_id") @db.Uuid
+  party            Party           @relation(fields: [partyId], references: [id])
+  sourceType       String          @map("source_type") // acc.vendor_bill or dis.invoice
+  sourceId         String          @map("source_id") @db.Uuid
+  sourceNo         String?         @map("source_no")
+  noteReason       String          @default("OTHER") @map("note_reason") // NOTE_REASONS (check)
+  intraState       Boolean         @default(true) @map("intra_state")
+  basic            Decimal         @default(0) @db.Decimal(18, 2)
+  cgstTotal        Decimal         @default(0) @map("cgst_total") @db.Decimal(18, 2)
+  sgstTotal        Decimal         @default(0) @map("sgst_total") @db.Decimal(18, 2)
+  igstTotal        Decimal         @default(0) @map("igst_total") @db.Decimal(18, 2)
+  taxTotal         Decimal         @default(0) @map("tax_total") @db.Decimal(18, 2)
+  total            Decimal         @default(0) @db.Decimal(18, 2)
   /// What settled the source's open item; the rest is unadjusted (the source was already settled).
-  adjustedAmount Decimal         @default(0) @map("adjusted_amount") @db.Decimal(18, 2)
-  refNo          String?         @map("ref_no")
-  refDate        DateTime?       @map("ref_date") @db.Date
-  remarks        String?
-  status         String          @default("DR") // ACC_DOC_STATUSES (check)
-  reason         String?
+  adjustedAmount   Decimal         @default(0) @map("adjusted_amount") @db.Decimal(18, 2)
+  refNo            String?         @map("ref_no")
+  refDate          DateTime?       @map("ref_date") @db.Date
+  remarks          String?
+  status           String          @default("DR") // ACC_DOC_STATUSES (check)
+  reason           String?
   /// Why a credit note of a sales return credits goods QC rejected (5d wrap-up): null when it credits only what QC accepted.
-  qcRejectedReason String?       @map("qc_rejected_reason")
-  enteredBy      String?         @map("entered_by") @db.Uuid
-  submittedAt    DateTime?       @map("submitted_at")
-  approvalStep   Int?            @map("approval_step")
-  approverIds    String[]        @default([]) @map("approver_ids") @db.Uuid
-  authBy         String?         @map("auth_by") @db.Uuid
-  authAt         DateTime?       @map("auth_at")
-  voucherId      String?         @unique @map("voucher_id") @db.Uuid
-  voucher        AccVoucher?     @relation(fields: [voucherId], references: [id])
+  qcRejectedReason String?         @map("qc_rejected_reason")
+  enteredBy        String?         @map("entered_by") @db.Uuid
+  submittedAt      DateTime?       @map("submitted_at")
+  approvalStep     Int?            @map("approval_step")
+  approverIds      String[]        @default([]) @map("approver_ids") @db.Uuid
+  authBy           String?         @map("auth_by") @db.Uuid
+  authAt           DateTime?       @map("auth_at")
+  voucherId        String?         @unique @map("voucher_id") @db.Uuid
+  voucher          AccVoucher?     @relation(fields: [voucherId], references: [id])
   /// E-invoice of a credit note (4c-1): copied from int_einvoice_log when the GSP job succeeds (EINVOICE_STATUSES, check).
-  einvoiceStatus String          @default("NOT_REQUIRED") @map("einvoice_status")
-  irn            String?
-  irnAt          DateTime?       @map("irn_at")
-  ackNo          String?         @map("ack_no")
-  ackDate        DateTime?       @map("ack_date")
-  signedQr       String?         @map("signed_qr")
-  irnCancelledAt DateTime?       @map("irn_cancelled_at")
-  einvoiceLogs   EinvoiceLog[]
-  lines          NoteLine[]
-  allocations    Allocation[]
-  rejectionMemos RejectionMemo[]
-  isActive       Boolean         @default(true) @map("is_active")
-  createdAt      DateTime        @default(now()) @map("created_at")
-  createdBy      String?         @map("created_by") @db.Uuid
-  updatedAt      DateTime        @default(now()) @updatedAt @map("updated_at")
-  updatedBy      String?         @map("updated_by") @db.Uuid
-  rowVersion     Int             @default(1) @map("row_version")
-  salesReturn    SalesReturn?
+  einvoiceStatus   String          @default("NOT_REQUIRED") @map("einvoice_status")
+  irn              String?
+  irnAt            DateTime?       @map("irn_at")
+  ackNo            String?         @map("ack_no")
+  ackDate          DateTime?       @map("ack_date")
+  signedQr         String?         @map("signed_qr")
+  irnCancelledAt   DateTime?       @map("irn_cancelled_at")
+  einvoiceLogs     EinvoiceLog[]
+  lines            NoteLine[]
+  allocations      Allocation[]
+  rejectionMemos   RejectionMemo[]
+  isActive         Boolean         @default(true) @map("is_active")
+  createdAt        DateTime        @default(now()) @map("created_at")
+  createdBy        String?         @map("created_by") @db.Uuid
+  updatedAt        DateTime        @default(now()) @updatedAt @map("updated_at")
+  updatedBy        String?         @map("updated_by") @db.Uuid
+  rowVersion       Int             @default(1) @map("row_version")
+  salesReturn      SalesReturn?
 
   @@unique([tenantId, branchId, voucherTypeId, docNo])
   @@index([tenantId, branchId, fyCode, status])
@@ -4952,4 +4969,182 @@ model ExpenseClaimLine {
   @@unique([docId, seq])
   @@index([ledgerId])
   @@map("exp_claim_line")
+}
+
+/// 6a: one run of the year-end close of a financial year (docs/17): soft close, hard close, send back or re-open.
+model YearClose {
+  id               String    @id @default(uuid()) @db.Uuid
+  tenantId         String    @map("tenant_id") @db.Uuid
+  fyCode           String    @map("fy_code")
+  nextFyCode       String    @map("next_fy_code")
+  yearEnd          DateTime  @map("year_end") @db.Date
+  status           String    @default("SOFT") // YEAR_CLOSE_STATUSES (check); one SOFT or HARD run per year (partial unique index)
+  remarks          String?
+  checks           Json? // the pre-close checks as they stood at the last step
+  acknowledged     Boolean   @default(false) // the warnings were confirmed
+  amount           Decimal   @default(0) @db.Decimal(18, 2) // the closing journals' total: the Approval Rules amount
+  enteredBy        String?   @map("entered_by") @db.Uuid // who soft closed (maker)
+  submittedAt      DateTime? @map("submitted_at")
+  approvalStep     Int?      @map("approval_step")
+  approverIds      String[]  @default([]) @map("approver_ids") @db.Uuid
+  authBy           String?   @map("auth_by") @db.Uuid // the Admin who hard closed (checker)
+  authAt           DateTime? @map("auth_at") // the moment the closing figures were frozen
+  reason           String? // of the hard close
+  priorLockedUntil DateTime? @map("prior_locked_until") @db.Date // the books lock date before the close, put back by a re-open
+  reopenedBy       String?   @map("reopened_by") @db.Uuid
+  reopenedAt       DateTime? @map("reopened_at")
+  reopenReason     String?   @map("reopen_reason")
+  isActive         Boolean   @default(true) @map("is_active")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  createdBy        String?   @map("created_by") @db.Uuid
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy        String?   @map("updated_by") @db.Uuid
+  rowVersion       Int       @default(1) @map("row_version")
+
+  branches YearCloseBranch[]
+  ledgers  YearCloseLedger[]
+  items    YearCloseItem[]
+  stock    YearCloseStock[]
+  layers   YearCloseLayer[]
+
+  @@index([tenantId, fyCode, status])
+  @@map("acc_year_close")
+}
+
+/// 6a: the closing journal of one branch in a run: the year's result moved to reserves.
+model YearCloseBranch {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  yearCloseId String    @map("year_close_id") @db.Uuid
+  yearClose   YearClose @relation(fields: [yearCloseId], references: [id], onDelete: Cascade)
+  branchId    String    @map("branch_id") @db.Uuid
+  branch      Branch    @relation(fields: [branchId], references: [id])
+  income      Decimal   @default(0) @db.Decimal(18, 2)
+  expense     Decimal   @default(0) @db.Decimal(18, 2)
+  result      Decimal   @default(0) @db.Decimal(18, 2) // profit positive, loss negative
+  stockValue  Decimal   @default(0) @map("stock_value") @db.Decimal(18, 2)
+  voucherId   String?   @map("voucher_id") @db.Uuid // null when there was nothing to move
+  voucherNo   String?   @map("voucher_no")
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  rowVersion  Int       @default(1) @map("row_version")
+
+  @@unique([yearCloseId, branchId])
+  @@index([branchId])
+  @@map("acc_year_close_branch")
+}
+
+/// 6a: a ledger's frozen closing balance (debit less credit), after the closing journal.
+model YearCloseLedger {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  yearCloseId String    @map("year_close_id") @db.Uuid
+  yearClose   YearClose @relation(fields: [yearCloseId], references: [id], onDelete: Cascade)
+  branchId    String    @map("branch_id") @db.Uuid
+  branch      Branch    @relation(fields: [branchId], references: [id])
+  ledgerId    String    @map("ledger_id") @db.Uuid
+  ledger      Ledger    @relation(fields: [ledgerId], references: [id])
+  closing     Decimal   @db.Decimal(18, 2)
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  rowVersion  Int       @default(1) @map("row_version")
+
+  @@unique([yearCloseId, branchId, ledgerId])
+  @@index([branchId])
+  @@index([ledgerId])
+  @@map("acc_year_close_ledger")
+}
+
+/// 6a: an open bill, or money on account, as it was open at the close (its own date and due date, so ageing continues).
+model YearCloseItem {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  yearCloseId String    @map("year_close_id") @db.Uuid
+  yearClose   YearClose @relation(fields: [yearCloseId], references: [id], onDelete: Cascade)
+  branchId    String    @map("branch_id") @db.Uuid
+  branch      Branch    @relation(fields: [branchId], references: [id])
+  partyId     String    @map("party_id") @db.Uuid
+  party       Party     @relation(fields: [partyId], references: [id])
+  kind        String // RECEIVABLE, PAYABLE, RECEIPT, PAYMENT, DEBIT_NOTE, CREDIT_NOTE (check)
+  sourceId    String    @map("source_id") @db.Uuid // the open item, receipt, payment or note
+  docNo       String?   @map("doc_no")
+  docDate     DateTime  @map("doc_date") @db.Date
+  dueDate     DateTime? @map("due_date") @db.Date
+  outstanding Decimal   @db.Decimal(18, 2)
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  rowVersion  Int       @default(1) @map("row_version")
+
+  @@unique([yearCloseId, kind, sourceId])
+  @@index([branchId])
+  @@index([partyId])
+  @@map("acc_year_close_item")
+}
+
+/// 6a: closing stock per godown, location and stock type, at the company's valuation method.
+model YearCloseStock {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  yearCloseId String    @map("year_close_id") @db.Uuid
+  yearClose   YearClose @relation(fields: [yearCloseId], references: [id], onDelete: Cascade)
+  branchId    String    @map("branch_id") @db.Uuid
+  branch      Branch    @relation(fields: [branchId], references: [id])
+  itemId      String    @map("item_id") @db.Uuid
+  item        Item      @relation(fields: [itemId], references: [id])
+  godownId    String    @map("godown_id") @db.Uuid
+  godown      Godown    @relation(fields: [godownId], references: [id])
+  locationId  String?   @map("location_id") @db.Uuid
+  location    Location? @relation(fields: [locationId], references: [id])
+  stockType   String    @map("stock_type")
+  qty         Decimal   @db.Decimal(18, 4)
+  rate        Decimal   @db.Decimal(18, 4)
+  value       Decimal   @db.Decimal(18, 2)
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  rowVersion  Int       @default(1) @map("row_version")
+
+  @@index([yearCloseId, branchId, itemId])
+  @@index([branchId])
+  @@index([itemId])
+  @@index([godownId])
+  @@index([locationId])
+  @@map("sto_year_close_line")
+}
+
+/// 6a: the FIFO receipt layers of an item's closing stock in a branch, oldest first.
+model YearCloseLayer {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  yearCloseId String    @map("year_close_id") @db.Uuid
+  yearClose   YearClose @relation(fields: [yearCloseId], references: [id], onDelete: Cascade)
+  branchId    String    @map("branch_id") @db.Uuid
+  branch      Branch    @relation(fields: [branchId], references: [id])
+  itemId      String    @map("item_id") @db.Uuid
+  item        Item      @relation(fields: [itemId], references: [id])
+  seq         Int
+  qty         Decimal   @db.Decimal(18, 4)
+  rate        Decimal   @db.Decimal(18, 4)
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  rowVersion  Int       @default(1) @map("row_version")
+
+  @@unique([yearCloseId, branchId, itemId, seq])
+  @@index([branchId])
+  @@index([itemId])
+  @@map("sto_year_close_layer")
 }

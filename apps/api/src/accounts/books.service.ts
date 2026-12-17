@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
   BalanceSheet, balanceSheet, balanceSheetCheck, BOOK_NATURE_LABEL, BooksCheck, documentTaxable, drCr, EARLIER_PNL_LABEL, gstSummary, GstSummaryRow, gstSummaryTotals, GstTaxableMonth, LedgerSums,
-  OPENING_DOC_TYPE, PartyOpenSide, partyOpenItemsCheck, profitAndLoss, trialBalance, trialBalanceCheck, TrialBalanceRow, trialBalanceTotals,
+  OPENING_DOC_TYPE, PartyOpenSide, partyOpenItemsCheck, profitAndLoss, trialBalance, trialBalanceCheck, TrialBalanceRow, trialBalanceTotals, YEAR_CLOSE_DOC,
 } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
@@ -17,7 +17,7 @@ import type { BooksQuery, CashBankBookQuery, DayBookQuery } from './books.dto';
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /** The branches, year and dates a books report reads. */
-export interface BooksScope { tenantId: string; branchIds: string[]; allBranches: boolean; fyCode: string; fyStart: string; fyEnd: string; from: string; to: string; withOpening: boolean }
+export interface BooksScope { tenantId: string; branchIds: string[]; allBranches: boolean; fyCode: string; fyStart: string; fyEnd: string; from: string; to: string; withOpening: boolean; beforeClosing?: boolean }
 
 export interface DayBookRow {
   id: string; txnDate: string; voucherCode: string; voucherName: string; docType: string; docId: string; docNo: string | null;
@@ -62,9 +62,9 @@ export class BooksService {
    * Each ledger's sums in the scope, in one SQL statement grouped by ledger (see LedgerSums): rows before the year
    * (earlier), the year's rows before the from date and its opening vouchers (opening), the period's debit and credit.
    */
-  async ledgerSums(s: BooksScope, ledgerIds?: string[]): Promise<LedgerSums[]> {
+  async ledgerSums(s: BooksScope, ledgerIds?: string[], db: Prisma.TransactionClient = this.prisma): Promise<LedgerSums[]> {
     if (ledgerIds && !ledgerIds.length) return [];
-    const rows = await this.prisma.$queryRaw<{ ledger_id: string; code: string; name: string; group: string; earlier: unknown; opening: unknown; debit: unknown; credit: unknown }[]>(Prisma.sql`
+    const rows = await db.$queryRaw<{ ledger_id: string; code: string; name: string; group: string; earlier: unknown; opening: unknown; debit: unknown; credit: unknown }[]>(Prisma.sql`
       SELECT l."id" AS ledger_id, l."code", l."name", l."group",
         COALESCE(SUM(CASE WHEN e."txn_date" < ${s.fyStart}::date THEN e."debit" - e."credit" ELSE 0 END), 0) AS earlier,
         COALESCE(SUM(CASE WHEN e."txn_date" >= ${s.fyStart}::date AND (e."txn_date" < ${s.from}::date OR e."doc_type" = ${OPENING_DOC_TYPE}) THEN e."debit" - e."credit" ELSE 0 END), 0) AS opening,
@@ -74,6 +74,7 @@ export class BooksService {
       JOIN "mst_ledger" l ON l."id" = e."ledger_id" AND l."tenant_id" = e."tenant_id"
       WHERE e."tenant_id" = ${s.tenantId}::uuid AND e."branch_id" = ANY(${s.branchIds}::uuid[]) AND e."txn_date" <= ${s.to}::date
         ${ledgerIds ? Prisma.sql`AND e."ledger_id" = ANY(${ledgerIds}::uuid[])` : Prisma.empty}
+        ${s.beforeClosing ? Prisma.sql`AND e."doc_type" <> ${YEAR_CLOSE_DOC.docType}` : Prisma.empty}
       GROUP BY l."id", l."code", l."name", l."group"`);
     return rows.map((r) => ({ ledgerId: r.ledger_id, code: r.code, name: r.name, group: r.group, earlier: r2(num(r.earlier)), opening: r2(num(r.opening)), debit: r2(num(r.debit)), credit: r2(num(r.credit)) }));
   }
@@ -215,7 +216,8 @@ export class BooksService {
 
   async profitAndLoss(u: AuthUser, ctx: WorkContext, q: BooksQuery) {
     const s = await this.scope(u, ctx, q);
-    const pl = profitAndLoss(await this.ledgerSums(s));
+    // Before the closing journal (6a): the year's income and expenses, not the zero it leaves.
+    const pl = profitAndLoss(await this.ledgerSums({ ...s, beforeClosing: true }));
     return {
       ...pl,
       income: q.ledgerGroup && q.ledgerGroup !== 'INCOME' ? [] : pl.income,

@@ -211,13 +211,14 @@ Must be designed and built before a company starts its second financial year. To
 - How are pending documents handled at year-end (drafts and submitted journals, blocks of open orders, challans not yet invoiced)?
 - The accounting side (Phase 4) closes the books at the same time: the stock value must agree with the closing stock in the accounts.
 - Design written (slice 4c-2, 2026-12-12): docs/17_YEAR_END_CLOSING.md. Its questions for the owner:
-  1. Stock at the boundary: balances keep running with a frozen snapshot (proposed), or an OS opening voucher per godown and item?
-  2. Where the year's profit goes: a Profit and loss account ledger, a reserves ledger, or partners' capital by ratio (a setting)?
-  3. Valuation: continue the old FIFO layers and weighted-average rate (proposed), or restart from the closing value?
-  4. Closing stock journal at year end (and reversed on the first day) posted by the system, or by the clients' CAs?
-  5. Who closes and re-opens a year: Admin only (proposed), or an Accounts head with its own key?
-  6. Pending old-year documents: refuse the close until they are posted or cancelled (proposed), or move them to the new year?
-  7. One close per company (proposed), or per branch?
+  1. Stock at the boundary: balances keep running with a frozen snapshot (proposed), or an OS opening voucher per godown and item? **Decided 2026-12-17 (owner):** balances derived, never typed: the stock ledger keeps running, with the closing quantity and value frozen per branch, godown, location and stock type.
+  2. Where the year's profit goes: a Profit and loss account ledger, a reserves ledger, or partners' capital by ratio (a setting)? **Decided (owner):** to reserves, by a closing journal in the old year. The ledger is chosen on the Ledger Mapping page (standard ledger RESERVES). A split to partners by ratio is a manual journal (default taken).
+  3. Valuation: continue the old FIFO layers and weighted-average rate (proposed), or restart from the closing value? **Decided (owner):** the FIFO layers are kept (and the weighted-average rate carries on).
+  4. Closing stock journal at year end (and reversed on the first day) posted by the system, or by the clients' CAs? **Not covered: safest default taken.** The system does not post a closing-stock journal; the Accounts head or the CA posts it as an adjustment during the soft close. The close shows the closing stock value per branch.
+  5. Who closes and re-opens a year: Admin only (proposed), or an Accounts head with its own key? **Decided (owner):** the hard close and the re-open are Admin only, each with a reason. The soft close is done by Accounts (default taken).
+  6. Pending old-year documents: refuse the close until they are posted or cancelled (proposed), or move them to the new year? **Decided (owner):** orders, POs, indents and similar stay valid across years. Documents that post or take a number (bills, receipts, GRNs, challans, ...) must be posted or cancelled before the close (default taken); goods on QC hold are a warning to confirm and carry forward on hold (default taken).
+  7. One close per company (proposed), or per branch? **Not covered: default taken.** One close per company, every branch together, with one closing journal per branch.
+- Still to confirm (6a): a document of a closed year (an invoice, a receipt) cannot be cancelled without re-opening the year, even with today's date; use a credit note or a journal in the new year. Is that right for a cheque that bounces after the close?
 
 ## Accounts reports (slice 4c-2, 2026-12-12)
 

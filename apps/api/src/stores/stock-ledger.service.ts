@@ -6,6 +6,7 @@ import {
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser } from '../common/auth';
+import { assertYearTakes } from '../common/year-scope';
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | PrismaService;
@@ -87,6 +88,7 @@ export class StockLedgerService {
     const vt = await this.voucher(tx, u.tenantId, input.voucherCode);
     const effect = vt.stockEffect as StockEffect;
     if (effect === '0' || !input.lines.length) return [];
+    await assertYearTakes(tx, u.tenantId, input.fyCode, input.txnDate, input.docType);
     const method = (await this.settings(tx, u.tenantId)).stockValuation;
     const rows = [];
     for (const l of input.lines) {
@@ -130,6 +132,7 @@ export class StockLedgerService {
       }
     }
     const txnDate = opts.txnDate ?? new Date(new Date().toISOString().slice(0, 10));
+    await assertYearTakes(tx, u.tenantId, rows[0].fyCode, txnDate, docType);
     const out = [];
     for (const r of rows) {
       out.push(await tx.stockLedger.create({

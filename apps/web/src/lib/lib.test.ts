@@ -64,7 +64,7 @@ describe('navigation', () => {
       '/accounts/vendor-bills', '/accounts/vendor-payments', '/accounts/notes', '/accounts/opening-balances', '/accounts/tds-sections',
       '/accounts/vendor-outstanding', '/accounts/payables-ageing', '/accounts/vendor-ledger', '/accounts/bill-settlement', '/accounts/tds-report',
       '/accounts/tds-challans', '/accounts/tds-return',
-      '/accounts/trial-balance', '/accounts/day-book', '/accounts/cash-bank-book', '/accounts/profit-loss', '/accounts/balance-sheet', '/accounts/gst-summary', '/accounts/books-check',
+      '/accounts/trial-balance', '/accounts/day-book', '/accounts/cash-bank-book', '/accounts/profit-loss', '/accounts/balance-sheet', '/accounts/gst-summary', '/accounts/books-check', '/accounts/year-end',
       '/masters/ledgers', '/masters/currencies', '/masters/payment-terms',
     ]);
     expect(NAV.find((g) => g.label === 'Production')!.items.map((i) => i.path)).toEqual(['/production/boms', '/production/order-boms', '/production/orders', '/production/job-cards']);

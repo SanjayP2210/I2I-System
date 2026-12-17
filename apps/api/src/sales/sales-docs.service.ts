@@ -7,6 +7,7 @@ import {
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, WorkContext } from '../common/auth';
+import { PENDING_STATUSES, yearScope } from '../common/year-scope';
 import { assertVersionMatched, versionBump } from '../common/versioning';
 import { listPage, paging } from '../common/list';
 import { partyScope, scopeUserIds } from '../common/sales-scope';
@@ -53,7 +54,7 @@ export class SalesDocsService {
 
   private async where(u: AuthUser, ctx: WorkContext, extra: object = {}) {
     const scope = await scopeUserIds(this.prisma, u);
-    return { tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, ...(scope ? { party: partyScope(scope) } : {}), ...extra };
+    return { tenantId: u.tenantId, branchId: ctx.branchId, ...yearScope(ctx, PENDING_STATUSES.salesDoc), ...(scope ? { party: partyScope(scope) } : {}), ...extra };
   }
 
   async listWhere(u: AuthUser, ctx: WorkContext, q: SalesListQuery) {

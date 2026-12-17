@@ -32,7 +32,11 @@ export interface AuthUser {
 }
 
 export interface BranchRef { id: string; code: string; name: string }
-export interface FyRef { id: string; code: string; isOpen: boolean }
+export interface FyRef {
+  id: string; code: string; isOpen: boolean;
+  /** Earlier years closed by the year-end close (6a): their pending documents are worked in this year. */
+  carried?: string[];
+}
 
 /** What the access token carries: identity only. Permissions and the active flag are read fresh per request. */
 export interface AccessClaims {
@@ -102,21 +106,22 @@ export async function resolveContext(prisma: PrismaService, user: AuthUser, head
   }
   const fyCode = one(FY_HEADER);
   if (fyCode) {
-    const fy = await prisma.financialYear.findFirst({ where: { tenantId: user.tenantId, code: fyCode, isActive: true }, select: { id: true, code: true, isOpen: true } });
+    const fy = await prisma.financialYear.findFirst({ where: { tenantId: user.tenantId, code: fyCode, isActive: true }, select: { id: true, code: true, isOpen: true, startDate: true } });
     if (!fy) throw new BadRequestException({ code: 'FY_NOT_FOUND', message: `Unknown financial year ${fyCode}` });
-    user.fy = fy;
+    const closed = await prisma.financialYear.findMany({ where: { tenantId: user.tenantId, closeState: { not: 'OPEN' }, startDate: { lt: fy.startDate } }, select: { code: true } });
+    user.fy = { id: fy.id, code: fy.code, isOpen: fy.isOpen, ...(closed.length ? { carried: closed.map((c) => c.code) } : {}) };
   }
 }
 
 /** Branch and year a document is written in. Every query of branch-owned data filters by both. */
-export interface WorkContext { tenantId: string; branchId: string; branchCode: string; fyCode: string; fyOpen: boolean }
+export interface WorkContext { tenantId: string; branchId: string; branchCode: string; fyCode: string; fyOpen: boolean; carriedFy?: string[] }
 
 /** The work context of a request; 400 CONTEXT_REQUIRED when X-Branch or X-FY is missing. */
 export function requireContext(user: AuthUser): WorkContext {
   if (!user.branch || !user.fy) {
     throw new BadRequestException({ code: 'CONTEXT_REQUIRED', message: 'Choose a branch and a financial year (X-Branch and X-FY headers)' });
   }
-  return { tenantId: user.tenantId, branchId: user.branch.id, branchCode: user.branch.code, fyCode: user.fy.code, fyOpen: user.fy.isOpen };
+  return { tenantId: user.tenantId, branchId: user.branch.id, branchCode: user.branch.code, fyCode: user.fy.code, fyOpen: user.fy.isOpen, ...(user.fy.carried ? { carriedFy: user.fy.carried } : {}) };
 }
 
 /** Handler parameter for branch-owned routes: @Context() ctx: WorkContext. */

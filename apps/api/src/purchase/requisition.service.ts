@@ -4,6 +4,7 @@ import { REQUISITION_DOC, RequisitionAction, requisitionActionRefusal, Requisiti
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, WorkContext } from '../common/auth';
+import { PENDING_STATUSES, yearScope } from '../common/year-scope';
 import { assertVersionMatched, versionBump } from '../common/versioning';
 import { listPage, paging } from '../common/list';
 import { NumberingService } from '../numbering/numbering.service';
@@ -38,7 +39,7 @@ export class RequisitionService {
   ) {}
 
   private where(u: AuthUser, ctx: WorkContext, extra: Prisma.RequisitionWhereInput = {}): Prisma.RequisitionWhereInput {
-    return { tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, ...extra };
+    return { tenantId: u.tenantId, branchId: ctx.branchId, ...yearScope(ctx, PENDING_STATUSES.requisition), ...extra };
   }
 
   async list(u: AuthUser, ctx: WorkContext, q: RequisitionListQuery) {

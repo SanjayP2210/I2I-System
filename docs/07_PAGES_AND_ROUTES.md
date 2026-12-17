@@ -132,6 +132,7 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Balance Sheet (built 4c-2) | /accounts/balance-sheet | AccountsModule | accounts, owner | 4 |
 | GST Summary (built 4c-2; taxable value and Total row in the Phase 5 wrap-up) | /accounts/gst-summary | AccountsModule | accounts, owner | 4 |
 | Books Check (built 4c-2) | /accounts/books-check | AccountsModule | accounts, owner | 4 |
+| Year-end Closing (built 6a) | /accounts/year-end, /accounts/year-end/:id | AccountsModule | admin, accounts, owner (view) | 6 |
 | Ledger View (built 4a) | /accounts/ledger | AccountsModule | accounts | 4 |
 | Ledger Mapping (built 4a) | /accounts/ledger-mapping | AccountsModule | accounts | 4 |
 | Party Balance (built 4a) | /accounts/party-balance | AccountsModule | accounts, owner | 4 |

@@ -5,6 +5,7 @@ import { PROD_ORDER_DOC, ProdAction, prodActionRefusal, productionGateRefusal, P
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, WorkContext } from '../common/auth';
+import { PENDING_STATUSES, yearScope } from '../common/year-scope';
 import { assertVersionMatched, versionBump } from '../common/versioning';
 import { listPage, paging } from '../common/list';
 import { NumberingService } from '../numbering/numbering.service';
@@ -40,8 +41,8 @@ export class ProdOrderService {
   ) {}
 
   private async where(db: Db, u: AuthUser, ctx: WorkContext): Promise<Prisma.ProdOrderWhereInput> {
-    const { tenantId: _t, branchId: _b, fyCode: _f, ...rest } = await orderScope(db, u, ctx);
-    return { tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, ...(Object.keys(rest).length ? { order: rest } : {}) };
+    const { tenantId: _t, branchId: _b, fyCode: _f, NOT: _n, ...rest } = await orderScope(db, u, ctx);
+    return { tenantId: u.tenantId, branchId: ctx.branchId, ...yearScope(ctx, PENDING_STATUSES.production), ...(Object.keys(rest).length ? { order: rest } : {}) };
   }
 
   async list(u: AuthUser, ctx: WorkContext, q: ProdOrderListQuery) {

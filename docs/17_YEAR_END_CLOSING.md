@@ -1,7 +1,12 @@
-# 17 Year-end closing and carry-forward (design, not built)
+# 17 Year-end closing and carry-forward (built in Phase 6a)
 
-Status: design for the owner to review (slice 4c-2, 2026-12-12). No code yet. It must be built before any company
-starts its second financial year. Open questions are at the end and in 16_OPEN_QUESTIONS.md.
+Status: **built in slice 6a** (2026-12-17, branch `feat/phase6a-year-end`). The owner's decisions are beside each question in
+16_OPEN_QUESTIONS.md. Where the build differs from the design below, this holds:
+- two closes: a soft close (Accounts; adjustments still allowed with approval) and a hard close (Admin, locked, a reason);
+- the closing journals are made and posted inside the hard close (maker: who soft closed; checker: the Admin), not as drafts;
+- no closing-stock journal is posted by the system (question 4);
+- the lock is `sys_fy.close_state` (OPEN, SOFT, HARD) with a database trigger on both ledgers, besides the books lock date;
+- tables and API: 03_DATABASE (6a rows) and 04_MODULES_AND_EVENTS "Year-end closing".
 
 ## 1. Where the books stand today
 

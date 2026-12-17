@@ -178,6 +178,7 @@ export class FinancialYearsService {
       const isCurrent = dto.isCurrent ?? before.isCurrent;
       const isOpen = dto.isOpen ?? before.isOpen;
       const isActive = dto.isActive ?? before.isActive;
+      if (before.closeState !== 'OPEN' && (isOpen !== before.isOpen || isActive !== before.isActive)) throw fail('YEAR_CLOSED', 'This year was closed on the Year-end Closing page: re-open it there, with a reason');
       this.checkCurrent(isCurrent, isOpen, isActive);
       if (before.isCurrent && dto.isCurrent === false) throw fail('FY_CURRENT_REQUIRED', 'Make another year current instead');
       if (dto.isCurrent && !before.isCurrent) {

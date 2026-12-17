@@ -7,6 +7,7 @@ import {
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, WorkContext } from '../common/auth';
+import { PENDING_STATUSES, yearScope } from '../common/year-scope';
 import { refuseAudited } from '../common/refusal';
 import { assertVersionMatched, versionBump } from '../common/versioning';
 import { listPage, paging } from '../common/list';
@@ -60,7 +61,7 @@ export class RepairJobcardService {
     const text = q.q?.trim();
     const has = { contains: text, mode: 'insensitive' as const };
     return {
-      tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, ...(q.status ? { status: q.status } : {}), ...(q.repairType ? { repairType: q.repairType } : {}), ...(q.partyId ? { partyId: q.partyId } : {}),
+      tenantId: u.tenantId, branchId: ctx.branchId, ...yearScope(ctx, PENDING_STATUSES.repair), ...(q.status ? { status: q.status } : {}), ...(q.repairType ? { repairType: q.repairType } : {}), ...(q.partyId ? { partyId: q.partyId } : {}),
       ...dateRange(q.from, q.to),
       ...(text ? { OR: [{ docNo: has }, { party: { name: has } }, { item: { code: has } }, { item: { name: has } }, { serial: { serialNo: has } }, { grnLine: { doc: { docNo: has } } }, { order: { docNo: has } }, { fault: has }] } : {}),
     };
@@ -117,7 +118,7 @@ export class RepairJobcardService {
 
   private async load(db: Db, u: AuthUser, ctx: WorkContext, id: string) {
     const row = await db.repairJobcard.findFirst({
-      where: { id, tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode },
+      where: { id, tenantId: u.tenantId, branchId: ctx.branchId, ...yearScope(ctx, PENDING_STATUSES.repair) },
       include: { lines: { orderBy: { seq: 'asc' } }, order: { select: { docNo: true, status: true } }, challans: { where: { status: { not: 'CN' } }, select: { id: true, docNo: true, status: true } } },
     });
     if (!row) throw new NotFoundException('Repair job card not found');

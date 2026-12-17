@@ -430,6 +430,7 @@ export const MAPPING_LEDGERS = [
   ['purchaseLedgerId', 'purchaseLedger', 'Purchase'], ['cgstInLedgerId', 'cgstInLedger', 'CGST input'], ['sgstInLedgerId', 'sgstInLedger', 'SGST input'],
   ['igstInLedgerId', 'igstInLedger', 'IGST input'], ['payableLedgerId', 'payableLedger', 'Payable control (creditors)'], ['tdsPayableLedgerId', 'tdsPayableLedger', 'TDS payable'],
   ['openingSuspenseLedgerId', 'openingSuspenseLedger', 'Opening balance suspense'],
+  ['reservesLedgerId', 'reservesLedger', 'Profit and loss account (reserves), for the year-end close'],
 ] as const;
 export type MappingLedgerKey = (typeof MAPPING_LEDGERS)[number][0];
 export type LedgerMapping = { [K in MappingLedgerKey]: string | null } & {
@@ -437,7 +438,7 @@ export type LedgerMapping = { [K in MappingLedgerKey]: string | null } & {
   bankLedgers: AccRef[]; cashLedgers: AccRef[];
   salesLedger?: AccRef | null; cgstLedger?: AccRef | null; sgstLedger?: AccRef | null; igstLedger?: AccRef | null; roundOffLedger?: AccRef | null; receivableLedger?: AccRef | null;
   purchaseLedger?: AccRef | null; cgstInLedger?: AccRef | null; sgstInLedger?: AccRef | null; igstInLedger?: AccRef | null; payableLedger?: AccRef | null;
-  tdsPayableLedger?: AccRef | null; openingSuspenseLedger?: AccRef | null;
+  tdsPayableLedger?: AccRef | null; openingSuspenseLedger?: AccRef | null; reservesLedger?: AccRef | null;
 };
 export interface PostPendingResult { posted: number; failed: { docNo: string | null; reason: string }[] }
 

@@ -104,6 +104,10 @@ export class OpeningStockService {
     const fy = await tx.financialYear.findFirst({ where: { tenantId, code: ctx.fyCode } });
     const docDate = dto.docDate.slice(0, 10);
     if (fy && (docDate < ymd(fy.startDate) || docDate > ymd(fy.endDate))) throw fail('DATE_OUTSIDE_YEAR', `The date must be in the financial year ${fy.code}`, 'docDate');
+    // 6a: after a year was closed the next year's stock is the closing stock carried forward, never typed again.
+    if (fy && ctx.carriedFy?.length && await tx.stockLedger.findFirst({ where: { tenantId, branchId: ctx.branchId, txnDate: { lt: fy.startDate } }, select: { id: true } })) {
+      throw fail('OPENING_DERIVED', `The opening stock of ${fy.code} comes from the closing of the year before: correct it with a stock journal`);
+    }
     const hide = hidesCost(u);
     const lines: LineData[] = [];
     for (const [i, l] of dto.lines.entries()) lines.push(await this.line(tx, u, ctx, l, i + 1, hide));

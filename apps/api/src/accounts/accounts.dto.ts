@@ -102,6 +102,8 @@ export class LedgerMappingDto {
   @IsOptional() @IsUUID() payableLedgerId?: string | null;
   @IsOptional() @IsUUID() tdsPayableLedgerId?: string | null;
   @IsOptional() @IsUUID() openingSuspenseLedgerId?: string | null;
+  /** 6a: the ledger the year's profit or loss moves to at the year-end close. */
+  @IsOptional() @IsUUID() reservesLedgerId?: string | null;
   @IsArray() @ArrayMaxSize(50) @IsUUID('all', { each: true }) bankLedgerIds: string[];
   @IsArray() @ArrayMaxSize(50) @IsUUID('all', { each: true }) cashLedgerIds: string[];
   /** Books locked up to and including this date; null opens them. */
