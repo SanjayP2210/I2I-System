@@ -8,6 +8,7 @@ import { can } from '@/lib/permissions';
 import { formatDate, formatDateTime, formatINR } from '@/lib/format';
 import { RefSelect } from '@/components/RefSelect';
 import { SaveError } from '@/components/form';
+import { PrintButton } from '@/components/PrintButton';
 import { Alert, Button, Card, Field, Input, Loading, PageHeader, Select } from '@/components/ui';
 import { Info } from '../production/productionUi';
 import { DocStatusBadge } from '../stores/storesUi';
@@ -90,7 +91,7 @@ export default function SalesReturnPage() {
   return (
     <>
       <PageHeader title={d ? `Sales return ${d.docNo}` : 'New sales return'} description={d ? `${d.branch.name} · ${d.party.name}` : 'Goods a customer sends back against an invoice'}
-        actions={d && <DocStatusBadge status={d.status} labels={RETURN_STATUS_LABEL} />} />
+        actions={d && <><DocStatusBadge status={d.status} labels={RETURN_STATUS_LABEL} /><PrintButton doc="sales-returns" id={d.id} /></>} />
       {d && <ActionBar path={PATH} d={d} available={returnActions(user, d)} labels={FLOW_ACT_LABEL} note={note} onDone={done} />}
       <div className="max-w-5xl space-y-4">
         {d && !editable && (

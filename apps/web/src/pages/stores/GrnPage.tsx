@@ -9,6 +9,7 @@ import { formatDate, formatDateTime, formatINR, formatNumber } from '@/lib/forma
 import { Page } from '@/lib/types';
 import { SaveError } from '@/components/form';
 import { RefSelect } from '@/components/RefSelect';
+import { PrintButton } from '@/components/PrintButton';
 import { Alert, Button, Card, Field, Input, Loading, PageHeader, Select, Textarea } from '@/components/ui';
 import { Info } from '../production/productionUi';
 import { hidesCost } from './openingStockForm';
@@ -67,7 +68,7 @@ export default function GrnPage() {
   return (
     <>
       <PageHeader title={isNew ? 'New goods receipt note' : `GRN ${d!.docNo}`} description={d ? `${d.voucherType.name} · ${d.branch.name}` : 'Goods received by Stores, on QC hold until QC accepts them'}
-        actions={d && <DocStatusBadge status={d.status} labels={GRN_STATUS_LABEL} />} />
+        actions={d && <><DocStatusBadge status={d.status} labels={GRN_STATUS_LABEL} /><PrintButton doc="grn" id={d.id} /></>} />
       {d && <DocActions path={PATH} d={d} available={grnActions(user, d)} note={note} onDone={done} />}
       {editable && (
         <form className="max-w-6xl space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>

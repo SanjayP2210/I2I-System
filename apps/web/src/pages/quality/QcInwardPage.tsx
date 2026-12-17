@@ -8,6 +8,7 @@ import { can } from '@/lib/permissions';
 import { formatDate, formatDateTime, formatINR, formatNumber } from '@/lib/format';
 import { Page } from '@/lib/types';
 import { SaveError } from '@/components/form';
+import { PrintButton } from '@/components/PrintButton';
 import { Alert, Button, Card, Field, Input, Loading, PageHeader, Select, Textarea } from '@/components/ui';
 import { Info } from '../production/productionUi';
 import { hidesCost } from '../stores/openingStockForm';
@@ -62,7 +63,7 @@ export default function QcInwardPage() {
   return (
     <>
       <PageHeader title={isNew ? 'New QC inward (GAM)' : `GAM ${d!.docNo}`} description={d ? `${d.branch.name} · GRN ${d.grn.docNo}` : 'Inspect goods on QC hold: accept or reject each line'}
-        actions={d && <DocStatusBadge status={d.status} labels={QC_INWARD_STATUS_LABEL} />} />
+        actions={d && <><DocStatusBadge status={d.status} labels={QC_INWARD_STATUS_LABEL} /><PrintButton doc="qc-inward" id={d.id} /></>} />
       {d && <ActionBar path={PATH} d={d} available={qcActions(user, d)} labels={QC_ACT_LABEL} note={note} onDone={done} />}
       {editable && (
         <form className="max-w-6xl space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>

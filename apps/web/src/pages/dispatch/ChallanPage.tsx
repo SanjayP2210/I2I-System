@@ -9,6 +9,7 @@ import { formatDate, formatDateTime, formatINR, formatNumber } from '@/lib/forma
 import { Challan, Invoice } from '@/lib/types';
 import { SaveError } from '@/components/form';
 import { RefSelect } from '@/components/RefSelect';
+import { PrintButton } from '@/components/PrintButton';
 import { Alert, Button, Card, Field, Input, Loading, PageHeader, Select, Textarea } from '@/components/ui';
 import { Info } from '../production/productionUi';
 import { ChallanStatusBadge, challanTypeName, InvoiceStatusBadge } from './dispatchUi';
@@ -69,7 +70,7 @@ export default function ChallanPage() {
     <>
       <PageHeader title={isNew ? 'New challan' : `Challan ${ch!.docNo ?? '(not issued yet)'}`}
         description={ch ? `${challanTypeName(ch.challanType)} · ${ch.party.name}${ch.order ? ` · order ${ch.order.docNo}` : ''} · ${ch.branch.name}` : 'Goods sent without a sale: sample, returnable or repair return. Against an order, use Make challan on the list.'}
-        actions={ch && <ChallanStatusBadge status={ch.status} />} />
+        actions={ch && <><ChallanStatusBadge status={ch.status} /><PrintButton doc="challans" id={ch.id} /></>} />
       {ch && <Actions ch={ch} onDone={done} />}
       {ch && canInvoiceChallan(user, ch) && (
         <Card className="mb-4 flex flex-wrap items-center gap-2">

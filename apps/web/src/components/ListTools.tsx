@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bookmark, Download, Trash2 } from 'lucide-react';
+import { Bookmark, Download, Printer, Trash2 } from 'lucide-react';
 import { api, download, errorText, qs } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { can } from '@/lib/permissions';
@@ -44,7 +44,7 @@ export function ListTools<T>({ list, filters = [], exportPermission, searchPlace
     onSuccess: () => { setNaming(false); setName(''); refresh(); },
   });
   const remove = useMutation({ mutationFn: (id: string) => api(`${base}/saved-filters/${id}`, { method: 'DELETE' }), onSuccess: refresh });
-  const exporting = useMutation({ mutationFn: () => download(base + '/export' + qs(list.filters), `${list.key}.xlsx`) });
+  const exporting = useMutation({ mutationFn: (format: 'xlsx' | 'pdf') => download(base + '/export' + qs({ ...list.filters, ...(format === 'pdf' ? { format } : {}) }), `${list.key}.${format}`) });
 
   const current = (saved.data ?? []).find((f) => sameFilters(f.params, list.filters));
   const hasFilters = Object.keys(list.filters).length > 0;
@@ -81,9 +81,12 @@ export function ListTools<T>({ list, filters = [], exportPermission, searchPlace
           </form>
         )}
         {exportPermission && can(user, exportPermission) && (
-          <Button variant="secondary" size="sm" className="ml-auto" disabled={exporting.isPending} onClick={() => exporting.mutate()}>
-            <Download className="h-4 w-4" /> {exporting.isPending ? 'Exporting…' : 'Export'}
-          </Button>
+          <span className="ml-auto flex gap-2">
+            <Button variant="secondary" size="sm" disabled={exporting.isPending} onClick={() => exporting.mutate('xlsx')}>
+              <Download className="h-4 w-4" /> {exporting.isPending ? 'Exporting…' : 'Export'}
+            </Button>
+            <Button variant="secondary" size="sm" disabled={exporting.isPending} onClick={() => exporting.mutate('pdf')}><Printer className="h-4 w-4" aria-hidden /> PDF</Button>
+          </span>
         )}
       </div>
       {error && <Alert>{errorText(error)}</Alert>}

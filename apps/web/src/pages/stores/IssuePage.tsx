@@ -9,6 +9,7 @@ import { formatDate, formatDateTime, formatINR, formatNumber } from '@/lib/forma
 import { Page } from '@/lib/types';
 import { SaveError } from '@/components/form';
 import { RefSelect } from '@/components/RefSelect';
+import { PrintButton } from '@/components/PrintButton';
 import { Alert, Button, Card, Field, Input, Loading, PageHeader, Textarea } from '@/components/ui';
 import { Info } from '../production/productionUi';
 import { hidesCost } from './openingStockForm';
@@ -77,7 +78,7 @@ export default function IssuePage() {
   return (
     <>
       <PageHeader title={isNew ? 'New issue to production' : `Issue ${d!.docNo ?? '(not saved yet)'}`} description={d ? `${d.voucherType?.name ?? 'Issue for production'} · ${d.branch.name}` : 'Material out of a godown to production'}
-        actions={d && <DocStatusBadge status={d.status} labels={ISSUE_STATUS_LABEL} />} />
+        actions={d && <><DocStatusBadge status={d.status} labels={ISSUE_STATUS_LABEL} /><PrintButton doc="issues" id={d.id} /></>} />
       {d && <DocActions path={PATH} d={d} available={issueActions(user, d)} note={note} onDone={done} />}
       {d?.status === 'AU' && can(user, 'sto.issue_return.create') && d.lines.some((l) => l.returnable > 0) && (
         <div className="mb-4"><Link to={`/stores/issue-returns/new?issueId=${d.id}`}><Button size="sm" variant="secondary">Return unused material</Button></Link></div>

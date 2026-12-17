@@ -9,6 +9,7 @@ import { formatDate, formatINR } from '@/lib/format';
 import type { AccRef, Journal } from '@/lib/types';
 import { SaveError } from '@/components/form';
 import { RefSelect } from '@/components/RefSelect';
+import { PrintButton } from '@/components/PrintButton';
 import { Alert, Button, Card, Field, Input, Loading, PageHeader, Textarea } from '@/components/ui';
 import { Info } from '../production/productionUi';
 import { emptyJournalForm, emptyJournalLine, formFromJournal, journalBody, JournalForm, journalProblem, journalTotals } from './accountsForm';
@@ -48,7 +49,7 @@ export default function JournalPage() {
   return (
     <>
       <PageHeader title={isNew ? 'New journal' : d!.docNo ? `Journal ${d!.docNo}` : 'Journal (not posted yet)'}
-        description={d ? d.adjustReason : 'An adjustment between ledgers: debits must equal credits'} actions={d && <AccStatusBadge status={d.status} />} />
+        description={d ? d.adjustReason : 'An adjustment between ledgers: debits must equal credits'} actions={d && <><AccStatusBadge status={d.status} /><PrintButton doc="journals" id={d.id} /></>} />
       {d && <AccActions<Journal> path={PATH} resource="acc.journal" label="Journal" d={d} onDone={done} />}
       {editable && (
         <form className="max-w-6xl space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>

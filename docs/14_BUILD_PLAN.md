@@ -61,3 +61,4 @@ Moved on, not part of the "done when": a real email and SMS provider (the owner 
 ## Phase 6 order of work
 
 - **6a year-end closing (built 2026-12-17, branch `feat/phase6a-year-end`)**: soft and hard close, re-open, the year lock, the carry-forward proof. Done when: a year is closed, the next one opens with exactly its closing (ledgers, open items, stock), and nothing posts into the closed year (`apps/api/test/year-end.e2e-spec.ts`).
+- **6b print and PDF (built 2026-12-17, branch `feat/phase6b-print-pdf`)**: one PDF service with a layout per document and every report export as PDF; the print profile. Done when: an invoice downloads as a valid PDF with the mandatory GST fields (`apps/api/test/print.e2e-spec.ts`).

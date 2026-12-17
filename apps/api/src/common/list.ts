@@ -6,6 +6,8 @@ export class ListQuery {
   @IsOptional() @IsString() q?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize?: number;
+  /** Exports only (6b): xlsx (default) or pdf, under the company's letterhead. */
+  @IsOptional() @IsIn(['xlsx', 'pdf']) format?: string;
   /** Active or inactive records only, on lists whose rows have an active flag (masters). */
   @IsOptional() @IsIn(['true', 'false']) isActive?: string;
 }

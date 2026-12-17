@@ -40,6 +40,23 @@ export async function toXlsx<R>(sheet: string, columns: ExportColumn<R>[], rows:
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
+/** Draws a report as a PDF with the company's letterhead: set by PrintModule (6b), which knows the print profile. */
+type ReportPdf = (u: AuthUser, title: string, sheets: { name: string; columns: ExportColumn[]; rows: unknown[] }[], filters: object) => Promise<Buffer>;
+let reportPdf: ReportPdf | null = null;
+export const setReportPdf = (fn: ReportPdf) => { reportPdf = fn; };
+/** Most rows a printed report holds: a longer one is exported to Excel. */
+export const PDF_ROW_LIMIT = 2_000;
+const wantsPdf = (filters: object) => (filters as { format?: string }).format === 'pdf';
+
+async function reportFile(audit: AuditService, u: AuthUser, entity: string, sheets: { name: string; columns: ExportColumn[]; rows: unknown[] }[], filters: object): Promise<StreamableFile> {
+  const rows = sheets.reduce((s, x) => s + x.rows.length, 0);
+  if (!reportPdf) throw new BadRequestException({ code: 'PDF_NOT_AVAILABLE', message: 'PDF printing is not available' });
+  if (rows > PDF_ROW_LIMIT) throw new BadRequestException({ code: 'PDF_TOO_LARGE', message: `More than ${PDF_ROW_LIMIT} rows match: narrow the filter, or export to Excel` });
+  const buf = await reportPdf(u, entity, sheets, filters);
+  await audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'EXPORT', entity, after: { format: 'pdf', rows, filters, columns: sheets.flatMap((s) => s.columns.map((c) => c.field)) } });
+  return new StreamableFile(buf, { type: 'application/pdf', disposition: `attachment; filename="${entity}-${new Date().toISOString().slice(0, 10)}.pdf"`, length: buf.length });
+}
+
 /**
  * Exports a list (same filters as the screen) as an .xlsx download, audited as EXPORT with the filters and row count.
  * Hidden fields never leave the server: their columns are dropped before the file is written.
@@ -52,6 +69,7 @@ export async function exportList<R>(
     throw new BadRequestException({ code: 'EXPORT_TOO_LARGE', message: `More than ${EXPORT_LIMIT} rows match: narrow the filter and export again` });
   }
   const cols = visibleColumns(typeof columns === 'function' ? columns(rows) : columns, u.hiddenFields);
+  if (wantsPdf(filters)) return reportFile(audit, u, entity, [{ name: entity, columns: cols as ExportColumn[], rows }], filters);
   const buf = await toXlsx(entity, cols, rows);
   await audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'EXPORT', entity, after: { rows: rows.length, filters, columns: cols.map((c) => c.field) } });
   const stamp = new Date().toISOString().slice(0, 10);
@@ -73,6 +91,7 @@ export async function exportSheets(audit: AuditService, u: AuthUser, entity: str
   if (sheets.some((s) => s.rows.length > EXPORT_LIMIT)) {
     throw new BadRequestException({ code: 'EXPORT_TOO_LARGE', message: `More than ${EXPORT_LIMIT} rows match: narrow the filter and export again` });
   }
+  if (wantsPdf(filters)) return reportFile(audit, u, entity, sheets.map((s) => ({ name: s.name, columns: visibleColumns(s.columns, u.hiddenFields), rows: s.rows })), filters);
   const wb = new ExcelJS.Workbook();
   for (const sh of sheets) {
     const cols = visibleColumns(sh.columns, u.hiddenFields);

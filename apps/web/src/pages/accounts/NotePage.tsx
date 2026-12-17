@@ -9,6 +9,7 @@ import { formatDate, formatDateTime, formatINR } from '@/lib/format';
 import type { AccRef, EinvoiceJob, Invoice, Note, NoteApplicable, NoteSource, NoteSourceDetail, VendorBill } from '@/lib/types';
 import { SaveError } from '@/components/form';
 import { RefSelect } from '@/components/RefSelect';
+import { PrintButton } from '@/components/PrintButton';
 import { Alert, Button, Card, Field, Input, Loading, PageHeader, Select, Textarea } from '@/components/ui';
 import { Info } from '../production/productionUi';
 import { AllocationDraft, allocationLines, amountOf } from './accountsForm';
@@ -97,7 +98,7 @@ export default function NotePage() {
     <>
       <PageHeader title={isNew ? 'New debit or credit note' : `${NOTE_KINDS[d!.kind]} ${d!.docNo ?? '(not posted yet)'}`}
         description={d ? `${d.party.name} · against ${d.sourceNo ?? '—'} · ${formatINR(d.total)}` : 'A debit note against a posted vendor bill, or a credit note against an issued sales invoice'}
-        actions={d && <div className="flex gap-2"><AccStatusBadge status={d.status} />{d.einvoiceStatus !== 'NOT_REQUIRED' && <EinvoiceBadge status={d.einvoiceStatus} />}</div>} />
+        actions={d && <><div className="flex gap-2"><AccStatusBadge status={d.status} />{d.einvoiceStatus !== 'NOT_REQUIRED' && <EinvoiceBadge status={d.einvoiceStatus} />}</div><PrintButton doc="notes" id={d.id} /></>} />
       {d && <AccActions<Note> path={PATH} resource="acc.note" label="Note" d={d} onDone={done} />}
       {editable && (
         <form className="max-w-6xl space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>

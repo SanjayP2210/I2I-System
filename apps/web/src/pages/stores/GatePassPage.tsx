@@ -8,6 +8,7 @@ import { can } from '@/lib/permissions';
 import { formatDate, formatDateTime, formatINR, formatNumber } from '@/lib/format';
 import { SaveError } from '@/components/form';
 import { RefSelect } from '@/components/RefSelect';
+import { PrintButton } from '@/components/PrintButton';
 import { Alert, Button, Card, Field, Input, Loading, PageHeader, Select, Textarea } from '@/components/ui';
 import { Info } from '../production/productionUi';
 import { hidesCost } from './openingStockForm';
@@ -52,7 +53,7 @@ export default function GatePassPage() {
   return (
     <>
       <PageHeader title={isNew ? 'New gate pass' : `Gate pass ${d!.docNo}`} description={d ? `${GATE_PASS_KINDS[d.kind]} · ${d.branch.name}` : 'Goods leaving the premises without a sale'}
-        actions={d && <DocStatusBadge status={d.status} labels={GATE_PASS_STATUS_LABEL} />} />
+        actions={d && <><DocStatusBadge status={d.status} labels={GATE_PASS_STATUS_LABEL} /><PrintButton doc="gate-passes" id={d.id} /></>} />
       {d && <DocActions path={PATH} d={d} available={gatePassActions(user, d)} note={note} onDone={done} />}
       {editable && (
         <form className="max-w-6xl space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>

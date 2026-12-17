@@ -10,6 +10,7 @@ import { can } from '@/lib/permissions';
 import { formatDate, formatDateTime, formatINR } from '@/lib/format';
 import { RefSelect } from '@/components/RefSelect';
 import { SaveError } from '@/components/form';
+import { PrintButton } from '@/components/PrintButton';
 import { Alert, Button, Card, Field, Input, Loading, PageHeader, Select, Textarea } from '@/components/ui';
 import { Info } from '../production/productionUi';
 import { DocStatusBadge } from '../stores/storesUi';
@@ -106,7 +107,7 @@ export default function ServiceRequestPage() {
   return (
     <>
       <PageHeader title={d ? `Service request ${d.docNo}` : 'New service request'} description={d ? `${d.branch.name} · ${d.party.name}` : 'A customer\'s call about a machine'}
-        actions={d && <DocStatusBadge status={d.status} labels={SERVICE_REQUEST_STATUS_LABEL} />} />
+        actions={d && <><DocStatusBadge status={d.status} labels={SERVICE_REQUEST_STATUS_LABEL} /><PrintButton doc="service-requests" id={d.id} /></>} />
       {d && <ActionBar path={API} d={d} available={serviceActions(user, d)} labels={SERVICE_ACT_LABEL} note={note} onDone={done} />}
       <div className="max-w-5xl space-y-4">
         {d && !editable && (

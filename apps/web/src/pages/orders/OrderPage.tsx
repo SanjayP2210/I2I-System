@@ -12,6 +12,7 @@ import { formatDate, formatDateTime, formatINR, formatNumber } from '@/lib/forma
 import { Item, Order, StockBlockRow } from '@/lib/types';
 import { RefSelect } from '@/components/RefSelect';
 import { SaveError } from '@/components/form';
+import { PrintButton } from '@/components/PrintButton';
 import { Alert, Button, Card, Field, Input, Loading, PageHeader, Select, Textarea } from '@/components/ui';
 import { OrderStatusBadge, orderTypeName } from './ordersUi';
 import { OrderBomBadge, ProdStatusBadge } from '../production/productionUi';
@@ -92,7 +93,7 @@ export default function OrderPage() {
   return (
     <>
       <PageHeader title={title} description={o ? `${o.party.name} · ${o.branch.name} · ${formatDate(o.docDate)}` : 'Customer, PO, items, terms and delivery; numbered when saved and sent for approval'}
-        actions={o && <span className="flex items-center gap-2"><OrderStatusBadge status={o.status} draft={o.draft} />{o.clearedAt && <span className="text-xs text-green-700">Cleared {formatDate(o.clearedAt)}</span>}</span>} />
+        actions={o && <><span className="flex items-center gap-2"><OrderStatusBadge status={o.status} draft={o.draft} />{o.clearedAt && <span className="text-xs text-green-700">Cleared {formatDate(o.clearedAt)}</span>}</span><PrintButton doc="orders" id={o.id} /></>} />
       {o && <Actions order={o} onDone={done} />}
       {editable
         ? <EditForm form={form} setForm={setForm} order={o} showCost={showCost} saving={save.isPending} error={save.error} onSave={() => save.mutate()} />

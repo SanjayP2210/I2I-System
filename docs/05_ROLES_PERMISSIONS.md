@@ -102,6 +102,8 @@ The overrides are Invoice Clearance (`ord.invoice_clearance.override`, given to 
 
 **Phase 6a keys** (migration `phase6a_year_end`): `acc.year_close.view/create/approve/cancel/export/print`. Create is the soft close, approve the hard close and the send back, cancel the re-open; hard close and re-open also need the Admin role (ADMIN_ONLY), whatever keys a role has. Granted to every Admin role; the seeded Accounts role starts with view, create, export and print, the Owner role with view. Hidden fields: `opening_balance` leaves the ledger and open-item amounts out of the proof, `purchase_rate` the stock values; whether a line agrees still shows.
 
+**Phase 6b**: no new keys. The `.print` keys of the catalog now have their route (`GET /print/<document>/:id`, 04 PrintModule); the print profile uses `sys.setting.view/edit`; a report as PDF uses the report's `.export` key.
+
 ## Scope and hidden data
 
 Branch scope from sys_user_branch: a user works only in the branches given in User Master, and every request naming another branch is refused (built; see 04, "Every request is scoped"). Sales sees only parties where marketing_user_id is the user or a report of the user, at any depth of the reporting tree (built in Phase 2a: a role flag `own_parties_only`, seeded on the Sales role and editable in Role Master; it applies when every role of the user has it, to parties and to quotations and proformas).

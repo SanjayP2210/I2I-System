@@ -8,6 +8,7 @@ import { can } from '@/lib/permissions';
 import { formatDate, formatDateTime, formatINR } from '@/lib/format';
 import { RefSelect } from '@/components/RefSelect';
 import { SaveError } from '@/components/form';
+import { PrintButton } from '@/components/PrintButton';
 import { Alert, Button, Card, Field, Input, Loading, PageHeader, Select, Textarea } from '@/components/ui';
 import { Info } from '../production/productionUi';
 import { DocStatusBadge } from '../stores/storesUi';
@@ -54,7 +55,7 @@ export default function ExpensePage() {
   return (
     <>
       <PageHeader title={d ? `${cfg.label} ${d.docNo}` : `New ${cfg.label.toLowerCase()}`} description={d ? `${d.user.fullName} · ${d.branch?.name}` : advance ? 'Money asked for before a tour' : 'Your own claim: your reporting head approves it'}
-        actions={d && <DocStatusBadge status={d.status} labels={EXPENSE_STATUS_LABEL} />} />
+        actions={d && <><DocStatusBadge status={d.status} labels={EXPENSE_STATUS_LABEL} /><PrintButton doc={EXPENSE_CLAIM_TYPES[type].path} id={d.id} /></>} />
       {d && <ActionBar path={`/expenses/${path}`} d={d} available={expenseActions(user, type, d)} labels={FLOW_ACT_LABEL} note={note} onDone={done} />}
       <div className="max-w-5xl space-y-4">
         {d && !editable && (

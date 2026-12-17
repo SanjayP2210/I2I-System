@@ -31,13 +31,14 @@ import { AccountsModule } from './accounts/accounts.module';
 import { CommunicationModule } from './communication/communication.module';
 import { ExpenseModule } from './expenses/expense.module';
 import { ServiceModule } from './service/service.module';
+import { PrintModule } from './print/print.module';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 
 @Module({
   imports: [
     PrismaModule, AuditCoreModule, EventEmitterModule.forRoot(),
     JwtModule.register({ global: true, secret: process.env.JWT_SECRET }),
-    AuthModule, RolesModule, UsersModule, SettingsModule, TenantModule, MastersModule, ReferenceMastersModule, ImportModule, AuditModule, WorkflowModule, NumberingModule, DevicesModule, SalesModule, OrdersModule, ProductionModule, DispatchModule, SearchModule, StoresModule, IssueModule, PurchaseModule, QualityModule, StockReportsModule, AccountsModule, ServiceModule, CommunicationModule, ExpenseModule,
+    AuthModule, RolesModule, UsersModule, SettingsModule, TenantModule, MastersModule, ReferenceMastersModule, ImportModule, AuditModule, WorkflowModule, NumberingModule, DevicesModule, SalesModule, OrdersModule, ProductionModule, DispatchModule, SearchModule, StoresModule, IssueModule, PurchaseModule, QualityModule, StockReportsModule, AccountsModule, ServiceModule, CommunicationModule, ExpenseModule, PrintModule,
   ],
   // The guard runs first (it loads the user); the interceptor then removes that user's hidden fields both ways.
   providers: [{ provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_INTERCEPTOR, useClass: HiddenFieldsInterceptor }],

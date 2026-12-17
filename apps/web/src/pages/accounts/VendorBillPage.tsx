@@ -9,6 +9,7 @@ import { formatDate, formatINR } from '@/lib/format';
 import type { AccRef, BillableLine, VendorBill } from '@/lib/types';
 import { SaveError } from '@/components/form';
 import { RefSelect } from '@/components/RefSelect';
+import { PrintButton } from '@/components/PrintButton';
 import { Alert, Button, Card, Field, Input, Loading, PageHeader, Select, Textarea } from '@/components/ui';
 import { Info } from '../production/productionUi';
 import { amountOf } from './accountsForm';
@@ -77,7 +78,7 @@ export default function VendorBillPage() {
     <>
       <PageHeader title={isNew ? 'New vendor bill' : d!.docNo ? `Vendor bill ${d!.docNo}` : 'Vendor bill (not posted yet)'}
         description={d ? `${d.vendor.name} · invoice ${d.billNo} · ${formatINR(d.billTotal)} · ${VENDOR_BILL_KINDS[d.kind] ?? d.kind}` : "A vendor's invoice, booked against the GRN lines it charges for, or against expense heads (freight, repairs, rent, power, services)"}
-        actions={d && <div className="flex gap-2"><MatchBadge status={d.matchStatus} /><AccStatusBadge status={d.status} /></div>} />
+        actions={d && <><div className="flex gap-2"><MatchBadge status={d.matchStatus} /><AccStatusBadge status={d.status} /></div><PrintButton doc="vendor-bills" id={d.id} /></>} />
       {d?.matchStatus === 'MISMATCH' && ['DR', 'RJ', 'SB'].includes(d.status) && (
         <div className="mb-4"><Alert>Three-way match failed: the bill charges for more than QC accepted, or above the PO rate (see the lines below). Submit and approval stop until the bill is corrected or an Admin overrides the match with a reason.</Alert></div>
       )}
