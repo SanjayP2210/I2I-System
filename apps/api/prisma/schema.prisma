@@ -4874,6 +4874,10 @@ model Message {
   providerRef String?          @map("provider_ref")
   error       String?
   sentAt      DateTime?        @map("sent_at")
+  // 6d: the scheduled job run that made it, and who it is for within the job (one reminder per repeat period).
+  jobRunId    String?          @map("job_run_id") @db.Uuid
+  jobRun      JobRun?          @relation(fields: [jobRunId], references: [id])
+  jobKey      String?          @map("job_key")
   queuedBy    String?          @map("queued_by") @db.Uuid
   isActive    Boolean          @default(true) @map("is_active")
   createdAt   DateTime         @default(now()) @map("created_at")
@@ -4887,6 +4891,8 @@ model Message {
   @@index([templateId])
   @@index([bulkId])
   @@index([partyId])
+  @@index([jobRunId])
+  @@index([tenantId, jobKey, createdAt])
   @@map("com_message")
 }
 
@@ -5183,4 +5189,54 @@ model EmailCredential {
   rowVersion Int      @default(1) @map("row_version")
 
   @@map("int_email_credential")
+}
+
+/// 6d: a company's switch, hour and limits of one scheduled job (JOBS in packages/shared jobs.ts). No row: off, with the defaults.
+model JobSetting {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  job        String // JOB_CODES (check)
+  enabled    Boolean  @default(false)
+  runAtHour  Int      @default(8) @map("run_at_hour") // 0 to 23, time in India (check)
+  params     Json     @default("{}")
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+
+  @@unique([tenantId, job])
+  @@map("sys_job_setting")
+}
+
+/// 6d: the run log of the scheduled jobs.
+model JobRun {
+  id               String    @id @default(uuid()) @db.Uuid
+  tenantId         String    @map("tenant_id") @db.Uuid
+  job              String // JOB_CODES (check)
+  trigger          String // SCHEDULE or MANUAL (check)
+  runDate          DateTime  @map("run_date") @db.Date
+  scheduleKey      String?   @map("schedule_key") // job and date of a scheduled run: one a day (unique per company)
+  status           String    @default("QUEUED") // JOB_RUN_STATUSES (check)
+  attempts         Int       @default(0)
+  found            Int       @default(0) // bills, documents, items or machines it found
+  messages         Int       @default(0) // messages it queued
+  skippedRecent    Int       @default(0) @map("skipped_recent") // told within the repeat period
+  skippedNoAddress Int       @default(0) @map("skipped_no_address")
+  error            String?
+  requestedBy      String?   @map("requested_by") @db.Uuid
+  startedAt        DateTime? @map("started_at")
+  finishedAt       DateTime? @map("finished_at")
+  sent             Message[]
+  isActive         Boolean   @default(true) @map("is_active")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  createdBy        String?   @map("created_by") @db.Uuid
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy        String?   @map("updated_by") @db.Uuid
+  rowVersion       Int       @default(1) @map("row_version")
+
+  @@unique([tenantId, scheduleKey])
+  @@index([tenantId, job, createdAt])
+  @@map("sys_job_run")
 }

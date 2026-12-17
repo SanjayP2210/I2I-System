@@ -230,6 +230,7 @@ Must be designed and built before a company starts its second financial year. To
 
 - Email and SMS provider (and WhatsApp): which, and with what sender, templates registered with the operator (DLT) and bounce handling? Only the FAKE test providers exist; production refuses them, so nothing is sent until an adapter is built (5g).
   - 6c (2026-12-17): email can go through the company's own mail server (SMTP) once its account is entered. Still open: which GSP (its API document and sandbox are needed), which SMS provider, and whether bounced mails must be tracked.
+- Scheduled jobs (6d): the hours, days and people of each job are defaults taken by the build (04 JobsModule); confirm them. Should customers get overdue and warranty reminders too, and from when?
 - The legacy dropdowns not captured in 12: Type Of Service, how an inquiry came, Visit Type, FR Type, Item Type and Dispatch Type of a free replacement request. The build uses a neutral first list for each (5a, 5f); confirm or send the real options.
 - Staff expenses (5h): is "approved by the reporting head, or by any approver when there is none" right? Should an employee have a link to their vendor account instead of choosing it on each claim? Is a petrol rate per km a company setting? Should the legacy "Events" entry be built?
 - Free replacement (5b): is input GST on goods given free to be reversed? Should a request for goods out of warranty be allowed with an override instead of being refused?

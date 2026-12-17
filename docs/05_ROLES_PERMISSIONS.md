@@ -106,6 +106,8 @@ The overrides are Invoice Clearance (`ord.invoice_clearance.override`, given to 
 
 **Phase 6c**: no new keys. Connections, the SMTP password and the test buttons use `sys.setting.view` and `sys.setting.edit`.
 
+**Phase 6d keys** (migration `phase6d_scheduled_jobs`): `sys.scheduled_job.view/create/edit` (create is Run now, edit the switch and limits), granted to every Admin role only.
+
 ## Scope and hidden data
 
 Branch scope from sys_user_branch: a user works only in the branches given in User Master, and every request naming another branch is refused (built; see 04, "Every request is scoped"). Sales sees only parties where marketing_user_id is the user or a report of the user, at any depth of the reporting tree (built in Phase 2a: a role flag `own_parties_only`, seeded on the Sales role and editable in Role Master; it applies when every role of the user has it, to parties and to quotations and proformas).

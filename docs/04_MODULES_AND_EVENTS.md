@@ -463,3 +463,19 @@ PDF prints of documents and reports, made on the server with pdfkit and the buil
 | GSP | A contract with a GSP; its sandbox and production addresses; per company: API username and password (made on the e-invoice portal for that GSP), client ID and client secret | Settings, Email and GSP connections, and GSP credentials |
 | GSP, before going live | The GSP's API document, so the profile can be checked: paths, header names, whether the sign-in and the body are encrypted, error codes. Then a run in its sandbox: generate, duplicate, cancel, an invoice with transport details | The developer |
 | SMS | The provider, its API document, the DLT entity and template ids, the sender id | Not built: 16 Open questions |
+## JobsModule (built in Phase 6d)
+
+Reminders and alerts the system mails by itself. Rules in packages/shared `jobs.ts` (`JOBS`, `jobDue`, `receivablePlan`, `approvalPlan`, the mail texts); `JobRunners` finds what to tell and whom, `ScheduledJobsService` runs and logs.
+
+| Job | Who is told | Limits (Settings, with their defaults) |
+|---|---|---|
+| RECEIVABLE_REMINDERS | Overdue bills to the party's marketing person; older ones also to the reporting head, the oldest also to the next head. No marketing person: those who enter receipts in the branch | first reminder 1 day, head 30, next head 60, repeat 7 |
+| APPROVAL_REMINDERS | Each approver, by My work's own rules; what waits too long also to their reporting head | 1 day, head 3, repeat 1 |
+| MIN_STOCK_ALERTS | Items below minimum in a branch (the Min/Max report's figures, no rates) to those there who raise indents | repeat 3 |
+| WARRANTY_EXPIRY | Machines whose warranty ends soon, to the marketing person and those who raise service requests in the branch | within 30 days, repeat 7 |
+| DAILY_DIGEST | One mail per person with counts they may see: approvals, overdue bills, low stock, open service requests | none |
+
+- **When**: a tick every JOBS_TICK_MS (15 minutes; 0 turns it off) looks for jobs that are on, whose hour in India has come and that have not run today. With Redis the tick and the runs are BullMQ jobs, else a timer in the process. A server that was down at the hour catches up the same day.
+- **A run** writes its messages, the counts and its audit row in one transaction, then hands the messages to the Communication module (`com_message`, the company's email provider). A run tried again after an error (3 attempts, then FAILED and the dead-letter queue) never sends twice. No email provider: FAILED with the reason. People without a valid email address are counted.
+- **API**: `GET /scheduled-jobs` (sys.scheduled_job.view: switch, hour, limits, last run), `GET /scheduled-jobs/runs` (the run log), `PUT /scheduled-jobs/:job` (.edit, rowVersion), `POST /scheduled-jobs/:job/run` (.create: now, also when off; JOB_RUNNING while one runs).
+- Customers are never mailed by a job: only users of the company.

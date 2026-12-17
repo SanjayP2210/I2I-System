@@ -32,6 +32,10 @@ export class JobQueue implements OnModuleDestroy {
   private worker?: Worker;
   /** Jobs that failed for good (6c), kept for the operator: `<name>-dead`. Nothing works it; the log row is what users see. */
   private dead?: Queue;
+  private name = '';
+  private tickQueue?: Queue;
+  private tickWorker?: Worker;
+  private timer?: NodeJS.Timeout;
   private readonly running = new Set<Promise<void>>();
   private closed = false;
 
@@ -40,6 +44,7 @@ export class JobQueue implements OnModuleDestroy {
   /** Registers the handler and, with Redis, starts the worker. Called once by the e-invoice service. */
   start(name: string, handler: JobHandler) {
     this.handler = handler;
+    this.name = name;
     if (this.mode !== 'bullmq') return;
     const connection = redisOptions(process.env.REDIS_URL as string);
     const prefix = process.env.QUEUE_PREFIX || 'erp';
@@ -76,6 +81,26 @@ export class JobQueue implements OnModuleDestroy {
     void p.finally(() => this.running.delete(p));
   }
 
+  /**
+   * Runs `fn` every `ms` (6d). With Redis a BullMQ job scheduler, so of several servers one runs each tick; without it a
+   * timer in this process. A tick that fails is logged and the next one runs.
+   */
+  every(ms: number, fn: () => Promise<void>) {
+    const safe = async () => { try { await fn(); } catch (e) { this.log.error(`Tick of ${this.name}: ${(e as Error).message}`); } };
+    if (this.mode !== 'bullmq') {
+      this.timer = setInterval(() => { void safe(); }, ms);
+      this.timer.unref();
+      return;
+    }
+    const connection = redisOptions(process.env.REDIS_URL as string);
+    const prefix = process.env.QUEUE_PREFIX || 'erp';
+    const name = `${this.name}-tick`;
+    this.tickQueue = new Queue(name, { connection, prefix });
+    this.tickWorker = new Worker(name, safe, { connection, prefix, concurrency: 1 });
+    this.tickWorker.on('error', (e) => this.log.error(`Tick worker error: ${e.message}`));
+    void this.tickQueue.upsertJobScheduler('tick', { every: ms }, { name: 'tick', opts: { removeOnComplete: 10, removeOnFail: 100 } }).catch((e: unknown) => this.log.error(`Scheduler of ${this.name} not set: ${(e as Error).message}`));
+  }
+
   /** Puts a job that failed for good in the dead-letter queue (with Redis; else the log row alone keeps it). */
   async deadLetter(logId: string, reason: string): Promise<void> {
     await this.dead?.add('dead', { logId, reason: reason.slice(0, 500) }, { jobId: `${logId}-dead-${Date.now()}`, removeOnComplete: 5000 });
@@ -87,5 +112,8 @@ export class JobQueue implements OnModuleDestroy {
     await this.worker?.close();
     await this.queue?.close();
     await this.dead?.close();
+    if (this.timer) clearInterval(this.timer);
+    await this.tickWorker?.close();
+    await this.tickQueue?.close();
   }
 }

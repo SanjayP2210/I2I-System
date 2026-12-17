@@ -44,6 +44,8 @@ export const MODULES: readonly CatalogModule[] = [
     res('message_template', 'Message Templates', RECORD),
     res('message', 'Message Log', ['view', 'create', 'export']),
     res('bulk_message', 'Bulk Messages', DOCUMENT),
+    // 6d: edit = switch and limits, create = run now. Admin only to start with.
+    res('scheduled_job', 'Scheduled Jobs', ['view', 'create', 'edit']),
     // Voucher types are data: number series and stock effect of every stock document (06 "Stock effect is data").
     res('voucher_type', 'Voucher Types', ['view', 'create', 'edit', 'export', 'print']),
   ] },
