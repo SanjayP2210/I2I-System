@@ -1,8 +1,8 @@
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsPositive, IsString, IsUUID, MaxLength, Min, ValidateIf, ValidateNested,
+  ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsPositive, IsString, IsUUID, Matches, MaxLength, Min, ValidateIf, ValidateNested,
 } from 'class-validator';
-import { ACC_DOC_STATUSES, RECEIPT_MODES } from '@erp/shared';
+import { ACC_DOC_STATUSES, RECEIPT_MODES, RECEIPT_STATUSES } from '@erp/shared';
 import { ListQuery } from '../common/list';
 
 const MODES = Object.keys(RECEIPT_MODES);
@@ -49,8 +49,29 @@ export class AccActDto {
   @IsOptional() @IsString() @MaxLength(500) reason?: string;
 }
 
-export class ReceiptListQuery extends ListQuery {
+/** Phase 6 follow-up: a receipt the bank sent back. The amount, party and bank ledger are the receipt's. */
+export class ChequeReturnDto {
+  /** The day the bank returned it, in the working year. */
+  @IsDateString() docDate: string;
+  /** A posted receipt of this branch, of any year, a closed one too. */
+  @IsUUID() receiptId: string;
+  @IsString() @MaxLength(300) @Matches(/\S/, { message: 'returnReason: say why the bank returned it' }) returnReason: string;
+  @IsOptional() @IsString() @MaxLength(1000) remarks?: string;
+}
+export class UpdateChequeReturnDto extends ChequeReturnDto { @IsInt() rowVersion: number; }
+export class ChequeReturnListQuery extends ListQuery {
   @IsOptional() @IsIn(ACC_DOC_STATUSES) status?: string;
+  @IsOptional() @IsUUID() partyId?: string;
+  @IsOptional() @IsDateString() from?: string;
+  @IsOptional() @IsDateString() to?: string;
+}
+export class ReturnableReceiptsQuery {
+  @IsOptional() @IsString() @MaxLength(100) q?: string;
+  @IsOptional() @IsUUID() receiptId?: string;
+}
+
+export class ReceiptListQuery extends ListQuery {
+  @IsOptional() @IsIn(RECEIPT_STATUSES) status?: string;
   @IsOptional() @IsUUID() partyId?: string;
   /** 6e: receipts dated from / to. */
   @IsOptional() @IsDateString() from?: string;
@@ -107,6 +128,9 @@ export class LedgerMappingDto {
   @IsOptional() @IsUUID() openingSuspenseLedgerId?: string | null;
   /** 6a: the ledger the year's profit or loss moves to at the year-end close. */
   @IsOptional() @IsUUID() reservesLedgerId?: string | null;
+  /** 6 follow-up: the closing-stock journal's asset ledger, and its profit and loss ledger (opening and closing stock). */
+  @IsOptional() @IsUUID() closingStockLedgerId?: string | null;
+  @IsOptional() @IsUUID() stockChangeLedgerId?: string | null;
   @IsArray() @ArrayMaxSize(50) @IsUUID('all', { each: true }) bankLedgerIds: string[];
   @IsArray() @ArrayMaxSize(50) @IsUUID('all', { each: true }) cashLedgerIds: string[];
   /** Books locked up to and including this date; null opens them. */

@@ -46,7 +46,7 @@ type LineData = Omit<Prisma.PurchaseOrderLineCreateManyInput, 'docId'>;
 export interface PoLineRow {
   id: string; poId: string; docNo: string; docDate: string; status: string; statusLabel: string; vendorCode: string; vendorName: string;
   itemId: string; itemCode: string; itemName: string; uom: string; orderNo: string | null; indentNo: string | null;
-  qty: number; grnQty: number; pending: number; dueDate: string | null; overdue: boolean; rate?: number; netRate?: number; amount?: number;
+  qty: number; grnQty: number; pending: number; dueDate: string | null; overdue: boolean; rate?: number; netRate?: number; amount?: number; currency?: string;
 }
 
 /**
@@ -499,7 +499,7 @@ export class PurchaseOrderService {
       },
       include: {
         item: { select: { code: true, name: true } }, uom: { select: { code: true } }, indentLine: { select: { doc: { select: { docNo: true } } } },
-        doc: { select: { id: true, docNo: true, docDate: true, status: true, vendor: { select: { code: true, name: true } }, order: { select: { docNo: true } } } },
+        doc: { select: { id: true, docNo: true, docDate: true, status: true, vendor: { select: { code: true, name: true } }, currency: { select: { code: true } }, order: { select: { docNo: true } } } },
       },
       orderBy: [{ doc: { docDate: 'desc' } }, { doc: { docNo: 'desc' } }, { seq: 'asc' }],
       take,
@@ -514,7 +514,7 @@ export class PurchaseOrderService {
         vendorCode: l.doc.vendor.code, vendorName: l.doc.vendor.name, itemId: l.itemId, itemCode: l.item.code, itemName: l.item.name, uom: l.uom.code,
         orderNo: l.doc.order?.docNo ?? null, indentNo: l.indentLine?.doc.docNo ?? null, qty: num(l.qty), grnQty: num(l.grnQty), pending, dueDate: due,
         overdue: l.doc.status === 'AU' && pending > 0 && !!due && due < today,
-        ...(hide ? {} : { rate: num(l.rate), netRate: num(l.netRate), amount: num(l.amount) }),
+        ...(hide ? {} : { rate: num(l.rate), netRate: num(l.netRate), amount: num(l.amount), currency: l.doc.currency?.code ?? 'INR' }),
       };
     });
     if (q.pendingOnly === 'true') out = out.filter((r) => r.pending > 0);

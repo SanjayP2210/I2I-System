@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { warnings, YEAR_CLOSE_STATUSES } from '@erp/shared';
+import { ACC_DOC_STATUS_LABEL, warnings, YEAR_CLOSE_STATUSES } from '@erp/shared';
 import { fyLabel } from '@/lib/workContext';
 import { api, download, errorText, qs } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -73,6 +73,7 @@ export default function YearClosePage() {
           {d.reason && <Info label="Reason of the hard close">{d.reason}</Info>}
           {d.reopenReason && <Info label={d.status === 'REJECTED' ? 'Sent back because' : 'Re-opened because'}>{d.reopenReason} ({d.reopenedByName ?? ''}, {formatDateTime(d.reopenedAt)})</Info>}
         </Card>
+        {!!d.closingStock?.length && <ClosingStock id={id} d={d} />}
         {!!d.branches.length && (
           <GridCard title="Closing journals: profit or loss moved to reserves" head={['Branch', 'Income', 'Expenses', 'Profit or loss', 'Journal', ...(d.branches[0].stockValue === undefined ? [] : ['Closing stock value'])]}>
             {d.branches.map((b) => (
@@ -89,6 +90,35 @@ export default function YearClosePage() {
         <Link to={PATH}><Button variant="ghost">Back to the years</Button></Link>
       </div>
     </>
+  );
+}
+
+/** The closing-stock journals: one per branch with stock, checked and approved on the Journals page before the hard close. */
+function ClosingStock({ id, d }: { id: string; d: YearCloseDetail }) {
+  const { user } = useAuth();
+  const qc = useQueryClient();
+  const propose = useMutation({ mutationFn: () => api<YearCloseDetail>(`${PATH}/${id}/closing-stock`, { method: 'POST', json: {} }), onSuccess: (r) => qc.setQueryData(['year-end', id], r) });
+  const rows = d.closingStock!;
+  const todo = rows.some((r) => r.problem);
+  return (
+    <section aria-label="Closing stock" className="space-y-2">
+      <GridCard title="Closing stock: one journal per branch, at the Stock Valuation" head={['Branch', 'Stock value', 'In the books', 'Journal', 'Reversed in the next year by', 'To do']}>
+        {rows.map((r) => (
+          <tr key={r.branchId} className="border-t border-border">
+            <Td>{r.branchCode}</Td><Td right>{amount(r.value)}</Td><Td right>{amount(r.booked)}</Td>
+            <Td>{r.journal ? <Link className="text-primary underline" to={`/accounts/journals/${r.journal.id}`}>{r.journal.docNo ?? ACC_DOC_STATUS_LABEL[r.journal.status]}</Link> : '—'}</Td><Td>{r.reversalNo ?? '—'}</Td>
+            <Td>{r.problem ? <Badge tone="warning">{r.problem}</Badge> : <Badge tone="success">Done</Badge>}</Td>
+          </tr>
+        ))}
+      </GridCard>
+      {d.status === 'SOFT' && (
+        <div className="flex flex-wrap items-center gap-3">
+          {can(user, 'acc.year_close.create') && <Button size="sm" variant="secondary" disabled={propose.isPending} onClick={() => propose.mutate()}>{propose.isPending ? 'Working…' : 'Propose again from the stock'}</Button>}
+          {todo && <span className="text-xs text-muted-foreground">To open a journal, work in its branch and in {fyLabel(d.fyCode)}. The year is hard closed only when every branch is done.</span>}
+        </div>
+      )}
+      <SaveError error={propose.error} />
+    </section>
   );
 }
 

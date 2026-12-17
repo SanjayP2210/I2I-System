@@ -110,6 +110,8 @@ The overrides are Invoice Clearance (`ord.invoice_clearance.override`, given to 
 
 **Phase 6e** (migration `phase6e_management_view`): no new keys. The Management View uses `rpt.management.view` and `.export` (Admin and Owner have them). The seeded Owner role (row_version 1) also gets View, and nothing else, on the reports behind the tiles: `dis.invoice`, `acc.receipt`, `acc.open_item`, `sto.stock_report`, `pur.shortage`, `prd.order`, `sto.stock`, `ser.service_request`.
 
+**Phase 6 follow-up** (migration `phase6f_followup`): `acc.cheque_return.view/create/edit/approve/cancel/export/print`, granted to every Admin role; the seeded Accounts role starts with all but approve and cancel. The Order and Invoice Reports use `rpt.order.*` and `rpt.invoice.*`, which exist since Phase 1 (Order Control, Billing, Owner). The closing-stock journal uses the Journal keys, proposing it again `acc.year_close.create`.
+
 ## Scope and hidden data
 
 Branch scope from sys_user_branch: a user works only in the branches given in User Master, and every request naming another branch is refused (built; see 04, "Every request is scoped"). Sales sees only parties where marketing_user_id is the user or a report of the user, at any depth of the reporting tree (built in Phase 2a: a role flag `own_parties_only`, seeded on the Sales role and editable in Role Master; it applies when every role of the user has it, to parties and to quotations and proformas).

@@ -22,6 +22,10 @@ export function yearScope(ctx: WorkContext, pending: readonly string[]) {
 
 type Db = Pick<Prisma.TransactionClient, 'financialYear'>;
 
+/** The open year that starts the day after a date (the last day of the year before it). */
+export const nextOpenYear = (db: Db, tenantId: string, yearEnd: Date) =>
+  db.financialYear.findFirst({ where: { tenantId, isActive: true, isOpen: true, closeState: 'OPEN', startDate: new Date(yearEnd.getTime() + 86_400_000) } });
+
 /**
  * Refuses a ledger or stock posting whose year (by its code, or by the date it is posted on) is closed: a hard-closed
  * year takes nothing, a soft-closed one only adjustments (YEAR_HARD_CLOSED, YEAR_SOFT_CLOSED). The database trigger

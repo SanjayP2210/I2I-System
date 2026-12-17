@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PrintButton } from '@/components/PrintButton';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { INDENT_STATUS_LABEL, requisitionActionRefusal } from '@erp/shared';
@@ -56,7 +57,7 @@ export default function RequisitionPage() {
   return (
     <>
       <PageHeader title={isNew ? 'New requisition' : `Requisition ${d!.docNo}`} description="Material for a production order, an order or a job card"
-        actions={d && <RequisitionStatusBadge status={d.status} />} />
+        actions={d && <><RequisitionStatusBadge status={d.status} /><PrintButton doc="requisitions" id={d.id} /></>} />
       {d && <Actions d={d} onDone={done} />}
       {editable && (
         <form className="max-w-6xl space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>

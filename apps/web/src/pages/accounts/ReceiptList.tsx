@@ -1,7 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { createColumnHelper } from '@tanstack/react-table';
 import { Plus } from 'lucide-react';
-import { ACC_DOC_STATUS_LABEL, ACC_DOC_STATUSES, RECEIPT_MODES, ReceiptMode } from '@erp/shared';
+import { RECEIPT_MODES, RECEIPT_STATUS_LABEL, RECEIPT_STATUSES, ReceiptMode } from '@erp/shared';
 import { useAuth } from '@/lib/auth';
 import { can } from '@/lib/permissions';
 import { formatDate, formatINR } from '@/lib/format';
@@ -11,7 +11,7 @@ import { FilterDef, ListTools } from '@/components/ListTools';
 import { Button, Card, PageHeader } from '@/components/ui';
 import { AccStatusBadge } from './accountsUi';
 
-const STATUS: FilterDef = { key: 'status', label: 'Status', options: ACC_DOC_STATUSES.map((s) => [s, ACC_DOC_STATUS_LABEL[s]] as const) };
+const STATUS: FilterDef = { key: 'status', label: 'Status', options: RECEIPT_STATUSES.map((s) => [s, RECEIPT_STATUS_LABEL[s]] as const) };
 const col = createColumnHelper<ReceiptRow>();
 
 /** /accounts/receipts: money received from customers in the branch and year, with what each allocates and leaves as advance. */

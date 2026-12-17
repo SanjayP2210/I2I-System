@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { ACC_VOUCHER, closeRefusal, closingJournal, Refusal, yearActionRefusal, YEAR_CLOSE_DOC, YEAR_CLOSE_VOUCHER, YearState } from '@erp/shared';
+import { ACC_VOUCHER, CloseCheck, closeRefusal, closingJournal, Refusal, yearActionRefusal, YEAR_CLOSE_DOC, YEAR_CLOSE_VOUCHER, YearState } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser } from '../common/auth';
@@ -11,7 +11,8 @@ import { ApprovalService } from '../workflow/approval.service';
 import { hidesCost } from '../stores/opening-stock.service';
 import { BooksService } from './books.service';
 import { fail, PostingService, ymd } from './posting.service';
-import { Year, YearChecksService } from './year-checks.service';
+import { ClosingStockService } from './closing-stock.service';
+import { checksFor, Year, YearChecksService } from './year-checks.service';
 import { YearProofService } from './year-proof.service';
 import type { SoftCloseDto, YearCloseActDto } from './year-close.controller';
 
@@ -27,7 +28,8 @@ const LONG = { timeout: 180_000, maxWait: 15_000 };
  * Year-end Closing (6a, docs/17_YEAR_END_CLOSING). One close per company and financial year, every branch together:
  *
  * 1. Soft close (Accounts): the pre-close checks must have no blocker. The year then takes only adjustment journals and
- *    stock journals, each approved by another user.
+ *    stock journals, each approved by another user. It proposes the closing-stock journal of each branch, a draft for
+ *    Accounts to submit and approve (ClosingStockService); the hard close waits for them.
  * 2. Hard close (an Admin who did not soft close it, with a reason; Approval Rules on acc.year_close): the checks run
  *    again; one closing journal per branch moves the income and expense ledgers to the reserves ledger, dated the year's
  *    last day with a number of the old year's JV series; the closing balance of every ledger, open item and stock line
@@ -42,7 +44,7 @@ const LONG = { timeout: 180_000, maxWait: 15_000 };
 export class YearCloseService {
   constructor(
     private prisma: PrismaService, private audit: AuditService, private numbering: NumberingService, private approvals: ApprovalService,
-    private posting: PostingService, private books: BooksService, private checker: YearChecksService, private proof: YearProofService,
+    private posting: PostingService, private books: BooksService, private checker: YearChecksService, private proof: YearProofService, private closing: ClosingStockService,
   ) {}
 
   // ---------------------------------------------------------------- reads
@@ -80,8 +82,11 @@ export class YearCloseService {
     const fy = await this.checker.year(this.prisma, u.tenantId, row.fyCode);
     const name = await this.names(u.tenantId, [row.enteredBy, row.authBy, row.reopenedBy]);
     const hideCost = hidesCost(u);
+    const live = row.status === 'SOFT' || row.status === 'HARD';
+    const closingStock = live ? await this.closing.rows(this.prisma, u.tenantId, fy, u.branches.map((b) => b.id)) : [];
     return {
-      ...row, yearEnd: ymd(row.yearEnd), priorLockedUntil: row.priorLockedUntil ? ymd(row.priorLockedUntil) : null, closeState: fy.closeState,
+      ...row, checks: checksFor(u, (row.checks ?? []) as unknown as CloseCheck[]), closingStock: closingStock.map(({ value, booked, ...r }) => ({ ...r, ...(hideCost ? { journal: r.journal && { id: r.journal.id, docNo: r.journal.docNo, status: r.journal.status } } : { value, booked }) })),
+      yearEnd: ymd(row.yearEnd), priorLockedUntil: row.priorLockedUntil ? ymd(row.priorLockedUntil) : null, closeState: fy.closeState,
       enteredByName: name(row.enteredBy), authByName: name(row.authBy), reopenedByName: name(row.reopenedBy),
       branches: branches.map((b) => ({ id: b.id, branchCode: b.branch.code, branchName: b.branch.name, income: b.income, expense: b.expense, result: b.result, ...(hideCost ? {} : { stockValue: b.stockValue }), voucherId: b.voucherId, voucherNo: b.voucherNo })),
       proof: row.status === 'HARD' ? await this.proof.summary(u, row) : null,
@@ -140,8 +145,21 @@ export class YearCloseService {
         },
       });
       await this.setYear(tx, u, fy, dto.rowVersion, { closeState: 'SOFT' }, row.remarks ?? undefined);
-      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'SOFT_CLOSE', entity: DOC, entityId: row.id, after: { fyCode: fy.code, amount, acknowledged: row.acknowledged }, reason: row.remarks ?? undefined }, tx);
+      const proposed = await this.closing.propose(tx, u, { ...fy, closeState: 'SOFT' });
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'SOFT_CLOSE', entity: DOC, entityId: row.id, after: { fyCode: fy.code, amount, acknowledged: row.acknowledged, closingStockJournals: proposed }, reason: row.remarks ?? undefined }, tx);
       return row.id;
+    }, LONG);
+    return this.get(u, id);
+  }
+
+  /** Proposes the closing-stock journals again, when the stock changed after the soft close or one was cancelled or rejected. */
+  async proposeClosingStock(u: AuthUser, id: string) {
+    await this.prisma.$transaction(async (tx) => {
+      const fy = await this.lockYear(tx, u.tenantId, (await this.load(tx, u, id)).fyCode);
+      const row = await this.load(tx, u, id);
+      if (row.status !== 'SOFT' || fy.closeState !== 'SOFT') await refuseAudited(this.audit, this.audited(u, id, 'STATUS_REFUSED', 'Not soft closed', { action: 'closing-stock' }), fail('INVALID_STATUS', 'Closing-stock journals are proposed while the year is soft closed'));
+      const proposed = await this.closing.propose(tx, u, fy);
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'PROPOSE_CLOSING_STOCK', entity: DOC, entityId: id, after: { fyCode: fy.code, closingStockJournals: proposed } }, tx);
     }, LONG);
     return this.get(u, id);
   }
@@ -245,18 +263,21 @@ export class YearCloseService {
       const res = await tx.yearClose.updateMany({ where: { id, tenantId, rowVersion, status: row.status }, data: { status, reopenedBy: u.userId, reopenedAt: new Date(), reopenReason: reason, ...versionBump(u) } });
       assertVersionMatched(res.count);
       await this.setYear(tx, u, fy, fy.rowVersion, { closeState: 'OPEN', isOpen: true }, reason);
+      // The closing journals and the closing stock are reversed on their own dates, so the year is as it was before the close.
+      const before = (await this.posting.mapping(tx, tenantId)).lockedUntil;
+      let lock = before;
+      await tx.ledgerMapping.updateMany({ where: { tenantId }, data: { lockedUntil: null } });
       if (row.status === 'HARD') {
-        // The closing journals are reversed on the year's last day, so the year is as it was before the close.
-        await tx.ledgerMapping.updateMany({ where: { tenantId }, data: { lockedUntil: null } });
         for (const b of await tx.yearCloseBranch.findMany({ where: { tenantId, yearCloseId: id, voucherId: { not: null } } })) {
           await this.posting.reverse(tx, u, b.voucherId!, `Year ${fy.code} re-opened: ${reason}`, fy.endDate);
           await tx.accVoucher.updateMany({ where: { id: b.voucherId!, tenantId }, data: { status: 'CN', reason: `Year re-opened: ${reason}`.slice(0, 500), ...versionBump(u) } });
         }
         // The lock date goes back to what it was before the close, but never into this year: else the year stays shut.
         const earlier = await tx.financialYear.findFirst({ where: { tenantId, closeState: 'HARD', endDate: { lt: fy.startDate } }, orderBy: { endDate: 'desc' }, select: { endDate: true } });
-        const lock = row.priorLockedUntil && row.priorLockedUntil < fy.endDate ? row.priorLockedUntil : earlier?.endDate ?? null;
-        await tx.ledgerMapping.updateMany({ where: { tenantId }, data: { lockedUntil: lock, ...versionBump(u) } });
+        lock = row.priorLockedUntil && row.priorLockedUntil < fy.endDate ? row.priorLockedUntil : earlier?.endDate ?? null;
       }
+      await this.closing.cancelAll(tx, u, fy.code, `Year ${fy.code} ${action === 'reject' ? 'sent back' : 're-opened'}: ${reason}`);
+      await tx.ledgerMapping.updateMany({ where: { tenantId }, data: { lockedUntil: lock, ...(row.status === 'HARD' ? versionBump(u) : {}) } });
       await this.audit.log({ tenantId, userId: u.userId, action: action === 'reject' ? 'REJECT' : 'REOPEN', entity: DOC, entityId: id, before: { status: row.status }, after: { status, fyCode: fy.code }, reason }, tx);
     }, LONG);
     return this.get(u, id);

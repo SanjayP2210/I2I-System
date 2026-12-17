@@ -34,7 +34,7 @@ export interface MasterApprovalFields {
 
 export interface Party extends MasterApprovalFields {
   id: string; code: string; name: string; type: 'CUSTOMER' | 'VENDOR' | 'BOTH';
-  gstin: string | null; pan: string | null; phone: string | null; email: string | null; noPromotions?: boolean; isActive: boolean; rowVersion: number;
+  gstin: string | null; pan: string | null; phone: string | null; email: string | null; region?: string | null; industry?: string | null; noPromotions?: boolean; isActive: boolean; rowVersion: number;
   cityId: string | null; stateId: string | null; paymentTermId: string | null;
   city: { id: string; name: string } | null;
   state: { id: string; code: string; name: string; gstStateCode: string | null } | null;
@@ -363,7 +363,7 @@ export type AccDocStatusCode = 'DR' | 'SB' | 'AU' | 'RJ' | 'CN';
 export interface AccRef { id: string; code: string; name: string }
 export interface BankDetails { instrumentNo: string | null; instrumentDate: string | null; bankName: string | null }
 export interface ReceiptRow {
-  id: string; docNo: string | null; docDate: string; status: AccDocStatusCode; rowVersion: number; mode: string | null;
+  id: string; docNo: string | null; docDate: string; /** RT: its cheque came back (a cheque return was posted). */ status: AccDocStatusCode | 'RT'; rowVersion: number; mode: string | null;
   party: AccRef; ledger: AccRef; order: { id: string; docNo: string } | null;
   amount: string; allocatedAmount: string; advance: string;
   /** Absent for a role that hides bank_details. */
@@ -377,7 +377,16 @@ export interface ReceiptAllocation {
 export interface Receipt extends ReceiptRow {
   partyId: string; ledgerId: string; orderId: string | null; voucherId: string | null; remarks: string | null; reason: string | null;
   enteredByName: string | null; authByName: string | null; allocations: ReceiptAllocation[]; postings: Posting[];
+  chequeReturns?: { id: string; docNo: string | null; docDate: string; fyCode: string; status: AccDocStatusCode }[];
 }
+/** Phase 6 follow-up: a receipt the bank sent back. */
+export interface ChequeReturnBill { amount: string; openItem: { docNo: string | null; docDate: string; dueDate: string } }
+export interface ChequeReturnRow {
+  id: string; docNo: string | null; docDate: string; status: AccDocStatusCode; rowVersion: number; receiptId: string; returnReason: string; amount: string; party: AccRef; ledger: AccRef;
+  receipt: { id: string; docNo: string | null; docDate: string; fyCode: string; mode: string; status: string; amount: string; bankDetails?: BankDetails };
+}
+export interface ChequeReturn extends ChequeReturnRow { remarks: string | null; reason: string | null; enteredByName: string | null; authByName: string | null; bills: ChequeReturnBill[]; postings: Posting[] }
+export interface ReturnableReceipt { id: string; docNo: string | null; docDate: string; fyCode: string; mode: string; amount: string; party: AccRef; ledger: AccRef; bankDetails?: BankDetails; allocations: ChequeReturnBill[] }
 export interface OpenBill { id: string; docNo: string | null; docDate: string; dueDate: string; amount: string; settledAmount: string; outstanding: string; orderId: string | null }
 export interface OpenItemsForParty { items: OpenBill[]; suggestion: { openItemId: string; amount: number }[]; advance: number; partyAdvance: string }
 
@@ -388,6 +397,10 @@ export interface JournalRow {
 export interface JournalLine { id?: string; ledgerId: string; ledger: AccRef; debit: string; credit: string; remarks: string | null }
 export interface Journal extends JournalRow {
   lines: JournalLine[]; postings: Posting[]; reason: string | null; enteredByName: string | null; authByName: string | null;
+  /** A journal the year-end close proposed: the closing stock, or its reversal in the next year. */
+  purpose?: 'CLOSING_STOCK' | 'CLOSING_STOCK_REVERSAL' | null;
+  reversalOf?: { id: string; docNo: string | null; fyCode: string } | null;
+  reversals?: { id: string; docNo: string | null; fyCode: string; docDate: string }[];
 }
 
 export interface AgeingBucketDef { key: string; label: string }
@@ -431,6 +444,8 @@ export const MAPPING_LEDGERS = [
   ['igstInLedgerId', 'igstInLedger', 'IGST input'], ['payableLedgerId', 'payableLedger', 'Payable control (creditors)'], ['tdsPayableLedgerId', 'tdsPayableLedger', 'TDS payable'],
   ['openingSuspenseLedgerId', 'openingSuspenseLedger', 'Opening balance suspense'],
   ['reservesLedgerId', 'reservesLedger', 'Profit and loss account (reserves), for the year-end close'],
+  ['closingStockLedgerId', 'closingStockLedger', 'Closing stock (an asset), for the year-end close'],
+  ['stockChangeLedgerId', 'stockChangeLedger', 'Opening and closing stock (profit and loss)'],
 ] as const;
 export type MappingLedgerKey = (typeof MAPPING_LEDGERS)[number][0];
 export type LedgerMapping = { [K in MappingLedgerKey]: string | null } & {
@@ -438,7 +453,7 @@ export type LedgerMapping = { [K in MappingLedgerKey]: string | null } & {
   bankLedgers: AccRef[]; cashLedgers: AccRef[];
   salesLedger?: AccRef | null; cgstLedger?: AccRef | null; sgstLedger?: AccRef | null; igstLedger?: AccRef | null; roundOffLedger?: AccRef | null; receivableLedger?: AccRef | null;
   purchaseLedger?: AccRef | null; cgstInLedger?: AccRef | null; sgstInLedger?: AccRef | null; igstInLedger?: AccRef | null; payableLedger?: AccRef | null;
-  tdsPayableLedger?: AccRef | null; openingSuspenseLedger?: AccRef | null; reservesLedger?: AccRef | null;
+  tdsPayableLedger?: AccRef | null; openingSuspenseLedger?: AccRef | null; reservesLedger?: AccRef | null; closingStockLedger?: AccRef | null; stockChangeLedger?: AccRef | null;
 };
 export interface PostPendingResult { posted: number; failed: { docNo: string | null; reason: string }[] }
 

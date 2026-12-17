@@ -65,6 +65,7 @@ export const STANDARD_VOUCHER_TYPES: readonly StandardVoucherType[] = [
   { code: 'DN', name: 'Debit note', seriesCode: 'DN', docType: 'acc.note', stockEffect: '0' },
   { code: 'CRN', name: 'Credit note', seriesCode: 'CRN', docType: 'acc.note', stockEffect: '0' },
   { code: 'OPB', name: 'Opening balance', seriesCode: 'OPB', docType: 'acc.opening_balance', stockEffect: '0' },
+  { code: 'CQR', name: 'Cheque return', seriesCode: 'CQR', docType: 'acc.cheque_return', stockEffect: '0' },
 ];
 
 /** Voucher type codes the built documents post through. */

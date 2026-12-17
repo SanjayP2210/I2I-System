@@ -1,5 +1,4 @@
 import { ConflictException } from '@nestjs/common';
-import { AuthUser } from './auth';
 
 /**
  * Optimistic locking. Updates run as updateMany({ where: { id, tenantId, rowVersion }, data: versionBump(u) ... });
@@ -12,6 +11,6 @@ export function assertVersionMatched(count: number): void {
 }
 
 /** Fields every versioned update must set. */
-export function versionBump(u: AuthUser) {
+export function versionBump(u: { userId: string }) {
   return { rowVersion: { increment: 1 }, updatedBy: u.userId };
 }

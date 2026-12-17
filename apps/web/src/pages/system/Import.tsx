@@ -7,7 +7,7 @@ import { Alert, Button, Card, Field, Input, PageHeader, Select } from '@/compone
 type Kind = 'parties' | 'items' | 'ledgers' | 'cities' | 'hsn';
 
 const COLUMNS: Record<Kind, { required: string[]; optional: string[] }> = {
-  parties: { required: ['code', 'name'], optional: ['type (CUSTOMER, VENDOR or BOTH; default CUSTOMER)', 'gstin', 'state (name, code or GST code; else from the GSTIN)', 'city (added under the state if new)', 'paymentterm (code)', 'phone', 'email'] },
+  parties: { required: ['code', 'name'], optional: ['type (CUSTOMER, VENDOR or BOTH; default CUSTOMER)', 'gstin', 'state (name, code or GST code; else from the GSTIN)', 'city (added under the state if new)', 'region (sales region)', 'industry', 'paymentterm (code)', 'phone', 'email'] },
   items: { required: ['code', 'name'], optional: ['uom (unit code; default NOS)', 'hsn (an existing HSN/SAC code)', 'salesrate', 'purchaserate'] },
   ledgers: { required: ['code', 'name', 'group (ASSET, LIABILITY, INCOME or EXPENSE)'], optional: ['openingbalance (e.g. 125000.50)'] },
   cities: { required: ['name', 'state (name, code or GST code)'], optional: ['stdcode'] },

@@ -39,3 +39,4 @@ export * from './print';
 export * from './connections';
 export * from './jobs';
 export * from './management';
+export * from './order-invoice-reports';

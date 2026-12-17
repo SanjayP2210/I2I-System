@@ -30,6 +30,8 @@ const schema = z.object({
   marketingUserId: z.string().nullable(),
   phone: z.string().trim(),
   email: z.string().trim().refine((v) => !v || z.email().safeParse(v).success, 'Enter a valid email'),
+  region: z.string().trim().max(80),
+  industry: z.string().trim().max(80),
   noPromotions: z.boolean(),
   isActive: z.boolean(),
   /** 4b: what a credit client may owe; blank: no limit. */
@@ -39,7 +41,7 @@ const schema = z.object({
 type FormIn = z.input<typeof schema>;
 type FormOut = z.output<typeof schema>;
 
-const empty: FormIn = { code: '', name: '', type: 'CUSTOMER', gstin: '', pan: '', cityId: null, stateId: null, paymentTermId: null, marketingUserId: null, phone: '', email: '', noPromotions: false, isActive: true, creditLimit: '', tdsSectionId: null };
+const empty: FormIn = { code: '', name: '', type: 'CUSTOMER', gstin: '', pan: '', cityId: null, stateId: null, paymentTermId: null, marketingUserId: null, phone: '', email: '', region: '', industry: '', noPromotions: false, isActive: true, creditLimit: '', tdsSectionId: null };
 
 export default function PartyForm() {
   const { id = 'new' } = useParams();
@@ -55,7 +57,7 @@ export default function PartyForm() {
     resolver: zodResolver(schema),
     values: p ? {
       code: p.code, name: p.name, type: p.type, gstin: p.gstin ?? '', pan: p.pan ?? '', cityId: p.cityId, stateId: p.stateId,
-      paymentTermId: p.paymentTermId, marketingUserId: p.marketingUserId ?? null, phone: p.phone ?? '', email: p.email ?? '', noPromotions: !!p.noPromotions, isActive: p.isActive,
+      paymentTermId: p.paymentTermId, marketingUserId: p.marketingUserId ?? null, phone: p.phone ?? '', email: p.email ?? '', region: p.region ?? '', industry: p.industry ?? '', noPromotions: !!p.noPromotions, isActive: p.isActive,
       creditLimit: p.creditLimit === null || p.creditLimit === undefined ? '' : String(Number(p.creditLimit)), tdsSectionId: p.tdsSectionId ?? null,
     } : empty,
   });
@@ -124,6 +126,8 @@ export default function PartyForm() {
                 allowEmpty searchable emptyLabel="None" label={(c: { name: string }) => c.name} current={p?.city ?? null} />
             )} />
           </Field>
+          <Field label="Region" htmlFor="region" hint="The sales region of the Order and Invoice Reports; blank: the state"><Input id="region" maxLength={80} {...register('region')} /></Field>
+          <Field label="Industry" htmlFor="industry" hint="Spell it the same on every customer: the Invoice Report adds sales up by it"><Input id="industry" maxLength={80} {...register('industry')} /></Field>
           <Field label="Phone" htmlFor="phone"><Input id="phone" type="tel" {...register('phone')} /></Field>
           <label className="flex items-center gap-2 self-end pb-2 text-sm"><Checkbox {...register('noPromotions')} /> No promotional messages</label>
           <Field label="Email" htmlFor="email" error={errors.email?.message}><Input id="email" type="email" {...register('email')} /></Field>

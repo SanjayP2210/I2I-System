@@ -13,7 +13,7 @@ import { BOOKS_FILTER_KEYS, nonZero, scopeText } from './booksView';
 
 const col = createColumnHelper<DayBookRow>();
 const DOC_PATH: Record<string, string> = {
-  'acc.receipt': '/accounts/receipts', 'acc.journal': '/accounts/journals', 'dis.invoice': '/dispatch/invoices', 'acc.vendor_bill': '/accounts/vendor-bills',
+  'acc.receipt': '/accounts/receipts', 'acc.cheque_return': '/accounts/cheque-returns', 'acc.journal': '/accounts/journals', 'dis.invoice': '/dispatch/invoices', 'acc.vendor_bill': '/accounts/vendor-bills',
   'acc.payment': '/accounts/vendor-payments', 'acc.note': '/accounts/notes', 'acc.opening_balance': '/accounts/opening-balances',
 };
 

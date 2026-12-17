@@ -10,6 +10,7 @@ import { ExportColumn } from '../common/list-tools';
 import { NumberingService } from '../numbering/numbering.service';
 import { ApprovalService } from '../workflow/approval.service';
 import { MasterApprovalService } from '../masters/master-approval';
+import { ClosingStockService } from './closing-stock.service';
 import { day, fail, PostingService } from './posting.service';
 import type { AccActDto, JournalDto, JournalListQuery } from './accounts.dto';
 
@@ -23,13 +24,14 @@ const DOC = JOURNAL_DOC.docType;
  * corrections and non-cash adjustments. The lines must balance (VOUCHER_NOT_BALANCED) when saved and again when
  * posted. Draft, submit, approve (Approval Rules on the total, maker-checker, limits): the last approval numbers it
  * from the JV voucher type's series and posts its lines to the ledger. Cancel reverses a posted journal. An acc_voucher
- * of voucher type JV with no source document. Branch and year scope; rowVersion; audited in the transaction.
+ * of voucher type JV with no source document. Branch and year scope; rowVersion; audited in the transaction. A journal
+ * with a purpose is one the year-end close proposed (closing stock and its reversal): its lines are not changed here.
  */
 @Injectable()
 export class JournalService {
   constructor(
     private prisma: PrismaService, private audit: AuditService, private numbering: NumberingService, private approvals: ApprovalService,
-    private masters: MasterApprovalService, private posting: PostingService,
+    private masters: MasterApprovalService, private posting: PostingService, private closing: ClosingStockService,
   ) {}
 
   private async where(db: Db, u: AuthUser, ctx: WorkContext, extra: Prisma.AccVoucherWhereInput = {}): Promise<Prisma.AccVoucherWhereInput> {
@@ -79,6 +81,7 @@ export class JournalService {
       include: {
         voucherType: { select: { id: true, code: true, name: true } },
         lines: { orderBy: { seq: 'asc' }, include: { ledger: { select: { id: true, code: true, name: true, partyId: true } } } },
+        reversalOf: { select: { id: true, docNo: true, fyCode: true } }, reversals: { where: { status: 'AU' }, select: { id: true, docNo: true, fyCode: true, docDate: true } },
       },
     });
     const postings = await db.ledgerEntry.findMany({ where: { tenantId: u.tenantId, voucherId: id }, orderBy: { seq: 'asc' }, include: { ledger: { select: { code: true, name: true } } } });
@@ -129,6 +132,7 @@ export class JournalService {
     return this.prisma.$transaction(async (tx) => {
       const before = await this.load(tx, u, ctx, id);
       await this.refuse(u, before, 'edit');
+      if (before.purpose) throw fail('JOURNAL_PROPOSED', 'This journal is built from the Stock Valuation: propose it again on the Year-end Closing page instead of changing it');
       const { data, lines } = await this.prepare(tx, u, ctx, dto);
       const res = await tx.accVoucher.updateMany({ where: { id, tenantId: u.tenantId, rowVersion, status: before.status }, data: { ...data, status: 'DR', approvalStep: null, approverIds: [], ...versionBump(u) } });
       assertVersionMatched(res.count);
@@ -144,6 +148,8 @@ export class JournalService {
     return this.prisma.$transaction(async (tx) => {
       const before = await this.load(tx, u, ctx, id);
       await this.refuse(u, before, action);
+      const closingStock = before.purpose === 'CLOSING_STOCK';
+      if (before.purpose === 'CLOSING_STOCK_REVERSAL') throw fail('REVERSAL_OF_CLOSING_STOCK', 'This journal reverses a closing-stock journal: cancelling that one cancels this too');
       const reason = dto.reason?.trim() || null;
       if ((action === 'reject' || action === 'cancel') && !reason) {
         throw new BadRequestException({ code: 'REASON_REQUIRED', message: `Give a reason to ${action} the journal`, fieldErrors: [{ field: 'reason', message: 'Required' }] });
@@ -163,6 +169,7 @@ export class JournalService {
           const approverIds = [...before.approverIds, u.userId];
           if (d.outcome !== 'APPROVED') { data = { approvalStep: d.nextStep, approverIds }; auditAction = 'NEXT_STEP'; break; }
           await this.posting.assertOpenPeriod(tx, u.tenantId, before.fyCode, before.docDate, 'docDate', DOC);
+          if (closingStock) await this.closing.assertCurrent(tx, u.tenantId, before);
           for (const l of await tx.accVoucherLine.findMany({ where: { voucherId: id } })) await this.masters.assertUsable(tx, 'ledger', u.tenantId, l.ledgerId);
           const vt = await this.posting.voucherType(tx, u.tenantId, ACC_VOUCHER.JOURNAL);
           const docNo = await this.numbering.next({ tenantId: u.tenantId, branchId: before.branchId, fyCode: before.fyCode }, vt.seriesCode ?? ACC_VOUCHER.JOURNAL, tx);
@@ -175,13 +182,16 @@ export class JournalService {
           await this.approvals.assertCanReject(u, { docType: DOC, docId: id, entryUserId: before.enteredBy });
           data = { status: 'RJ', reason }; break;
         case 'cancel':
-          if (before.status === 'AU') await this.posting.reverse(tx, u, id, `Journal ${before.docNo} cancelled: ${reason}`);
+          // A closing-stock journal is undone on its own date, and its reversal with it: the year's stock is out of both years.
+          if (before.status === 'AU') await this.posting.reverse(tx, u, id, `Journal ${before.docNo} cancelled: ${reason}`, closingStock ? before.docDate : undefined);
+          if (before.status === 'AU' && closingStock) await this.closing.cancelReversal(tx, u, id, `Journal ${before.docNo} cancelled: ${reason}`);
           data = { status: 'CN', reason };
           break;
       }
       const res = await tx.accVoucher.updateMany({ where: { id, tenantId: u.tenantId, rowVersion: dto.rowVersion, status: before.status }, data: { ...data, ...versionBump(u) } });
       assertVersionMatched(res.count);
       if (post) await this.posting.writeEntries(tx, u, id, DOC, before.narration ?? before.adjustReason);
+      if (post && closingStock) await this.closing.postReversal(tx, u, { ...before, docNo: data.docNo as string });
       await this.audit.log({
         tenantId: u.tenantId, userId: u.userId, action: auditAction, entity: DOC, entityId: id,
         before: { status: before.status }, after: { status: data.status ?? before.status, ...(data.docNo ? { docNo: data.docNo } : {}), ...(data.approvalStep ? { approvalStep: data.approvalStep } : {}) }, reason: reason ?? undefined,

@@ -18,8 +18,9 @@ export interface AllocationSource { receiptId?: string; paymentId?: string; note
 export interface ReceiptAllocatedEvent {
   tenantId: string; branchId: string; partyId: string; userId: string;
   /** POSTED (a receipt approved), ALLOCATED (an advance allocated later), CANCELLED (a receipt cancelled),
-   *  INVOICE_ISSUED (an order's advance applied to its new bill), INVOICE_CANCELLED (a bill's allocations released). */
-  reason: 'POSTED' | 'ALLOCATED' | 'CANCELLED' | 'INVOICE_ISSUED' | 'INVOICE_CANCELLED';
+   *  INVOICE_ISSUED (an order's advance applied to its new bill), INVOICE_CANCELLED (a bill's allocations released),
+   *  RETURNED (its cheque came back), RETURN_CANCELLED (that return was cancelled). */
+  reason: 'POSTED' | 'ALLOCATED' | 'CANCELLED' | 'INVOICE_ISSUED' | 'INVOICE_CANCELLED' | 'RETURNED' | 'RETURN_CANCELLED';
   receiptIds: string[];
   /** The orders whose cover may have changed. */
   orderIds: string[];
@@ -81,9 +82,8 @@ export class OpenItemService {
    * Undoes ACTIVE allocations: the open items owe again (a cancelled one stays cancelled); receipts and payments hold
    * the money as advance again, a note's adjustment goes back to unadjusted.
    */
-  async release(tx: Tx, u: Poster, where: Prisma.AllocationWhereInput, reason: string) {
+  async release(tx: Tx, u: Poster, where: Prisma.AllocationWhereInput, reason: string, now = new Date()) {
     const rows = await tx.allocation.findMany({ where: { ...where, tenantId: u.tenantId, status: 'ACTIVE' }, include: { openItem: { select: { docNo: true, orderId: true } } } });
-    const now = new Date();
     for (const a of rows) {
       await tx.$executeRaw`
         UPDATE "acc_open_item" SET "settled_amount" = "settled_amount" - ${a.amount}::numeric,

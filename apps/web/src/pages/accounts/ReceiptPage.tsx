@@ -144,9 +144,26 @@ export default function ReceiptPage() {
           </div>
         </form>
       )}
+      {d && <Returned d={d} />}
       {d && <Record d={d} onDone={done} />}
     </>
   );
+}
+
+/** A posted receipt that came through a bank: its cheque return, or the link to make one. */
+function Returned({ d }: { d: Receipt }) {
+  const { user } = useAuth();
+  const back = d.chequeReturns?.[0];
+  if (back) {
+    return (
+      <Alert tone="info">
+        {back.status === 'AU' ? `Returned by the bank on ${formatDate(back.docDate)}: its bills are open again.` : 'A cheque return of this receipt waits to be posted.'}{' '}
+        {can(user, 'acc.cheque_return.view') && <Link className="underline" to={`/accounts/cheque-returns/${back.id}`}>{back.docNo ?? 'Open the cheque return'}</Link>}
+      </Alert>
+    );
+  }
+  if (d.status !== 'AU' || d.mode === 'CASH' || !can(user, 'acc.cheque_return.create')) return null;
+  return <p className="my-3 text-sm">Did the bank send it back? <Link className="text-primary underline" to={`/accounts/cheque-returns/new?receiptId=${d.id}`}>Enter a cheque return</Link>. Work in the year the bank returned it.</p>;
 }
 
 /** The party's open bills with an editable Allocate amount each. */

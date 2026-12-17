@@ -46,7 +46,7 @@ export class PayablesReportService {
   ageingColumns(buckets: AgeingBucket[]): ExportColumn<ReceivableRow>[] {
     return [
       { header: 'Vendor code', field: 'partyCode' }, { header: 'Vendor', field: 'partyName' }, { header: 'Outstanding', field: 'outstanding' },
-      ...buckets.map((b): ExportColumn<ReceivableRow> => ({ header: b.label, field: `buckets.${b.key}`, value: (r) => r.buckets[b.key] ?? 0 })),
+      ...buckets.map((b): ExportColumn<ReceivableRow> => ({ header: b.label, field: `buckets.${b.key}`, value: (r) => r.buckets[b.key] ?? 0, money: true })),
     ];
   }
 

@@ -214,10 +214,20 @@ export class BooksService {
 
   // ---------------------------------------------------------------- profit and loss
 
+  /** Last year's closing stock brought into the period: what the reversals of closing-stock journals hold on the stock ledger. */
+  private async openingStock(s: BooksScope, ledgerId: string | null): Promise<number> {
+    if (!ledgerId) return 0;
+    const sum = await this.prisma.ledgerEntry.aggregate({
+      where: { tenantId: s.tenantId, branchId: { in: s.branchIds }, ledgerId, txnDate: { gte: new Date(s.from), lte: new Date(s.to) }, voucher: { purpose: 'CLOSING_STOCK_REVERSAL' } }, _sum: { debit: true, credit: true },
+    });
+    return r2(num(sum._sum.debit) - num(sum._sum.credit));
+  }
+
   async profitAndLoss(u: AuthUser, ctx: WorkContext, q: BooksQuery) {
     const s = await this.scope(u, ctx, q);
-    // Before the closing journal (6a): the year's income and expenses, not the zero it leaves.
-    const pl = profitAndLoss(await this.ledgerSums({ ...s, beforeClosing: true }));
+    // Before the closing journal (6a): the year's income and expenses, not the zero it leaves; the stock ledger in two lines.
+    const { stockChangeLedgerId: ledgerId } = await this.posting.mapping(this.prisma, u.tenantId);
+    const pl = profitAndLoss(await this.ledgerSums({ ...s, beforeClosing: true }), { ledgerId, opening: await this.openingStock(s, ledgerId) });
     return {
       ...pl,
       income: q.ledgerGroup && q.ledgerGroup !== 'INCOME' ? [] : pl.income,

@@ -9,12 +9,13 @@ import { exportList } from '../common/list-tools';
 import { MastersModule } from '../masters/masters.module';
 import { MasterApprovalService } from '../masters/master-approval';
 import {
-  AccActDto, AllocateDto, JournalDto, JournalListQuery, LedgerMappingDto, LedgerViewQuery, OpenItemsQuery, PartyBalanceQuery, ReceiptDto, ReceiptListQuery, ReceivablesQuery,
+  AccActDto, AllocateDto, ChequeReturnDto, ChequeReturnListQuery, JournalDto, ReturnableReceiptsQuery, UpdateChequeReturnDto, JournalListQuery, LedgerMappingDto, LedgerViewQuery, OpenItemsQuery, PartyBalanceQuery, ReceiptDto, ReceiptListQuery, ReceivablesQuery,
   UpdateJournalDto, UpdateReceiptDto,
 } from './accounts.dto';
 import { day, fail, PostingService, ymd } from './posting.service';
 import { OpenItemService } from './open-items.service';
 import { ReceiptService } from './receipt.service';
+import { ChequeReturnService } from './cheque-return.service';
 import { JournalService } from './journal.service';
 import { AccountsReportService, LedgerViewRow, PartyBalanceRow, ReceivableRow } from './reports.service';
 import { TdsService } from './tds.service';
@@ -29,6 +30,7 @@ import {
 import { TdsChallanService } from './tds-challan.service';
 import { BooksService } from './books.service';
 import { BooksController } from './books.controller';
+import { ClosingStockService } from './closing-stock.service';
 import { YearChecksService } from './year-checks.service';
 import { YearProofService } from './year-proof.service';
 import { YearCloseService } from './year-close.service';
@@ -42,6 +44,8 @@ const SINGLE = [
   'purchaseLedgerId', 'cgstInLedgerId', 'sgstInLedgerId', 'igstInLedgerId', 'payableLedgerId', 'tdsPayableLedgerId', 'openingSuspenseLedgerId',
   // 6a
   'reservesLedgerId',
+  // 6 follow-up
+  'closingStockLedgerId', 'stockChangeLedgerId',
 ] as const;
 const LEDGER = { select: { id: true, code: true, name: true, group: true } } as const;
 
@@ -60,6 +64,7 @@ export class LedgerMappingService {
       include: {
         salesLedger: LEDGER, cgstLedger: LEDGER, sgstLedger: LEDGER, igstLedger: LEDGER, roundOffLedger: LEDGER, receivableLedger: LEDGER,
         purchaseLedger: LEDGER, cgstInLedger: LEDGER, sgstInLedger: LEDGER, igstInLedger: LEDGER, payableLedger: LEDGER, tdsPayableLedger: LEDGER, openingSuspenseLedger: LEDGER, reservesLedger: LEDGER,
+        closingStockLedger: LEDGER, stockChangeLedger: LEDGER,
       },
     });
     const ids = [...(m?.bankLedgerIds ?? []), ...(m?.cashLedgerIds ?? [])];
@@ -77,6 +82,10 @@ export class LedgerMappingService {
       if (closed && (!dto.lockedUntil || dto.lockedUntil.slice(0, 10) < ymd(closed.endDate))) throw fail('YEAR_HARD_CLOSED', `Financial year ${closed.code} is closed: the books stay locked up to ${ymd(closed.endDate)}. Re-open the year to move the date back`, 'lockedUntil');
       const ids = [...SINGLE.map((k) => dto[k]).filter((x): x is string => !!x), ...dto.bankLedgerIds, ...dto.cashLedgerIds];
       for (const id of new Set(ids)) await this.masters.assertUsable(tx, 'ledger', u.tenantId, id);
+      // The closing stock is an asset, its other side a profit and loss ledger: the statements depend on it.
+      for (const [field, groups, what] of [['closingStockLedgerId', ['ASSET'], 'an asset'], ['stockChangeLedgerId', ['INCOME', 'EXPENSE'], 'an income or expense']] as const) {
+        if (dto[field] && !(await tx.ledger.findFirst({ where: { id: dto[field]!, tenantId: u.tenantId, group: { in: [...groups] } }, select: { id: true } }))) throw fail('LEDGER_GROUP', `Choose ${what} ledger`, field);
+      }
       const data = {
         // A ledger left out keeps its mapping (a client written before 4b sends only its own fields); null clears it.
         ...Object.fromEntries(SINGLE.map((k) => [k, dto[k] === undefined ? (before?.[k] ?? null) : dto[k]])),
@@ -128,6 +137,29 @@ export class ReceiptsController {
   @Post(':id/cancel') @HttpCode(200) @RequirePerm('acc.receipt.cancel') cancel(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: AccActDto) { return this.svc.act(u, ctx, id, 'cancel', d); }
   /** Allocates a posted receipt's advance to open bills (left out: oldest first). */
   @Post(':id/allocate') @HttpCode(200) @RequirePerm('acc.receipt.edit') allocate(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: AllocateDto) { return this.svc.allocate(u, ctx, id, d); }
+}
+
+@ApiTags('accounts')
+@Controller('accounts/cheque-returns')
+export class ChequeReturnsController {
+  constructor(private svc: ChequeReturnService, private audit: AuditService) {}
+  /** The list as .xlsx (same filters). Audited EXPORT. */
+  @Get('export') @RequirePerm('acc.cheque_return.export')
+  export(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: ChequeReturnListQuery) {
+    return exportList(this.audit, u, 'cheque-returns', this.svc.exportColumns, (take) => this.svc.exportRows(u, ctx, q, take), q);
+  }
+  @Get() @RequirePerm('acc.cheque_return.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: ChequeReturnListQuery) { return this.svc.list(u, ctx, q); }
+  /** Posted receipts of the branch, of any year, that can still be returned (?q: number or party). */
+  @Get('receipts') @RequirePerm('acc.cheque_return.view') returnable(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: ReturnableReceiptsQuery) { return this.svc.returnable(u, ctx, q); }
+  @Get(':id') @RequirePerm('acc.cheque_return.view') get(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string) { return this.svc.get(u, ctx, id); }
+  @Post() @RequirePerm('acc.cheque_return.create') create(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Body() d: ChequeReturnDto) { return this.svc.create(u, ctx, d); }
+  @Put(':id') @RequirePerm('acc.cheque_return.edit') update(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: UpdateChequeReturnDto) { return this.svc.update(u, ctx, id, d); }
+  @Post(':id/submit') @HttpCode(200) @RequirePerm('acc.cheque_return.edit') submit(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: AccActDto) { return this.svc.act(u, ctx, id, 'submit', d); }
+  /** Approves; the last approval numbers it, posts Dr party, Cr bank in the working year, opens the bills again and marks the receipt Returned. */
+  @Post(':id/approve') @HttpCode(200) @RequirePerm('acc.cheque_return.approve') approve(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: AccActDto) { return this.svc.act(u, ctx, id, 'approve', d); }
+  @Post(':id/reject') @HttpCode(200) @RequirePerm('acc.cheque_return.approve') reject(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: AccActDto) { return this.svc.act(u, ctx, id, 'reject', d); }
+  /** Cancels with a reason; a posted one is reversed and the receipt is money on account again. */
+  @Post(':id/cancel') @HttpCode(200) @RequirePerm('acc.cheque_return.cancel') cancel(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: AccActDto) { return this.svc.act(u, ctx, id, 'cancel', d); }
 }
 
 @ApiTags('accounts')
@@ -196,9 +228,11 @@ export class AccountsReportsController {
     BooksService,
     // 6a
     YearChecksService, YearProofService, YearCloseService,
+    // 6 follow-up
+    ClosingStockService, ChequeReturnService,
   ],
   controllers: [
-    LedgerMappingController, ReceiptsController, JournalsController, AccountsReportsController,
+    LedgerMappingController, ReceiptsController, ChequeReturnsController, JournalsController, AccountsReportsController,
     TdsSectionsController, VendorBillsController, PaymentsController, NotesController, OpeningBalancesController, PayablesReportsController,
     TdsChallansController, TdsReturnController,
     BooksController,

@@ -1,4 +1,4 @@
-import { Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale, PackageSearch, ClipboardPen, Gauge, HandHelping, ShoppingBag, Stamp, ListPlus, TableProperties, BadgeIndianRupee, DoorOpen, PackageCheck, Hourglass, Microscope, TimerReset, MessageSquareWarning, FileX2, BarChart3, Wallet, NotebookPen, CalendarClock, Landmark, BookText, Workflow, PackageMinus, Undo2, Wrench, Calculator, CalendarDays, PackageX, Flame, ArrowDownUp, SearchCheck, Construction, ReceiptIndianRupee, CreditCard, FileDiff, Vault, BadgePercent, Briefcase, FileClock, BookUser, ArrowRightLeft, TicketPercent, Ticket, FileCheck2, SquareEqual, BookCopy, PiggyBank, TrendingUp, Columns2, Sigma, AlarmClock, CheckCheck, LayoutDashboard, LockKeyhole, Headset, Gift, Drill, WalletCards, MessagesSquare, UserSearch, Footprints, CornerDownLeft, PackageOpen, ShieldPlus } from 'lucide-react';
+import { PieChart, Reply, FileChartColumn, Banknote, QrCode, ScanBarcode, Truck, Receipt, Boxes, Factory, GanttChart, Network, Barcode, BookOpen, ShoppingCart, BadgeCheck, Lock, Building2, CalendarRange, ClipboardCheck, Hash, MonitorSmartphone, ListChecks, Coins, Cog, FileUp, Globe, HandCoins, Percent, Ruler, Warehouse, Handshake, History, Package, Settings, ShieldCheck, Users, type LucideIcon, FileText, ReceiptText, ClipboardList, PackagePlus, MapPin, Layers, Tags, ScrollText, Scale, PackageSearch, ClipboardPen, Gauge, HandHelping, ShoppingBag, Stamp, ListPlus, TableProperties, BadgeIndianRupee, DoorOpen, PackageCheck, Hourglass, Microscope, TimerReset, MessageSquareWarning, FileX2, BarChart3, Wallet, NotebookPen, CalendarClock, Landmark, BookText, Workflow, PackageMinus, Undo2, Wrench, Calculator, CalendarDays, PackageX, Flame, ArrowDownUp, SearchCheck, Construction, ReceiptIndianRupee, CreditCard, FileDiff, Vault, BadgePercent, Briefcase, FileClock, BookUser, ArrowRightLeft, TicketPercent, Ticket, FileCheck2, SquareEqual, BookCopy, PiggyBank, TrendingUp, Columns2, Sigma, AlarmClock, CheckCheck, LayoutDashboard, LockKeyhole, Headset, Gift, Drill, WalletCards, MessagesSquare, UserSearch, Footprints, CornerDownLeft, PackageOpen, ShieldPlus } from 'lucide-react';
 import { can, PermissionHolder } from './permissions';
 
 /** One sidebar entry. `permission` is what the route needs (a list: any one of them); the sidebar, Ctrl+K and route guard all read it. */
@@ -55,6 +55,7 @@ export const NAV: NavGroup[] = [
       { label: 'Order Stock Block', path: '/orders/stock-block', permission: 'ord.stock_block.view', icon: Lock, keywords: 'stock block reserve reservation' },
       { label: 'Production Planning', path: '/orders/planning', permission: 'ord.plan.view', icon: GanttChart, keywords: 'planning schedule design purchase production dates' },
       { label: 'Invoice Clearance', path: '/orders/invoice-clearance', permission: 'ord.invoice_clearance.view', icon: Banknote, keywords: 'invoice clearance gate release override payment received credit' },
+      { label: 'Order Report', path: '/reports/orders', permission: 'rpt.order.view', icon: FileChartColumn, keywords: 'order report booking region month in hand pending summary lines stock bom purchase order book' },
     ],
   },
   {
@@ -123,6 +124,7 @@ export const NAV: NavGroup[] = [
       { label: 'Challan Returns', path: '/dispatch/challan-returns', permission: 'dis.challan.view', icon: CornerDownLeft, keywords: 'returnable sample challan back overdue goods out' },
       { label: 'Dispatch Serial Numbers', path: '/dispatch/serials', permission: 'dis.serial.view', icon: ScanBarcode, keywords: 'serial number sr no machine register warranty' },
       { label: 'Pending IRN', path: '/dispatch/einvoice/pending', permission: 'dis.einvoice.view', icon: QrCode, keywords: 'e-invoice irn gsp eway e-way bill failed retry' },
+      { label: 'Invoice Report', path: '/reports/invoices', permission: 'rpt.invoice.view', icon: PieChart, keywords: 'invoice report sales industry region dispatch details transporter lr pending production' },
     ],
   },
   {
@@ -131,6 +133,7 @@ export const NAV: NavGroup[] = [
     label: 'Accounts',
     items: [
       { label: 'Receipts', path: '/accounts/receipts', permission: 'acc.receipt.view', icon: Wallet, keywords: 'receipt rct payment received money customer allocate advance bank cash cheque neft' },
+      { label: 'Cheque Returns', path: '/accounts/cheque-returns', permission: 'acc.cheque_return.view', icon: Reply, keywords: 'cheque return bounce bounced dishonour receipt reverse cqr bank sent back' },
       { label: 'Journals', path: '/accounts/journals', permission: 'acc.journal.view', icon: NotebookPen, keywords: 'journal jv voucher adjustment debit credit write off' },
       { label: 'Receivables', path: '/accounts/receivables', permission: 'acc.open_item.view', icon: CalendarClock, keywords: 'receivables outstanding ageing overdue debtors open bills due' },
       { label: 'Party Balance', path: '/accounts/party-balance', permission: 'acc.open_item.view', icon: Landmark, keywords: 'party balance customer ledger dr cr advance' },

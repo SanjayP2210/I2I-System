@@ -1,5 +1,5 @@
 import {
-  accDocActionRefusal, advanceRequired, ageingBucket, ageingBuckets, ageingTotals, allocateOldestFirst, allocationRefusal, ALL_PERMISSIONS, clearancePaymentBasis, daysPastDue,
+  accDocActionRefusal, advanceRequired, ageingBucket, ageingBuckets, ageingTotals, allocateOldestFirst, allocationRefusal, ALL_PERMISSIONS, chequeReturnRefusal, clearancePaymentBasis, daysPastDue,
   defaultRolePermissions, DEFAULT_SERIES, dueDateFor, invoiceClearanceRefusal, parseAgeingBuckets, receiptSplit, salesVoucherLines, STANDARD_LEDGER_MAPPING, STANDARD_LEDGERS,
   STANDARD_VOUCHER_TYPES, voucherRefusal, voucherTotals,
 } from '@erp/shared';
@@ -54,6 +54,25 @@ describe('Accounts rules (4a)', () => {
       expect(dueDateFor('2026-07-20', 30)).toBe('2026-08-19');
       expect(dueDateFor('2027-03-15', 0)).toBe('2027-03-15');
       expect(dueDateFor('2026-12-31', 1)).toBe('2027-01-01');
+    });
+  });
+
+  describe('cheque return', () => {
+    const r = { status: 'AU', mode: 'CHEQUE', docNo: 'RCT/1', docDate: '2026-03-20' };
+    it('takes a posted bank receipt of any year, on or after its date', () => {
+      expect(chequeReturnRefusal(r, '2026-05-10')).toBeNull();
+      expect(chequeReturnRefusal(r, '2026-03-20')).toBeNull();
+      expect(chequeReturnRefusal({ ...r, mode: 'NEFT' }, '2026-05-10')).toBeNull();
+      expect(chequeReturnRefusal(r, '2026-03-19')?.code).toBe('RETURN_BEFORE_RECEIPT');
+      expect(chequeReturnRefusal({ ...r, mode: 'CASH' }, '2026-05-10')?.code).toBe('CASH_RECEIPT');
+      for (const status of ['DR', 'SB', 'CN', 'RJ', 'RT']) expect(chequeReturnRefusal({ ...r, status }, '2026-05-10')?.code).toBe('RECEIPT_NOT_POSTED');
+    });
+
+    it('has its own voucher type, series and keys; Accounts enters it, approving is granted', () => {
+      expect(STANDARD_VOUCHER_TYPES.find((v) => v.code === 'CQR')).toMatchObject({ seriesCode: 'CQR', docType: 'acc.cheque_return', stockEffect: '0' });
+      expect(DEFAULT_SERIES.CQR).toBe('{T}/{B}/CQR/{N:5}/{FY}');
+      const keys = defaultRolePermissions('accounts').filter((k) => k.startsWith('acc.cheque_return.'));
+      expect(keys).toEqual(['acc.cheque_return.view', 'acc.cheque_return.create', 'acc.cheque_return.edit', 'acc.cheque_return.export', 'acc.cheque_return.print']);
     });
   });
 
@@ -140,6 +159,9 @@ describe('Accounts rules (4a)', () => {
     it('receipts and journals: draft or rejected are changed, submitted approved, posted allocated', () => {
       expect(accDocActionRefusal('Receipt', 'DR', 'edit')).toBeNull();
       expect(accDocActionRefusal('Receipt', 'AU', 'edit')).toMatch(/Posted/);
+      // A returned receipt is undone by its cheque return, not by itself.
+      for (const a of ['edit', 'submit', 'approve', 'allocate'] as const) expect(accDocActionRefusal('Receipt', 'RT', a)).toMatch(/Returned/);
+      expect(accDocActionRefusal('Receipt', 'RT', 'cancel')).toMatch(/cancel its cheque return/);
       expect(accDocActionRefusal('Receipt', 'DR', 'approve')).toMatch(/submitted/);
       expect(accDocActionRefusal('Receipt', 'AU', 'allocate')).toBeNull();
       expect(accDocActionRefusal('Receipt', 'SB', 'allocate')).toMatch(/posted/);

@@ -1,5 +1,6 @@
 import {
-  ACC_DOC_STATUS_LABEL, amountInWords, CHALLAN_TYPES, EXPENSE_CLAIM_TYPES, GATE_PASS_KINDS, hsnTaxTable, INVOICE_TYPES, NOTE_KINDS, NOTE_REASONS, PO_TYPES, PrintDocKey, printDate, printMoney, PrintProfile,
+  ACC_DOC_STATUS_LABEL, amountInWords, CHALLAN_TYPES, EXPENSE_CLAIM_TYPES, GATE_PASS_KINDS, hsnTaxTable, INDENT_DEPARTMENTS, INDENT_STATUS_LABEL, INVOICE_TYPES, JOB_CARD_STATUS_LABEL, JOB_CARD_TYPES, NOTE_KINDS, NOTE_REASONS, PO_TYPES, PrintDocKey, printDate, printDateTime, printMoney, PrintProfile,
+  PROD_STATUS_LABEL, PROD_TYPES, REQUISITION_STATUS_LABEL,
   printQty, PrintTotals, RECEIPT_MODES, REPAIR_RESULTS, REPAIR_TYPES, RETURN_DECISIONS, RETURN_REASONS, SERVICE_NATURES, SERVICE_TYPES, STOCK_TYPES, totalLines, totalsAgree, WARRANTY_STATUSES, withRevision,
 } from '@erp/shared';
 import type { PdfColumn, PrintDoc } from './pdf';
@@ -21,6 +22,7 @@ const stateLine = (s?: Row | null) => (s ? `State: ${s.name}${s.gstStateCode ? `
 export function watermarkOf(status: string): string | null {
   if (status === 'DR' || status === 'SB' || status === 'B') return 'DRAFT';
   if (status === 'CN' || status === 'X') return 'CANCELLED';
+  if (status === 'RT') return 'RETURNED';
   return status === 'RJ' ? 'REJECTED' : null;
 }
 
@@ -36,9 +38,9 @@ const bankText = (p: PrintProfile) => [p.bankAccountName && `Account name: ${p.b
 
 /** Refuses to print a document whose parts do not add up to its total, so a wrong figure never leaves on paper. */
 export class TotalsMismatch extends Error {}
-function totals(t: PrintTotals, what: string, totalLabel?: string) {
+function totals(t: PrintTotals, what: string, totalLabel?: string, cur?: string) {
   if (!totalsAgree(t)) throw new TotalsMismatch(`The printed lines of ${what} do not add up to its total`);
-  return totalLines(t, totalLabel);
+  return totalLines(t, totalLabel, cur);
 }
 
 // ---------------------------------------------------------------- sales documents with tax
@@ -47,7 +49,7 @@ const TAXED: PdfColumn[] = [
   { header: '#', width: 4 }, { header: 'Item', width: 30 }, { header: 'HSN/SAC', width: 9 }, { header: 'Qty', width: 8, right: true }, { header: 'Unit', width: 6 },
   { header: 'Rate', width: 11, right: true }, { header: 'Disc %', width: 6, right: true }, { header: 'Amount', width: 13, right: true }, { header: 'GST %', width: 6, right: true },
 ];
-const taxedRow = (l: Row, i: number) => [String(i + 1), itemText(l), l.hsn?.code ?? '', printQty(l.qty), l.uom?.code ?? '', printMoney(l.listRate ?? l.rate), n(l.discPct) ? printQty(l.discPct) : '', printMoney(l.amount), printQty(l.gstRate)];
+const taxedRow = (l: Row, i: number, cur = 'INR') => [String(i + 1), itemText(l), l.hsn?.code ?? '', printQty(l.qty), l.uom?.code ?? '', printMoney(l.listRate ?? l.rate, cur), n(l.discPct) ? printQty(l.discPct) : '', printMoney(l.amount, cur), printQty(l.gstRate)];
 const taxedTotals = (d: Row, total: number): PrintTotals => ({ taxable: n(d.taxableTotal), nonTaxable: n(d.nonTaxableTotal), cgst: n(d.cgstTotal), sgst: n(d.sgstTotal), igst: n(d.igstTotal), roundOff: n(d.roundOff), total });
 const taxLines = (lines: Row[]) => lines.map((l) => ({ hsn: l.hsn?.code ?? '', amount: n(l.amount), gstRate: n(l.gstRate), cgstAmount: n(l.cgstAmount), sgstAmount: n(l.sgstAmount), igstAmount: n(l.igstAmount) }));
 const taxTable = (lines: Row[]) => {
@@ -68,7 +70,7 @@ const salesDoc = (title: string): Template => (d, c) => ({
     ['Customer PO', [d.poNo, printDate(d.poDate)].filter(Boolean).join(', ')], ['Payment terms', d.paymentTerm?.name ?? ''], ['Delivery', d.deliveryTerms ?? printDate(d.deliveryDate)], ['Place of supply', d.party?.state ? `${d.party.state.name} (${d.party.state.gstStateCode ?? ''})` : ''],
   ],
   parties: [{ ...party('To', d.party, d.invoiceAddress), lines: [...party('To', d.party, d.invoiceAddress).lines, d.contactName ? `Attention: ${d.contactName}` : ''] }, ...(d.deliveryAddress ? [{ heading: 'Deliver to', lines: ['', d.deliveryAddress] }] : [])],
-  tables: [{ columns: TAXED, rows: d.lines.map(taxedRow) }],
+  tables: [{ columns: TAXED, rows: d.lines.map((l: Row, i: number) => taxedRow(l, i)) }],
   totals: totals(taxedTotals(d, n(d.grandTotal)), title.toLowerCase()), words: amountInWords(n(d.grandTotal)),
   notes: notes([['Terms', terms(d.terms)], ['Notes', d.notes], ...(title === 'Proforma Invoice' ? [['Bank details', bankText(c.profile)] as [string, string]] : [])]),
   signatures: sign(c, d),
@@ -106,7 +108,7 @@ const note: Template = (d, c) => {
     meta: [['Number', d.docNo ?? 'Not posted yet'], ['Date', printDate(d.docDate)], [d.kind === 'CREDIT' ? 'Against invoice' : 'Against bill', d.sourceNo ?? ''], ['Reason', label(NOTE_REASONS, d.noteReason)], ['Reference', [d.refNo, printDate(d.refDate)].filter(Boolean).join(', ')], ['Our GSTIN', c.companyGstin], ['Place of supply', d.party?.state ? `${d.party.state.name} (${d.party.state.gstStateCode ?? ''})` : '']],
     parties: [party('To', d.party)],
     ...(d.irn && d.einvoiceStatus !== 'CANCELLED' ? { einvoice: { lines: [['IRN', d.irn], ['Acknowledgement', [d.ackNo, printDate(d.ackDate)].filter(Boolean).join(', ')]], qr: d.signedQr ?? null } } : {}),
-    tables: [{ columns: TAXED, rows: d.lines.map(taxedRow) }, taxTable(d.lines)],
+    tables: [{ columns: TAXED, rows: d.lines.map((l: Row, i: number) => taxedRow(l, i)) }, taxTable(d.lines)],
     totals: totals({ taxable: n(d.basic), cgst: n(d.cgstTotal), sgst: n(d.sgstTotal), igst: n(d.igstTotal), roundOff: Math.round((total - n(d.basic) - n(d.taxTotal)) * 100) / 100, total }, 'the note', 'Note total'), words: amountInWords(total),
     notes: notes([['Remarks', d.remarks]]), signatures: sign(c, d),
   };
@@ -115,11 +117,11 @@ const note: Template = (d, c) => {
 // ---------------------------------------------------------------- goods documents
 
 /** Item, quantity and, when the role sees them, rate and amount. */
-function goods(lines: Row[], extra: { header: string; width: number; right?: boolean; of: (l: Row) => string }[] = [], money: string | null = 'amount', qty = 'qty') {
+function goods(lines: Row[], extra: { header: string; width: number; right?: boolean; of: (l: Row) => string }[] = [], money: string | null = 'amount', qty = 'qty', cur = 'INR') {
   const priced = money !== null && lines.some((l) => l[money] !== undefined);
   return {
     columns: [{ header: '#', width: 4 }, { header: 'Item', width: 34 }, { header: 'Unit', width: 6 }, ...extra.map(({ header, width, right }) => ({ header, width, right })), { header: 'Qty', width: 9, right: true }, ...(priced ? [{ header: 'Rate', width: 11, right: true }, { header: 'Amount', width: 13, right: true }] : [])],
-    rows: lines.map((l, i) => [String(i + 1), `${itemText(l)}${l.remarks ? `\n${l.remarks}` : ''}`, l.uom?.code ?? '', ...extra.map((e) => e.of(l)), printQty(l[qty]), ...(priced ? [printMoney(l.rate), printMoney(l[money!])] : [])]),
+    rows: lines.map((l, i) => [String(i + 1), `${itemText(l)}${l.remarks ? `\n${l.remarks}` : ''}`, l.uom?.code ?? '', ...extra.map((e) => e.of(l)), printQty(l[qty]), ...(priced ? [printMoney(l.rate, cur), printMoney(l[money!], cur)] : [])]),
   };
 }
 const place = { header: 'Godown / location', width: 14, of: (l: Row) => [l.godown?.code, l.location?.code].filter(Boolean).join(' / ') };
@@ -151,8 +153,8 @@ const purchaseOrder: Template = (d, c) => {
     title: 'Purchase Order', watermark: watermarkOf(d.status),
     meta: [['Number', d.docNo], ['Date', printDate(d.docDate)], ['Type', label(PO_TYPES, d.poType)], ['Vendor reference', [d.refNo, printDate(d.refDate)].filter(Boolean).join(', ')], ['Required by', printDate(d.requiredDate)], ['Delivery', printDate(d.deliveryDate)], ['Payment terms', d.paymentTerm?.name ?? ''], ['Currency', inr ? '' : `${d.currency.code} at ${printQty(d.currencyRate)}`], ['Our GSTIN', c.companyGstin]],
     parties: [party('Vendor', d.vendor, d.vendorAddress, d.vendorGstin), { heading: 'Deliver to', lines: [d.branch?.name ?? '', d.branch?.address ?? ''] }],
-    tables: [priced ? { columns: TAXED, rows: d.lines.map((l: Row, i: number) => { const r = taxedRow({ ...l, listRate: l.rate }, i); if (l.dueDate) r[1] += `\nDue ${printDate(l.dueDate)}`; return r; }) } : goods(d.lines, [], null)],
-    ...(priced ? { totals: totals(taxedTotals(d, n(d.grandTotal)), 'the purchase order', `Order total${inr ? '' : ` (${d.currency.code})`}`), words: amountInWords(n(d.grandTotal), cur, inr ? 'Paise' : 'Cents') } : { totals: [qtyTotal(d.totalQty)] }),
+    tables: [priced ? { columns: TAXED, rows: d.lines.map((l: Row, i: number) => { const r = taxedRow({ ...l, listRate: l.rate }, i, inr ? 'INR' : d.currency.code); if (l.dueDate) r[1] += `\nDue ${printDate(l.dueDate)}`; return r; }) } : goods(d.lines, [], null)],
+    ...(priced ? { totals: totals(taxedTotals(d, n(d.grandTotal)), 'the purchase order', `Order total${inr ? '' : ` (${d.currency.code})`}`, inr ? 'INR' : d.currency.code), words: amountInWords(n(d.grandTotal), cur, inr ? 'Paise' : 'Cents') } : { totals: [qtyTotal(d.totalQty)] }),
     notes: notes([['Machine', d.machineDetails], ['Remarks', d.remarks]]), signatures: sign(c, d),
   };
 };
@@ -161,8 +163,8 @@ const grn: Template = (d, c) => ({
   title: 'Goods Receipt Note', watermark: watermarkOf(d.status),
   meta: [['Number', d.docNo], ['Date', printDate(d.docDate)], ['Type', d.voucherType?.name ?? ''], ['Purchase order', d.po?.docNo ?? ''], ['Vendor bill or reference', [d.refNo, printDate(d.refDate)].filter(Boolean).join(', ')], ['Vendor challan', d.challanNo ?? ''], ['Godown', d.godown?.name ?? ''], ['Gate entry', d.gateEntryNo ?? ''], ['Transporter', d.transporter ?? ''], ['Vehicle', d.vehicleNo ?? ''], ['LR', [d.lrNo, printDate(d.lrDate)].filter(Boolean).join(', ')]],
   parties: [party('Received from', d.vendor, d.vendorAddress)],
-  tables: [goods(d.lines, [{ header: 'Received', width: 9, right: true, of: (l) => printQty(l.receivedQty) }, { header: 'Refused', width: 8, right: true, of: (l) => printQty(l.rejectedQty) }, type])],
-  totals: [qtyTotal(d.totalQty), ...(d.totalAmount === undefined ? [] : [['Value', printMoney(d.totalAmount)] as [string, string]])],
+  tables: [goods(d.lines, [{ header: 'Received', width: 9, right: true, of: (l) => printQty(l.receivedQty) }, { header: 'Refused', width: 8, right: true, of: (l) => printQty(l.rejectedQty) }, type], 'amount', 'qty', d.currency?.code)],
+  totals: [qtyTotal(d.totalQty), ...(d.totalAmount === undefined ? [] : [['Value', printMoney(d.totalAmount, d.currency?.code)] as [string, string]])],
   notes: notes([['Received without a purchase order because', d.noPoReason], ['Remarks', d.remarks]]), signatures: sign(c, d, 'Received by'),
 });
 
@@ -184,6 +186,62 @@ const issue: Template = (d, c) => ({
   notes: notes([['Serial numbers', d.serialNos], ['Remarks', d.remarks]]), signatures: ['Received by', ...sign(c, d, 'Issued by').slice(0, 2)],
 });
 
+// ---------------------------------------------------------------- shop floor and purchase requests
+
+const customer = (d: Row) => d.order?.party?.name ?? '';
+const product = (d: Row) => ({ heading: 'Product', lines: [d.item?.name ?? '', d.item?.code ?? '', `Quantity: ${printQty(d.qty)} ${d.uom?.code ?? ''}`] });
+const sumQty = (lines: Row[], f: string) => lines.reduce((s, l) => s + n(l[f]), 0);
+
+const indent: Template = (d, c) => ({
+  title: 'Indent', watermark: watermarkOf(d.status),
+  meta: [['Number', d.revision ? withRevision(d.docNo, d.revision) : d.docNo], ['Date', printDate(d.docDate)], ['Status', label(INDENT_STATUS_LABEL, d.status)], ['Order', d.order?.docNo ?? ''], ['Production order', d.prodOrder?.docNo ?? ''], ['Requisition', d.requisition?.docNo ?? '']],
+  parties: [{ heading: 'Raised by', lines: [`${label(INDENT_DEPARTMENTS, d.department)} department`, c.who(d.enteredBy)] }],
+  tables: [goods(d.lines.map((l: Row) => (l.rate === undefined ? l : { ...l, amount: n(l.qty) * n(l.rate) })), [
+    { header: 'Required by', width: 11, of: (l) => printDate(l.requiredDate) }, { header: 'In stock', width: 9, right: true, of: (l) => printQty(l.stockQty) }, { header: 'On PO', width: 8, right: true, of: (l) => printQty(l.poQty) },
+  ])],
+  totals: [qtyTotal(d.totalQty), ...(d.totalValue === undefined ? [] : [['Value at purchase rate', printMoney(d.totalValue)] as [string, string]])],
+  notes: notes([['Machine', d.machineDetails], ['Why it is indented by hand', d.manualReason], ['Remarks', d.remarks]]), signatures: sign(c, d, 'Raised by'),
+});
+
+const requisition: Template = (d, c) => ({
+  title: 'Material Requisition', watermark: watermarkOf(d.status),
+  meta: [['Number', d.docNo], ['Date', printDate(d.docDate)], ['Status', label(REQUISITION_STATUS_LABEL, d.status)], ['Required by', printDate(d.requiredDate)], ['Order', d.order?.docNo ?? ''], ['Production order', d.prodOrder?.docNo ?? ''], ['Job card', d.jobCard?.docNo ?? d.jobCardNo ?? '']],
+  parties: [{ heading: 'Asked by', lines: [d.department ?? 'Production', c.who(d.enteredBy)] }, { heading: 'From godown', lines: [d.godown?.name ?? 'Any godown', d.godown?.code ?? ''] }],
+  tables: [goods(d.lines, [{ header: 'Required by', width: 11, of: (l) => printDate(l.requiredDate) }, { header: 'In stock', width: 9, right: true, of: (l) => printQty(l.stockQty) }, { header: 'Issued', width: 9, right: true, of: (l) => printQty(l.issuedQty) }], null)],
+  totals: [qtyTotal(sumQty(d.lines, 'qty')), ['Issued so far', printQty(sumQty(d.lines, 'issuedQty'))]],
+  notes: notes([['Remarks', d.remarks]]), signatures: ['Asked by', 'Issued by', 'Received by'],
+});
+
+const jobCard: Template = (d, c) => {
+  const priced = d.totalAmount !== undefined;
+  return {
+    title: 'Manufacturing Job Card', watermark: watermarkOf(d.status),
+    meta: [['Number', d.docNo], ['Date', printDate(d.docDate)], ['Type', label(JOB_CARD_TYPES, d.jcType)], ['Status', label(JOB_CARD_STATUS_LABEL, d.status)], ['Production order', d.prodOrder?.docNo ?? ''], ['For production order', d.parentProdOrder?.docNo ?? ''], ['Order', d.order?.docNo ?? ''], ['Customer', customer(d)], ['Machine', d.machine?.name ?? ''], ['Godown', d.godown?.name ?? ''], ['Completed', printQty(d.completedQty)]],
+    parties: [product(d)],
+    tables: [
+      { ...goods(d.materials, [{ header: 'Per unit', width: 9, right: true, of: (l) => printQty(l.qtyPer) }, { header: 'Issued', width: 9, right: true, of: (l) => printQty(l.issuedQty) }, { header: 'Returned', width: 9, right: true, of: (l) => printQty(l.returnedQty) }], null, 'requiredQty'), title: 'Material' },
+      {
+        title: 'Work', columns: [{ header: '#', width: 4 }, { header: 'Process', width: 30 }, { header: 'Start', width: 15 }, { header: 'End', width: 15 }, { header: 'Hours', width: 9, right: true }, { header: 'Rate per hour', width: 13, right: true }, { header: 'Amount', width: 14, right: true }],
+        rows: (d.processes ?? []).map((p: Row, i: number) => [String(i + 1), [p.process, p.remarks].filter(Boolean).join('\n'), printDateTime(p.startAt), printDateTime(p.endAt), printQty(p.hours), printMoney(p.costRate), printMoney(p.amount)]),
+      },
+    ],
+    totals: [...(priced ? [['Material', printMoney(d.materialAmount)] as [string, string]] : []), ['Work', printMoney(d.processAmount)], ...(priced ? [['Cost so far', printMoney(d.totalAmount), true] as [string, string, boolean]] : [])],
+    notes: notes([['Remarks', d.remarks]]), signatures: [...sign(c, d).slice(0, 2), 'Operator', 'Checked by'],
+  };
+};
+
+const prodOrder: Template = (d, c) => ({
+  title: 'Production Order', watermark: watermarkOf(d.status),
+  meta: [['Number', d.docNo], ['Date', printDate(d.docDate)], ['Type', label(PROD_TYPES, d.prodType)], ['Status', label(PROD_STATUS_LABEL, d.status)], ['Order', d.order?.docNo ?? ''], ['Customer', customer(d)], ['Delivery', printDate(d.order?.deliveryDate)], ['Planned start', printDate(d.plannedStart)], ['Planned end', printDate(d.plannedEnd)]],
+  parties: [product(d)],
+  tables: [
+    { title: 'Job cards', columns: [{ header: 'Number', width: 30 }, { header: 'Date', width: 16 }, { header: 'Status', width: 18 }, { header: 'Qty', width: 12, right: true }, { header: 'Completed', width: 12, right: true }], rows: (d.jobCards ?? []).map((j: Row) => [j.docNo, printDate(j.docDate), label(JOB_CARD_STATUS_LABEL, j.status), printQty(j.qty), printQty(j.completedQty)]) },
+    { title: 'Produced', columns: [{ header: 'Date', width: 18 }, { header: 'Qty', width: 14, right: true }, { header: 'Remarks', width: 60 }], rows: (d.progress ?? []).map((p: Row) => [printDate(p.entryDate), printQty(p.qty), p.remarks ?? '']) },
+  ],
+  totals: [['To produce', printQty(d.qty), true], ['Completed', printQty(d.completedQty)], ['Still to make', printQty(Math.max(0, n(d.qty) - n(d.completedQty)))]],
+  notes: notes([['Remarks', d.remarks]]), signatures: sign(c, d),
+});
+
 // ---------------------------------------------------------------- accounts
 
 const LEDGER_COLS: PdfColumn[] = [{ header: '#', width: 4 }, { header: 'Ledger', width: 46 }, { header: 'Remarks', width: 22 }, { header: 'Debit', width: 14, right: true }, { header: 'Credit', width: 14, right: true }];
@@ -200,6 +258,13 @@ const receipt: Template = (d, c) => ({
   parties: [party('Received with thanks from', d.party)], tables: [allocations(d)],
   totals: [['Amount received', printMoney(d.amount), true], ...(n(d.amount) > n(d.allocatedAmount) ? [['On account', printMoney(n(d.amount) - n(d.allocatedAmount))] as [string, string]] : [])], words: amountInWords(n(d.amount)),
   notes: notes([['Remarks', d.remarks], ...(d.mode === 'CHEQUE' ? [['Note', 'Subject to the cheque being cleared.'] as [string, string]] : [])]), signatures: sign(c, d),
+});
+const chequeReturn: Template = (d, c) => ({
+  title: 'Cheque Return', watermark: watermarkOf(d.status),
+  meta: [['Number', d.docNo ?? 'Not posted yet'], ['Date of return', printDate(d.docDate)], ['Receipt', d.receipt?.docNo ?? ''], ['Receipt date', printDate(d.receipt?.docDate)], ['Bank account', d.ledger?.name ?? ''], ...instrument(d.receipt ?? {})],
+  parties: [party('Customer', d.party)], tables: [],
+  totals: [['Amount returned', printMoney(d.amount), true]], words: amountInWords(n(d.amount)),
+  notes: notes([['Returned because', d.returnReason], ['Remarks', d.remarks], ['Note', 'The bills this receipt had settled are due again.']]), signatures: sign(c, d),
 });
 const payment: Template = (d, c) => ({
   title: 'Payment Voucher', watermark: watermarkOf(d.status),
@@ -262,5 +327,6 @@ const salesReturn: Template = (d, c) => ({
 export const TEMPLATES: Readonly<Record<PrintDocKey, Template>> = {
   quotations: salesDoc('Quotation'), proformas: salesDoc('Proforma Invoice'), orders: salesDoc('Order Acknowledgement'), invoices: invoice, challans: challan, 'gate-passes': gatePass, 'purchase-orders': purchaseOrder,
   grn, 'qc-inward': qcInward, issues: issue, receipts: receipt, payments: payment, notes: note, 'vendor-bills': vendorBill, journals: journal, 'service-requests': serviceRequest, repairs: repair, 'sales-returns': salesReturn,
+  indents: indent, requisitions: requisition, 'job-cards': jobCard, 'production-orders': prodOrder, 'cheque-returns': chequeReturn,
   'cash-vouchers': expense, 'petrol-bills': expense, 'ta-bills': expense, 'tour-advances': expense,
 };

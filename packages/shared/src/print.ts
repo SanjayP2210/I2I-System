@@ -39,8 +39,13 @@ export function amountInWords(amount: number, currency = 'Rupees', fraction = 'P
   return amount < 0 && paise ? `Minus ${words}` : words;
 }
 
-/** Money as printed: 1,23,456.00 (no sign: the built-in PDF fonts have no rupee sign). */
-export const printMoney = (v: number | string | null | undefined): string => (v === null || v === undefined || v === '' ? '' : Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+/** Money as printed: ₹1,23,456.00 (-₹500.00 below zero); another currency by its code: USD 1,200.00. */
+export function printMoney(v: number | string | null | undefined, currency = 'INR'): string {
+  if (v === null || v === undefined || v === '') return '';
+  const n = Number(v);
+  const text = Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `${n < 0 && /[1-9]/.test(text) ? '-' : ''}${currency === 'INR' ? '₹' : `${currency} `}${text}`;
+}
 /** A quantity as printed: up to four decimals, none added. */
 export const printQty = (v: number | string | null | undefined): string => (v === null || v === undefined || v === '' ? '' : Number(v).toLocaleString('en-IN', { maximumFractionDigits: 4 }));
 /** A date as printed: 05-08-2026. */
@@ -48,6 +53,12 @@ export function printDate(v: string | Date | null | undefined): string {
   if (!v) return '';
   const [y, m, d] = (typeof v === 'string' ? v : v.toISOString()).slice(0, 10).split('-');
   return `${d}-${m}-${y}`;
+}
+/** A date and time as printed, in India's time: 05-08-2026 14:30. */
+export function printDateTime(v: string | Date | null | undefined): string {
+  if (!v) return '';
+  const t = new Date(new Date(v).getTime() + 330 * 60_000).toISOString();
+  return `${printDate(t)} ${t.slice(11, 16)}`;
 }
 
 // ---------------------------------------------------------------- tax table and totals
@@ -74,14 +85,15 @@ export function hsnTaxTable(lines: readonly PrintTaxLine[]): PrintTaxRow[] {
 export interface PrintTotals { taxable: number; nonTaxable?: number; cgst: number; sgst: number; igst: number; roundOff?: number; total: number }
 
 /** The totals box of a taxed document: only the lines that have a figure, the grand total last. */
-export function totalLines(t: PrintTotals, totalLabel = 'Grand total'): [string, string, boolean?][] {
-  const out: [string, string, boolean?][] = [['Taxable value', printMoney(t.taxable)]];
-  if (t.nonTaxable) out.push(['Value without GST (nil, exempt, zero-rated)', printMoney(t.nonTaxable)]);
-  if (t.cgst) out.push(['CGST', printMoney(t.cgst)]);
-  if (t.sgst) out.push(['SGST', printMoney(t.sgst)]);
-  if (t.igst) out.push(['IGST', printMoney(t.igst)]);
-  if (t.roundOff) out.push(['Round off', printMoney(t.roundOff)]);
-  out.push([totalLabel, printMoney(t.total), true]);
+export function totalLines(t: PrintTotals, totalLabel = 'Grand total', currency = 'INR'): [string, string, boolean?][] {
+  const money = (v: number) => printMoney(v, currency);
+  const out: [string, string, boolean?][] = [['Taxable value', money(t.taxable)]];
+  if (t.nonTaxable) out.push(['Value without GST (nil, exempt, zero-rated)', money(t.nonTaxable)]);
+  if (t.cgst) out.push(['CGST', money(t.cgst)]);
+  if (t.sgst) out.push(['SGST', money(t.sgst)]);
+  if (t.igst) out.push(['IGST', money(t.igst)]);
+  if (t.roundOff) out.push(['Round off', money(t.roundOff)]);
+  out.push([totalLabel, money(t.total), true]);
   return out;
 }
 
@@ -130,6 +142,7 @@ export function printProfileProblems(p: Partial<PrintProfile>): { field: string;
 export const PRINT_DOCS = {
   quotations: 'sal.quotation', proformas: 'sal.proforma', orders: 'ord.order', invoices: 'dis.invoice', challans: 'dis.challan', 'gate-passes': 'sto.gate_pass', 'purchase-orders': 'pur.po',
   grn: 'sto.grn', 'qc-inward': 'qc.inward', issues: 'sto.issue', receipts: 'acc.receipt', payments: 'acc.payment', notes: 'acc.note', 'vendor-bills': 'acc.vendor_bill', journals: 'acc.journal',
+  indents: 'pur.indent', requisitions: 'sto.requisition', 'job-cards': 'prd.jobcard', 'production-orders': 'prd.order', 'cheque-returns': 'acc.cheque_return',
   'service-requests': 'ser.service_request', repairs: 'ser.repair_jobcard', 'sales-returns': 'ser.sales_return',
   'cash-vouchers': 'exp.cash_voucher', 'petrol-bills': 'exp.petrol_bill', 'ta-bills': 'exp.ta_bill', 'tour-advances': 'exp.tour_advance',
 } as const;

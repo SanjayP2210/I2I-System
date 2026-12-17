@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { ACC_DOC_STATUS_LABEL, AccDocStatus } from '@erp/shared';
+import { AccDocStatus, RECEIPT_STATUS_LABEL, ReceiptStatus } from '@erp/shared';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatDate, formatINR } from '@/lib/format';
@@ -9,14 +9,14 @@ import { SaveError } from '@/components/form';
 import { Badge, Button, Card, Field, Input } from '@/components/ui';
 import { ACC_ACT_LABEL, ACC_REASON_ACTS, AccAct, accActions, AccResource } from './accountsForm';
 
-const TONE = { DR: 'neutral', SB: 'warning', AU: 'success', RJ: 'danger', CN: 'neutral' } as const;
+const TONE = { DR: 'neutral', SB: 'warning', AU: 'success', RJ: 'danger', CN: 'neutral', RT: 'danger' } as const;
 
 /** Receipt and journal statuses as badges with their word (13: never colour alone). */
-export const AccStatusBadge = ({ status }: { status: AccDocStatus }) => <Badge tone={TONE[status]}>{ACC_DOC_STATUS_LABEL[status]}</Badge>;
+export const AccStatusBadge = ({ status }: { status: AccDocStatus | ReceiptStatus }) => <Badge tone={TONE[status]}>{RECEIPT_STATUS_LABEL[status]}</Badge>;
 
 /** Submit, approve, reject and cancel by status and permission; reject and cancel ask for a reason (like the indent page). */
 export function AccActions<T>({ path, resource, label, d, onDone }: {
-  path: string; resource: AccResource; label: string; d: { id: string; status: AccDocStatus; rowVersion: number }; onDone: (r: T) => void;
+  path: string; resource: AccResource; label: string; d: { id: string; status: AccDocStatus | ReceiptStatus; rowVersion: number }; onDone: (r: T) => void;
 }) {
   const { user } = useAuth();
   const [asking, setAsking] = useState<AccAct | null>(null);
