@@ -106,7 +106,10 @@ describe('Scheduled jobs (6d, e2e)', () => {
     const godown = await t.prisma.godown.create({ data: { tenantId: co.id, branchId: co.branchId, code: 'MAIN-J', name: 'Sample store' } });
     await t.prisma.itemStockLevel.create({ data: { tenantId: co.id, itemId: item.id, godownId: godown.id, minQty: 5, maxQty: 10 } });
     const party = await t.prisma.party.findFirstOrThrow({ where: { tenantId: co.id, code: 'C-JOB' } });
-    await t.prisma.dispatchSerial.create({ data: { tenantId: co.id, branchId: co.branchId, fyCode: '2627', itemId: item.id, serialNo: 'JOB-SN-1', partyId: party.id, warrantyStart: daysAgo(300), warrantyEnd: daysAgo(-10) } });
+    const challan = await t.prisma.challan.create({
+      data: { tenantId: co.id, branchId: co.branchId, fyCode: '2627', docDate: daysAgo(300), challanType: 'SAMPLE', partyId: party.id, status: 'DR', lines: { create: [{ tenantId: co.id, seq: 1, itemId: item.id, uomId: co.uomId, qty: 1, rate: 0, amount: 0 }] } }, include: { lines: true },
+    });
+    await t.prisma.dispatchSerial.create({ data: { challanLineId: challan.lines[0].id, tenantId: co.id, branchId: co.branchId, fyCode: '2627', itemId: item.id, serialNo: 'JOB-SN-1', partyId: party.id, warrantyStart: daysAgo(300), warrantyEnd: daysAgo(-10) } });
 
     expect(await run('APPROVAL_REMINDERS')).toMatchObject({ status: 'DONE', found: 1 });
     expect((await mails(co.id, 'APPROVAL_REMINDERS')).map((m) => m.address)).toContain('approver@sample.test');
