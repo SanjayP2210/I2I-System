@@ -7,8 +7,11 @@ import { bearer, createTestApp, makeRole, makeTenant, makeUser, signIn, TestApp,
 
 interface RouteInfo { method: string; path: string; permission?: string; isPublic: boolean }
 
-/** The only routes that may be called without a token. */
-const PUBLIC = ['POST /api/v1/auth/login', 'POST /api/v1/auth/logout', 'POST /api/v1/auth/refresh'];
+/**
+ * The only routes that may be called without a token. GET /health is for the container health check (docs/STAGING.md):
+ * it answers only {status, staging}, never company data (checked below).
+ */
+const PUBLIC = ['GET /api/v1/health', 'POST /api/v1/auth/login', 'POST /api/v1/auth/logout', 'POST /api/v1/auth/refresh'];
 /** The only routes any signed-in user may call without a specific permission. */
 const SIGNED_IN_ONLY = ['GET /api/v1/auth/devices', 'GET /api/v1/auth/me', 'GET /api/v1/my-work', 'GET /api/v1/search', 'POST /api/v1/auth/password'];
 
@@ -80,8 +83,14 @@ describe('Route guards (e2e)', () => {
     expect(routes.map(key).sort()).toEqual(mountedRoutes(t));
   });
 
-  it('only login, refresh and logout are public', () => {
+  it('only health, login, refresh and logout are public', () => {
     expect(routes.filter((r) => r.isPublic).map(key).sort()).toEqual(PUBLIC);
+  });
+
+  it('the public health check answers without a token and tells nothing about any company', async () => {
+    const res = await t.http().get('/api/v1/health');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ status: 'ok', staging: false });
   });
 
   it('every other route names a permission, except the signed-in-only allowlist', () => {
