@@ -222,6 +222,14 @@ Must be designed and built before a company starts its second financial year. To
 - Decided (owner, 2026-12-17): a cheque that bounces after its year is closed is reversed by a cheque return of the current year. Still to confirm (6a): an invoice of a closed year is corrected by a credit note in the new year, not cancelled.
 - Region and industry on the Party Master are masters to pick from (answered 2026-12-17), seeded with the Indian states and a neutral industry list; the Admin edits them. A customer without them is counted under its state and under Not set.
 
+## Staging site (2026-12-18, docs/STAGING.md)
+
+- Who hosts staging and owns the Oracle Cloud account and the DuckDNS name (or a paid domain), and who gets the site password?
+- Site access: basic auth only, or also an IP allowlist of the testers' offices?
+- Which branch does staging run: main only, or also branches under review?
+- Backups stay on the same server (14 nightly dumps). Should they also be copied off the server, and where?
+- How long do testers keep their data before a reset to fresh sample data (weekly, or on request)?
+
 ## Accounts reports (slice 4c-2, 2026-12-12)
 
 - Opening balances and earlier years: the reports treat the OPB voucher as the year's opening, and income and expense ledgers start each year at zero with earlier years' profit on one "not closed" line until year-end closing exists (17). Confirm.

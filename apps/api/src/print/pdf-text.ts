@@ -1,6 +1,7 @@
 /// <reference lib="es2022.intl" />
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { FONT_DIR } from '../common/runtime';
 
 /**
  * The text of a printed page (Phase 6 follow-up). Two open fonts (SIL Open Font License, apps/api/assets/fonts) are embedded:
@@ -8,7 +9,7 @@ import { join } from 'path';
  * runs, each drawn in the font that holds its letters, on one baseline. A character neither font has (another script, an
  * emoji) prints as a question mark, never as an empty box.
  */
-const DIR = join(__dirname, '..', '..', 'assets', 'fonts');
+const DIR = FONT_DIR;
 export const PDF_FONTS = [
   { key: 'base', regular: 'NotoSans-Regular.ttf', bold: 'NotoSans-Bold.ttf' },
   { key: 'gujarati', regular: 'NotoSansGujarati-Regular.ttf', bold: 'NotoSansGujarati-Bold.ttf' },

@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from '@/lib/api';
 import { AuthProvider } from '@/lib/auth';
 import App from './App';
+import { StagingBanner } from '@/components/StagingBanner';
 // Self-hosted brand font (no call to Google): logo wordmark and headings only.
 import '@fontsource/space-grotesk/400.css';
 import '@fontsource/space-grotesk/500.css';
@@ -27,6 +28,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
+        <StagingBanner />
         <AuthProvider>
           <App />
         </AuthProvider>

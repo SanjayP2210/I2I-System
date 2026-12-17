@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { Queue, Worker } from 'bullmq';
+import { runsWorkers } from '../common/runtime';
 
 /** What a job handler reports: DONE (succeeded or failed for good) or RETRY (try again after the back-off). */
 export type JobOutcome = 'DONE' | 'RETRY';
@@ -50,6 +51,8 @@ export class JobQueue implements OnModuleDestroy {
     const prefix = process.env.QUEUE_PREFIX || 'erp';
     this.queue = new Queue(name, { connection, prefix });
     this.dead = new Queue(`${name}-dead`, { connection, prefix });
+    // PROCESS_ROLE=api only adds jobs; the worker process (worker.ts) takes them off the queue.
+    if (!runsWorkers()) return;
     this.worker = new Worker(name, async (job) => {
       const outcome = await handler(job.data.logId, job.attemptsMade + 1);
       if (outcome === 'RETRY') throw new Error('Retry');
@@ -95,6 +98,7 @@ export class JobQueue implements OnModuleDestroy {
     const connection = redisOptions(process.env.REDIS_URL as string);
     const prefix = process.env.QUEUE_PREFIX || 'erp';
     const name = `${this.name}-tick`;
+    if (!runsWorkers()) return;
     this.tickQueue = new Queue(name, { connection, prefix });
     this.tickWorker = new Worker(name, safe, { connection, prefix, concurrency: 1 });
     this.tickWorker.on('error', (e) => this.log.error(`Tick worker error: ${e.message}`));
