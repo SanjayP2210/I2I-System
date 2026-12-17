@@ -78,7 +78,8 @@ describe('Print layouts and PDFs (6b, e2e)', () => {
     ids.requisitions = (await prisma.requisition.create({ data: { ...base, docNo: 'REQ-PR-1', status: 'OP', lines: { create: [line] } } })).id;
     const made = await prisma.prodOrder.create({ data: { ...base, docNo: 'PROD-PR-1', orderId: inv.orderId, itemId: w.pump, uomId: w.co.uomId, qty: 2, status: 'AU' } });
     ids['production-orders'] = made.id;
-    ids['job-cards'] = (await prisma.jobCard.create({ data: { ...base, docNo: 'JC-PR-1', prodOrderId: made.id, orderId: inv.orderId, itemId: w.pump, uomId: w.co.uomId, qty: 2, status: 'AU', materials: { create: [{ tenantId: w.co.id, seq: 1, itemId: w.valve, uomId: w.co.uomId, qtyPer: 1, requiredQty: 2 }] } } })).id;
+    const machine = await prisma.machine.create({ data: { tenantId: w.co.id, model: 'M-PR-1', name: 'Sample lathe' } });
+    ids['job-cards'] = (await prisma.jobCard.create({ data: { ...base, machineId: machine.id, docNo: 'JC-PR-1', prodOrderId: made.id, orderId: inv.orderId, itemId: w.pump, uomId: w.co.uomId, qty: 2, status: 'AU', materials: { create: [{ tenantId: w.co.id, seq: 1, itemId: w.valve, uomId: w.co.uomId, qtyPer: 1, requiredQty: 2 }] } } })).id;
     for (const [doc, id] of Object.entries(ids)) {
       const r = await pdf(w.maker, `/print/${doc}/${id}`);
       expect([doc, r.status, r.body.subarray(0, 5).toString()]).toEqual([doc, 200, '%PDF-']);

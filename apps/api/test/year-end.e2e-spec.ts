@@ -250,6 +250,7 @@ describe('Year-end closing (6a, e2e)', () => {
     const a = await act(approver, path, s.body, 'approve', {}, '2627');
     expect([a.status, a.body.status, a.body.bills.length]).toEqual([200, 'AU', 1]);
     expect(a.body.docNo).toContain('/CQR/');
+    expect((await api(accounts, '2627').get(`/print/cheque-returns/${a.body.id}`)).status).toBe(200);
     expect(a.body.postings.map((p: Doc) => [p.ledgerCode, Number(p.debit), Number(p.credit), p.txnDate.slice(0, 10)])).toEqual([['C-YEAR', 500, 0, '2026-05-10'], ['BANK', 0, 500, '2026-05-10']]);
     // Nothing was written into the closed year; the bill owes the 500 again with its own dates.
     expect(await t.prisma.ledgerEntry.count({ where: { tenantId: co.id, fyCode: OLD } })).toBe(rowsBefore);
