@@ -18,7 +18,7 @@ describe('Order Report and Invoice Report (e2e)', () => {
 
   beforeAll(async () => {
     w = await aftersalesWorld('Reports Co');
-    await w.t.prisma.party.update({ where: { id: w.customer }, data: { region: 'West', industry: 'Foundry' } });
+    await w.t.prisma.party.update({ where: { id: w.customer }, data: { region: { create: { tenantId: w.co.id, name: 'West' } }, industry: { create: { tenantId: w.co.id, name: 'Foundry' } } } });
     inv = await w.sale([{ itemId: w.pump, qty: 2, listRate: 1000 }]);
     const o = await w.api(w.maker).post('/orders', { docDate: '2026-08-03', deliveryDate: '2026-08-20', partyId: w.other, poNo: 'PO-REP-1', poDate: '2026-08-01', orderType: 'PR_STD', lines: [{ itemId: w.pump, qty: 3, listRate: 1000 }, { itemId: w.valve, qty: 4, listRate: 250 }] });
     expect(o.status).toBe(201);

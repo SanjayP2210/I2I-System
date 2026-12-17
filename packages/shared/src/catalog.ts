@@ -54,6 +54,9 @@ export const MODULES: readonly CatalogModule[] = [
     res('item', 'Item Master', MASTER),
     res('ledger', 'Ledger Master', MASTER),
     res('geography', 'Geography (country, state, city)', MASTER),
+    // The lists behind Region and Industry on the Party Master; kept by Admin, no approval step.
+    res('region', 'Regions', RECORD),
+    res('industry', 'Industries', RECORD),
     res('currency', 'Currency Master', MASTER),
     res('payment_term', 'Payment Terms', MASTER),
     res('uom', 'Units of Measure', MASTER),

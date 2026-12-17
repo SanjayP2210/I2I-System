@@ -1,10 +1,10 @@
-import { BadRequestException, Module, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Module, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
-  IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min,
+  IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength,
 } from 'class-validator';
-import { DEFAULT_SERIES, HOME_CURRENCY, locationParentRefusal, PAYMENT_TRIGGERS, splitGst, STOCK_EFFECT_CODES, TAX_CATEGORY_CODES } from '@erp/shared';
+import { cleanName, DEFAULT_SERIES, HOME_CURRENCY, locationParentRefusal, nameKey, PAYMENT_TRIGGERS, splitGst, STOCK_EFFECT_CODES, TAX_CATEGORY_CODES } from '@erp/shared';
 import { ListQuery } from '../common/list';
 import { MasterConfig, masterController, masterProvider } from './master-crud';
 import { checkStandardSlab, saveHsnRate } from './gst-rates';
@@ -63,6 +63,11 @@ class PaymentTermDto {
   @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(100) balancePct: number;
   @IsIn(PAYMENT_TRIGGERS) trigger: string;
   @IsInt() @Min(0) @Max(3650) days: number;
+  @IsOptional() @IsBoolean() isActive?: boolean;
+}
+/** Regions and industries: a name only, unique in the company whatever its case or spacing. */
+class NamedDto {
+  @Transform(({ value }) => (typeof value === 'string' ? cleanName(value) : value)) @IsString() @MinLength(1) @MaxLength(80) name: string;
   @IsOptional() @IsBoolean() isActive?: boolean;
 }
 class UomDto {
@@ -196,6 +201,14 @@ export function checkPaymentSplit(dto: { advancePct: number; balancePct: number 
   }
 }
 
+/** A region or industry whose name differs from another's only in case or spacing is the same one: refused. */
+const uniqueName = (model: 'region' | 'industry'): MasterConfig['prepare'] => async (tx, tenantId, dto, before) => {
+  const rows: { id: string; name: string }[] = await (tx as unknown as Record<string, any>)[model].findMany({ where: { tenantId }, select: { id: true, name: true } });
+  const same = rows.find((r) => r.id !== before?.id && nameKey(r.name) === nameKey(dto.name as string));
+  if (same) throw new ConflictException({ code: 'DUPLICATE', message: `${same.name} is already in the list`, fieldErrors: [{ field: 'name', message: 'Already used by another record' }] });
+  return dto;
+};
+
 const CONFIGS: Record<string, { path: string; permission: string; cfg: MasterConfig; dto: new (...args: any[]) => object; query?: new (...args: any[]) => object }> = {
   country: {
     path: 'countries', permission: 'mst.geography', dto: CountryDto,
@@ -216,6 +229,14 @@ const CONFIGS: Record<string, { path: string; permission: string; cfg: MasterCon
       filters: (q) => (q.stateId ? { stateId: q.stateId } : {}),
       prepare: async (tx, tenantId, dto) => { await mustOwn(tx, 'state', tenantId, dto.stateId, 'State'); return dto; },
     },
+  },
+  region: {
+    path: 'regions', permission: 'mst.region', dto: NamedDto,
+    cfg: { model: 'region', entity: 'region', search: ['name'], orderBy: { name: 'asc' }, prepare: uniqueName('region') },
+  },
+  industry: {
+    path: 'industries', permission: 'mst.industry', dto: NamedDto,
+    cfg: { model: 'industry', entity: 'industry', search: ['name'], orderBy: { name: 'asc' }, prepare: uniqueName('industry') },
   },
   currency: {
     path: 'currencies', permission: 'mst.currency', dto: CurrencyDto,
@@ -317,7 +338,7 @@ const entries = Object.entries(CONFIGS);
 const token = (k: string) => `MASTER_${k}`;
 
 /**
- * Phase 1 reference masters (03_DATABASE, 07 cluster I and G): geography, currency, payment terms, UOM, GST rates,
+ * Phase 1 reference masters (03_DATABASE, 07 cluster I and G): geography, regions and industries, currency, payment terms, UOM, GST rates,
  * HSN/SAC, godowns and machines. Party, Item and Ledger stay in MastersModule.
  */
 @Module({

@@ -120,6 +120,26 @@ export function splitGst(rate: string): { cgst: string; sgst: string; igst: stri
   return { cgst: fmt(half), sgst: fmt(half), igst: fmt(tenThousandths) };
 }
 
+/**
+ * Sales regions every company starts with: the states and union territories ("Other Territory" is a GST code, not a
+ * place). Only an Admin adds, renames or deactivates them to start with.
+ */
+export const STANDARD_REGIONS: readonly string[] = STANDARD_STATES.filter((s) => s.code !== 'OT').map((s) => s.name);
+
+/** A short neutral list of industries. */
+export const STANDARD_INDUSTRIES: readonly string[] = [
+  'Agriculture', 'Automotive', 'Chemicals', 'Construction', 'Electrical and electronics', 'Energy', 'Engineering', 'Food and beverages',
+  'Healthcare', 'Metals', 'Packaging', 'Paper', 'Pharmaceuticals', 'Plastics and rubber', 'Textiles', 'Trading', 'Other',
+];
+
+/** A region or industry name as it is stored: no spaces around it, one space between words. */
+export const cleanName = (name: string): string => name.replace(/\s+/g, ' ').trim();
+/**
+ * Two names with the same key are one region or industry: they differ only in case or spacing. Saving and importing
+ * compare by it, as migration region_industry_masters did when it merged the free-text values.
+ */
+export const nameKey = (name: string): string => cleanName(name).toLowerCase();
+
 /** Payment-term triggers (03_DATABASE mst_payment_term.trigger): when the balance days start counting. */
 export const PAYMENT_TRIGGERS = ['ORDER', 'DISPATCH', 'DELIVERY', 'INVOICE'] as const;
 export type PaymentTrigger = (typeof PAYMENT_TRIGGERS)[number];

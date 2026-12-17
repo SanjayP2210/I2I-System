@@ -1,6 +1,6 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import {
-  HOME_CURRENCY, splitGst, STANDARD_COUNTRY, STANDARD_CURRENCIES, STANDARD_GST_RATES, STANDARD_LOCATION_TYPES, STANDARD_REJECTION_REASONS, STANDARD_STATES, STANDARD_UOMS, STANDARD_VOUCHER_TYPES, STANDARD_LEDGER_MAPPING, STANDARD_LEDGERS,
+  HOME_CURRENCY, splitGst, STANDARD_COUNTRY, STANDARD_CURRENCIES, STANDARD_GST_RATES, STANDARD_INDUSTRIES, STANDARD_LOCATION_TYPES, STANDARD_REGIONS, STANDARD_REJECTION_REASONS, STANDARD_STATES, STANDARD_UOMS, STANDARD_VOUCHER_TYPES, STANDARD_LEDGER_MAPPING, STANDARD_LEDGERS,
 } from '@erp/shared';
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -21,6 +21,9 @@ export async function provisionStandardData(db: Db, tenantId: string): Promise<v
     data: STANDARD_STATES.map((s) => ({ tenantId, countryId: country.id, code: s.code, name: s.name, gstStateCode: s.gstStateCode })),
     skipDuplicates: true,
   });
+  // Regions and industries of the Party Master (companies that existed before got them from region_industry_masters).
+  await db.region.createMany({ data: STANDARD_REGIONS.map((name) => ({ tenantId, name })), skipDuplicates: true });
+  await db.industry.createMany({ data: STANDARD_INDUSTRIES.map((name) => ({ tenantId, name })), skipDuplicates: true });
   await db.currency.createMany({
     data: STANDARD_CURRENCIES.map((c) => ({ tenantId, ...c, rateToInr: c.code === HOME_CURRENCY ? 1 : null })),
     skipDuplicates: true,

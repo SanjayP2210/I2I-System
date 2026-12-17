@@ -34,11 +34,14 @@ export interface MasterApprovalFields {
 
 export interface Party extends MasterApprovalFields {
   id: string; code: string; name: string; type: 'CUSTOMER' | 'VENDOR' | 'BOTH';
-  gstin: string | null; pan: string | null; phone: string | null; email: string | null; region?: string | null; industry?: string | null; noPromotions?: boolean; isActive: boolean; rowVersion: number;
+  gstin: string | null; pan: string | null; phone: string | null; email: string | null; noPromotions?: boolean; isActive: boolean; rowVersion: number;
   cityId: string | null; stateId: string | null; paymentTermId: string | null;
   city: { id: string; name: string } | null;
   state: { id: string; code: string; name: string; gstStateCode: string | null } | null;
   paymentTerm: { id: string; code: string; name: string } | null;
+  regionId?: string | null; industryId?: string | null;
+  region?: { id: string; name: string } | null;
+  industry?: { id: string; name: string } | null;
   /** Sales scope: the marketing user who owns the party. */
   marketingUserId?: string | null;
   marketingUser?: { id: string; fullName: string } | null;

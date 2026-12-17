@@ -46,7 +46,7 @@ const num = (v: unknown) => Number(v ?? 0);
 const ymd = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
 const r2 = (n: number) => round(n, 2);
 const r4 = (n: number) => round(n, 4);
-const PARTY = { select: { id: true, code: true, name: true, region: true, industry: true, city: { select: { name: true } }, state: { select: { name: true } } } } as const;
+const PARTY = { select: { id: true, code: true, name: true, region: { select: { name: true } }, industry: { select: { name: true } }, city: { select: { name: true } }, state: { select: { name: true } } } } as const;
 const orderType = (t: string) => (ORDER_TYPES as Record<string, { name: string }>)[t]?.name ?? t;
 const labelled = (labels: object, docs: { docNo: string; status: string }[]) => docs.map((d) => `${d.docNo} (${(labels as Record<string, string>)[d.status] ?? d.status})`).join(', ');
 
@@ -243,8 +243,8 @@ export class OrderInvoiceReportService {
   async page(u: AuthUser, q: PeriodQuery, view: string, columns: readonly ReportColumn[], rows: Row[]) {
     const p = paging(q, 50);
     const parties = await this.prisma.party.findMany({
-      where: { tenantId: u.tenantId, isActive: true, type: { in: ['CUSTOMER', 'BOTH'] }, ...partyScope(await scopeUserIds(this.prisma, u)) }, distinct: ['region', 'industry', 'stateId'],
-      select: { region: true, industry: true, state: { select: { name: true } } },
+      where: { tenantId: u.tenantId, isActive: true, type: { in: ['CUSTOMER', 'BOTH'] }, ...partyScope(await scopeUserIds(this.prisma, u)) }, distinct: ['regionId', 'industryId', 'stateId'],
+      select: { region: { select: { name: true } }, industry: { select: { name: true } }, state: { select: { name: true } } },
     });
     const names = (of: string[]) => [...new Set(of)].sort((a, b) => a.localeCompare(b));
     return { ...listPage(rows.slice(p.skip, p.skip + p.take), rows.length, p), summary: { view, totals: reportTotals(columns, rows), regions: names(parties.map(regionOf)), industries: names(parties.map(industryOf)) } };

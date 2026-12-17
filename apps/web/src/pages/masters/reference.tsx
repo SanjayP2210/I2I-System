@@ -84,6 +84,18 @@ export const MASTERS: Record<string, MasterDef> = {
     fields: [{ name: 'code', label: 'Code', kind: 'text', upper: true, hint: 'ISO two letters, e.g. IN' }, { name: 'name', label: 'Name', kind: 'text' }],
     empty: { code: '', name: '' },
   },
+  regions: {
+    key: 'regions', title: 'Regions', description: 'Sales regions to pick on the Party Master; the Order and Invoice Reports group by them', api: 'regions', route: 'regions', permission: 'mst.region',
+    columns: [{ key: 'name', header: 'Name' }],
+    fields: [{ name: 'name', label: 'Name', kind: 'text', hint: 'Names that differ only in capitals or spaces count as the same' }],
+    empty: { name: '' },
+  },
+  industries: {
+    key: 'industries', title: 'Industries', description: 'Industries to pick on the Party Master; the Invoice Report groups by them', api: 'industries', route: 'industries', permission: 'mst.industry',
+    columns: [{ key: 'name', header: 'Name' }],
+    fields: [{ name: 'name', label: 'Name', kind: 'text', hint: 'Names that differ only in capitals or spaces count as the same' }],
+    empty: { name: '' },
+  },
   currencies: {
     key: 'currencies', title: 'Currency Master', description: 'Currencies and their rate to the rupee (INR is always 1)', api: 'currencies', route: 'currencies', permission: 'mst.currency',
     columns: [{ key: 'code', header: 'Code' }, { key: 'name', header: 'Name' }, { key: 'symbol', header: 'Symbol' }, { key: 'rateToInr', header: 'Rate to INR', cell: (r) => num(r.rateToInr) }],

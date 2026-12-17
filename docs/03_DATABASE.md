@@ -92,11 +92,12 @@ Key columns only; the common and document-header columns above apply to every ta
 
 | Table | Key columns |
 |---|---|
-| mst_party | code, name, short_name, group_id, category_id, industry_id, region_id, gstin, pan, gst_nature, payment_term_id, marketing_user_id, status (built: code, name, type, gstin, pan, phone, email, city_id, state_id, payment_term_id, and, with the Phase 6 reports, region and industry as optional text, trimmed; a blank region counts as the state. The state comes from the city, or from the GSTIN's first two digits when there is no city; a city or GSTIN in another state is refused) |
+| mst_party | code, name, short_name, group_id, category_id, industry_id, region_id, gstin, pan, gst_nature, payment_term_id, marketing_user_id, status (built: code, name, type, gstin, pan, phone, email, city_id, state_id, payment_term_id, region_id and industry_id (both optional, from their masters; a blank region counts as the state in the reports). The state comes from the city, or from the GSTIN's first two digits when there is no city; a city or GSTIN in another state is refused) |
 | mst_party_role | party_id, role (customer, supplier, principal, transporter, group_company), vendor_grade |
 | mst_party_address | party_id, type (bill, ship), line1, line2, city_id, pincode, is_default |
 | mst_party_contact | party_id, name, designation, mobile, email, is_primary |
-| mst_party_category, mst_industry, mst_region, mst_party_group | name, code |
+| mst_region, mst_industry | Built (migration `region_industry_masters`): name only, no code; unique per tenant whatever its case (unique index on tenant_id and lower(name), in SQL; spaces are tidied on saving), is_active and the standard columns. Seeded: the 36 states and union territories (`STANDARD_REGIONS`) and 17 neutral industries (`STANDARD_INDUSTRIES`). The migration moved the free text of the parties into them: values of a company that differ only in case or spacing became one row, with the seeded name when there is one, else the spelling most parties used |
+| mst_party_category, mst_party_group | name, code |
 | mst_party, mst_item, mst_ledger: approval columns | approval_status (`DRAFT`, `SUBMITTED`, `APPROVED`, `REJECTED`; check constraint; default `APPROVED`), entered_by (maker: who created or last changed it), approved_by (checker: who approved or rejected it), approved_at, reject_reason; index (tenant_id, approval_status). Rows that existed before are `APPROVED` with entered_by from updated_by or created_by. See 05 "Master approval" |
 | mst_country | code (ISO 3166 alpha-2, unique per tenant), name. Seeded: IN |
 | mst_state | country_id, code (unique per tenant), name, gst_state_code (two digits, unique per tenant, null outside India). Seeded: the 37 Indian states and union territories with their GST state codes (`INDIAN_STATES` in packages/shared) |

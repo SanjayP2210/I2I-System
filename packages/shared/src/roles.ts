@@ -138,6 +138,9 @@ const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'qc.rejection_memo': ['stores', 'purchase'],
   'qc.inward': ['stores', 'purchase'],
   'mst.geography': ['sales', 'accounts', 'purchase'],
+  // Picked on the Party form; only Admin maintains them.
+  'mst.region': ['sales', 'accounts', 'purchase'],
+  'mst.industry': ['sales', 'accounts', 'purchase'],
   'mst.currency': ['sales', 'purchase', 'stores'],
   'mst.payment_term': ['sales', 'purchase'],
   'mst.uom': ['sales', 'production', 'billing', 'quality'],

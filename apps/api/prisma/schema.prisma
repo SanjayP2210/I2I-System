@@ -493,8 +493,10 @@ model Party {
   chequeReturns     ChequeReturn[]
 
   /// Order Report and Invoice Report (Phase 6): the sales region (blank: the state stands for it) and the industry.
-  region   String?
-  industry String?
+  regionId   String?   @map("region_id") @db.Uuid
+  industryId String?   @map("industry_id") @db.Uuid
+  region     Region?   @relation(fields: [regionId], references: [id])
+  industry   Industry? @relation(fields: [industryId], references: [id])
 
   @@unique([tenantId, code])
   @@index([tenantId, name])
@@ -504,6 +506,8 @@ model Party {
   @@index([marketingUserId])
   @@index([tenantId, approvalStatus])
   @@index([tdsSectionId])
+  @@index([regionId])
+  @@index([industryId])
   @@map("mst_party")
 }
 
@@ -734,6 +738,40 @@ model Currency {
 
   @@unique([tenantId, code])
   @@map("mst_currency")
+}
+
+/// Sales regions of the Party Master. Names are also unique ignoring case (index mst_region_name_key, in SQL).
+model Region {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  name       String
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+  parties    Party[]
+
+  @@unique([tenantId, name])
+  @@map("mst_region")
+}
+
+/// Industries of the Party Master. Names are also unique ignoring case (index mst_industry_name_key, in SQL).
+model Industry {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  name       String
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+  parties    Party[]
+
+  @@unique([tenantId, name])
+  @@map("mst_industry")
 }
 
 model PaymentTerm {

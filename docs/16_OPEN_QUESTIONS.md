@@ -220,7 +220,7 @@ Must be designed and built before a company starts its second financial year. To
   6. Pending old-year documents: refuse the close until they are posted or cancelled (proposed), or move them to the new year? **Decided (owner):** orders, POs, indents and similar stay valid across years. Documents that post or take a number (bills, receipts, GRNs, challans, ...) must be posted or cancelled before the close (default taken); goods on QC hold are a warning to confirm and carry forward on hold (default taken).
   7. One close per company (proposed), or per branch? **Not covered: default taken.** One close per company, every branch together, with one closing journal per branch.
 - Decided (owner, 2026-12-17): a cheque that bounces after its year is closed is reversed by a cheque return of the current year. Still to confirm (6a): an invoice of a closed year is corrected by a credit note in the new year, not cancelled.
-- Region and industry on the Party Master are free text for now (2026-12-17). Give the lists of regions and industries if they should be masters to pick from; a customer without them is counted under its state and under Not set.
+- Region and industry on the Party Master are masters to pick from (answered 2026-12-17), seeded with the Indian states and a neutral industry list; the Admin edits them. A customer without them is counted under its state and under Not set.
 
 ## Accounts reports (slice 4c-2, 2026-12-12)
 
