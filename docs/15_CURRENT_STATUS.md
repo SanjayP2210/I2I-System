@@ -1,6 +1,6 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-17 (Phase 5 closed; wrap-up merged in PR #45, commit `7361584`: credit note defaults to the QC accepted quantity, GST summary taxable value, TDS in whole rupees, the 26Q text file).
+Last updated 2026-12-17 (Phase 6a to 6e merged; 6c to 6e in PR #51, merge commit `b9da3b6`: year-end closing, print and PDF, email and GSP adapters, scheduled jobs, Management View).
 
 ## Summary
 
@@ -12,29 +12,34 @@ Last updated 2026-12-17 (Phase 5 closed; wrap-up merged in PR #45, commit `73615
 | 3 | **Closed 2026-12-12.** Merged (PR #24 to #26); its "done when" e2e and browser steps first passed in CI on main at `6ca6c2c`, after PR #32 fixed the GRN, QC and close-out tests (they had not run in CI since 3f-1) and the GRN page's Pending PO items. The "done when" runs as one e2e (`apps/api/test/phase3-closeout.e2e-spec.ts`): minimum stock level to indent (from the Min/Max report), PO, GRN on QC hold, QC accept and reject, returnable gate pass and its return GRN, job card, requisition, issue, production return with scrap, Issue Return All, and checks that the stock ledger, Stock Statement, Stock Valuation, Stock in WIP, Item Consumption and the job card cost agree. Slices: 3a stock foundation, 3a-2 godown and journal, 3b shortage and indent, 3c purchase order, 3d gate pass and GRN, 3e QC and rejection, 3f-1 issue and job card (PR #25), 3f-2 reports, Daily Inspection and close-out |
 | 4 | **Closed 2026-12-12.** Merged in order: PR #32 (main's test fixes and the 4b-fix voucher balance check; PR #28 closed as included), #29 (4c-1), #30 (4c-2), #31 (close-out). Main's CI on `6ca6c2c` is green: build, unit, e2e (with the Phase 4 "done when") and the browser path (20 steps, with `e2e/phase4.spec.ts`). The "done when" (an invoice is collected and a bill is paid with allocation) runs as one e2e (`apps/api/test/phase4-closeout.e2e-spec.ts`): quotation, order, Order Clearance, Invoice Clearance (credit client), invoice, e-invoice through the FAKE GSP, receipt with allocation; indent, PO, GRN, QC, vendor bill with the three-way match and TDS, debit note, vendor payment with allocation; then the ledgers, open items, Trial Balance, Profit and Loss, Balance Sheet, Cash and Bank Book, Day Book, GST summary, TDS report and the books check agree with figures worked out by hand. Browser path `e2e/phase4.spec.ts`; demo `docs/DEMO_PHASE4.md`. Slices: 4a receipts and open items (PR #23), 4b bills, payments, notes, opening balances (PR #27), 4b-fix voucher balance check, 4c-1 expense bills, note leftovers, credit note e-invoice, TDS challans and return, 4c-2 books of account and the books check, 4d close-out. Year-end closing designed (docs/17), not built |
 | 5 | **Closed 2026-12-16** (19:47 UTC): 5a in PR #35 and 5b to the close-out in PRs #37 to #44, all merged; the close-out merge commit is `e04dd9b`. The "done when" e2e and the browser path passed in CI before the merge. Wrap-up merged in PR #45, merge commit `7361584`: see "Done: Phase 5 wrap-up". |
-| 6 | Built, waiting for CI and merge in this order: 6a year-end closing (`feat/phase6a-year-end`), 6b print and PDF (`feat/phase6b-print-pdf`), 6c adapters (`feat/phase6c-adapters`), 6d scheduled jobs (`feat/phase6d-scheduled-jobs`), 6e Management View (`feat/phase6e-management-view`). Left of Phase 6 in 07: Order Report, Invoice Report |
+| 6 | Slices 6a to 6e **merged 2026-12-17**: 6a year-end closing (PR #47, `4e8eb8b`), 6b print and PDF (PR #48, `dce8573`), then 6c adapters, 6d scheduled jobs and 6e Management View together in PR #51 (`b9da3b6`; PR #49 was marked merged with it, PR #50 closed as included). CI (build, unit, e2e, browser path) passed on each merged branch. Still open before Phase 6 closes: Order Report and Invoice Report (07), the email and GSP accounts and a GSP sandbox run (04 "What the owner must supply"), and the owner's answers in 16 |
 
-## Done: Phase 6e Management View (branch `feat/phase6e-management-view`, based on 6d)
+## Phase 6 merge notes (2026-12-17)
+- Two faults the branches' CI found, fixed before the merge: the larger body limit of the print profile switched off the JSON parser of every other route (6b; now covered by `app.setup.spec.ts`), and My work did not list receipts and journals waiting for approval (6d; missing since 4a).
+- Deploying needs five migrations, `20270108090000_phase6a_year_end` to `20270112090000_phase6e_management_view`. Back up the database first: 6a adds a lock trigger to both ledgers.
+- One e2e can fail by timing: `run-isolation.e2e-spec.ts` "closing an app releases its database connections" counted one connection fewer than before on one run and passed on the same commit in another. Not fixed.
+
+## Done: Phase 6e Management View (PR #51)
 - `/dashboard/management`, `GET /reports/management` and its export; the Owner role may open each report behind a tile.
 - The tiles are the build's defaults: the owners have not said which reports they read each week (16). Not in it: top customers, order book by region and the red-flag column of 10.
 - Known: it reads live and branch by branch; with many branches and a long stock ledger it may need a nightly snapshot.
 
-## Done: Phase 6d scheduled jobs (branch `feat/phase6d-scheduled-jobs`, based on 6c)
+## Done: Phase 6d scheduled jobs (in PR #51)
 - JobsModule: five jobs, all off until an Admin turns them on; the page Scheduled Jobs with last run, run log and Run now; mails through the Communication module.
 - They need an email provider (6c) and an email address on each user (User Master).
 - My work now also lists receipts and journals waiting for approval (they were missing since 4a). Still not listed there, so not reminded: opening stock, stock journals, daily inspections, TDS sections, year-end closes.
 - Known: the time zone is India for every company; reminders to customers are not built (an owner decision).
 
-## Done: Phase 6c adapters (branch `feat/phase6c-adapters`, based on 6b)
+## Done: Phase 6c adapters (in PR #51)
 - SMTP email adapter, encrypted SMTP password, GSP over HTTPS adapter (token cache, signing hook, error mapping, duplicate IRN), dead letter, connection states and test buttons, the page Email and GSP connections. New package: nodemailer.
 - **Neither has been used against a real server.** The GSP's standard profile follows the government API's field names; it must be checked against the chosen GSP's document and sandbox first. Many GSPs encrypt the sign-in or the body: that needs a profile.
 - Known: bounces are not read; no SMS provider.
 
-## Done: Phase 6b print layouts and PDFs (branch `feat/phase6b-print-pdf`, based on 6a)
+## Done: Phase 6b print layouts and PDFs (PR #48)
 - PrintModule: 22 document layouts, every report export as PDF, print profile with logo, Print buttons. Tests: `print.spec.ts` (words, totals, layouts, the PDF), `print.e2e-spec.ts`. New packages: pdfkit, qrcode.
 - Known: no rupee sign or Indian scripts in print (built-in fonts); parties have no street address in Party Master, so a document prints the address typed on it, else the city; requisitions, indents, job cards and production orders have no layout yet.
 
-## Done: Phase 6a year-end closing (branch `feat/phase6a-year-end`)
+## Done: Phase 6a year-end closing (PR #47)
 - Year-end Closing page: pre-close checks, soft close, hard close (Admin, maker-checker, Approval Rules, a reason), send back, re-open; closing journal per branch to the new RESERVES ledger; frozen closing of ledgers, open items, stock and FIFO layers; the proof page and its workbook.
 - The year lock in PostingService, StockLedgerService, NumberingService and a database trigger on both ledgers. The Financial Years page and the lock date cannot undo a close. Openings are refused once they are derived.
 - Pending orders, POs, indents and similar of a closed year are worked in the next one.
