@@ -74,11 +74,13 @@ export const STANDARD_LEDGERS: readonly { code: string; name: string; group: 'AS
   { code: 'CREDITORS', name: 'Sundry creditors (control)', group: 'LIABILITY' },
   { code: 'TDS-PAYABLE', name: 'TDS payable', group: 'LIABILITY' },
   { code: 'OPENING-SUSPENSE', name: 'Opening balance suspense', group: 'LIABILITY' },
+  // 6a: the year's profit or loss goes here at the year-end close.
+  { code: 'RESERVES', name: 'Profit and loss account (reserves)', group: 'LIABILITY' },
 ];
 /** Which standard ledger each mapping entry starts with. */
 export const STANDARD_LEDGER_MAPPING = {
   sales: 'SALES', cgst: 'CGST-OUT', sgst: 'SGST-OUT', igst: 'IGST-OUT', roundOff: 'ROUND-OFF', receivable: 'DEBTORS', bank: 'BANK', cash: 'CASH',
-  purchase: 'PURCHASE', cgstIn: 'CGST-IN', sgstIn: 'SGST-IN', igstIn: 'IGST-IN', payable: 'CREDITORS', tdsPayable: 'TDS-PAYABLE', openingSuspense: 'OPENING-SUSPENSE',
+  purchase: 'PURCHASE', cgstIn: 'CGST-IN', sgstIn: 'SGST-IN', igstIn: 'IGST-IN', payable: 'CREDITORS', tdsPayable: 'TDS-PAYABLE', openingSuspense: 'OPENING-SUSPENSE', reserves: 'RESERVES',
 } as const;
 
 // ---------------------------------------------------------------- double entry

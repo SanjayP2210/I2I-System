@@ -12,7 +12,7 @@ import {
   AccActDto, AllocateDto, JournalDto, JournalListQuery, LedgerMappingDto, LedgerViewQuery, OpenItemsQuery, PartyBalanceQuery, ReceiptDto, ReceiptListQuery, ReceivablesQuery,
   UpdateJournalDto, UpdateReceiptDto,
 } from './accounts.dto';
-import { day, PostingService, ymd } from './posting.service';
+import { day, fail, PostingService, ymd } from './posting.service';
 import { OpenItemService } from './open-items.service';
 import { ReceiptService } from './receipt.service';
 import { JournalService } from './journal.service';
@@ -29,6 +29,10 @@ import {
 import { TdsChallanService } from './tds-challan.service';
 import { BooksService } from './books.service';
 import { BooksController } from './books.controller';
+import { YearChecksService } from './year-checks.service';
+import { YearProofService } from './year-proof.service';
+import { YearCloseService } from './year-close.service';
+import { YearCloseController } from './year-close.controller';
 import { IntegrationsModule } from '../integrations/integrations.module';
 
 const MAPPING = 'acc.ledger_mapping';
@@ -36,6 +40,8 @@ const SINGLE = [
   'salesLedgerId', 'cgstLedgerId', 'sgstLedgerId', 'igstLedgerId', 'roundOffLedgerId', 'receivableLedgerId',
   // 4b
   'purchaseLedgerId', 'cgstInLedgerId', 'sgstInLedgerId', 'igstInLedgerId', 'payableLedgerId', 'tdsPayableLedgerId', 'openingSuspenseLedgerId',
+  // 6a
+  'reservesLedgerId',
 ] as const;
 const LEDGER = { select: { id: true, code: true, name: true, group: true } } as const;
 
@@ -53,7 +59,7 @@ export class LedgerMappingService {
       where: { tenantId: u.tenantId },
       include: {
         salesLedger: LEDGER, cgstLedger: LEDGER, sgstLedger: LEDGER, igstLedger: LEDGER, roundOffLedger: LEDGER, receivableLedger: LEDGER,
-        purchaseLedger: LEDGER, cgstInLedger: LEDGER, sgstInLedger: LEDGER, igstInLedger: LEDGER, payableLedger: LEDGER, tdsPayableLedger: LEDGER, openingSuspenseLedger: LEDGER,
+        purchaseLedger: LEDGER, cgstInLedger: LEDGER, sgstInLedger: LEDGER, igstInLedger: LEDGER, payableLedger: LEDGER, tdsPayableLedger: LEDGER, openingSuspenseLedger: LEDGER, reservesLedger: LEDGER,
       },
     });
     const ids = [...(m?.bankLedgerIds ?? []), ...(m?.cashLedgerIds ?? [])];
@@ -66,6 +72,9 @@ export class LedgerMappingService {
   async update(u: AuthUser, dto: LedgerMappingDto) {
     return this.prisma.$transaction(async (tx) => {
       const before = await tx.ledgerMapping.findUnique({ where: { tenantId: u.tenantId } });
+      // 6a: the lock date of a hard-closed year moves back only by re-opening the year.
+      const closed = await tx.financialYear.findFirst({ where: { tenantId: u.tenantId, closeState: 'HARD' }, orderBy: { endDate: 'desc' }, select: { code: true, endDate: true } });
+      if (closed && (!dto.lockedUntil || dto.lockedUntil.slice(0, 10) < ymd(closed.endDate))) throw fail('YEAR_HARD_CLOSED', `Financial year ${closed.code} is closed: the books stay locked up to ${ymd(closed.endDate)}. Re-open the year to move the date back`, 'lockedUntil');
       const ids = [...SINGLE.map((k) => dto[k]).filter((x): x is string => !!x), ...dto.bankLedgerIds, ...dto.cashLedgerIds];
       for (const id of new Set(ids)) await this.masters.assertUsable(tx, 'ledger', u.tenantId, id);
       const data = {
@@ -185,12 +194,15 @@ export class AccountsReportsController {
     TdsChallanService,
     // 4c-2
     BooksService,
+    // 6a
+    YearChecksService, YearProofService, YearCloseService,
   ],
   controllers: [
     LedgerMappingController, ReceiptsController, JournalsController, AccountsReportsController,
     TdsSectionsController, VendorBillsController, PaymentsController, NotesController, OpeningBalancesController, PayablesReportsController,
     TdsChallansController, TdsReturnController,
     BooksController,
+    YearCloseController,
   ],
   exports: [PostingService, OpenItemService, NoteService],
 })

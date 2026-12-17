@@ -151,6 +151,8 @@ const ProfitLoss = lazy(() => import('@/pages/accounts/ProfitLoss'));
 const BalanceSheet = lazy(() => import('@/pages/accounts/BalanceSheet'));
 const GstSummary = lazy(() => import('@/pages/accounts/GstSummary'));
 const BooksCheck = lazy(() => import('@/pages/accounts/BooksCheck'));
+const YearEnd = lazy(() => import('@/pages/accounts/YearEnd'));
+const YearClosePage = lazy(() => import('@/pages/accounts/YearClosePage'));
 const PoList = lazy(() => import('@/pages/purchase/PoList'));
 const PoPage = lazy(() => import('@/pages/purchase/PoPage'));
 const PendingIndents = lazy(() => import('@/pages/purchase/PendingIndents'));
@@ -318,6 +320,8 @@ export default function App() {
         <Route path="accounts/balance-sheet" element={guard('acc.balance_sheet.view', <BalanceSheet />)} />
         <Route path="accounts/gst-summary" element={guard('acc.gst_summary.view', <GstSummary />)} />
         <Route path="accounts/books-check" element={guard('acc.books_check.view', <BooksCheck />)} />
+        <Route path="accounts/year-end" element={guard('acc.year_close.view', <YearEnd />)} />
+        <Route path="accounts/year-end/:id" element={guard('acc.year_close.view', <YearClosePage />)} />
         <Route path="purchase/orders" element={guard('pur.po.view', <PoList />)} />
         <Route path="purchase/orders/pending" element={<Navigate to="/purchase/orders?status=SB" replace />} />
         <Route path="purchase/orders/from-indents" element={guard('pur.po.create', <PendingIndents />)} />

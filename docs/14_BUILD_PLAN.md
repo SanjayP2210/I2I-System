@@ -57,3 +57,7 @@ Phase 3 is built in slices, each with its unit, e2e and Playwright tests:
 Phase-end checks: unit tests on the rules; API tests on the flows; the Playwright path (`e2e/phase5.spec.ts`: free replacement approved into its order, the repair, return and challan-return screens, an inquiry of a prospect, a message template, a staff claim approved and booked); the Swagger export `docs/openapi.json`; the demo `docs/DEMO_PHASE5.md`. The e2e and Playwright suites run in CI; they were written without being run locally, so Phase 5 is closed when its CI is green and PRs #37 (5b), #38 (5c), #39 (5d), #40 (5e), #41 (5f), #42 (5g), #43 (5h), then the close-out are merged in that order.
 
 Moved on, not part of the "done when": a real email and SMS provider (the owner has not chosen; test providers only), print of the after-sales documents, billing of a sample the customer keeps, Daily Diary, Minutes of Meeting and the exhibition register, a link between a user and an employee account, and the reports of Phase 6.
+
+## Phase 6 order of work
+
+- **6a year-end closing (built 2026-12-17, branch `feat/phase6a-year-end`)**: soft and hard close, re-open, the year lock, the carry-forward proof. Done when: a year is closed, the next one opens with exactly its closing (ledgers, open items, stock), and nothing posts into the closed year (`apps/api/test/year-end.e2e-spec.ts`).

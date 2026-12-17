@@ -7,6 +7,7 @@ import {
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, WorkContext } from '../common/auth';
+import { PENDING_STATUSES, yearScope } from '../common/year-scope';
 import { assertVersionMatched, versionBump } from '../common/versioning';
 import { listPage, paging } from '../common/list';
 import { ExportColumn } from '../common/list-tools';
@@ -59,7 +60,7 @@ export class ServiceRequestService {
   ) {}
 
   private where(u: AuthUser, ctx: WorkContext, extra: Prisma.ServiceRequestWhereInput = {}): Prisma.ServiceRequestWhereInput {
-    return { tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, ...extra };
+    return { tenantId: u.tenantId, branchId: ctx.branchId, ...yearScope(ctx, PENDING_STATUSES.service), ...extra };
   }
 
   private async names(db: Db, tenantId: string, ids: (string | null | undefined)[]) {

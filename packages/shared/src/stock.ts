@@ -264,6 +264,11 @@ function run(method: StockValuation, moves: readonly StockMove[]) {
   return { qty, value, layers, lastRate };
 }
 
+/** The FIFO receipt layers left after the moves, oldest first (a negative one is stock owed). */
+export function fifoLayers(moves: readonly StockMove[]): { qty: number; rate: number }[] {
+  return run('FIFO', moves).layers.map((l) => ({ qty: r4(l.qty), rate: r4(l.rate) })).filter((l) => l.qty !== 0);
+}
+
 /** Quantity, value and unit rate of an item's stock after its moves, by the company's valuation method. */
 export function valuate(method: StockValuation, moves: readonly StockMove[]): Valuation {
   const s = run(method, moves);

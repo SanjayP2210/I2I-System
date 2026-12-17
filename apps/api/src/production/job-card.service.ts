@@ -6,6 +6,7 @@ import {
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, WorkContext } from '../common/auth';
+import { PENDING_STATUSES, yearScope } from '../common/year-scope';
 import { assertVersionMatched, versionBump } from '../common/versioning';
 import { listPage, paging } from '../common/list';
 import { ExportColumn } from '../common/list-tools';
@@ -49,8 +50,8 @@ export class JobCardService {
   ) {}
 
   private async where(db: Db, u: AuthUser, ctx: WorkContext, extra: Prisma.JobCardWhereInput = {}): Promise<Prisma.JobCardWhereInput> {
-    const { tenantId: _t, branchId: _b, fyCode: _f, ...rest } = await orderScope(db, u, ctx);
-    return { tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, ...(Object.keys(rest).length ? { order: rest } : {}), ...extra };
+    const { tenantId: _t, branchId: _b, fyCode: _f, NOT: _n, ...rest } = await orderScope(db, u, ctx);
+    return { tenantId: u.tenantId, branchId: ctx.branchId, ...yearScope(ctx, PENDING_STATUSES.production), ...(Object.keys(rest).length ? { order: rest } : {}), ...extra };
   }
 
   shape<T extends Record<string, unknown>>(u: AuthUser, row: T): T {

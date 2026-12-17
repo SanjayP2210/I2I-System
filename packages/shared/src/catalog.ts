@@ -156,6 +156,8 @@ export const MODULES: readonly CatalogModule[] = [
     res('balance_sheet', 'Balance Sheet', REPORT),
     res('gst_summary', 'GST Summary', REPORT),
     res('books_check', 'Books Check', ['view']),
+    // 6a: create = soft close, approve = hard close or send back (Admin only), cancel = re-open (Admin only).
+    res('year_close', 'Year-end Closing', ['view', 'create', 'approve', 'cancel', 'export', 'print']),
   ] },
   { key: 'ser', label: 'After-sales', resources: [
     res('service_request', 'Service Request', DOCUMENT),

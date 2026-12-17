@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { AccVoucherCode, VoucherLineInput, voucherRefusal, voucherTotals } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
+import { assertYearTakes } from '../common/year-scope';
 import { PartyLedgerService } from '../masters/party-ledger';
 
 type Tx = Prisma.TransactionClient;
@@ -43,7 +44,7 @@ export class PostingService {
   async mapping(db: Db, tenantId: string) {
     return (await db.ledgerMapping.findUnique({ where: { tenantId } }))
       ?? { tenantId, salesLedgerId: null, cgstLedgerId: null, sgstLedgerId: null, igstLedgerId: null, roundOffLedgerId: null, receivableLedgerId: null,
-      purchaseLedgerId: null, cgstInLedgerId: null, sgstInLedgerId: null, igstInLedgerId: null, payableLedgerId: null, tdsPayableLedgerId: null, openingSuspenseLedgerId: null,
+      purchaseLedgerId: null, cgstInLedgerId: null, sgstInLedgerId: null, igstInLedgerId: null, payableLedgerId: null, tdsPayableLedgerId: null, openingSuspenseLedgerId: null, reservesLedgerId: null,
       bankLedgerIds: [] as string[], cashLedgerIds: [] as string[], lockedUntil: null as Date | null, rowVersion: 0 };
   }
 
@@ -57,10 +58,12 @@ export class PostingService {
 
   /**
    * Period and year scope: the date must be inside the financial year and after the books' lock date (Ledger Mapping
-   * page). Codes DATE_OUTSIDE_YEAR, PERIOD_LOCKED.
+   * page), and the year must take this kind of document (6a: a hard-closed year nothing, a soft-closed one adjustments
+   * only). Codes DATE_OUTSIDE_YEAR, PERIOD_LOCKED, YEAR_HARD_CLOSED, YEAR_SOFT_CLOSED.
    */
-  async assertOpenPeriod(db: Db, tenantId: string, fyCode: string, date: Date, field = 'docDate') {
+  async assertOpenPeriod(db: Db, tenantId: string, fyCode: string, date: Date, field = 'docDate', docType = '') {
     const d = ymd(date);
+    await assertYearTakes(db, tenantId, fyCode, date, docType, field);
     const fy = await db.financialYear.findFirst({ where: { tenantId, code: fyCode } });
     if (fy && (d < ymd(fy.startDate) || d > ymd(fy.endDate))) throw fail('DATE_OUTSIDE_YEAR', `The date must be in the financial year ${fy.code}`, field);
     const m = await this.mapping(db, tenantId);
@@ -102,7 +105,7 @@ export class PostingService {
     if (existing) return existing;
     const why = voucherRefusal(i.lines);
     if (why) throw fail(why.code, why.message, why.field);
-    await this.assertOpenPeriod(tx, u.tenantId, i.fyCode, i.docDate);
+    await this.assertOpenPeriod(tx, u.tenantId, i.fyCode, i.docDate, 'docDate', i.sourceType);
     const vt = await this.voucherType(tx, u.tenantId, i.voucherCode);
     const t = voucherTotals(i.lines);
     const v = await tx.accVoucher.create({
@@ -125,6 +128,7 @@ export class PostingService {
   async reverse(tx: Tx, u: Poster, voucherId: string, reason: string, txnDate = day(ymd(new Date()))) {
     const rows = await tx.ledgerEntry.findMany({ where: { tenantId: u.tenantId, voucherId, reversesId: null, reversedBy: { none: {} } }, orderBy: { seq: 'asc' } });
     if (!rows.length) return [];
+    await assertYearTakes(tx, u.tenantId, rows[0].fyCode, txnDate, rows[0].docType);
     const m = await this.mapping(tx, u.tenantId);
     if (m.lockedUntil && ymd(txnDate) <= ymd(m.lockedUntil)) throw fail('PERIOD_LOCKED', `The books are locked up to ${ymd(m.lockedUntil)}: nothing is reversed on or before that date`);
     for (const r of rows) {

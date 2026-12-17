@@ -94,7 +94,7 @@ export class JournalService {
   /** Checks a journal: date in the year and after the lock date, a reason, approved ledgers, balanced lines. */
   private async prepare(tx: Tx, u: AuthUser, ctx: WorkContext, dto: JournalDto) {
     const docDate = day(dto.docDate);
-    await this.posting.assertOpenPeriod(tx, u.tenantId, ctx.fyCode, docDate);
+    await this.posting.assertOpenPeriod(tx, u.tenantId, ctx.fyCode, docDate, 'docDate', DOC);
     const adjustReason = dto.adjustReason?.trim();
     if (!adjustReason) throw fail('ADJUST_REASON_REQUIRED', 'Say why the journal is made', 'adjustReason');
     const why = voucherRefusal(dto.lines);
@@ -162,7 +162,7 @@ export class JournalService {
           const d = await this.approvals.approve(u, { docType: DOC, docId: id, amount: before.totalDebit.toString(), entryUserId: before.enteredBy, atStep: before.approvalStep, approvedBy: before.approverIds }, tx);
           const approverIds = [...before.approverIds, u.userId];
           if (d.outcome !== 'APPROVED') { data = { approvalStep: d.nextStep, approverIds }; auditAction = 'NEXT_STEP'; break; }
-          await this.posting.assertOpenPeriod(tx, u.tenantId, before.fyCode, before.docDate);
+          await this.posting.assertOpenPeriod(tx, u.tenantId, before.fyCode, before.docDate, 'docDate', DOC);
           for (const l of await tx.accVoucherLine.findMany({ where: { voucherId: id } })) await this.masters.assertUsable(tx, 'ledger', u.tenantId, l.ledgerId);
           const vt = await this.posting.voucherType(tx, u.tenantId, ACC_VOUCHER.JOURNAL);
           const docNo = await this.numbering.next({ tenantId: u.tenantId, branchId: before.branchId, fyCode: before.fyCode }, vt.seriesCode ?? ACC_VOUCHER.JOURNAL, tx);

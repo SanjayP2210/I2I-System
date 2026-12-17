@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { NumberSeries, Prisma } from '@prisma/client';
-import { formatDocNo, isInvoiceSeries, RestartRule, seriesPattern } from '@erp/shared';
+import { ADJUSTMENT_SERIES, formatDocNo, isInvoiceSeries, RestartRule, seriesPattern, yearLockRefusal } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 
 /** Where a document is numbered: the company, the branch and financial year of the request (X-Branch, X-FY). */
@@ -52,10 +52,13 @@ export class NumberingService {
       const [tenant, branch, fy] = await Promise.all([
         db.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { code: true, settings: true } }),
         db.branch.findFirst({ where: { id: branchId, tenantId, isActive: true }, select: { code: true, gstin: true } }),
-        db.financialYear.findFirst({ where: { tenantId, code: fyCode }, select: { isOpen: true, isActive: true, startDate: true } }),
+        db.financialYear.findFirst({ where: { tenantId, code: fyCode }, select: { isOpen: true, isActive: true, startDate: true, closeState: true } }),
       ]);
       if (!branch) throw new BadRequestException({ code: 'BRANCH_NOT_FOUND', message: 'Unknown or inactive branch' });
       if (!fy || !fy.isActive) throw new BadRequestException({ code: 'FY_NOT_FOUND', message: `Unknown financial year ${fyCode}` });
+      // 6a: a year closed at year end takes no number (hard), or only an adjustment's (soft).
+      const locked = yearLockRefusal(fyCode, fy.closeState, ADJUSTMENT_SERIES.includes(docType));
+      if (locked) throw new BadRequestException({ code: locked.code, message: locked.message });
       if (!fy.isOpen) throw new BadRequestException({ code: 'FY_CLOSED', message: `Financial year ${fyCode} is closed: it takes no new documents` });
       if (!seriesPattern(docType, null)) throw new BadRequestException(`Unknown document type ${docType}`);
       let scope: SeriesScope = { branchId };
