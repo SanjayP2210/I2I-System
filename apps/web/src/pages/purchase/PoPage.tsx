@@ -9,6 +9,7 @@ import { formatDate, formatDateTime, formatINR, formatNumber } from '@/lib/forma
 import { Page } from '@/lib/types';
 import { SaveError } from '@/components/form';
 import { RefSelect } from '@/components/RefSelect';
+import { PrintButton } from '@/components/PrintButton';
 import { Alert, Button, Card, Checkbox, Field, Input, Loading, PageHeader, Select, Textarea } from '@/components/ui';
 import { Info } from '../production/productionUi';
 import { hidesCost } from '../stores/openingStockForm';
@@ -59,7 +60,7 @@ export default function PoPage() {
     <>
       <PageHeader title={isNew ? 'New purchase order' : `Purchase order ${d!.docNo}`}
         description={d ? `${d.branch.name} · ${d.vendor.name}` : 'Lines from approved indents (Pending indents) or by hand; numbered from the branch\'s PO series on saving'}
-        actions={d && <PoStatusBadge status={d.status} />} />
+        actions={d && <><PoStatusBadge status={d.status} /><PrintButton doc="purchase-orders" id={d.id} /></>} />
       {d && <Actions d={d} onDone={done} />}
       {editable && (
         <form className="max-w-6xl space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>

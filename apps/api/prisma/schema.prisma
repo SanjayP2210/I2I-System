@@ -5148,3 +5148,20 @@ model YearCloseLayer {
   @@index([itemId])
   @@map("sto_year_close_layer")
 }
+
+/// 6b: what the company prints on every document: letterhead, bank details, logo. One row per company.
+model PrintProfile {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @unique @map("tenant_id") @db.Uuid
+  details    Json     @default("{}") // PrintProfile (packages/shared print.ts)
+  logo       Bytes?
+  logoType   String?  @map("logo_type") // image/png or image/jpeg (check)
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+
+  @@map("sys_print_profile")
+}

@@ -433,3 +433,14 @@ Rules in packages/shared `expenses.ts` (`EXPENSE_CLAIM_TYPES`, `claimLineAmount`
 - **Visibility**: own claims, those of everyone reporting to the user (the tree), and all of the kind to a holder of its approve key. Branch and year scope.
 - **My work**: the claims waiting for the user as reporting head (all four kinds).
 - **Grants** (migration `phase5h_staff_expenses`): all four resources to Admin; the working actions to every seeded role (05 base access). Approve and cancel are granted in Role Master.
+
+## PrintModule (built in Phase 6b)
+
+PDF prints of documents and reports, made on the server with pdfkit and the built-in Helvetica (so a rupee sign prints as Rs, and scripts outside Windows-1252 as question marks; a Unicode font can be added in `print/pdf.ts`).
+
+- `GET /print/<document>/:id` returns `application/pdf` as an attachment. One route per document (`PRINT_DOCS` in packages/shared `print.ts`), each with its own `<resource>.print` key: quotations, proformas, orders, invoices, challans, gate-passes, purchase-orders, grn, qc-inward, issues, receipts, payments, notes, vendor-bills, journals, service-requests, repairs, sales-returns, cash-vouchers, petrol-bills, ta-bills, tour-advances.
+- The document is read first through its own service with the user, branch and year of the request, so company, branch, year and own-party scope are those of its screen (404). Hidden fields are taken out: a role hiding the purchase rate gets a PO, GRN, issue or gate pass without money, one hiding bank details a receipt or payment without the instrument. Every print writes a PRINT audit row.
+- A draft, rejected or cancelled document carries its state across the page. A document whose printed parts do not add up to its total is refused (422 TOTALS_MISMATCH).
+- Tax invoice: supplier and recipient GSTIN and state code, number, date, HSN, quantity and unit, taxable value, each tax with its rate, the HSN tax table, place of supply (the bill-to customer's state), reverse charge, serial numbers, amount in words, and the IRN, acknowledgement and signed QR code once the e-invoice is made.
+- Reports: every `/export` route also takes `?format=pdf` (same key, filters and hidden columns; landscape; at most 2,000 rows, PDF_TOO_LARGE above it). Audited EXPORT with format pdf.
+- `GET|PUT /settings/print-profile` (sys.setting.view, .edit): the letterhead, bank details, closing lines and logo (a data URL; null removes it), with rowVersion.

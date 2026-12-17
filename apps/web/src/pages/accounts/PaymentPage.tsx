@@ -9,6 +9,7 @@ import { formatDate, formatINR } from '@/lib/format';
 import type { AccRef, LedgerMapping, OpenBill, PayableOpenBill, PayableOpenItems, Payment } from '@/lib/types';
 import { SaveError } from '@/components/form';
 import { RefSelect } from '@/components/RefSelect';
+import { PrintButton } from '@/components/PrintButton';
 import { Alert, Button, Card, Field, Input, Loading, PageHeader, Select, Textarea } from '@/components/ui';
 import { Info } from '../production/productionUi';
 import { AllocationDraft, allocationLines, allocationProblem, allocationSplit, amountOf, oldestFirstDraft } from './accountsForm';
@@ -89,7 +90,7 @@ export default function PaymentPage() {
     <>
       <PageHeader title={isNew ? 'New vendor payment' : d!.docNo ? `Payment ${d!.docNo}` : 'Payment (not posted yet)'}
         description={d ? `${d.party.name} · ${formatINR(d.amount)}` : 'Money paid to a vendor, from a bank or cash ledger'}
-        actions={d && <AccStatusBadge status={d.status} />} />
+        actions={d && <><AccStatusBadge status={d.status} /><PrintButton doc="payments" id={d.id} /></>} />
       {d && <AccActions<Payment> path={PATH} resource="acc.payment" label="Payment" d={d} onDone={done} />}
       {editable && (
         <form className="max-w-6xl space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>

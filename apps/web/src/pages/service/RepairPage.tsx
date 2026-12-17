@@ -8,6 +8,7 @@ import { can } from '@/lib/permissions';
 import { formatDate, formatDateTime, formatINR } from '@/lib/format';
 import { RefSelect } from '@/components/RefSelect';
 import { SaveError } from '@/components/form';
+import { PrintButton } from '@/components/PrintButton';
 import { Alert, Button, Card, Field, Input, Loading, PageHeader, Select, Textarea } from '@/components/ui';
 import { Info } from '../production/productionUi';
 import { DocStatusBadge } from '../stores/storesUi';
@@ -117,7 +118,7 @@ export default function RepairPage() {
   return (
     <>
       <PageHeader title={d ? `Repair job card ${d.docNo}` : 'New repair job card'} description={d ? `${d.branch.name} · ${d.party.name}` : 'A customer\'s machine received on a repair GRN'}
-        actions={d && <DocStatusBadge status={d.status} labels={REPAIR_STATUS_LABEL} />} />
+        actions={d && <><DocStatusBadge status={d.status} labels={REPAIR_STATUS_LABEL} /><PrintButton doc="repairs" id={d.id} /></>} />
       {d && <ActionBar path={PATH} d={d} available={repairActions(user, d)} labels={FLOW_ACT_LABEL} note={note} onDone={done} />}
       <div className="max-w-5xl space-y-4">
         {d && !editable && (

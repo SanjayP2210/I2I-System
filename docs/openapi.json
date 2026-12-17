@@ -16789,6 +16789,548 @@
           "expenses"
         ]
       }
+    },
+    "/api/v1/settings/print-profile": {
+      "get": {
+        "operationId": "PrintProfileController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "settings"
+        ]
+      },
+      "put": {
+        "operationId": "PrintProfileController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrintProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/print/quotations/{id}": {
+      "get": {
+        "operationId": "PrintController_quotations",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "print"
+        ]
+      }
+    },
+    "/api/v1/print/proformas/{id}": {
+      "get": {
+        "operationId": "PrintController_proformas",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "print"
+        ]
+      }
+    },
+    "/api/v1/print/orders/{id}": {
+      "get": {
+        "operationId": "PrintController_orders",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "print"
+        ]
+      }
+    },
+    "/api/v1/print/invoices/{id}": {
+      "get": {
+        "operationId": "PrintController_invoices",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "print"
+        ]
+      }
+    },
+    "/api/v1/print/challans/{id}": {
+      "get": {
+        "operationId": "PrintController_challans",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "print"
+        ]
+      }
+    },
+    "/api/v1/print/gate-passes/{id}": {
+      "get": {
+        "operationId": "PrintController_gatePasses",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "print"
+        ]
+      }
+    },
+    "/api/v1/print/purchase-orders/{id}": {
+      "get": {
+        "operationId": "PrintController_purchaseOrders",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "print"
+        ]
+      }
+    },
+    "/api/v1/print/grn/{id}": {
+      "get": {
+        "operationId": "PrintController_grn",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "print"
+        ]
+      }
+    },
+    "/api/v1/print/qc-inward/{id}": {
+      "get": {
+        "operationId": "PrintController_qcInward",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "print"
+        ]
+      }
+    },
+    "/api/v1/print/issues/{id}": {
+      "get": {
+        "operationId": "PrintController_issues",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "print"
+        ]
+      }
+    },
+    "/api/v1/print/receipts/{id}": {
+      "get": {
+        "operationId": "PrintController_receipts",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "print"
+        ]
+      }
+    },
+    "/api/v1/print/payments/{id}": {
+      "get": {
+        "operationId": "PrintController_payments",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "print"
+        ]
+      }
+    },
+    "/api/v1/print/notes/{id}": {
+      "get": {
+        "operationId": "PrintController_notes",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "print"
+        ]
+      }
+    },
+    "/api/v1/print/vendor-bills/{id}": {
+      "get": {
+        "operationId": "PrintController_vendorBills",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "print"
+        ]
+      }
+    },
+    "/api/v1/print/journals/{id}": {
+      "get": {
+        "operationId": "PrintController_journals",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "print"
+        ]
+      }
+    },
+    "/api/v1/print/service-requests/{id}": {
+      "get": {
+        "operationId": "PrintController_serviceRequests",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "print"
+        ]
+      }
+    },
+    "/api/v1/print/repairs/{id}": {
+      "get": {
+        "operationId": "PrintController_repairs",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "print"
+        ]
+      }
+    },
+    "/api/v1/print/sales-returns/{id}": {
+      "get": {
+        "operationId": "PrintController_salesReturns",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "print"
+        ]
+      }
+    },
+    "/api/v1/print/cash-vouchers/{id}": {
+      "get": {
+        "operationId": "PrintController_cashVouchers",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "print"
+        ]
+      }
+    },
+    "/api/v1/print/petrol-bills/{id}": {
+      "get": {
+        "operationId": "PrintController_petrolBills",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "print"
+        ]
+      }
+    },
+    "/api/v1/print/ta-bills/{id}": {
+      "get": {
+        "operationId": "PrintController_taBills",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "print"
+        ]
+      }
+    },
+    "/api/v1/print/tour-advances/{id}": {
+      "get": {
+        "operationId": "PrintController_tourAdvances",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "print"
+        ]
+      }
     }
   },
   "info": {
@@ -17409,6 +17951,10 @@
         "properties": {}
       },
       "ExpenseActDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "PrintProfileDto": {
         "type": "object",
         "properties": {}
       }

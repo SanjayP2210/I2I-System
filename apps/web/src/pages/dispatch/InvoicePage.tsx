@@ -8,6 +8,7 @@ import { can } from '@/lib/permissions';
 import { formatDate, formatDateTime, formatINR, formatNumber } from '@/lib/format';
 import { EinvoiceJob, Invoice, InvoiceEligibleOrder, InvoiceFromOrder } from '@/lib/types';
 import { SaveError } from '@/components/form';
+import { PrintButton } from '@/components/PrintButton';
 import { Alert, Button, Card, Field, Input, Loading, PageHeader, Select, Textarea } from '@/components/ui';
 import { Info } from '../production/productionUi';
 import { ChallanStatusBadge, EinvoiceBadge, InvoiceStatusBadge, invoiceTypeName, TaxCategoryText } from './dispatchUi';
@@ -76,7 +77,7 @@ export default function InvoicePage() {
     <>
       <PageHeader title={isNew ? 'New invoice' : `Invoice ${inv!.docNo ?? '(not issued yet)'}`}
         description={inv ? `${invoiceTypeName(inv.invoiceType)} · ${inv.party.name} · order ${inv.order.docNo} · ${inv.branch.name}` : 'From an order released by Invoice Clearance; numbered when approved'}
-        actions={inv && <div className="flex gap-2"><InvoiceStatusBadge status={inv.status} />{inv.einvoiceStatus !== 'NOT_REQUIRED' && <EinvoiceBadge status={inv.einvoiceStatus} />}</div>} />
+        actions={inv && <><div className="flex gap-2"><InvoiceStatusBadge status={inv.status} />{inv.einvoiceStatus !== 'NOT_REQUIRED' && <EinvoiceBadge status={inv.einvoiceStatus} />}</div><PrintButton doc="invoices" id={inv.id} /></>} />
       {inv && <Actions inv={inv} onDone={done} />}
       {editable ? (
         <form className="max-w-6xl space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>

@@ -9,6 +9,7 @@ import { formatDate, formatINR } from '@/lib/format';
 import type { AccRef, LedgerMapping, OpenBill, OpenItemsForParty, Receipt } from '@/lib/types';
 import { SaveError } from '@/components/form';
 import { RefSelect } from '@/components/RefSelect';
+import { PrintButton } from '@/components/PrintButton';
 import { Alert, Button, Card, Field, Input, Loading, PageHeader, Select, Textarea } from '@/components/ui';
 import { Info } from '../production/productionUi';
 import {
@@ -81,7 +82,7 @@ export default function ReceiptPage() {
     <>
       <PageHeader title={isNew ? 'New receipt' : d!.docNo ? `Receipt ${d!.docNo}` : 'Receipt (not posted yet)'}
         description={d ? `${d.party.name} · ${formatINR(d.amount)}` : 'Money received from a customer, into a bank or cash ledger'}
-        actions={d && <AccStatusBadge status={d.status} />} />
+        actions={d && <><AccStatusBadge status={d.status} /><PrintButton doc="receipts" id={d.id} /></>} />
       {d && <AccActions<Receipt> path={PATH} resource="acc.receipt" label="Receipt" d={d} onDone={done} />}
       {editable && (
         <form className="max-w-6xl space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>

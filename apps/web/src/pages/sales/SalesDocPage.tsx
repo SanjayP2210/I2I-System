@@ -10,6 +10,7 @@ import { formatDate, formatDateTime, formatINR, formatNumber } from '@/lib/forma
 import { Item, SalesDoc } from '@/lib/types';
 import { RefSelect } from '@/components/RefSelect';
 import { SaveError } from '@/components/form';
+import { PrintButton } from '@/components/PrintButton';
 import { Alert, Button, Card, Field, Input, Loading, PageHeader, Textarea } from '@/components/ui';
 import { StatusBadge } from './salesUi';
 import { TaxCategoryText } from '../dispatch/dispatchUi';
@@ -88,7 +89,7 @@ export default function SalesDocPage({ kind }: { kind: Kind }) {
   return (
     <>
       <PageHeader title={title} description={d ? `${d.party.name} · ${d.branch.name} · ${formatDate(d.docDate)}` : 'Party, items, terms and validity; numbered when saved'}
-        actions={d && <span className="flex items-center gap-2"><StatusBadge status={d.status} />{d.acceptedAt && <span className="text-xs text-green-700">Accepted {formatDate(d.acceptedAt)}</span>}</span>} />
+        actions={d && <><span className="flex items-center gap-2"><StatusBadge status={d.status} />{d.acceptedAt && <span className="text-xs text-green-700">Accepted {formatDate(d.acceptedAt)}</span>}</span><PrintButton doc={kind === 'quotation' ? 'quotations' : 'proformas'} id={d.id} /></>} />
       {d && <Actions kind={kind} doc={d} onDone={done} />}
       {editable ? (
         <EditForm kind={kind} form={form} setForm={setForm} doc={d} showCost={showCost} saving={save.isPending} error={save.error} onSave={() => save.mutate()} />

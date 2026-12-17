@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CONFIGURABLE_SERIES, ConfigurableSeries, DEDUCTOR_TYPE_CODES, DEDUCTOR_TYPES, DEFAULT_SERIES, GSP_PROVIDER_CODES, GSP_PROVIDERS, MESSAGE_PROVIDER_CODES, MESSAGE_PROVIDERS, invalidSeriesPattern, longestDocNo } from '@erp/shared';
@@ -32,7 +33,7 @@ export default function Settings() {
 
   return (
     <>
-      <PageHeader title="Settings" description={`Company-wide rules for ${user?.tenantName}`} />
+      <PageHeader title="Settings" description={`Company-wide rules for ${user?.tenantName}`} actions={<Link to="/admin/settings/print"><Button variant="secondary">Print layout</Button></Link>} />
       <form onSubmit={handleSubmit((v) => { if (!badPatterns) save.mutate({ ...v, rowVersion: settings.data!.rowVersion }); })} className="max-w-3xl space-y-4" noValidate>
         <SaveError error={save.error} />
         {save.isSuccess && !isDirty && <Alert tone="success">Settings saved.</Alert>}
