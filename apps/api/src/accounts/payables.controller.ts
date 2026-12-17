@@ -8,7 +8,7 @@ import { RowVersionDto } from '../dispatch/dispatch.dto';
 import { AccActDto, AllocateDto, OpenItemsQuery } from './accounts.dto';
 import {
   BillableQuery, EndTdsSectionDto, NoteDto, NoteListQuery, NoteSourcesQuery, OpeningDto, OpeningListQuery, PayablesQuery, PaymentDto, PaymentListQuery, SettlementQuery, TdsReportQuery,
-  TdsChallanDto, TdsChallanListQuery, TdsReturnQuery, TdsSectionDto, TdsSectionListQuery, UpdateNoteDto, UpdateTdsChallanDto, UpdateOpeningDto, UpdatePaymentDto, UpdateTdsSectionDto, UpdateVendorBillDto, VendorBillDto, VendorBillListQuery, VendorLedgerQuery,
+  Tds26qQuery, TdsChallanDto, TdsChallanListQuery, TdsReturnQuery, TdsSectionDto, TdsSectionListQuery, UpdateNoteDto, UpdateTdsChallanDto, UpdateOpeningDto, UpdatePaymentDto, UpdateTdsSectionDto, UpdateVendorBillDto, VendorBillDto, VendorBillListQuery, VendorLedgerQuery,
 } from './payables.dto';
 import { TdsService } from './tds.service';
 import { TdsChallanService } from './tds-challan.service';
@@ -145,6 +145,12 @@ export class TdsReturnController {
   async export(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: TdsReturnQuery) {
     return exportSheets(this.audit, u, 'tds-return', await this.svc.tdsReturnSheets(u, ctx, q), q);
   }
+  /** Whether the Form 26Q file of a quarter of the working year can be made, and what stops it (?quarter=Q1 to Q4). */
+  @Get('26q/check') @RequirePerm('acc.tds_return.view')
+  check26q(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: Tds26qQuery) { return this.svc.tds26qCheck(u, ctx, q); }
+  /** The Form 26Q text file of the quarter, for the File Validation Utility; refused (TDS_RETURN_NOT_READY) while a deduction has no challan or a challan does not match. */
+  @Get('26q') @RequirePerm('acc.tds_return.export')
+  file26q(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: Tds26qQuery) { return this.svc.tds26qFile(u, ctx, q); }
 }
 
 @ApiTags('accounts')

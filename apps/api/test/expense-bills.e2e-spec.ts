@@ -1,4 +1,5 @@
 import { bearer, createTestApp, makeRole, makeTenant, makeUser, signIn, TestApp, TestTenant } from './helpers';
+import { tds26qFields } from '@erp/shared';
 
 /**
  * Phase 4c-1: expense and service vendor bills without a GRN (expense head, SAC tax, TDS, posting to the expense
@@ -271,6 +272,44 @@ describe('Accounts 4c-1: expense bills, note leftovers, TDS challans and return 
       expect(x.status).toBe(200);
       expect(x.headers['content-type']).toMatch(/spreadsheetml/);
       expect(await t.prisma.auditLog.count({ where: { tenantId: co.id, entity: 'tds-return', action: 'EXPORT' } })).toBe(1);
+    });
+
+    it('the 26Q text file: refused until the deductor is described, then a challan record and its deductee record; audited, scoped', async () => {
+      const check = (token = accounts, branch?: string, quarter = 'Q2') => api(token, branch).get(`/accounts/tds-return/26q/check?quarter=${quarter}`);
+      const before = await check();
+      expect(before.status).toBe(200);
+      expect(before.body).toMatchObject({ ready: false, counts: { challans: 0, deductees: 0 } });
+      expect(before.body.problems.join(' ')).toMatch(/give the TAN of the deductor/);
+      expect((await api(accounts).get('/accounts/tds-return/26q?quarter=Q2')).body.code).toBe('TDS_RETURN_NOT_READY');
+      expect((await check(accounts, undefined, 'Q9')).status).toBe(400);
+
+      const cur = (await api(admin).get('/settings')).body;
+      const saved = await api(admin).put('/settings', {
+        rowVersion: cur.rowVersion,
+        tdsReturn: { tan: 'ahmd01234b', pan: 'AAACS1234F', deductorType: 'K', address1: 'FLAT 1', city: 'AHMEDABAD', stateCode: '11', pin: '380001', email: 'tax@sample.test', personName: 'SAMPLE PERSON', personDesignation: 'DIRECTOR' },
+      });
+      expect(saved.status).toBe(200);
+      expect(saved.body.tdsReturn).toMatchObject({ tan: 'AHMD01234B', pan: 'AAACS1234F' }); // kept in capitals
+      const ok = await check();
+      expect(ok.body).toMatchObject({ ready: true, problems: [], warnings: [], counts: { challans: 1, deductees: 1 }, totals: { deducted: 20, deposited: 21.5 } });
+
+      const file = await api(accounts).get('/accounts/tds-return/26q?quarter=Q2');
+      expect(file.status).toBe(200);
+      expect(file.headers['content-type']).toMatch(/text\/plain/);
+      expect(file.headers['content-disposition']).toContain('26Q_AHMD01234B_2026-27_Q2.txt');
+      const lines = (file.text as string).split('\r\n').filter(Boolean);
+      expect(lines.map((l) => l.split('^')[1])).toEqual(['FH', 'BH', 'CD', 'DD']);
+      expect(tds26qFields('BH', lines[1])).toMatchObject({ 'Form Number': '26Q', 'Financial Year': '202627', Period: 'Q2', 'TAN of Deductor': 'AHMD01234B', 'Total Deposit Amount as per Challan': '21.50' });
+      expect(tds26qFields('CD', lines[2])).toMatchObject({ 'Bank Challan Number': '00051', 'Bank Branch Code (BSR)': '0510308', 'Date of Bank Challan / Transfer Voucher': '05082026', 'TDS Income Tax (as per Challan)': '20.00', 'Interest (as per Challan)': '1.50' });
+      expect(tds26qFields('DD', lines[3])).toMatchObject({ 'Deductee PAN': 'AAAPT1234C', 'Deductee Code': '2', 'Amount of Payment or Credit': '2000.00', 'Date of Deduction': '10072026', 'Total Income Tax Deducted at Source': '20.00', 'Rate at which Tax Deducted': '1.0000', 'Section Code': '94C' });
+      expect(await t.prisma.auditLog.count({ where: { tenantId: co.id, entity: 'tds-return-26q', action: 'EXPORT' } })).toBe(1);
+
+      // Another quarter, another branch and another company have none of this deduction; Sales has no access.
+      expect((await check(accounts, undefined, 'Q1')).body).toMatchObject({ ready: false, counts: { deductees: 0 } });
+      expect((await check(accounts, 'B2')).body).toMatchObject({ ready: false, counts: { deductees: 0 } });
+      const other = await makeTenant(t.prisma, 'Other 26Q Co');
+      expect((await check((await signIn(t, other.code, other.admin)).accessToken)).body).toMatchObject({ ready: false, counts: { deductees: 0 } });
+      for (const path of ['/accounts/tds-return/26q?quarter=Q2', '/accounts/tds-return/26q/check?quarter=Q2']) expect((await api(sales).get(path)).status).toBe(403);
     });
 
     it('a deactivated challan needs a reason and leaves the return; branch, company and permission scope', async () => {

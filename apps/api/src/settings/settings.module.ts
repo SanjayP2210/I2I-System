@@ -1,13 +1,17 @@
 import { BadRequestException, Body, Controller, Get, Injectable, Module, Put } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsBoolean, IsEmail, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
-import { gspSettingsOf, MESSAGE_PROVIDER_CODES, messagingSettingsOf } from '@erp/shared';
+import { IsBoolean, IsEmail, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
+import { DEDUCTOR_TYPE_CODES, gspSettingsOf, MESSAGE_PROVIDER_CODES, messagingSettingsOf, PAN_PATTERN, TAN_PATTERN, tdsReturnSettingsOf } from '@erp/shared';
 import { Type } from 'class-transformer';
 import { CONFIGURABLE_SERIES, DEFAULT_SETTINGS, invalidSeriesPattern, isConfigurableSeries, partCodePatternRefusal, TenantSettings } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
 import { assertVersionMatched, versionBump } from '../common/versioning';
+
+/** A TAN or PAN may be typed in small letters: it is kept in capitals (cleanTdsReturn). */
+const TAN_ANY_CASE = new RegExp(TAN_PATTERN.source, 'i');
+const PAN_ANY_CASE = new RegExp(PAN_PATTERN.source, 'i');
 
 class GspDto {
   @IsString() provider: string;
@@ -29,6 +33,28 @@ class MessagingDto {
   /** The most recipients one bulk message may have (1 to 10000). */
   @IsOptional() @IsInt() @Min(1) @Max(10_000) bulkMaxRecipients?: number;
 }
+/** The deductor of the TDS return file (Form 26Q). Every box may be blank (a company that files no return); the file refuses what it needs. */
+class TdsReturnDto {
+  @IsOptional() @ValidateIf((_o, v) => !!v) @Matches(TAN_ANY_CASE, { message: 'tan: 4 letters, 5 digits and a letter' }) tan?: string;
+  @IsOptional() @ValidateIf((_o, v) => !!v) @Matches(PAN_ANY_CASE, { message: 'pan: 5 letters, 4 digits and a letter' }) pan?: string;
+  @IsOptional() @IsIn(['', ...DEDUCTOR_TYPE_CODES]) deductorType?: string;
+  @IsOptional() @IsString() @MaxLength(75) name?: string;
+  @IsOptional() @IsString() @MaxLength(75) branchDivision?: string;
+  @IsOptional() @IsString() @MaxLength(25) address1?: string;
+  @IsOptional() @IsString() @MaxLength(25) address2?: string;
+  @IsOptional() @IsString() @MaxLength(25) address3?: string;
+  @IsOptional() @IsString() @MaxLength(25) address4?: string;
+  @IsOptional() @IsString() @MaxLength(25) city?: string;
+  @IsOptional() @ValidateIf((_o, v) => !!v) @Matches(/^\d{2}$/, { message: 'stateCode: two digits' }) stateCode?: string;
+  @IsOptional() @ValidateIf((_o, v) => !!v) @Matches(/^\d{6}$/, { message: 'pin: six digits' }) pin?: string;
+  @IsOptional() @ValidateIf((_o, v) => !!v) @IsEmail() email?: string;
+  @IsOptional() @IsString() @MaxLength(6) stdCode?: string;
+  @IsOptional() @IsString() @MaxLength(15) phone?: string;
+  @IsOptional() @IsString() @MaxLength(75) personName?: string;
+  @IsOptional() @IsString() @MaxLength(75) personDesignation?: string;
+  @IsOptional() @ValidateIf((_o, v) => !!v) @Matches(PAN_ANY_CASE, { message: 'personPan: 5 letters, 4 digits and a letter' }) personPan?: string;
+  @IsOptional() @IsString() @MaxLength(15) personMobile?: string;
+}
 class SettingsDto {
   @IsOptional() @IsBoolean() challanRequiredBeforeInvoice?: boolean;
   @IsOptional() @IsIn(['FIFO', 'WEIGHTED_AVG']) stockValuation?: 'FIFO' | 'WEIGHTED_AVG';
@@ -37,6 +63,8 @@ class SettingsDto {
   @IsOptional() @ValidateNested() @Type(() => GspDto) gsp?: GspDto;
   /** Email and SMS (5g). */
   @IsOptional() @ValidateNested() @Type(() => MessagingDto) messaging?: MessagingDto;
+  /** The deductor and the person responsible, for the TDS return file (Form 26Q). */
+  @IsOptional() @ValidateNested() @Type(() => TdsReturnDto) tdsReturn?: TdsReturnDto;
   /** The company's number patterns for invoices and gate passes; a blank one goes back to the default. */
   @IsOptional() @IsObject() numberPatterns?: Record<string, string>;
   /** Registered Devices: a sign-in from a new device waits for an Admin (Admins and a new company's first sign-in excepted). */
@@ -65,6 +93,13 @@ class SettingsDto {
 /** Settings as the API returns them: the company's settings plus the rowVersion to send back on save. */
 export type SettingsView = TenantSettings & { rowVersion: number };
 
+/** The deductor details trimmed, with the TAN, the PANs and the deductor type in capitals. */
+export function cleanTdsReturn(input: Partial<TenantSettings['tdsReturn']>): TenantSettings['tdsReturn'] {
+  const t = tdsReturnSettingsOf(input);
+  const out = Object.fromEntries(Object.entries(t).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])) as TenantSettings['tdsReturn'];
+  return { ...out, tan: out.tan.toUpperCase(), pan: out.pan.toUpperCase(), personPan: out.personPan.toUpperCase(), deductorType: out.deductorType.toUpperCase() };
+}
+
 /** Checks every pattern and drops blank ones (blank = use the default). Throws 400 naming the series. */
 export function cleanNumberPatterns(input: Record<string, unknown>, tenantCode: string): TenantSettings['numberPatterns'] {
   const out: TenantSettings['numberPatterns'] = {};
@@ -92,7 +127,7 @@ export class SettingsService {
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId } });
     const s = { ...DEFAULT_SETTINGS, ...(t.settings as object) } as TenantSettings;
     // GSP credentials are not settings: they are stored encrypted apart (/settings/gsp-credentials) and never returned.
-    return { ...s, gsp: gspSettingsOf(s.gsp), messaging: messagingSettingsOf(s.messaging), rowVersion: t.rowVersion };
+    return { ...s, gsp: gspSettingsOf(s.gsp), messaging: messagingSettingsOf(s.messaging), tdsReturn: tdsReturnSettingsOf(s.tdsReturn), rowVersion: t.rowVersion };
   }
 
   async update(u: AuthUser, { rowVersion, ...dto }: SettingsDto): Promise<SettingsView> {
@@ -108,6 +143,8 @@ export class SettingsService {
       numberPatterns: dto.numberPatterns ? cleanNumberPatterns(dto.numberPatterns, tenant.code) : before.numberPatterns,
       gsp: dto.gsp ? gspSettingsOf({ ...before.gsp, ...dto.gsp }) : before.gsp,
       messaging: dto.messaging ? messagingSettingsOf({ ...before.messaging, ...dto.messaging }) : before.messaging,
+      // The TAN and PANs are kept in capitals, text trimmed, as the file carries them.
+      tdsReturn: dto.tdsReturn ? cleanTdsReturn({ ...before.tdsReturn, ...dto.tdsReturn }) : before.tdsReturn,
     };
     await this.prisma.$transaction(async (tx) => {
       // Optimistic locking on the company row: a stale rowVersion changes nothing and gets 409.

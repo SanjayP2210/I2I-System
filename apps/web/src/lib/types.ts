@@ -507,11 +507,17 @@ export interface NoteLine {
   id: string; seq: number; sourceLineId: string; item: { code: string; name: string }; uom: { code: string }; hsn: { code: string } | null;
   rejectionMemoId: string | null; rejectionMemo: { id: string; docNo: string | null; qty: string } | null;
   qty: string; rate: string; amount: string; taxCategory: string; gstRate: string; cgstAmount: string; sgstAmount: string; igstAmount: string; remarks: string | null;
+  /** A credit note of a sales return: what QC accepted and rejected of the goods that came back on this line (5d). */
+  qcAccepted?: number; qcRejected?: number;
 }
+/** The sales return behind a credit note, with what QC accepted and rejected per invoice line of it. */
+export interface NoteSalesReturn { id: string; docNo: string; lines: { sourceLineId: string; accepted: number; rejected: number }[] }
 export interface Note extends NoteRow {
   partyId: string; intraState: boolean; cgstTotal: string; sgstTotal: string; igstTotal: string; unadjusted: string;
   refNo: string | null; refDate: string | null; remarks: string | null; reason: string | null; enteredByName: string | null; authByName: string | null;
   lines: NoteLine[]; postings: Posting[];
+  /** Why this credit note credits goods QC rejected (null when it credits only what QC accepted), and the return it settles. */
+  qcRejectedReason: string | null; salesReturn: NoteSalesReturn | null;
   /** 4c-1: a credit note's e-invoice (IRN) through the GSP. */
   einvoiceStatus: EinvoiceStatusCode; irn: string | null; irnAt: string | null; ackNo: string | null; ackDate: string | null; irnCancelledAt: string | null;
   allocations: NoteAllocation[];
@@ -563,7 +569,12 @@ export interface TdsChallan {
   id: string; sectionCode: string; periodFrom: string; periodTo: string; challanNo: string; challanDate: string; bsrCode: string; paidOn: string;
   tdsAmount: string; interest: string; fee: string; total: string; remarks: string | null; isActive: boolean; inactiveReason: string | null; rowVersion: number;
 }
-export interface TdsReturnRow extends TdsReportRow { challanNo: string | null; challanDate: string | null; bsrCode: string | null; paidOn: string | null }
+/** Whether the Form 26Q file of a quarter can be made, and what stops it. */
+export interface Tds26qCheck {
+  quarter: string; from: string; to: string; ready: boolean; problems: string[]; warnings: string[]; fileName: string;
+  counts: { challans: number; deductees: number }; totals: { deducted: number; deposited: number };
+}
+export interface TdsReturnRow extends TdsReportRow { challanId?: string | null; challanNo: string | null; challanDate: string | null; bsrCode: string | null; paidOn: string | null }
 export interface TdsReturnSection { sectionCode: string; deductions: number; base: number; deducted: number; deposited: number; difference: number; challans: number }
 export interface TdsReturnPage extends Page<TdsReturnRow> {
   summary: {
@@ -603,7 +614,9 @@ export interface BalanceSheetReport {
 }
 export interface GstSummaryRow {
   month: string; branchId: string; branchCode: string; gstin: string | null;
-  cgstOut: number; sgstOut: number; igstOut: number; output: number; cgstIn: number; sgstIn: number; igstIn: number; input: number; net: number;
+  /** The value the tax beside it is charged on (from the document lines, less credit and debit notes). */
+  taxableOut: number; cgstOut: number; sgstOut: number; igstOut: number; output: number;
+  taxableIn: number; cgstIn: number; sgstIn: number; igstIn: number; input: number; net: number;
 }
 export interface GstSummaryReport { rows: GstSummaryRow[]; summary: BooksScopeSummary & { totals: Omit<GstSummaryRow, 'month' | 'branchId' | 'branchCode' | 'gstin'>; source: string; missing: string[] } }
 export interface BooksCheckReport { checks: BooksCheckResult[]; pass: boolean; summary: BooksScopeSummary & { asOn: string } }

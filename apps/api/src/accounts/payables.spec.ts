@@ -1,7 +1,7 @@
 import {
   ALL_PERMISSIONS, allocateOldestFirst, allocationRefusal, billLineTaxRefusal, billMatchStatus, clearancePaymentBasis, creditRefusal, defaultRolePermissions, invoiceClearanceRefusal,
   matchLine, matchRefusal, normalBillNo, noteAdjustment, noteRefusal, noteVoucherLines, openingRefusal, openingVoucherLines, paymentSplit, paymentVoucherLines, purchaseVoucherLines,
-  receiptSplit, roundOffRefusal, tdsAmount, tdsSectionOn, tdsSectionRefusal, threeWayMatch, voucherRefusal, vendorBillTotals,
+  receiptSplit, roundOffRefusal, roundRupee, tdsAmount, tdsSectionOn, tdsSectionRefusal, threeWayMatch, voucherRefusal, vendorBillTotals,
 } from '@erp/shared';
 
 /** Phase 4b business rules (packages/shared payables.ts), all with invented sample figures. */
@@ -53,9 +53,25 @@ describe('Phase 4b payables rules', () => {
     });
     it('deducts TDS on the basic amount by default, or on the bill total', () => {
       expect(vendorBillTotals(lines, true, { tdsRatePct: 2 })).toMatchObject({ tdsBase: 1100, tdsAmount: 22, netPayable: 1258 });
-      expect(vendorBillTotals(lines, true, { tdsRatePct: 2, tdsOnBasic: false })).toMatchObject({ tdsBase: 1280, tdsAmount: 25.6, netPayable: 1254.4 });
-      expect(tdsAmount(333.33, 1)).toBe(3.33);
+      // 2 % of the bill total 1280 is 25.60: TDS is a whole number of rupees, so 26 (50 paise or more goes up).
+      expect(vendorBillTotals(lines, true, { tdsRatePct: 2, tdsOnBasic: false })).toMatchObject({ tdsBase: 1280, tdsAmount: 26, netPayable: 1254 });
       expect(tdsAmount(100, 0)).toBe(0);
+    });
+    it('rounds TDS to the whole rupee as the law requires: 50 paise or more goes up, less is dropped', () => {
+      expect([roundRupee(0.49), roundRupee(0.5), roundRupee(123.45), roundRupee(123.5), roundRupee(99.999), roundRupee(0)]).toEqual([0, 1, 123, 124, 100, 0]);
+      // A float that stands for exactly 1234.50 (or just under it) is read as the paise it means.
+      expect([roundRupee(1234.4999999999998), roundRupee(1234.495), roundRupee(1234.5000000000002)]).toEqual([1235, 1234, 1235]);
+      expect(tdsAmount(333.33, 1)).toBe(3); // 3.3333
+      expect([tdsAmount(12345, 1), tdsAmount(12350, 1)]).toEqual([123, 124]); // 123.45 and 123.50
+      expect([tdsAmount(61724.75, 2), tdsAmount(61725, 2)]).toEqual([1234, 1235]); // 1234.495 and 1234.50
+      expect([tdsAmount(0, 5), tdsAmount(-100, 5), tdsAmount(1000, 0)]).toEqual([0, 0, 0]);
+    });
+    it('a payment and a bill both take the whole-rupee TDS, and what is paid is the rest to the paisa', () => {
+      expect(paymentSplit(12345.5, 1)).toEqual({ amount: 12345.5, tdsAmount: 123, netAmount: 12222.5 });
+      expect(paymentSplit(12350, 1)).toEqual({ amount: 12350, tdsAmount: 124, netAmount: 12226 });
+      const bill = vendorBillTotals([{ qty: 3, rate: 111.11, gstRate: 18 }], true, { tdsRatePct: 10 }); // basic 333.33, TDS 33.333
+      expect(bill).toMatchObject({ basic: 333.33, tdsBase: 333.33, tdsAmount: 33 });
+      expect(bill.netPayable).toBe(Math.round((bill.billTotal - 33) * 100) / 100);
     });
     it('takes the vendor\'s round-off within one rupee', () => {
       expect(vendorBillTotals(lines, true, { roundOff: -0.4 }).billTotal).toBe(1279.6);

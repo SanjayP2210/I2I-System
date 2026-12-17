@@ -117,20 +117,20 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | TDS Sections (built 4b) | /accounts/tds-sections | AccountsModule | accounts | 4 |
 | Receipt (built 4a) | /accounts/receipts | AccountsModule | accounts | 4 |
 | Journal (built 4a) | /accounts/journals | AccountsModule | accounts | 4 |
-| Debit and Credit Notes (built 4b) | /accounts/notes | AccountsModule | accounts | 4 |
+| Debit and Credit Notes (built 4b; QC accepted and rejected beside a sales return credit note, Phase 5 wrap-up) | /accounts/notes | AccountsModule | accounts | 4 |
 | Vendor Outstanding (built 4b) | /accounts/vendor-outstanding | AccountsModule | accounts, owner | 4 |
 | Payables Ageing (built 4b) | /accounts/payables-ageing | AccountsModule | accounts, owner | 4 |
 | Vendor Ledger (built 4b) | /accounts/vendor-ledger | AccountsModule | accounts, owner | 4 |
 | Bill-wise Settlement (built 4b) | /accounts/bill-settlement | AccountsModule | accounts, owner | 4 |
 | TDS Report (built 4b) | /accounts/tds-report | AccountsModule | accounts, owner | 4 |
 | TDS Challans (built 4c-1) | /accounts/tds-challans | AccountsModule | accounts | 4 |
-| TDS Return (built 4c-1) | /accounts/tds-return | AccountsModule | accounts | 4 |
+| TDS Return (built 4c-1; 26Q file card in the Phase 5 wrap-up) | /accounts/tds-return | AccountsModule | accounts | 4 |
 | Trial Balance (built 4c-2) | /accounts/trial-balance | AccountsModule | accounts, owner | 4 |
 | Day Book (built 4c-2) | /accounts/day-book | AccountsModule | accounts | 4 |
 | Cash and Bank Book (built 4c-2) | /accounts/cash-bank-book | AccountsModule | accounts | 4 |
 | Profit and Loss (built 4c-2) | /accounts/profit-loss | AccountsModule | accounts, owner | 4 |
 | Balance Sheet (built 4c-2) | /accounts/balance-sheet | AccountsModule | accounts, owner | 4 |
-| GST Summary (built 4c-2) | /accounts/gst-summary | AccountsModule | accounts, owner | 4 |
+| GST Summary (built 4c-2; taxable value and Total row in the Phase 5 wrap-up) | /accounts/gst-summary | AccountsModule | accounts, owner | 4 |
 | Books Check (built 4c-2) | /accounts/books-check | AccountsModule | accounts, owner | 4 |
 | Ledger View (built 4a) | /accounts/ledger | AccountsModule | accounts | 4 |
 | Ledger Mapping (built 4a) | /accounts/ledger-mapping | AccountsModule | accounts | 4 |
@@ -177,7 +177,7 @@ Each page is a folder under apps/web/src/pages with the same files: List, Form (
 | Audit and Override Log | /admin/audit | AuditModule | admin, owner | 1 |
 | Branches | /admin/branches | TenantModule | admin | 1 |
 | Financial Years | /admin/financial-years | TenantModule | admin | 1 |
-| Settings | /admin/settings | SettingsModule | admin | 1 |
+| Settings (TDS return card for the 26Q deductor, Phase 5 wrap-up) | /admin/settings | SettingsModule | admin | 1 |
 | Data Import | /admin/import | ImportModule | admin | 1 |
 | Communication | /admin/communication, /admin/communication/bulk, /admin/communication/templates | CommunicationModule | admin, sales | 5 (built 5g) |
 | Staff Expenses | /expenses, /expenses/:kind/new, /expenses/:kind/:id | ExpenseModule | all users | 5 (built 5h) |

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
-  BalanceSheet, balanceSheet, balanceSheetCheck, BOOK_NATURE_LABEL, BooksCheck, drCr, EARLIER_PNL_LABEL, gstSummary, GstSummaryRow, gstSummaryTotals, LedgerSums,
+  BalanceSheet, balanceSheet, balanceSheetCheck, BOOK_NATURE_LABEL, BooksCheck, documentTaxable, drCr, EARLIER_PNL_LABEL, gstSummary, GstSummaryRow, gstSummaryTotals, GstTaxableMonth, LedgerSums,
   OPENING_DOC_TYPE, PartyOpenSide, partyOpenItemsCheck, profitAndLoss, trialBalance, trialBalanceCheck, TrialBalanceRow, trialBalanceTotals,
 } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
@@ -9,7 +9,7 @@ import { AuditService } from '../common/audit.service';
 import { AuthUser, WorkContext } from '../common/auth';
 import { listPage, paging } from '../common/list';
 import { ExportColumn } from '../common/list-tools';
-import { fail, num, PostingService, ymd } from './posting.service';
+import { day, fail, num, PostingService, ymd } from './posting.service';
 import { AccountsReportService, OPENING_FIELD } from './reports.service';
 import type { LedgerViewQuery } from './accounts.dto';
 import type { BooksQuery, CashBankBookQuery, DayBookQuery } from './books.dto';
@@ -267,9 +267,39 @@ export class BooksService {
   // ---------------------------------------------------------------- GST summary
 
   /**
-   * Output and input GST by month and branch GSTIN, from the GST ledgers of the Ledger Mapping (the books: invoices,
-   * credit and debit notes, vendor and expense bills, journals and cancellation reversals all count, so it agrees with
-   * the Trial Balance). Opening balance vouchers are left out (not the period's tax).
+   * The taxable value of the period's documents by month and branch (the value the GST summary shows beside the tax):
+   * authorised sales invoices less credit notes as output, posted vendor and expense bills less debit notes as input.
+   * Each document's lines go through the shared line-tax rule (documentTaxable), so the value is what the tax on that
+   * document was charged on. Drafts, rejected and cancelled documents are left out; the branch, year and dates are the
+   * report's. Only amounts leave here: a role that hides purchase_rate sees bill amounts, so it sees these.
+   */
+  private async taxableMonths(s: BooksScope): Promise<GstTaxableMonth[]> {
+    const where = { tenantId: s.tenantId, branchId: { in: s.branchIds }, fyCode: s.fyCode, status: 'AU', docDate: { gte: day(s.from), lte: day(s.to) } };
+    const [invoices, bills, notes] = await Promise.all([
+      this.prisma.invoice.findMany({ where, select: { branchId: true, docDate: true, intraState: true, lines: { select: { qty: true, listRate: true, discPct: true, gstRate: true, taxCategory: true } } } }),
+      this.prisma.vendorBill.findMany({ where, select: { branchId: true, docDate: true, intraState: true, lines: { select: { qty: true, rate: true, discPct: true, gstRate: true, taxCategory: true } } } }),
+      this.prisma.note.findMany({ where, select: { kind: true, branchId: true, docDate: true, intraState: true, lines: { select: { qty: true, rate: true, gstRate: true, taxCategory: true } } } }),
+    ]);
+    const month = (d: Date) => ymd(d).slice(0, 7);
+    const out: GstTaxableMonth[] = [];
+    for (const i of invoices) {
+      out.push({ month: month(i.docDate), branchId: i.branchId, side: 'OUT', taxable: documentTaxable(i.lines.map((l) => ({ qty: num(l.qty), listRate: num(l.listRate), discPct: num(l.discPct), gstRate: num(l.gstRate), taxCategory: l.taxCategory })), i.intraState) });
+    }
+    for (const b of bills) {
+      out.push({ month: month(b.docDate), branchId: b.branchId, side: 'IN', taxable: documentTaxable(b.lines.map((l) => ({ qty: num(l.qty), listRate: num(l.rate), discPct: num(l.discPct), gstRate: num(l.gstRate), taxCategory: l.taxCategory })), b.intraState) });
+    }
+    for (const n of notes) {
+      // A credit note takes value off the output side, a debit note off the input side.
+      out.push({ month: month(n.docDate), branchId: n.branchId, side: n.kind === 'CREDIT' ? 'OUT' : 'IN', taxable: -documentTaxable(n.lines.map((l) => ({ qty: num(l.qty), listRate: num(l.rate), gstRate: num(l.gstRate), taxCategory: l.taxCategory })), n.intraState) });
+    }
+    return out;
+  }
+
+  /**
+   * Output and input GST by month and branch GSTIN. The tax is from the GST ledgers of the Ledger Mapping (the books:
+   * invoices, credit and debit notes, vendor and expense bills, journals and cancellation reversals all count, so it
+   * agrees with the Trial Balance); opening balance vouchers are left out (not the period's tax). The taxable value
+   * beside it is from the document lines (taxableMonths), so a journal to a GST ledger has tax but no taxable value.
    */
   async gstSummary(u: AuthUser, ctx: WorkContext, q: BooksQuery) {
     const s = await this.scope(u, ctx, q);
@@ -283,18 +313,23 @@ export class BooksService {
         AND e."txn_date" >= ${s.from}::date AND e."txn_date" <= ${s.to}::date AND e."doc_type" <> ${OPENING_DOC_TYPE}
       GROUP BY 1, 2, 3`) : [];
     const branches = await this.prisma.branch.findMany({ where: { tenantId: u.tenantId, id: { in: s.branchIds } }, select: { id: true, code: true, gstin: true } });
-    const rows = gstSummary(raw.map((r) => ({ month: r.month, branchId: r.branch_id, ledgerId: r.ledger_id, debit: num(r.debit), credit: num(r.credit) })), roles, (id) => branches.find((b) => b.id === id)?.gstin ?? null)
+    const rows = gstSummary(raw.map((r) => ({ month: r.month, branchId: r.branch_id, ledgerId: r.ledger_id, debit: num(r.debit), credit: num(r.credit) })), roles, (id) => branches.find((b) => b.id === id)?.gstin ?? null, await this.taxableMonths(s))
       .map((r) => ({ ...r, branchCode: branches.find((b) => b.id === r.branchId)?.code ?? '' }));
     const shown = q.q?.trim() ? rows.filter((r) => (r.gstin ?? '').includes(q.q!.trim().toUpperCase()) || r.branchCode.includes(q.q!.trim().toUpperCase())) : rows;
-    return { rows: shown, summary: { ...this.scopeSummary(s), totals: gstSummaryTotals(shown), source: 'GST ledgers of the Ledger Mapping', missing: Object.entries(roles).filter(([, v]) => !v).map(([k]) => k) } };
+    return { rows: shown, summary: { ...this.scopeSummary(s), totals: gstSummaryTotals(shown), source: 'Tax: the GST ledgers of the Ledger Mapping. Taxable value: the lines of authorised invoices and posted bills, less credit and debit notes', missing: Object.entries(roles).filter(([, v]) => !v).map(([k]) => k) } };
   }
 
   readonly gstColumns: ExportColumn<GstSummaryRow & { branchCode: string }>[] = [
     { header: 'Month', field: 'month' }, { header: 'Branch', field: 'branchCode' }, { header: 'GSTIN', field: 'gstin' },
-    { header: 'CGST output', field: 'cgstOut' }, { header: 'SGST output', field: 'sgstOut' }, { header: 'IGST output', field: 'igstOut' }, { header: 'Output tax', field: 'output' },
-    { header: 'CGST input', field: 'cgstIn' }, { header: 'SGST input', field: 'sgstIn' }, { header: 'IGST input', field: 'igstIn' }, { header: 'Input tax', field: 'input' },
+    { header: 'Taxable value (output)', field: 'taxableOut' }, { header: 'CGST output', field: 'cgstOut' }, { header: 'SGST output', field: 'sgstOut' }, { header: 'IGST output', field: 'igstOut' }, { header: 'Output tax', field: 'output' },
+    { header: 'Taxable value (input)', field: 'taxableIn' }, { header: 'CGST input', field: 'cgstIn' }, { header: 'SGST input', field: 'sgstIn' }, { header: 'IGST input', field: 'igstIn' }, { header: 'Input tax', field: 'input' },
     { header: 'Net payable', field: 'net' },
   ];
+
+  /** The rows of the export: the months and GSTINs, then one Total row (the same totals the page shows). */
+  gstExportRows(r: Awaited<ReturnType<BooksService['gstSummary']>>): (GstSummaryRow & { branchCode: string })[] {
+    return [...r.rows, { month: 'Total', branchId: '', branchCode: '', gstin: null, ...r.summary.totals }];
+  }
 
   // ---------------------------------------------------------------- books check
 

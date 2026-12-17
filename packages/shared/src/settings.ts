@@ -1,6 +1,7 @@
 import { ConfigurableSeries } from './numbering';
 import { DEFAULT_GSP, GspSettings } from './dispatch';
 import { DEFAULT_MESSAGING, MessagingSettings } from './communication';
+import { DEFAULT_TDS_RETURN, TdsReturnSettings } from './tds26q';
 
 export type StockValuation = 'FIFO' | 'WEIGHTED_AVG';
 
@@ -14,6 +15,8 @@ export interface TenantSettings {
   gsp: GspSettings;
   /** Email and SMS providers, senders and limits (5g): non-secret fields only. */
   messaging: MessagingSettings;
+  /** The deductor and the person responsible for deduction, for the TDS return file (Form 26Q): non-secret details of the company. */
+  tdsReturn: TdsReturnSettings;
   /** The company's own number patterns for invoices and gate passes; a missing one uses the neutral default. */
   numberPatterns: Partial<Record<ConfigurableSeries, string>>;
   /** Sign-in from a device the user has not used before waits for an Admin to approve it (Registered Devices). */
@@ -46,6 +49,7 @@ export const DEFAULT_SETTINGS: TenantSettings = {
   allowNegativeStock: false,
   gsp: DEFAULT_GSP,
   messaging: DEFAULT_MESSAGING,
+  tdsReturn: DEFAULT_TDS_RETURN,
   numberPatterns: {},
   deviceApprovalRequired: false,
   masterApprovalRequired: false,

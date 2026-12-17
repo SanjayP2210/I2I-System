@@ -2,7 +2,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsPositive, IsString, IsUUID, Max, MaxLength, Min, ValidateIf, ValidateNested,
 } from 'class-validator';
-import { ACC_DOC_STATUSES, MASTER_APPROVAL_STATUSES, NOTE_KINDS, NOTE_REASONS, RECEIPT_MODES, TAX_CATEGORY_CODES, VENDOR_BILL_KINDS, VENDOR_BILL_LINE_KINDS } from '@erp/shared';
+import { ACC_DOC_STATUSES, MASTER_APPROVAL_STATUSES, NOTE_KINDS, NOTE_REASONS, RECEIPT_MODES, TAX_CATEGORY_CODES, TDS_QUARTER_CODES, VENDOR_BILL_KINDS, VENDOR_BILL_LINE_KINDS } from '@erp/shared';
 import { ListQuery } from '../common/list';
 import { AllocationLineDto, BankDetailsDto } from './accounts.dto';
 
@@ -138,6 +138,8 @@ export class NoteDto {
   @IsOptional() @IsString() @MaxLength(60) refNo?: string;
   @IsOptional() @IsDateString() refDate?: string;
   @IsOptional() @IsString() @MaxLength(1000) remarks?: string;
+  /** A credit note of a sales return that credits goods QC rejected (a line above the QC accepted quantity): why. Kept on the note and in the audit log. */
+  @IsOptional() @IsString() @MaxLength(500) qcRejectedReason?: string;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(300) @ValidateNested({ each: true }) @Type(() => NoteLineDto) lines: NoteLineDto[];
 }
 export class UpdateNoteDto extends NoteDto { @IsInt() rowVersion: number; }
@@ -234,6 +236,11 @@ export class TdsChallanListQuery extends ListQuery {
   @IsOptional() @IsDateString() to?: string;
   /** true (default), false or all. */
   @IsOptional() @IsIn(['true', 'false', 'all']) isActive?: string;
+}
+
+/** The quarter of the working financial year whose Form 26Q file is checked or made. */
+export class Tds26qQuery {
+  @IsIn([...TDS_QUARTER_CODES]) quarter: string;
 }
 
 export class TdsReturnQuery extends ListQuery {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { BillableLine } from '@/lib/types';
 import {
-  billLinesFromBillable, emptyOpeningLine, emptyVendorBillForm, openingBody, openingProblem, openingTotals, paymentNet, TDS_NONE, TDS_VENDOR, vendorBillBody,
+  billLinesFromBillable, emptyNoteForm, emptyOpeningLine, emptyVendorBillForm, noteBody, noteProblem, noteQcOf, noteRejectedIncluded, openingBody, openingProblem, openingTotals, paymentNet, TDS_NONE,
+  TDS_VENDOR, vendorBillBody,
 } from './payablesForm';
 
 /** Phase 4b form helpers, with invented sample figures. */
@@ -36,6 +37,38 @@ describe('payment form', () => {
   it('pays the gross less TDS', () => {
     expect(paymentNet(10000, 1)).toEqual({ tds: 100, net: 9900 });
     expect(paymentNet(500)).toEqual({ tds: 0, net: 500 });
+  });
+  it('takes TDS in whole rupees, as the shared rule does: 50 paise or more goes up', () => {
+    expect(paymentNet(12345, 1)).toEqual({ tds: 123, net: 12222 }); // 123.45
+    expect(paymentNet(12350, 1)).toEqual({ tds: 124, net: 12226 }); // 123.50
+    expect(paymentNet(333.33, 1)).toEqual({ tds: 3, net: 330.33 });
+  });
+});
+
+describe('credit note of a sales return', () => {
+  const qc = noteQcOf({ salesReturn: { id: 'r1', docNo: 'SRT/1', lines: [{ sourceLineId: 'a', accepted: 3, rejected: 1 }] } });
+  const form = (qty: string, over: object = {}) => ({
+    ...emptyNoteForm('CREDIT', '2026-09-02'), sourceId: 'inv', qcRejectedReason: '', ...over,
+    lines: [{ sourceLineId: 'a', qty, rate: '250', rejectionMemoId: '', remarks: '' }, { sourceLineId: 'b', qty: '', rate: '100', rejectionMemoId: '', remarks: '' }],
+  });
+  const source = [{ id: 'a', itemId: 'i', qty: 10, rate: 250, gstRate: 18, taxCategory: 'TAXABLE', noted: 0, room: 10, rejectionMemos: [] }];
+  it('reads the QC result per source line, and nothing for a note that is not a return\'s', () => {
+    expect(qc?.get('a')).toEqual({ accepted: 3, rejected: 1 });
+    expect(noteQcOf({ salesReturn: null })).toBeUndefined();
+    expect(noteQcOf(null)).toBeUndefined();
+  });
+  it('up to what QC accepted needs no reason; above it, the rejected goods need one; never more than came back', () => {
+    expect(noteProblem(form('3'), source, qc)).toBeNull();
+    expect(noteProblem(form('2'), source, qc)).toBeNull();
+    expect(noteProblem(form('4'), source, qc)).toMatch(/give the reason/);
+    expect(noteProblem(form('4', { qcRejectedReason: 'Sample: goodwill' }), source, qc)).toBeNull();
+    expect(noteProblem(form('5', { qcRejectedReason: 'Sample: goodwill' }), source, qc)).toMatch(/more than the 4 that came back/);
+    expect(noteProblem(form('4'), source)).toBeNull(); // a note that is not a return's has no QC rule
+  });
+  it('counts the rejected goods taken in and sends the reason only when typed', () => {
+    expect([noteRejectedIncluded(form('4'), qc), noteRejectedIncluded(form('3'), qc), noteRejectedIncluded(form('4'))]).toEqual([1, 0, 0]);
+    expect(noteBody(form('4', { qcRejectedReason: '  Sample: goodwill ' }))).toMatchObject({ qcRejectedReason: 'Sample: goodwill', lines: [{ sourceLineId: 'a', qty: 4 }] });
+    expect(noteBody(form('3'))).not.toHaveProperty('qcRejectedReason');
   });
 });
 

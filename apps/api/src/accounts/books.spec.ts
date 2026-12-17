@@ -1,5 +1,5 @@
 import {
-  ALL_PERMISSIONS, balanceSheet, balanceSheetCheck, defaultRolePermissions, EARLIER_PNL_LABEL, gstSummary, gstSummaryTotals, isProfitAndLoss, LedgerSums, natureOf,
+  ALL_PERMISSIONS, balanceSheet, balanceSheetCheck, defaultRolePermissions, documentTaxable, EARLIER_PNL_LABEL, gstSummary, gstSummaryTotals, isProfitAndLoss, LedgerSums, natureOf,
   partyExpectedBalance, partyOpenItemsCheck, profitAndLoss, trialBalance, trialBalanceCheck,
 } from '@erp/shared';
 
@@ -138,6 +138,45 @@ describe('Books of account (4c-2)', () => {
         ['2026-08', '24AAACS1234F1Z5', -9, 0, -9],
       ]);
       expect(gstSummaryTotals(rows)).toMatchObject({ cgstOut: 81, sgstOut: 90, igstOut: 180, output: 351, input: 72, net: 279 });
+    });
+
+    it('has no taxable value of its own: a journal to a GST ledger carries tax and no document', () => {
+      expect(rows.every((r) => r.taxableOut === 0 && r.taxableIn === 0)).toBe(true);
+      expect(gstSummaryTotals(rows)).toMatchObject({ taxableOut: 0, taxableIn: 0 });
+    });
+
+    describe('taxable value beside the tax', () => {
+      const lines = [{ qty: 10, listRate: 100, gstRate: 18 }, { qty: 2, listRate: 50, gstRate: 18, taxCategory: 'EXEMPT' }, { qty: 1, listRate: 1000, discPct: 10, gstRate: 5 }];
+      it('is the lines of a document through the shared line-tax rule: exempt lines are left out, a discount lowers it, the state changes the tax and not the value', () => {
+        expect(documentTaxable(lines, true)).toBe(1900); // 1000 + 900 (1000 less 10 %); the 100 of exempt goods carries no tax
+        expect(documentTaxable(lines, false)).toBe(1900);
+        expect(documentTaxable([], true)).toBe(0);
+        expect(documentTaxable([{ qty: 3, listRate: 33.33, gstRate: 12 }], true)).toBe(99.99);
+      });
+
+      it('sits next to the tax by month and GSTIN; a credit or debit note takes value off; a month with documents and no tax still shows', () => {
+        const ledger = [
+          { month: '2026-07', branchId: 'b1', ledgerId: 'co', debit: 0, credit: 90 },
+          { month: '2026-07', branchId: 'b1', ledgerId: 'so', debit: 0, credit: 90 },
+          { month: '2026-07', branchId: 'b1', ledgerId: 'ci', debit: 36, credit: 0 },
+          { month: '2026-07', branchId: 'b1', ledgerId: 'si', debit: 36, credit: 0 },
+          { month: '2026-08', branchId: 'b1', ledgerId: 'co', debit: 9, credit: 0 }, // a credit note's tax
+        ];
+        const taxable = [
+          { month: '2026-07', branchId: 'b1', side: 'OUT' as const, taxable: 600 },
+          { month: '2026-07', branchId: 'b1', side: 'OUT' as const, taxable: 400 }, // two invoices
+          { month: '2026-07', branchId: 'b1', side: 'IN' as const, taxable: 400 },
+          { month: '2026-08', branchId: 'b1', side: 'OUT' as const, taxable: -100 }, // the credit note
+          { month: '2026-09', branchId: 'b1', side: 'OUT' as const, taxable: 500 }, // nil-rated sales: value, no tax
+        ];
+        const shown = gstSummary(ledger, roles, () => '24AAACS1234F1Z5', taxable);
+        expect(shown.map((r) => [r.month, r.taxableOut, r.output, r.taxableIn, r.input])).toEqual([
+          ['2026-07', 1000, 180, 400, 72],
+          ['2026-08', -100, -9, 0, 0],
+          ['2026-09', 500, 0, 0, 0],
+        ]);
+        expect(gstSummaryTotals(shown)).toMatchObject({ taxableOut: 1400, taxableIn: 400, output: 171, input: 72, net: 99 });
+      });
     });
   });
 

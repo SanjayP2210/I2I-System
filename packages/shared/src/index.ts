@@ -33,3 +33,4 @@ export * from './communication';
 export * from './expenses';
 export * from './payables';
 export * from './books';
+export * from './tds26q';

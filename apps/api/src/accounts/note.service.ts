@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
-  ACC_DOC_STATUS_LABEL, ACC_VOUCHER, AccDocStatus, allocateOldestFirst, lineTax, lineTaxTotals, NOTE_DOC, NOTE_KINDS, NoteKind, noteAdjustment, noteApplyRefusal, noteApplySide, noteRefusal,
+  ACC_DOC_STATUS_LABEL, ACC_VOUCHER, AccDocStatus, allocateOldestFirst, creditNoteQcRefusal, creditRejectedQty, lineTax, lineTaxTotals, NOTE_DOC, NOTE_KINDS, NoteKind, noteAdjustment, noteApplyRefusal, noteApplySide, noteRefusal,
   noteVoucherLines, SALES_POSTING, VENDOR_BILL_DOC,
 } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
@@ -28,6 +28,8 @@ const r4 = (n: number) => Math.round(n * 10000) / 10000;
 /** A source line as a note sees it: what it was, and what earlier notes took. */
 interface SourceLine { id: string; itemId: string; uomId: string; hsnId: string | null; qty: number; rate: number; gstRate: number; taxCategory: string; grnLineId: string | null }
 interface Source { id: string; docNo: string | null; partyId: string; total: number; intraState: boolean; lines: SourceLine[] }
+/** The sales return behind a credit note, and per invoice line what QC accepted and rejected of the goods that came back. */
+interface ReturnQc { id: string; docNo: string; byLine: Map<string, { accepted: number; rejected: number }> }
 
 /**
  * Debit and Credit Notes (12 Accounts 6; 08 G "debit note comes from a rejection, credit note from a sales return").
@@ -100,10 +102,33 @@ export class NoteService {
     const ids = [row.enteredBy, row.authBy].filter(Boolean) as string[];
     const users = ids.length ? await db.user.findMany({ where: { tenantId: u.tenantId, id: { in: ids } }, select: { id: true, fullName: true } }) : [];
     const name = (uid: string | null) => users.find((x) => x.id === uid)?.fullName ?? null;
+    // A credit note of a sales return shows, beside each credit quantity, what QC accepted and rejected of those goods.
+    const qc = row.kind === 'CREDIT' ? await this.returnQc(db, u.tenantId, id) : null;
     return {
       ...row, unadjusted: r2(num(row.total) - num(row.adjustedAmount)).toFixed(2), enteredByName: name(row.enteredBy), authByName: name(row.authBy),
+      salesReturn: qc ? { id: qc.id, docNo: qc.docNo, lines: [...qc.byLine].map(([sourceLineId, v]) => ({ sourceLineId, accepted: v.accepted, rejected: v.rejected })) } : null,
+      lines: row.lines.map((l) => (qc ? { ...l, qcAccepted: qc.byLine.get(l.sourceLineId)?.accepted ?? 0, qcRejected: qc.byLine.get(l.sourceLineId)?.rejected ?? 0 } : l)),
       postings: postings.map((e) => ({ id: e.id, txnDate: e.txnDate, ledgerCode: e.ledger.code, ledgerName: e.ledger.name, debit: e.debit, credit: e.credit, reversal: !!e.reversesId })),
     };
+  }
+
+  /**
+   * The sales return a credit note settles (5d) and, per invoice line, what QC accepted and rejected of the goods that
+   * came back on it (the lines of its authorised GRNs); null when the note is not a sales return's.
+   */
+  private async returnQc(db: Db, tenantId: string, noteId: string): Promise<ReturnQc | null> {
+    const ret = await db.salesReturn.findFirst({
+      where: { tenantId, creditNoteId: noteId },
+      select: { id: true, docNo: true, lines: { select: { invoiceLineId: true, grnLines: { where: { doc: { status: 'AU' } }, select: { qcAcceptedQty: true, qcRejectedQty: true } } } } },
+    });
+    if (!ret) return null;
+    const byLine = new Map<string, { accepted: number; rejected: number }>();
+    for (const l of ret.lines) {
+      const x = byLine.get(l.invoiceLineId) ?? { accepted: 0, rejected: 0 };
+      for (const g of l.grnLines) { x.accepted = r4(x.accepted + num(g.qcAcceptedQty)); x.rejected = r4(x.rejected + num(g.qcRejectedQty)); }
+      byLine.set(l.invoiceLineId, x);
+    }
+    return { id: ret.id, docNo: ret.docNo, byLine };
   }
 
   // ---------------------------------------------------------------- sources
@@ -160,7 +185,7 @@ export class NoteService {
 
   // ---------------------------------------------------------------- save
 
-  private async prepare(tx: Tx, u: AuthUser, ctx: WorkContext, dto: NoteDto, noteId?: string) {
+  private async prepare(tx: Tx, u: AuthUser, ctx: WorkContext, dto: NoteDto, noteId?: string, qc: ReturnQc | null = null) {
     const kind = dto.kind as NoteKind;
     const docDate = day(dto.docDate);
     await this.posting.assertOpenPeriod(tx, u.tenantId, ctx.fyCode, docDate);
@@ -190,6 +215,14 @@ export class NoteService {
         createdBy: u.userId, updatedBy: u.userId,
       });
     }
+    // A credit note of a sales return: no line above what came back through QC; goods QC rejected only with a reason.
+    const rejectedIncluded: { seq: number; sourceLineId: string; qty: number }[] = [];
+    if (qc) {
+      const found = lines.map((l) => ({ seq: l.seq, sourceLineId: l.sourceLineId, qty: l.qty, ...(qc.byLine.get(l.sourceLineId) ?? { accepted: 0, rejected: 0 }) }));
+      const bad = creditNoteQcRefusal(found, dto.qcRejectedReason);
+      if (bad) throw fail(bad.code, bad.message, bad.field);
+      for (const f of found) if (creditRejectedQty(f) > 0) rejectedIncluded.push({ seq: f.seq, sourceLineId: f.sourceLineId, qty: creditRejectedQty(f) });
+    }
     const t = lineTaxTotals(lines.map((l) => ({ qty: l.qty, listRate: l.rate, gstRate: l.gstRate, taxCategory: l.taxCategory })), s.intraState);
     const notedBefore = num((await tx.note.aggregate({ where: { tenantId: u.tenantId, sourceId: s.id, status: { not: 'CN' }, ...(noteId ? { id: { not: noteId } } : {}) }, _sum: { total: true } }))._sum.total);
     const why = noteRefusal({ kind, sourceType: kind === 'DEBIT' ? VENDOR_BILL_DOC.docType : SALES_POSTING.docType, total: t.grandTotal, sourceTotal: s.total, notedBefore });
@@ -200,8 +233,10 @@ export class NoteService {
         kind, docDate, partyId: s.partyId, sourceType: kind === 'DEBIT' ? VENDOR_BILL_DOC.docType : SALES_POSTING.docType, sourceId: s.id, sourceNo: s.docNo, noteReason: reason, intraState: s.intraState,
         basic: r2(t.taxableTotal + t.nonTaxableTotal), cgstTotal: t.cgstTotal, sgstTotal: t.sgstTotal, igstTotal: t.igstTotal, taxTotal: t.taxTotal, total: t.grandTotal,
         refNo: dto.refNo?.trim() || null, refDate: dto.refDate ? day(dto.refDate) : null, remarks: dto.remarks?.trim() || null,
+        qcRejectedReason: rejectedIncluded.length ? dto.qcRejectedReason!.trim() : null,
       },
       lines,
+      rejectedIncluded,
     };
   }
 
@@ -238,12 +273,16 @@ export class NoteService {
       const before = await this.load(tx, u, ctx, id);
       await refuseStatus(this.audit, u, DOC, 'Note', before, 'edit');
       if (dto.kind !== before.kind) throw fail('NOTE_KIND', 'A note keeps its kind: cancel it and make the other kind', 'kind');
-      const { data, lines } = await this.prepare(tx, u, ctx, dto, id);
+      const { data, lines, rejectedIncluded } = await this.prepare(tx, u, ctx, dto, id, before.kind === 'CREDIT' ? await this.returnQc(tx, u.tenantId, id) : null);
       const res = await tx.note.updateMany({ where: { id, tenantId: u.tenantId, rowVersion, status: before.status }, data: { ...data, status: 'DR', approvalStep: null, approverIds: [], ...versionBump(u) } });
       assertVersionMatched(res.count);
       await tx.noteLine.deleteMany({ where: { noteId: id } });
       await tx.noteLine.createMany({ data: lines.map((l) => ({ ...l, noteId: id })) });
-      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: DOC, entityId: id, before, after: { ...data, status: 'DR', lines: lines.length } }, tx);
+      // The reason for crediting goods QC rejected is part of the audit entry (reason) with the quantities it covers.
+      await this.audit.log({
+        tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: DOC, entityId: id, before,
+        after: { ...data, status: 'DR', lines: lines.length, ...(rejectedIncluded.length ? { qcRejectedIncluded: rejectedIncluded } : {}) }, ...(data.qcRejectedReason ? { reason: data.qcRejectedReason } : {}),
+      }, tx);
       return this.get(u, ctx, id, tx);
     });
   }

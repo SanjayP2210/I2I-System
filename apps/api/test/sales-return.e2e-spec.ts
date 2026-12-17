@@ -76,15 +76,40 @@ describe('Sales Return (e2e)', () => {
     expect(await w.t.prisma.rejectionMemo.count({ where: { tenantId: w.co.id } })).toBe(0); // the customer is no vendor
     const before = await w.t.prisma.openItem.findFirstOrThrow({ where: { tenantId: w.co.id, docId: invoice.id } });
     d = await w.act(w.maker, SRT, await fetch(d), 'settle');
-    expect(d).toMatchObject({ status: 'CL', creditNote: { status: 'DR', total: '1180' } });
+    // The credit note starts at what QC accepted (3 of the 4); the rejected one is shown beside it.
+    expect(d).toMatchObject({ status: 'CL', creditNote: { status: 'DR', total: '885' } });
     expect((await w.api(w.maker).post(`${SRT}/${d.id}/settle`, { rowVersion: d.rowVersion })).body.code).toBe('SETTLE_REFUSED');
 
-    const note = await w.approve('/accounts/notes', (await w.api(w.maker).get(`/accounts/notes/${d.creditNote.id}`)).body);
-    expect(note).toMatchObject({ status: 'AU', noteReason: 'SALES_RETURN', basic: '1000', cgstTotal: '90', sgstTotal: '90' });
+    const draft = (await w.api(w.maker).get(`/accounts/notes/${d.creditNote.id}`)).body;
+    expect(draft).toMatchObject({ qcRejectedReason: null, salesReturn: { docNo: d.docNo }, lines: [{ qty: '3', qcAccepted: 3, qcRejected: 1 }] });
+    const note = await w.approve('/accounts/notes', draft);
+    expect(note).toMatchObject({ status: 'AU', noteReason: 'SALES_RETURN', basic: '750', cgstTotal: '67.5', sgstTotal: '67.5' });
     const after = await w.t.prisma.openItem.findUniqueOrThrow({ where: { id: before.id } });
-    expect(Number(after.settledAmount) - Number(before.settledAmount)).toBe(1180);
+    expect(Number(after.settledAmount) - Number(before.settledAmount)).toBe(885);
     const rows = await w.t.prisma.ledgerEntry.aggregate({ where: { tenantId: w.co.id }, _sum: { debit: true, credit: true } });
     expect(Number(rows._sum.debit)).toBe(Number(rows._sum.credit));
+  });
+
+  it('credit: QC-rejected goods are credited only with a reason, never above what came back; the reason is in the audit log', async () => {
+    let d = await w.approve(SRT, (await w.api(w.maker).post(SRT, body([{ invoiceLineId: line(w.valve), qty: 3 }]))).body);
+    await inspect(await receive(d), 2, 1);
+    d = await w.act(w.maker, SRT, await fetch(d), 'settle');
+    const n = (await w.api(w.maker).get(`/accounts/notes/${d.creditNote.id}`)).body;
+    expect(n).toMatchObject({ total: '590', lines: [{ qty: '2', qcAccepted: 2, qcRejected: 1 }] });
+    const reason = 'Sample: goodwill, goods damaged in transit';
+    const put = (qty: number, rowVersion: number, extra: object = {}) => w.api(w.maker).put(`/accounts/notes/${n.id}`, {
+      rowVersion, kind: 'CREDIT', docDate: String(n.docDate).slice(0, 10), sourceId: n.sourceId, noteReason: 'SALES_RETURN', lines: [{ sourceLineId: n.lines[0].sourceLineId, qty }], ...extra,
+    });
+    expect((await put(3, n.rowVersion)).body.code).toBe('REJECTED_REASON_REQUIRED');
+    expect((await put(4, n.rowVersion, { qcRejectedReason: reason })).body.code).toBe('NOTE_QTY_ABOVE_RETURNED');
+    const ok = await put(3, n.rowVersion, { qcRejectedReason: reason });
+    expect(ok.status).toBe(200);
+    expect(ok.body).toMatchObject({ total: '885', qcRejectedReason: reason });
+    const log = await w.t.prisma.auditLog.findFirstOrThrow({ where: { tenantId: w.co.id, entity: 'acc.note', entityId: n.id, action: 'UPDATE' } });
+    expect(log.reason).toBe(reason);
+    expect(log.after).toMatchObject({ qcRejectedIncluded: [{ seq: 1, qty: 1 }] });
+    const back = await put(2, ok.body.rowVersion);
+    expect(back.body).toMatchObject({ total: '590', qcRejectedReason: null });
   });
 
   it('replace: the decision may change after QC; the free order is made and the machine leaves the serial register', async () => {
