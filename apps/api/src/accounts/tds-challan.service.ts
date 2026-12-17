@@ -1,6 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, StreamableFile } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { challanTotal, TDS_CHALLAN_DOC, tdsChallanRefusal, TdsChallanRef, tdsReturn, TdsReturnRow, TdsReturnSection } from '@erp/shared';
+import {
+  challanTotal, TDS_CHALLAN_DOC, tdsChallanRefusal, TdsChallanRef, tds26q, TdsQuarter, tdsQuarterWindow, tdsReturn, tdsReturnSettingsOf, TdsReturnRow, TdsReturnSection, TdsReturnSettings,
+} from '@erp/shared';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, WorkContext } from '../common/auth';
@@ -9,7 +11,7 @@ import { listPage, paging } from '../common/list';
 import { ExportColumn, ExportSheet } from '../common/list-tools';
 import { day, fail, num, ymd } from './posting.service';
 import { PayablesReportService } from './payables-reports.service';
-import type { TdsChallanDto, TdsChallanListQuery, TdsReportQuery, TdsReturnQuery } from './payables.dto';
+import type { Tds26qQuery, TdsChallanDto, TdsChallanListQuery, TdsReportQuery, TdsReturnQuery } from './payables.dto';
 
 type Tx = Prisma.TransactionClient;
 const DOC = TDS_CHALLAN_DOC.docType;
@@ -135,7 +137,7 @@ export class TdsChallanService {
     });
     const challans: TdsChallanRef[] = found.map((c) => ({
       id: c.id, sectionCode: c.sectionCode, periodFrom: ymd(c.periodFrom), periodTo: ymd(c.periodTo), challanNo: c.challanNo, challanDate: ymd(c.challanDate), bsrCode: c.bsrCode,
-      paidOn: ymd(c.paidOn), tdsAmount: num(c.tdsAmount),
+      paidOn: ymd(c.paidOn), tdsAmount: num(c.tdsAmount), interest: num(c.interest), fee: num(c.fee),
     }));
     const r = tdsReturn(deductions, challans);
     const sum = (f: 'base' | 'deducted' | 'deposited' | 'difference') => r2(r.sections.reduce((s, x) => s + x[f], 0));
@@ -172,4 +174,45 @@ export class TdsChallanService {
       { name: 'Summary', columns: summary, rows: r.sections },
     ];
   }
+
+  // ---------------------------------------------------------------- the 26Q file
+
+  /**
+   * The Form 26Q file of a quarter of the working year, for the branch: the quarter's deductions with their challans
+   * (the return above), the deductor from the company settings, and the checks the file needs (every deduction on a
+   * challan, each challan equal to its deductions). The text is made only when nothing stops it.
+   */
+  private async build26q(u: AuthUser, ctx: WorkContext, q: Tds26qQuery) {
+    const quarter = q.quarter as TdsQuarter;
+    const fy = await this.prisma.financialYear.findFirst({ where: { tenantId: u.tenantId, code: ctx.fyCode } });
+    if (!fy) throw fail('FY_NOT_FOUND', `Unknown financial year ${ctx.fyCode}`);
+    const { from, to } = tdsQuarterWindow(ymd(fy.startDate), quarter);
+    const r = await this.tdsReturn(u, ctx, { from, to } as TdsReturnQuery);
+    const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: u.tenantId }, select: { name: true, settings: true } });
+    const settings = tdsReturnSettingsOf((tenant.settings as { tdsReturn?: Partial<TdsReturnSettings> } | null)?.tdsReturn);
+    const file = tds26q({ settings, companyName: tenant.name, fyStart: ymd(fy.startDate), quarter, createdOn: ymd(new Date()), rows: r.rows, challans: r.challans });
+    return { file, from, to, fyCode: fy.code, quarter };
+  }
+
+  /** Whether the quarter's Form 26Q file can be made, and what stops it, without making it. */
+  async tds26qCheck(u: AuthUser, ctx: WorkContext, q: Tds26qQuery) {
+    const { file, from, to, quarter } = await this.build26q(u, ctx, q);
+    return { quarter, from, to, ready: !!file.text, problems: file.problems, warnings: file.warnings, counts: file.counts, totals: file.totals, fileName: file.fileName };
+  }
+
+  /** The Form 26Q text file of the quarter. TDS_RETURN_NOT_READY (with every problem) while something stops it; audited as EXPORT. */
+  async tds26qFile(u: AuthUser, ctx: WorkContext, q: Tds26qQuery): Promise<StreamableFile> {
+    const { file, fyCode, quarter } = await this.build26q(u, ctx, q);
+    if (!file.text) {
+      const shown = file.problems.slice(0, 6).join('; ');
+      throw fail('TDS_RETURN_NOT_READY', `The ${quarter} return is not ready for filing: ${shown}${file.problems.length > 6 ? `; and ${file.problems.length - 6} more` : ''}`);
+    }
+    await this.audit.log({
+      tenantId: u.tenantId, userId: u.userId, action: 'EXPORT', entity: 'tds-return-26q',
+      after: { format: '26Q', fyCode, quarter, fileName: file.fileName, challans: file.counts.challans, deductees: file.counts.deductees, deducted: file.totals.deducted, deposited: file.totals.deposited, warnings: file.warnings.length },
+    });
+    const buf = Buffer.from(file.text, 'utf8');
+    return new StreamableFile(buf, { type: 'text/plain; charset=utf-8', disposition: `attachment; filename="${file.fileName}"`, length: buf.length });
+  }
+
 }

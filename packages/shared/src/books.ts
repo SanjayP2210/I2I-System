@@ -14,6 +14,8 @@
  * not closed yet (docs/17_YEAR_END_CLOSING), shown on one line of the Trial Balance and the Balance Sheet.
  */
 
+import { lineTaxTotals, TaxedLineInput } from './line-tax';
+
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 /** Where a ledger goes: its group's nature. A group outside LEDGER_GROUPS goes to UNCLASSIFIED (shown, never dropped). */
@@ -158,29 +160,56 @@ export function balanceSheet(sums: readonly LedgerSums[], withOpening = true): B
 export interface GstLedgerMonth { month: string; branchId: string; ledgerId: string; debit: number; credit: number }
 /** Which mapped ledger is which tax: output (sales, credit notes) and input (purchases, debit notes). */
 export interface GstLedgerRoles { cgstOut: string | null; sgstOut: string | null; igstOut: string | null; cgstIn: string | null; sgstIn: string | null; igstIn: string | null }
+/**
+ * The taxable value of documents in one month and branch, signed: output (sales invoices, less credit notes) or input
+ * (vendor and expense bills, less debit notes). Worked out from the document lines by documentTaxable.
+ */
+export interface GstTaxableMonth { month: string; branchId: string; side: 'OUT' | 'IN'; taxable: number }
 export interface GstSummaryRow {
   month: string; branchId: string; gstin: string | null;
+  /** The value the output tax is charged on (taxable lines of invoices less credit notes), beside the output tax. */
+  taxableOut: number;
   cgstOut: number; sgstOut: number; igstOut: number; output: number;
+  /** The value the input tax was paid on (taxable lines of bills less debit notes), beside the input tax. */
+  taxableIn: number;
   cgstIn: number; sgstIn: number; igstIn: number; input: number;
   /** Output less input: payable when positive, carried-forward credit when negative. */
   net: number;
 }
 
 /**
- * The GST summary by month and branch GSTIN, from the GST ledgers of the Ledger Mapping: output tax at credit less
- * debit (a credit note or a cancelled invoice's reversal lowers it), input tax at debit less credit.
+ * One document's taxable value, through the same line-tax rule every document uses (01_DECISIONS #41): what the tax is
+ * charged on. Nil-rated, exempt and non-GST lines carry no tax and are not in it. Lines are the document's own
+ * (quantity, rate, discount, GST rate and tax category) and `intraState` decides CGST and SGST or IGST.
  */
-export function gstSummary(rows: readonly GstLedgerMonth[], roles: GstLedgerRoles, gstinOf: (branchId: string) => string | null): GstSummaryRow[] {
+export const documentTaxable = (lines: readonly TaxedLineInput[], intraState: boolean) => lineTaxTotals([...lines], intraState).taxableTotal;
+
+/**
+ * The GST summary by month and branch GSTIN. The tax is from the GST ledgers of the Ledger Mapping: output tax at
+ * credit less debit (a credit note or a cancelled invoice's reversal lowers it), input tax at debit less credit. The
+ * taxable value beside it is from the documents (see GstTaxableMonth): a month with documents but no tax posted still
+ * shows its taxable value.
+ */
+export function gstSummary(rows: readonly GstLedgerMonth[], roles: GstLedgerRoles, gstinOf: (branchId: string) => string | null, taxable: readonly GstTaxableMonth[] = []): GstSummaryRow[] {
   const out = new Map<string, GstSummaryRow>();
   const keyOf = Object.entries(roles).reduce<Record<string, keyof GstLedgerRoles>>((m, [k, id]) => (id ? { ...m, [id]: k as keyof GstLedgerRoles } : m), {});
+  const rowOf = (month: string, branchId: string) => {
+    const key = `${month}|${branchId}`;
+    const row = out.get(key) ?? { month, branchId, gstin: gstinOf(branchId), taxableOut: 0, cgstOut: 0, sgstOut: 0, igstOut: 0, output: 0, taxableIn: 0, cgstIn: 0, sgstIn: 0, igstIn: 0, input: 0, net: 0 };
+    out.set(key, row);
+    return row;
+  };
   for (const r of rows) {
     const role = keyOf[r.ledgerId];
     if (!role) continue;
-    const key = `${r.month}|${r.branchId}`;
-    const row = out.get(key) ?? { month: r.month, branchId: r.branchId, gstin: gstinOf(r.branchId), cgstOut: 0, sgstOut: 0, igstOut: 0, output: 0, cgstIn: 0, sgstIn: 0, igstIn: 0, input: 0, net: 0 };
+    const row = rowOf(r.month, r.branchId);
     const amount = role.endsWith('Out') ? r.credit - r.debit : r.debit - r.credit;
     row[role] = r2(row[role] + amount);
-    out.set(key, row);
+  }
+  for (const t of taxable) {
+    const row = rowOf(t.month, t.branchId);
+    const field = t.side === 'OUT' ? 'taxableOut' : 'taxableIn';
+    row[field] = r2(row[field] + t.taxable);
   }
   const list = [...out.values()];
   for (const r of list) {
@@ -188,12 +217,16 @@ export function gstSummary(rows: readonly GstLedgerMonth[], roles: GstLedgerRole
     r.input = r2(r.cgstIn + r.sgstIn + r.igstIn);
     r.net = r2(r.output - r.input);
   }
-  return list.sort((a, b) => a.month.localeCompare(b.month) || (a.gstin ?? '').localeCompare(b.gstin ?? ''));
+  return list.sort((a, b) => a.month.localeCompare(b.month) || (a.gstin ?? '').localeCompare(b.gstin ?? '') || a.branchId.localeCompare(b.branchId));
 }
 
+type GstTotalField = 'taxableOut' | 'cgstOut' | 'sgstOut' | 'igstOut' | 'output' | 'taxableIn' | 'cgstIn' | 'sgstIn' | 'igstIn' | 'input' | 'net';
 export function gstSummaryTotals(rows: readonly GstSummaryRow[]) {
-  const sum = (f: 'cgstOut' | 'sgstOut' | 'igstOut' | 'output' | 'cgstIn' | 'sgstIn' | 'igstIn' | 'input' | 'net') => r2(rows.reduce((t, r) => t + r[f], 0));
-  return { cgstOut: sum('cgstOut'), sgstOut: sum('sgstOut'), igstOut: sum('igstOut'), output: sum('output'), cgstIn: sum('cgstIn'), sgstIn: sum('sgstIn'), igstIn: sum('igstIn'), input: sum('input'), net: sum('net') };
+  const sum = (f: GstTotalField) => r2(rows.reduce((t, r) => t + r[f], 0));
+  return {
+    taxableOut: sum('taxableOut'), cgstOut: sum('cgstOut'), sgstOut: sum('sgstOut'), igstOut: sum('igstOut'), output: sum('output'),
+    taxableIn: sum('taxableIn'), cgstIn: sum('cgstIn'), sgstIn: sum('sgstIn'), igstIn: sum('igstIn'), input: sum('input'), net: sum('net'),
+  };
 }
 
 // ---------------------------------------------------------------- books checks

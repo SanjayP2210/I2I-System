@@ -11,7 +11,7 @@ import { aftersalesWorld, Doc, otherCompany, World } from './aftersales-setup';
  * Sample amounts (HO branch, year 2627, Gujarat to Gujarat so CGST and SGST at 9 %):
  *   sale        3 pumps x 1000 + 10 valves x 250 = 5500 + CGST 495 + SGST 495 = 6490 (Dr customer; Cr SALES, CGST-OUT, SGST-OUT)
  *   free order  pump CO-2 replaced free: order worth 0, FOC invoice 0, nothing posted
- *   return      4 valves x 250 = 1000 + 90 + 90 = 1180 credit note, settled on the invoice: the customer owes 5310
+ *   return      4 valves x 250 = 1000 + 90 + 90 = 1180 credit note (the note starts at the 3 QC accepted, 885; Accounts adds the rejected one with a reason), settled on the invoice: the customer owes 5310
  *   QC          of the 4 valves 3 are accepted into fresh stock and 1 is rejected
  *   claim       1000 of travel: Dr TRAVEL, Cr the employee's account; Accounts pays 1000 from BANK, allocated
  */
@@ -124,8 +124,14 @@ describe('Phase 5 close-out: sale to sales return and credit note, staff claim p
     expect([await stock(w.valve, 'QC_HOLD'), await stock(w.valve, 'FRESH'), await stock(w.valve, 'REJECTED'), await stock(w.valve)]).toEqual([0, -7, 1, -6]);
 
     ret = await w.act(w.maker, SRT, await get(`${SRT}/${ret.id}`), 'settle');
-    expect(ret).toMatchObject({ status: 'CL', creditNote: { status: 'DR', total: '1180' } });
-    note = await w.approve('/accounts/notes', await get(`/accounts/notes/${ret.creditNote.id}`));
+    expect(ret).toMatchObject({ status: 'CL', creditNote: { status: 'DR', total: '885' } }); // what QC accepted
+    const draft = await get(`/accounts/notes/${ret.creditNote.id}`);
+    const put = await w.api(w.maker).put(`/accounts/notes/${draft.id}`, {
+      rowVersion: draft.rowVersion, kind: 'CREDIT', docDate: String(draft.docDate).slice(0, 10), sourceId: draft.sourceId, noteReason: 'SALES_RETURN',
+      qcRejectedReason: 'Sample: goodwill credit for the damaged valve', lines: [{ sourceLineId: draft.lines[0].sourceLineId, qty: 4 }],
+    });
+    expect(put.status).toBe(200);
+    note = await w.approve('/accounts/notes', put.body);
     expect(note).toMatchObject({ status: 'AU', noteReason: 'SALES_RETURN', basic: '1000', cgstTotal: '90', sgstTotal: '90', total: '1180' });
   });
 

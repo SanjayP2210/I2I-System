@@ -138,12 +138,19 @@ export interface BillTotals {
   netPayable: number;
 }
 
-/** TDS deducted: rate % of the base, to the paisa. */
-export const tdsAmount = (base: number, ratePct: number) => (ratePct > 0 && base > 0 ? r2((base * ratePct) / 100) : 0);
+/**
+ * A whole number of rupees, the way tax deducted at source is rounded (Income-tax Act s. 288B): 50 paise or more goes
+ * up to the next rupee, less is dropped. The product is first cleaned to six decimals (a rate has two, an amount two,
+ * so nothing real is lost) so a float such as 1234.4999999999998 is read as the 1234.50 it stands for.
+ */
+export const roundRupee = (n: number) => Math.floor(Math.round(n * 1e6) / 1e6 + 0.5);
+
+/** TDS deducted: rate % of the base, to the whole rupee (roundRupee). Every deduction, on a bill or a payment, comes from here. */
+export const tdsAmount = (base: number, ratePct: number) => (ratePct > 0 && base > 0 ? roundRupee((base * ratePct) / 100) : 0);
 
 /**
  * A vendor bill's totals: lines through the shared line-tax rule, the vendor's round-off (within one rupee), and TDS
- * on the basic amount (the default) or on the bill total.
+ * (whole rupees) on the basic amount (the default) or on the bill total.
  */
 export function vendorBillTotals(lines: readonly BillLineInput[], intraState: boolean, opts: { roundOff?: number; tdsRatePct?: number; tdsOnBasic?: boolean } = {}): BillTotals {
   const t = lineTaxTotals(lines.map((l) => ({ qty: l.qty, listRate: l.rate, discPct: l.discPct ?? 0, gstRate: l.gstRate, taxCategory: l.taxCategory })), intraState);
@@ -222,7 +229,7 @@ export function paymentVoucherLines(p: { amount: number; tdsAmount: number }, l:
   return { lines, missing: [] };
 }
 
-/** Gross, TDS and net of a payment: TDS is the section's rate of the gross amount settled. */
+/** Gross, TDS and net of a payment: TDS is the section's rate of the gross amount settled, in whole rupees. */
 export function paymentSplit(amount: number, tdsRatePct = 0) {
   const tds = tdsAmount(amount, tdsRatePct);
   return { amount: r2(amount), tdsAmount: tds, netAmount: r2(amount - tds) };
@@ -440,8 +447,12 @@ export function tdsChallanRefusal(c: TdsChallanInput): Refusal | null {
 export const challanTotal = (c: Pick<TdsChallanInput, 'tdsAmount' | 'interest' | 'fee'>) => r2(c.tdsAmount + c.interest + c.fee);
 
 export interface TdsDeduction { docType: string; docId: string; docNo: string | null; docDate: string; partyCode: string; partyName: string; pan: string | null; sectionCode: string; ratePct: number; base: number; tds: number }
-export interface TdsChallanRef { id: string; sectionCode: string; periodFrom: string; periodTo: string; challanNo: string; challanDate: string; bsrCode: string; paidOn: string; tdsAmount: number }
-export interface TdsReturnRow extends TdsDeduction { challanNo: string | null; challanDate: string | null; bsrCode: string | null; paidOn: string | null }
+export interface TdsChallanRef {
+  id: string; sectionCode: string; periodFrom: string; periodTo: string; challanNo: string; challanDate: string; bsrCode: string; paidOn: string; tdsAmount: number;
+  /** Interest and fee paid on the challan beside the tax (the 26Q file has a field for each). */
+  interest?: number; fee?: number;
+}
+export interface TdsReturnRow extends TdsDeduction { challanId: string | null; challanNo: string | null; challanDate: string | null; bsrCode: string | null; paidOn: string | null }
 export interface TdsReturnSection { sectionCode: string; deductions: number; base: number; deducted: number; deposited: number; difference: number; challans: number }
 
 /**
@@ -455,7 +466,7 @@ export function tdsReturn(deductions: readonly TdsDeduction[], challans: readonl
     const c = challans
       .filter((x) => x.sectionCode === d.sectionCode && d10(x.periodFrom) <= d10(d.docDate) && d10(d.docDate) <= d10(x.periodTo))
       .sort((a, b) => d10(b.challanDate).localeCompare(d10(a.challanDate)))[0];
-    return { ...d, challanNo: c?.challanNo ?? null, challanDate: c ? d10(c.challanDate) : null, bsrCode: c?.bsrCode ?? null, paidOn: c ? d10(c.paidOn) : null };
+    return { ...d, challanId: c?.id ?? null, challanNo: c?.challanNo ?? null, challanDate: c ? d10(c.challanDate) : null, bsrCode: c?.bsrCode ?? null, paidOn: c ? d10(c.paidOn) : null };
   });
   const codes = [...new Set([...deductions.map((d) => d.sectionCode), ...challans.map((c) => c.sectionCode)])].sort();
   const sections = codes.map((code): TdsReturnSection => {

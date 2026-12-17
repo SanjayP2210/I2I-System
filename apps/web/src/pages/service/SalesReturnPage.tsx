@@ -45,6 +45,11 @@ function SettlePanel({ d, onDone }: { d: SalesReturn; onDone: (r: SalesReturn) =
           <Button size="sm" disabled={act.isPending} onClick={() => act.mutate({ path: 'settle', body: { decision } })}>
             {decision === 'REPLACE' ? 'Make replacement order' : decision === 'REPAIR' ? 'Make repair job card' : 'Make credit note'}
           </Button>
+          {decision === 'CREDIT' && (
+            <p className="w-full text-xs text-muted-foreground">
+              The credit note covers what QC accepted ({d.lines.reduce((t, l) => t + l.accepted, 0)} of {d.lines.reduce((t, l) => t + l.accepted + l.rejected, 0)} inspected). Accounts may add the QC-rejected goods on the note, with a reason.
+            </p>
+          )}
         </div>
       ) : d.settleRefusal && <p className="text-sm text-muted-foreground">{d.settleRefusal}.</p>}
       <SaveError error={act.error} />

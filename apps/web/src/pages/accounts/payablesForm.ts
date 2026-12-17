@@ -1,4 +1,4 @@
-import { billLineKindRefusal, einvoiceRetryRefusal, EinvoiceStatus, NoteKind, NoteReason, roundOffRefusal, voucherTotals } from '@erp/shared';
+import { billLineKindRefusal, creditNoteQcRefusal, einvoiceRetryRefusal, EinvoiceStatus, NoteKind, NoteReason, roundOffRefusal, tdsAmount, voucherTotals } from '@erp/shared';
 import { can, PermissionHolder } from '@/lib/permissions';
 import type { BillableLine, Note, NoteSourceLine, OpeningBalance, Payment, TdsChallan, TdsSection, VendorBill } from '@/lib/types';
 import { AllocationDraft, allocationLines, allocationProblem, amountOf } from './accountsForm';
@@ -161,9 +161,9 @@ export const formFromPayment = (d: Payment): PaymentForm => ({
 export const draftFromPayment = (d: Pick<Payment, 'allocations'>): AllocationDraft =>
   Object.fromEntries(d.allocations.filter((a) => a.status !== 'RELEASED').map((a) => [a.openItemId, String(amountOf(a.amount))]));
 
-/** Gross, the TDS a rate takes and what the bank pays (the shared rule rounds the TDS to paise). */
+/** Gross, the TDS a rate takes (the shared rule: whole rupees) and what the bank pays. */
 export function paymentNet(amount: number, tdsRatePct = 0) {
-  const tds = tdsRatePct > 0 && amount > 0 ? r2((amount * tdsRatePct) / 100) : 0;
+  const tds = tdsAmount(amount, tdsRatePct);
   return { tds, net: r2(amount - tds) };
 }
 
@@ -196,15 +196,21 @@ export function paymentBody(f: PaymentForm, draft: AllocationDraft, opts: { rowV
 export interface NoteFormLine { sourceLineId: string; qty: string; rate: string; rejectionMemoId: string; remarks: string }
 export interface NoteForm {
   kind: NoteKind; docDate: string; partyId: string; sourceId: string; noteReason: NoteReason; refNo: string; refDate: string; remarks: string; lines: NoteFormLine[];
+  /** Why the note credits goods QC rejected (a credit note of a sales return, a line above the QC accepted quantity). */
+  qcRejectedReason: string;
 }
+/** What QC accepted and rejected per source line, for a credit note of a sales return. */
+export type NoteQc = ReadonlyMap<string, { accepted: number; rejected: number }>;
+export const noteQcOf = (d: Pick<Note, 'salesReturn'> | null | undefined): NoteQc | undefined =>
+  d?.salesReturn ? new Map(d.salesReturn.lines.map((l) => [l.sourceLineId, { accepted: l.accepted, rejected: l.rejected }])) : undefined;
 
 export const emptyNoteForm = (kind: NoteKind = 'DEBIT', date = today()): NoteForm => ({
-  kind, docDate: date, partyId: '', sourceId: '', noteReason: kind === 'DEBIT' ? 'REJECTION' : 'SALES_RETURN', refNo: '', refDate: '', remarks: '', lines: [],
+  kind, docDate: date, partyId: '', sourceId: '', noteReason: kind === 'DEBIT' ? 'REJECTION' : 'SALES_RETURN', refNo: '', refDate: '', remarks: '', lines: [], qcRejectedReason: '',
 });
 
 export const formFromNote = (d: Note): NoteForm => ({
   kind: d.kind, docDate: day(d.docDate), partyId: d.partyId, sourceId: d.sourceId, noteReason: d.noteReason as NoteReason, refNo: d.refNo ?? '', refDate: day(d.refDate),
-  remarks: d.remarks ?? '',
+  remarks: d.remarks ?? '', qcRejectedReason: d.qcRejectedReason ?? '',
   lines: d.lines.map((l) => ({ sourceLineId: l.sourceLineId, qty: String(amountOf(l.qty)), rate: String(amountOf(l.rate)), rejectionMemoId: l.rejectionMemoId ?? '', remarks: l.remarks ?? '' })),
 });
 
@@ -220,7 +226,11 @@ const noteLinesTaken = (f: NoteForm) => f.lines.filter((l) => l.qty.trim() !== '
 /** Basic value of the lines typed (quantity × rate), before GST (the server adds the source line's GST). */
 export const noteBasic = (f: NoteForm) => r2(noteLinesTaken(f).reduce((s, l) => s + amountOf(l.qty) * amountOf(l.rate), 0));
 
-export function noteProblem(f: NoteForm, source: readonly NoteSourceLine[] = []): string | null {
+/** The QC-rejected quantity the lines typed take in, above what QC accepted (a credit note of a sales return). */
+export const noteRejectedIncluded = (f: NoteForm, qc?: NoteQc) =>
+  qc ? r2(noteLinesTaken(f).reduce((s, l) => s + Math.max(0, amountOf(l.qty) - (qc.get(l.sourceLineId)?.accepted ?? 0)), 0)) : 0;
+
+export function noteProblem(f: NoteForm, source: readonly NoteSourceLine[] = [], qc?: NoteQc): string | null {
   if (!f.docDate) return 'Give the date';
   if (!f.sourceId) return f.kind === 'DEBIT' ? 'Choose the posted vendor bill' : 'Choose the issued sales invoice';
   const taken = noteLinesTaken(f);
@@ -232,6 +242,11 @@ export function noteProblem(f: NoteForm, source: readonly NoteSourceLine[] = [])
     if (s && amountOf(l.qty) > s.room) return `Line ${i + 1}: more than the ${s.room} left on the line after earlier notes`;
     if (l.rate.trim() !== '' && amountOf(l.rate) < 0) return `Line ${i + 1}: the rate cannot be below zero`;
   }
+  if (qc) {
+    // The same rule as the server (shared creditNoteQcRefusal): nothing above what came back; rejected goods need a reason.
+    const why = creditNoteQcRefusal(taken.map((l) => ({ seq: f.lines.indexOf(l) + 1, qty: amountOf(l.qty), ...(qc.get(l.sourceLineId) ?? { accepted: 0, rejected: 0 }) })), f.qcRejectedReason);
+    if (why) return why.message;
+  }
   return null;
 }
 
@@ -239,6 +254,7 @@ export function noteBody(f: NoteForm, rowVersion?: number) {
   return {
     kind: f.kind, docDate: f.docDate, sourceId: f.sourceId, noteReason: f.noteReason,
     ...(trimmed(f.refNo) ? { refNo: trimmed(f.refNo) } : {}), ...(f.refDate ? { refDate: f.refDate } : {}), ...(trimmed(f.remarks) ? { remarks: trimmed(f.remarks) } : {}),
+    ...(trimmed(f.qcRejectedReason) ? { qcRejectedReason: trimmed(f.qcRejectedReason) } : {}),
     lines: noteLinesTaken(f).map((l) => ({
       sourceLineId: l.sourceLineId, qty: amountOf(l.qty),
       ...(l.rate.trim() !== '' ? { rate: amountOf(l.rate) } : {}),

@@ -280,8 +280,9 @@ export class SalesReturnService {
   /**
    * Settles the goods that came in. Replace: the free-replacement order (PR_FR), its maker the user settling. Repair: a
    * repair job card per line, under warranty when the goods are in it. Credit: a draft credit note against the invoice
-   * lines, which Accounts approves and posts (with its e-invoice). Machines replaced or credited leave the serial
-   * register. An outcome that was cancelled may be made again.
+   * lines for the quantity QC accepted (the rejected goods are left out; Accounts may add them on the note, with a
+   * reason, see NoteService), which Accounts approves and posts (with its e-invoice). Machines replaced or credited
+   * leave the serial register. An outcome that was cancelled may be made again.
    */
   settle(u: AuthUser, ctx: WorkContext, id: string, dto: ReturnSettleDto) {
     return this.prisma.$transaction(async (tx) => {
@@ -331,7 +332,7 @@ export class SalesReturnService {
       }
       const data = { status: 'CL', decision, settledOn: new Date(on), settledBy: u.userId, ...(made.orderId ? { orderId: made.orderId } : {}), ...(made.creditNoteId ? { creditNoteId: made.creditNoteId } : {}) };
       await tx.salesReturn.update({ where: { id }, data });
-      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'SETTLE', entity: DOC, entityId: id, before: { status: before.status, decision: before.decision }, after: { ...data, ...made, lines: lines.map(({ l, qty }) => ({ seq: l.seq, qty })) } }, tx);
+      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'SETTLE', entity: DOC, entityId: id, before: { status: before.status, decision: before.decision }, after: { ...data, ...made, lines: lines.map(({ l, qty }) => ({ seq: l.seq, qty })), qc: before.lines.map((l) => { const s = states.find((x) => x.id === l.id)!; return { seq: l.seq, accepted: s.accepted, rejected: s.rejected }; }) } }, tx);
       return this.get(u, ctx, id, tx);
     });
   }

@@ -10817,6 +10817,34 @@
         ]
       }
     },
+    "/api/v1/accounts/tds-return/26q/check": {
+      "get": {
+        "operationId": "TdsReturnController_check26q",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/tds-return/26q": {
+      "get": {
+        "operationId": "TdsReturnController_file26q",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
     "/api/v1/accounts/books/trial-balance": {
       "get": {
         "operationId": "BooksController_trialBalance",

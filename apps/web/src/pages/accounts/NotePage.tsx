@@ -13,7 +13,7 @@ import { Alert, Button, Card, Field, Input, Loading, PageHeader, Select, Textare
 import { Info } from '../production/productionUi';
 import { AllocationDraft, allocationLines, amountOf } from './accountsForm';
 import { AccActions, AccStatusBadge, PostingsTable } from './accountsUi';
-import { canRetryNoteEinvoice, emptyNoteForm, formFromNote, noteApplyProblem, noteBasic, noteBody, NoteForm, NoteFormLine, noteLinesFromSource, noteProblem } from './payablesForm';
+import { canRetryNoteEinvoice, emptyNoteForm, formFromNote, noteApplyProblem, noteBasic, noteBody, NoteForm, NoteFormLine, noteLinesFromSource, noteProblem, noteQcOf, noteRejectedIncluded } from './payablesForm';
 import { EinvoiceBadge } from '../dispatch/dispatchUi';
 import { GridCard, Td } from './payablesUi';
 
@@ -81,7 +81,10 @@ export default function NotePage() {
     await qc.invalidateQueries({ queryKey: ['note-sources'] });
     if (isNew) navigate(`${PATH}/${r.id}`, { replace: true });
   };
-  const problem = noteProblem(form, srcLines);
+  // A credit note of a sales return starts at what QC accepted; the page shows what QC rejected beside it.
+  const qcOf = noteQcOf(d);
+  const rejectedIn = noteRejectedIncluded(form, qcOf);
+  const problem = noteProblem(form, srcLines, qcOf);
   const save = useMutation({ mutationFn: () => api<Note>(isNew ? PATH : `${PATH}/${id}`, { method: isNew ? 'POST' : 'PUT', json: noteBody(form, d?.rowVersion) }), onSuccess: done });
 
   if (!isNew && doc.isLoading) return <Loading />;
@@ -138,7 +141,9 @@ export default function NotePage() {
                   <thead className="text-left text-xs uppercase tracking-wide text-muted-foreground">
                     <tr>
                       <th className="px-2 py-1">Item</th><th className="px-2 py-1 text-right">Qty</th><th className="px-2 py-1 text-right">Rate</th><th className="px-2 py-1 text-right">GST %</th>
-                      <th className="px-2 py-1 text-right">Noted before</th><th className="px-2 py-1 text-right">Room</th><th className="px-2 py-1">Note quantity</th><th className="px-2 py-1">Rate (₹)</th>
+                      <th className="px-2 py-1 text-right">Noted before</th><th className="px-2 py-1 text-right">Room</th>
+                      {qcOf && <><th className="px-2 py-1 text-right">QC accepted</th><th className="px-2 py-1 text-right">QC rejected</th></>}
+                      <th className="px-2 py-1">Note quantity</th><th className="px-2 py-1">Rate (₹)</th>
                       {form.kind === 'DEBIT' && <th className="px-2 py-1">QC rejection memo</th>}<th className="px-2 py-1">Remarks</th>
                     </tr>
                   </thead>
@@ -153,6 +158,7 @@ export default function NotePage() {
                           <Td right>{s?.gstRate ?? '—'}</Td>
                           <Td right>{s?.noted ?? '—'}</Td>
                           <Td right>{s?.room ?? '—'}</Td>
+                          {qcOf && <><Td right>{qcOf.get(l.sourceLineId)?.accepted ?? 0}</Td><Td right>{qcOf.get(l.sourceLineId)?.rejected ?? 0}</Td></>}
                           <td className="px-2 py-1"><Input aria-label={`Note quantity, line ${i + 1}`} className="w-24 text-right" type="number" min={0} step="0.0001" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} /></td>
                           <td className="px-2 py-1"><Input aria-label={`Rate, line ${i + 1}`} className="w-28 text-right" type="number" min={0} step="0.0001" value={l.rate} onChange={(e) => setLine(i, { rate: e.target.value })} /></td>
                           {form.kind === 'DEBIT' && (
@@ -169,6 +175,18 @@ export default function NotePage() {
                     })}
                   </tbody>
                 </table>
+              )}
+              {qcOf && (
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground">
+                    The quantities start at what QC accepted of the goods returned on {d?.salesReturn?.docNo}. Goods QC rejected are credited only with a reason, up to what came back.
+                  </p>
+                  {rejectedIn > 0 && (
+                    <Field label={`Reason for crediting ${rejectedIn} QC-rejected`} htmlFor="qcRejectedReason" hint="Kept on the note and in the audit log">
+                      <Textarea id="qcRejectedReason" rows={2} maxLength={500} value={form.qcRejectedReason} onChange={(e) => set('qcRejectedReason', e.target.value)} />
+                    </Field>
+                  )}
+                </div>
               )}
               <p className="text-sm" role="status" aria-label="Note value">Basic value <strong>{formatINR(noteBasic(form))}</strong> <span className="text-xs text-muted-foreground">(GST of the source lines is added when saved)</span></p>
             </Card>
@@ -215,6 +233,8 @@ function Record({ d }: { d: Note }) {
         <Info label="Approved by">{d.authByName ?? '—'}</Info>
         {d.reason && <Info label={d.status === 'CN' ? 'Cancelled because' : 'Rejected because'}>{d.reason}</Info>}
         {d.remarks && <Info label="Remarks">{d.remarks}</Info>}
+        {d.salesReturn && <Info label="Sales return"><Link className="underline" to={`/service/returns/${d.salesReturn.id}`}>{d.salesReturn.docNo}</Link></Info>}
+        {d.qcRejectedReason && <Info label="Credits goods QC rejected because">{d.qcRejectedReason}</Info>}
       </Card>
       {!!d.allocations?.length && (
         <GridCard title="Settled by this note" head={['Bill or invoice', 'Amount', 'Status']}>
@@ -227,12 +247,13 @@ function Record({ d }: { d: Note }) {
           ))}
         </GridCard>
       )}
-      <GridCard title="Lines" head={['#', 'Item', 'Qty', 'Rate', 'Amount', 'GST %', 'Tax', 'Rejection memo', 'Remarks']}>
+      <GridCard title="Lines" head={['#', 'Item', 'Qty', ...(d.salesReturn ? ['QC accepted', 'QC rejected'] : []), 'Rate', 'Amount', 'GST %', 'Tax', 'Rejection memo', 'Remarks']}>
         {d.lines.map((l) => (
           <tr key={l.id} className="border-t border-border">
             <Td>{l.seq}</Td>
             <Td>{l.item?.code} <span className="text-xs text-muted-foreground">{l.item?.name} · {l.uom?.code}</span></Td>
             <Td right>{amountOf(l.qty)}</Td>
+            {d.salesReturn && <><Td right>{l.qcAccepted ?? 0}</Td><Td right>{l.qcRejected ?? 0}</Td></>}
             <Td right>{formatINR(l.rate)}</Td>
             <Td right>{formatINR(l.amount)}</Td>
             <Td right>{amountOf(l.gstRate)}</Td>

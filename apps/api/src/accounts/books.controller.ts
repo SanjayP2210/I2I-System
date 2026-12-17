@@ -64,13 +64,13 @@ export class BooksController {
     return exportList<StatementLine>(this.svc.audit, u, 'balance-sheet', this.svc.statementColumns, async () => this.svc.balanceSheetLines(r), q);
   }
 
-  /** Output and input GST by month and branch GSTIN, from the mapped GST ledgers. */
+  /** Output and input GST by month and branch GSTIN: the tax from the mapped GST ledgers, the taxable value beside it from the document lines. */
   @Get('gst-summary') @RequirePerm('acc.gst_summary.view')
   gst(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: BooksQuery) { return this.svc.gstSummary(u, ctx, q); }
   @Get('gst-summary/export') @RequirePerm('acc.gst_summary.export')
   async exportGst(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: BooksQuery) {
     const r = await this.svc.gstSummary(u, ctx, q);
-    return exportList(this.svc.audit, u, 'gst-summary', this.svc.gstColumns, async () => r.rows, q);
+    return exportList(this.svc.audit, u, 'gst-summary', this.svc.gstColumns, async () => this.svc.gstExportRows(r), q);
   }
 
   /** Trial Balance balanced, Balance Sheet balanced, party ledgers equal to their open items: each with pass and difference. */

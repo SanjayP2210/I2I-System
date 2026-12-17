@@ -4043,6 +4043,8 @@ model Note {
   remarks        String?
   status         String          @default("DR") // ACC_DOC_STATUSES (check)
   reason         String?
+  /// Why a credit note of a sales return credits goods QC rejected (5d wrap-up): null when it credits only what QC accepted.
+  qcRejectedReason String?       @map("qc_rejected_reason")
   enteredBy      String?         @map("entered_by") @db.Uuid
   submittedAt    DateTime?       @map("submitted_at")
   approvalStep   Int?            @map("approval_step")

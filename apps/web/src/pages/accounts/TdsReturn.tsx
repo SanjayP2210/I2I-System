@@ -1,13 +1,46 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { createColumnHelper } from '@tanstack/react-table';
 import { formatDate, formatINR } from '@/lib/format';
-import type { TdsReturnPage, TdsReturnRow } from '@/lib/types';
+import { TDS_QUARTERS, TdsQuarter } from '@erp/shared';
+import { api, download, errorText, qs } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { can } from '@/lib/permissions';
+import type { Tds26qCheck, TdsReturnPage, TdsReturnRow } from '@/lib/types';
 import { DataTable, useServerList } from '@/components/DataTable';
 import { ListTools } from '@/components/ListTools';
-import { Field, Input, PageHeader } from '@/components/ui';
+import { Alert, Button, Card, Field, Input, PageHeader, Select } from '@/components/ui';
 import { GridCard, Td, TotalsBar } from './payablesUi';
 
 const col = createColumnHelper<TdsReturnRow>();
+/** The Form 26Q file of a quarter: what stops it, then the download (the RPU text file for the FVU). */
+function File26q() {
+  const { user } = useAuth();
+  const [quarter, setQuarter] = useState<TdsQuarter>('Q1');
+  const check = useQuery({ queryKey: ['tds-26q', quarter], queryFn: () => api<Tds26qCheck>(`/accounts/tds-return/26q/check${qs({ quarter })}`) });
+  const get = useMutation({ mutationFn: () => download(`/accounts/tds-return/26q${qs({ quarter })}`, check.data?.fileName ?? '26Q.txt') });
+  const c = check.data;
+  return (
+    <Card className="mb-4 space-y-2">
+      <h2 className="text-sm font-semibold">Form 26Q file</h2>
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Quarter of the working year" htmlFor="quarter26q">
+          <Select id="quarter26q" className="w-auto" value={quarter} onChange={(e) => setQuarter(e.target.value as TdsQuarter)}>
+            {(Object.keys(TDS_QUARTERS) as TdsQuarter[]).map((q) => <option key={q} value={q}>{q}: {TDS_QUARTERS[q]}</option>)}
+          </Select>
+        </Field>
+        {can(user, 'acc.tds_return.export') && <Button size="sm" disabled={!c?.ready || get.isPending} onClick={() => get.mutate()}>{get.isPending ? 'Making…' : 'Download 26Q file'}</Button>}
+      </div>
+      {check.error && <Alert>{errorText(check.error)}</Alert>}
+      {get.error && <Alert>{errorText(get.error)}</Alert>}
+      {c && c.ready && <p className="text-sm">{c.counts.challans} challan(s), {c.counts.deductees} deductee record(s), TDS {formatINR(c.totals.deducted)}. Check the file with the FVU before filing.</p>}
+      {c && !c.ready && <ul className="list-disc pl-5 text-sm text-danger">{c.problems.map((p) => <li key={p}>{p}</li>)}</ul>}
+      {c && !!c.warnings.length && <ul className="list-disc pl-5 text-sm text-muted-foreground">{c.warnings.map((p) => <li key={p}>{p}</li>)}</ul>}
+    </Card>
+  );
+}
+
 const DOC_PATH = { BILL: '/accounts/vendor-bills', PAYMENT: '/accounts/vendor-payments' } as const;
 
 /**
@@ -41,6 +74,7 @@ export default function TdsReturn() {
             onBlur={(e) => list.setFilter('sectionCode', e.target.value.trim().toUpperCase())} />
         </Field>
       </div>
+      <File26q />
       <ListTools list={list} exportPermission="acc.tds_return.export" savedFilters={false} searchPlaceholder="Search is by the filters above" />
       {s && (
         <TotalsBar>

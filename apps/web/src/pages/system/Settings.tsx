@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CONFIGURABLE_SERIES, ConfigurableSeries, DEFAULT_SERIES, GSP_PROVIDER_CODES, GSP_PROVIDERS, MESSAGE_PROVIDER_CODES, MESSAGE_PROVIDERS, invalidSeriesPattern, longestDocNo } from '@erp/shared';
+import { CONFIGURABLE_SERIES, ConfigurableSeries, DEDUCTOR_TYPE_CODES, DEDUCTOR_TYPES, DEFAULT_SERIES, GSP_PROVIDER_CODES, GSP_PROVIDERS, MESSAGE_PROVIDER_CODES, MESSAGE_PROVIDERS, invalidSeriesPattern, longestDocNo } from '@erp/shared';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { can } from '@/lib/permissions';
@@ -139,6 +139,31 @@ export default function Settings() {
               <Field label="Recipients per bulk message" htmlFor="bulkMaxRecipients" hint="1 to 10000"><Input id="bulkMaxRecipients" type="number" min={1} max={10000} {...register('messaging.bulkMaxRecipients', { valueAsNumber: true })} /></Field>
             </div>
             <label className="flex items-center gap-2 text-sm"><Checkbox {...register('gsp.enabled')} /> Generate e-invoices through the GSP</label>
+          </Card>
+          <Card className="space-y-4">
+            <h2 className="text-sm font-semibold">TDS return (Form 26Q)</h2>
+            <p className="text-xs text-muted-foreground">The deductor as the return file carries it. Address lines are at most 25 characters. The state code is the two-digit code of the TDS return utility, not the GST code.</p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="TAN" htmlFor="tdsTan"><Input id="tdsTan" className="font-mono uppercase" maxLength={10} {...register('tdsReturn.tan')} /></Field>
+              <Field label="PAN of the deductor" htmlFor="tdsPan"><Input id="tdsPan" className="font-mono uppercase" maxLength={10} {...register('tdsReturn.pan')} /></Field>
+              <Field label="Deductor type" htmlFor="tdsType"><Select id="tdsType" {...register('tdsReturn.deductorType')}><option value="">—</option>{DEDUCTOR_TYPE_CODES.map((c) => <option key={c} value={c}>{DEDUCTOR_TYPES[c]}</option>)}</Select></Field>
+              <Field label="Name (blank: the company name)" htmlFor="tdsName"><Input id="tdsName" maxLength={75} {...register('tdsReturn.name')} /></Field>
+              <Field label="Branch or division" htmlFor="tdsBranch"><Input id="tdsBranch" maxLength={75} {...register('tdsReturn.branchDivision')} /></Field>
+              <Field label="Address line 1" htmlFor="tdsA1"><Input id="tdsA1" maxLength={25} {...register('tdsReturn.address1')} /></Field>
+              <Field label="Address line 2" htmlFor="tdsA2"><Input id="tdsA2" maxLength={25} {...register('tdsReturn.address2')} /></Field>
+              <Field label="Address line 3" htmlFor="tdsA3"><Input id="tdsA3" maxLength={25} {...register('tdsReturn.address3')} /></Field>
+              <Field label="Address line 4" htmlFor="tdsA4"><Input id="tdsA4" maxLength={25} {...register('tdsReturn.address4')} /></Field>
+              <Field label="Town or city" htmlFor="tdsCity"><Input id="tdsCity" maxLength={25} {...register('tdsReturn.city')} /></Field>
+              <Field label="State code" htmlFor="tdsState"><Input id="tdsState" maxLength={2} {...register('tdsReturn.stateCode')} /></Field>
+              <Field label="PIN code" htmlFor="tdsPin"><Input id="tdsPin" maxLength={6} {...register('tdsReturn.pin')} /></Field>
+              <Field label="Email" htmlFor="tdsEmail"><Input id="tdsEmail" type="email" maxLength={200} {...register('tdsReturn.email')} /></Field>
+              <Field label="STD code" htmlFor="tdsStd"><Input id="tdsStd" maxLength={6} {...register('tdsReturn.stdCode')} /></Field>
+              <Field label="Telephone" htmlFor="tdsPhone"><Input id="tdsPhone" maxLength={15} {...register('tdsReturn.phone')} /></Field>
+              <Field label="Person responsible for deduction" htmlFor="tdsPerson"><Input id="tdsPerson" maxLength={75} {...register('tdsReturn.personName')} /></Field>
+              <Field label="Designation" htmlFor="tdsDesig"><Input id="tdsDesig" maxLength={75} {...register('tdsReturn.personDesignation')} /></Field>
+              <Field label="PAN of that person" htmlFor="tdsPersonPan"><Input id="tdsPersonPan" className="font-mono uppercase" maxLength={10} {...register('tdsReturn.personPan')} /></Field>
+              <Field label="Mobile of that person" htmlFor="tdsMobile"><Input id="tdsMobile" maxLength={15} {...register('tdsReturn.personMobile')} /></Field>
+            </div>
           </Card>
           <Card className="space-y-4">
             <h2 className="text-sm font-semibold">Document numbering</h2>

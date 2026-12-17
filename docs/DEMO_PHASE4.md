@@ -70,7 +70,7 @@ If the company had no other postings in the year, the figures are these:
 ## 7. What to say is not in Phase 4
 
 - Year-end closing is designed (`docs/17_YEAR_END_CLOSING.md`), not built: earlier years' profit shows on one line until then.
-- The TDS return exports a workbook, not the NSDL 26Q text file; TDS is to the paisa (no rupee rounding).
+- The TDS return exports a workbook and, since the Phase 5 wrap-up, the Form 26Q text file (not yet checked with the FVU); TDS is in whole rupees from then on.
 - Debit notes on expense lines (use a journal); a pending-IRN list for credit notes (each note shows its status).
 - Print layouts for bills, payments, notes and reports; comparative (previous year) columns.
 - The e-invoice runs through the FAKE test provider; the real GSP adapter is still to be chosen and built.

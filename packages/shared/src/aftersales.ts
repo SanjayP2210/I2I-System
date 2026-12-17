@@ -2,6 +2,7 @@
  * After-sales documents of Phase 5 (12 Sales 5.1, 12 Stores "Repairing Job Card", 10 "Sales Return"): the rules the API
  * enforces and the web forms show.
  */
+import type { Refusal } from './accounts';
 import { WARRANTY_STATUSES, WarrantyStatus } from './service';
 import { ORDER_STATUSES, OrderStatus } from './statuses';
 
@@ -126,8 +127,13 @@ export const RETURN_STATUS_LABEL: Record<ReturnStatus, string> = { DR: 'Draft', 
 export const returnVoucher = (decision: string): 'REP' | 'SRN' => (decision === 'REPAIR' ? 'REP' : 'SRN');
 
 export interface ReturnLineState { authorised: number; received: number; accepted: number; rejected: number }
-/** What of a returned line is settled: for a repair all that came in, else what QC has inspected. */
-export const settledQty = (decision: string, l: ReturnLineState) => (decision === 'REPAIR' ? l.received : Math.round((l.accepted + l.rejected) * 10_000) / 10_000);
+const r4 = (n: number) => Math.round((n + Number.EPSILON) * 10_000) / 10_000;
+/**
+ * What of a returned line is settled: for a repair all that came in; for a credit note what QC accepted (goods QC
+ * rejected earn no credit unless Accounts adds them with a reason, creditNoteQcRefusal); for a replacement all that
+ * QC has inspected.
+ */
+export const settledQty = (decision: string, l: ReturnLineState) => (decision === 'REPAIR' ? l.received : decision === 'CREDIT' ? r4(l.accepted) : r4(l.accepted + l.rejected));
 
 /**
  * Why a return cannot be settled, or null: authorised (or settled, when its outcome was cancelled), the goods in on
@@ -141,6 +147,31 @@ export function returnSettleRefusal(r: { status: string; decision: string; newDe
   if (r.openGrn) return 'A GRN of this return is not authorised yet';
   if (!r.lines.some((l) => l.received > 0)) return 'The goods are not received yet: Stores makes the return GRN';
   if (r.decision !== 'REPAIR' && r.lines.some((l) => l.received - l.accepted - l.rejected > 1e-9)) return 'QC has not inspected all the goods yet';
+  if ((r.newDecision ?? r.decision) === 'CREDIT' && !r.lines.some((l) => l.accepted > 0)) {
+    return 'QC accepted none of the goods, and a credit note covers what QC accepted: replace them, or ask Accounts for a credit note on the invoice with the reason';
+  }
+  return null;
+}
+
+/** One line of a credit note made from a sales return, with what QC found on the returned goods of that invoice line. */
+export interface CreditLineQc { seq: number; qty: number; accepted: number; rejected: number }
+
+/** The QC-rejected quantity a credit line takes in: what it credits above what QC accepted. */
+export const creditRejectedQty = (l: Pick<CreditLineQc, 'qty' | 'accepted'>) => Math.max(0, r4(l.qty - l.accepted));
+
+/**
+ * Why a credit note of a sales return cannot be saved, or null. A credit note starts at what QC accepted. A line may
+ * go above that, up to all that came back through QC, only when a reason says why the rejected goods are credited:
+ * the reason is kept on the note and written to the audit log. No line credits more than came back.
+ */
+export function creditNoteQcRefusal(lines: readonly CreditLineQc[], reason: string | null | undefined): Refusal | null {
+  for (const l of lines) {
+    const back = r4(l.accepted + l.rejected);
+    if (r4(l.qty) > back) return { code: 'NOTE_QTY_ABOVE_RETURNED', message: `Line ${l.seq}: ${l.qty} is more than the ${back} that came back through QC`, field: `lines.${l.seq - 1}.qty` };
+  }
+  if (lines.some((l) => creditRejectedQty(l) > 0) && !reason?.trim()) {
+    return { code: 'REJECTED_REASON_REQUIRED', message: 'This credit note takes in goods QC rejected: give the reason', field: 'qcRejectedReason' };
+  }
   return null;
 }
 

@@ -1,5 +1,5 @@
 import {
-  grnReferenceRefusal, returnCancelRefusal, returnSettleRefusal, returnVoucher, settledQty,
+  creditNoteQcRefusal, creditRejectedQty, grnReferenceRefusal, returnCancelRefusal, returnSettleRefusal, returnVoucher, settledQty,
   isServiceHsn, repairActionRefusal, repairBillable, repairCloseRefusal, repairWarrantyRefusal, serviceBillRefusal, STANDARD_VOUCHER_TYPES,
   clearanceRefusal, DEFAULT_SERIES, defaultRolePermissions, frCancelRefusal, FREE_ORDER_DISC_PCT, frQtyRefusal, frWarrantyRefusal, invoiceTotals,
 } from '@erp/shared';
@@ -92,7 +92,27 @@ describe('sales return (5d)', () => {
     expect(returnSettleRefusal({ ...base, newDecision: 'REPAIR' })).toMatch(/before the goods come in/);
     expect(returnSettleRefusal({ ...base, decision: 'REPAIR', lines: [{ ...line, accepted: 0, rejected: 0 }] })).toBeNull();
     expect([returnVoucher('REPAIR'), returnVoucher('CREDIT'), returnVoucher('REPLACE')]).toEqual(['REP', 'SRN', 'SRN']);
-    expect([settledQty('CREDIT', { ...line, received: 5 }), settledQty('REPAIR', line)]).toEqual([4, 4]);
+    // A credit note starts at what QC accepted; a replacement covers all that was inspected; a repair, all that came in.
+    expect([settledQty('CREDIT', { ...line, received: 5 }), settledQty('REPLACE', line), settledQty('REPAIR', line)]).toEqual([3, 4, 4]);
+  });
+  it('a credit has nothing to start from when QC accepted none of the goods', () => {
+    const none = [{ ...line, accepted: 0, rejected: 4 }];
+    expect(returnSettleRefusal({ ...base, lines: none })).toMatch(/QC accepted none/);
+    expect(returnSettleRefusal({ ...base, decision: 'REPLACE', newDecision: 'CREDIT', lines: none })).toMatch(/QC accepted none/);
+    expect(returnSettleRefusal({ ...base, lines: none, newDecision: 'REPLACE' })).toBeNull();
+    expect(returnSettleRefusal({ ...base, lines: [{ ...line, accepted: 0, rejected: 4 }, { ...line, accepted: 2, rejected: 0, received: 2, authorised: 2 }] })).toBeNull();
+  });
+  it('a credit note defaults to what QC accepted; rejected goods go in only with a reason, and never more than came back', () => {
+    const l = (qty: number, accepted = 3, rejected = 1, seq = 1) => ({ seq, qty, accepted, rejected });
+    expect(creditNoteQcRefusal([l(3)], null)).toBeNull();
+    expect(creditNoteQcRefusal([l(2)], null)).toBeNull(); // less than accepted needs no reason
+    expect(creditNoteQcRefusal([l(4)], null)).toMatchObject({ code: 'REJECTED_REASON_REQUIRED', field: 'qcRejectedReason' });
+    expect(creditNoteQcRefusal([l(4)], '   ')).toMatchObject({ code: 'REJECTED_REASON_REQUIRED' });
+    expect(creditNoteQcRefusal([l(4)], 'Sample: goodwill, goods damaged in transit')).toBeNull();
+    expect(creditNoteQcRefusal([l(5)], 'Sample reason')).toMatchObject({ code: 'NOTE_QTY_ABOVE_RETURNED', field: 'lines.0.qty' });
+    expect(creditNoteQcRefusal([l(3), l(2, 1, 0, 2)], 'Sample reason')).toMatchObject({ code: 'NOTE_QTY_ABOVE_RETURNED', field: 'lines.1.qty' });
+    expect(creditNoteQcRefusal([l(3), l(1, 1, 0, 2)], null)).toBeNull(); // each line within what QC accepted
+    expect([creditRejectedQty(l(4)), creditRejectedQty(l(3)), creditRejectedQty(l(1))]).toEqual([1, 0, 0]);
   });
   it('cancelled only while nothing of it is on a GRN', () => {
     expect(returnCancelRefusal('AU', false)).toBeNull();

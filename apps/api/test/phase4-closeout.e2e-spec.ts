@@ -255,9 +255,13 @@ describe('Phase 4 close-out: quotation to receipt, indent to payment, books agre
     // The day book of August holds every posting.
     expect((await get('/accounts/books/day-book?from=2026-08-01&to=2026-08-31')).summary).toMatchObject({ totalDebit: 23542, totalCredit: 23542 });
 
-    // GST summary: output 1800; input 324 less the debit note's 18 = 306; net payable 1494.
+    // GST summary: output 1800 on a taxable 10000; input 324 less the debit note's 18 = 306 on a taxable 1800 less 100 = 1700;
+    // net payable 1494. The taxable value is from the invoice, bill and note lines, the tax from the GST ledgers.
     const gst = await get('/accounts/books/gst-summary');
-    expect(gst.rows).toEqual([expect.objectContaining({ month: '2026-08', gstin: '24AAACS1234F1Z5', cgstOut: 900, sgstOut: 900, output: 1800, cgstIn: 153, sgstIn: 153, input: 306, net: 1494 })]);
+    expect(gst.rows).toEqual([expect.objectContaining({
+      month: '2026-08', gstin: '24AAACS1234F1Z5', taxableOut: 10000, cgstOut: 900, sgstOut: 900, output: 1800, taxableIn: 1700, cgstIn: 153, sgstIn: 153, input: 306, net: 1494,
+    })]);
+    expect(gst.summary.totals).toMatchObject({ taxableOut: 10000, output: 1800, taxableIn: 1700, input: 306, net: 1494 });
 
     // TDS report: the bill's 18 under 194C on a base of 1800.
     const tds = await get('/accounts/tds-report');
