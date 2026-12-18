@@ -303,7 +303,7 @@ Pages opened from inside other pages (not in the menu) are listed in section 7.
 
 ### 4.4 Production: issue, job card, returns and WIP (branch HO)
 
-The order of flow 4.2 still has one pump to make.
+The order of flow 4.2 still has one pump to make. If flow 4.2 was not run, the staging seed already has an authorised production order of 2 `PMP-5HP` in HO with nothing made and its parts on opening stock in `HO-MAIN` (printed by the seed as "Production order ready for a job card"): pick it at step 4.
 
 | # | User | Page and address | Do | Expect |
 |---|---|---|---|---|
@@ -560,6 +560,7 @@ Tick each page once it has opened without an error for a user who should see it.
 | [ ] | `/accounts/notes/:id` | Debit and Credit Notes (open a row) |
 | [ ] | `/accounts/opening-balances` | Opening Balances |
 | [ ] | `/accounts/opening-balances/:id` | Opening Balances (open a row) |
+| [ ] | `/accounts/opening-balances/import` | Opening Balances, **Import from Excel** (template, check, confirm) |
 | [ ] | `/accounts/tds-sections` | TDS Sections |
 | [ ] | `/accounts/tds-sections/:id` | TDS Sections (open a row) |
 | [ ] | `/accounts/vendor-outstanding` | Vendor Outstanding |

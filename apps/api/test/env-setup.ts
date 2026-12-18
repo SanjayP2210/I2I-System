@@ -18,3 +18,7 @@ process.env.REFRESH_TOKEN_DAYS = '30';
 // turns it on for its own checks. No request log lines in the test output.
 process.env.RATE_LIMIT = 'off';
 process.env.LOG_REQUESTS = 'off';
+// Pre-go-live: with REDIS_URL set (CI) the rate limits and the sign-in lock per address count in Redis. Each test
+// file gets its own key prefix, as each had its own counters in memory before, so one file's failed sign-ins never
+// lock the next file's address.
+process.env.LIMIT_PREFIX = `${runDatabaseName()}-${randomBytes(4).toString('hex')}`;

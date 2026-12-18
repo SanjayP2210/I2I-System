@@ -1,7 +1,7 @@
 import { json, NextFunction, Request, Response, urlencoded } from 'express';
 import { randomUUID } from 'crypto';
 import { CORRELATION_HEADER, ErrorBody } from './errors';
-import { FailureWindow } from '../auth/login-limits';
+import { WindowStore, windowStore } from './window-store';
 import { isProductionEnv } from './runtime';
 
 /**
@@ -63,27 +63,24 @@ export function defaultRateRules(env = process.env): RateRule[] {
 }
 
 /**
- * Request rate limit per client address, kept in memory by each API instance (16: shared limits need Redis when
- * more than one API instance runs). The first matching rule counts the request; over its limit the answer is
- * 429 RATE_LIMITED with Retry-After. RATE_LIMIT=off turns it off (the e2e tests, which send many requests).
+ * Request rate limit per client address. The counts are in Redis when REDIS_URL is set, so every API container
+ * counts together (common/window-store.ts); in memory per process otherwise (development). The first matching rule
+ * checks and counts the request in one step; over its limit the answer is 429 RATE_LIMITED with Retry-After.
+ * RATE_LIMIT=off turns it off (the e2e tests, which send many requests). `store` is for the unit tests.
  */
-export function rateLimiter(rules = defaultRateRules()) {
-  const windows = new Map(rules.map((r) => [r.name, new FailureWindow(r.max, r.windowMs)]));
-  const middleware = (req: Request, res: Response, next: NextFunction) => {
+export function rateLimiter(rules = defaultRateRules(), store?: WindowStore) {
+  return (req: Request, res: Response, next: NextFunction) => {
     if (process.env.RATE_LIMIT === 'off') return next();
     const rule = rules.find((r) => r.match(req.method, req.path));
     if (!rule) return next();
-    const w = windows.get(rule.name)!;
-    const key = String(req.ip ?? req.socket?.remoteAddress ?? 'unknown');
-    const wait = w.blockedFor(key);
-    if (wait) {
-      res.setHeader('Retry-After', String(Math.ceil(wait / 1000)));
-      return send(req, res, 429, 'RATE_LIMITED', `Too many requests from this computer. Try again in ${Math.ceil(wait / 1000)} seconds.`, { retryAfterSeconds: Math.ceil(wait / 1000) });
-    }
-    w.add(key);
-    next();
+    const key = `rate:${rule.name}:${String(req.ip ?? req.socket?.remoteAddress ?? 'unknown')}`;
+    (store ?? windowStore()).check(key, rule.max, rule.windowMs, true).then((wait) => {
+      if (!wait) return next();
+      const seconds = Math.ceil(wait / 1000);
+      res.setHeader('Retry-After', String(seconds));
+      send(req, res, 429, 'RATE_LIMITED', `Too many requests from this computer. Try again in ${seconds} seconds.`, { retryAfterSeconds: seconds });
+    }, () => next());
   };
-  return Object.assign(middleware, { reset: () => windows.forEach((w) => w.clear()) });
 }
 
 /** Body-parser errors in our error body: never the parser's own text, stack or HTML page. */

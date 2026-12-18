@@ -22,7 +22,7 @@ the staging database, and never run `reset-staging.sh` there (it refuses unless 
 ## 2. Settings to check in the production `.env`
 
 `APP_ENV=production`, `TRUST_PROXY=1` (behind Caddy), `LOG_FORMAT=json`, `SESSION_MAX_DAYS`, `REFRESH_TOKEN_DAYS`,
-`REFRESH_REUSE_GRACE_SECONDS`, `UPLOAD_MAX_MB`, `IMPORT_MAX_ROWS`, `RATE_LIMIT` (leave on). `SCHEMA_CHECK` must not be
+`REFRESH_REUSE_GRACE_SECONDS`, `UPLOAD_MAX_MB`, `IMPORT_MAX_ROWS`, `IMPORT_MAX_UNPACKED_MB`, `IMPORT_READ_TIMEOUT_SECONDS`, `LIMIT_PREFIX`, `RATE_LIMIT` (leave on). `SCHEMA_CHECK` must not be
 `off`: the release script refuses if it is. The full list with meanings is in `infra/staging/.env.example`.
 
 ## 3. The release path
@@ -91,5 +91,9 @@ Schedule it nightly as described in STAGING.md. For production also:
 
 ## 8. Known limits
 
-The sign-in lock and the request rate limits are held in memory of one API process. Run **one** API container until they
-move to Redis (docs/16). The readiness check, the worker and the queues already use Redis.
+More than one API container may run behind Caddy. The request rate limits and the failed sign-ins per address count
+in Redis (keys `<LIMIT_PREFIX or QUEUE_PREFIX or i2i>:limit:*`, each expiring with its window), so every container
+counts together; the username lock is in the database. `REDIS_URL` must be set whenever there is more than one API
+container: without it each process counts on its own, in memory (meant for a developer machine). If Redis stops
+answering, requests are let through (logged) rather than refused, the username lock still holds, and
+`/health/ready` reports Redis down.

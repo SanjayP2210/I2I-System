@@ -122,6 +122,8 @@ Hidden fields are set per role in Role Master (stored in `sys_role_hidden_field`
 
 **6f sign-in and session security**: sign-in, refresh, sign-out and password change are rate limited per address (04 Hardening), on top of the username lock (`loginMaxFailures`, `loginLockMinutes` in Settings) and the address lock (`LOGIN_IP_MAX_FAILURES`). A session ends `SESSION_MAX_DAYS` (90) after its sign-in. The password policy (`passwordMinLength` in Settings, not the username, not trivial) applies to every password set. No new permission keys in 6f.
 
+**Pre-go-live (2026-12-18)**: no new permission keys. The opening balances import page and its template endpoint use `acc.opening_balance.create` (the import was already under it), so an accountant does not need `sys.import.create`; a role hiding `opening_balance` cannot import opening balances (403 FIELD_HIDDEN, audited). The role matrix check of docs/FULL_TEST_GUIDE.md granted view lookups the seeded roles need for their own steps (packages/shared roles.ts LOOKUP_ROLES; existing companies by migration `20270117090000_pre_go_live_role_lookups`, only to seeded roles never saved in Role Master): Accounts `ord.order.view`, `pur.po.view`, `sto.grn.view`; Order control `mst.party.view`, `mst.item.view`, `mst.payment_term.view`; Quality `prd.order.view`, `prd.jobcard.view`, `mst.item.view`; Billing `mst.party.view`, `mst.item.view`. The demo Sales role (sample data only) gets `exp.cash_voucher.approve` so the reporting head approves staff vouchers. The gaps not clearly meant for a role are in docs/16 for the owner.
+
 ## Role key mapping (owner's words)
 
 The owner described the client's roles in simpler words. Mapping:

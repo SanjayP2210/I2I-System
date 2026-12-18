@@ -253,6 +253,12 @@ Key columns only; the common and document-header columns above apply to every ta
 | com_message | **Built in 5g** (the message log): branch_id, channel, purpose, template_id, bulk_id, party_id, address, subject, body, provider, status QUEUED, SENT, FAILED, CANCELLED (check), attempts, max_attempts, provider_ref, error, sent_at (set when SENT: check), queued_by |
 
 
+## Pre-go-live (2026-12-18): no table change
+
+- No table or column changes. Migration `20270117090000_pre_go_live_role_lookups` only adds rows to sys_role_permission (view lookups for seeded roles never saved in Role Master).
+- The request rate limits and the failed sign-ins per address are not in PostgreSQL: they are Redis sorted sets (`<prefix>:limit:rate:<rule>:<address>`, `<prefix>:limit:login-ip:<address>`) that expire with their window, or process memory without `REDIS_URL`. They hold an address and hit times, nothing of a company. The username lock stays in usr_user.locked_until.
+- Seeded sample (staging and the browser path only): an authorised order, its order BOM, an authorised production order with nothing made and a posted opening stock of its parts (sto_opening_stock, its lines and sto_stock_ledger rows), made by `apps/api/src/staging/production-sample.ts` with an audit row SEED.
+
 ## Tables the Technical Design does not list yet (design them when their phase starts)
 
 The legacy review shows these documents exist in the old system. They are not in the table list above and need a design before Phase 3 and 4:

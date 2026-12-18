@@ -129,11 +129,13 @@ const SCREEN_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
  */
 const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   // 3c: Purchase names the sales order a PO serves and picks the vendor from the parties.
-  'ord.order': ['sales', 'purchase'],
+  // Pre-go-live role check: Accounts picks the order a receipt's advance is held for.
+  'ord.order': ['sales', 'purchase', 'accounts'],
   // 3d: Stores picks the vendor or party of a gate pass or GRN, the currency, and the PO it receives against; Quality sees GRNs waiting for QC.
   // (mst.party is listed below with Service added in 5a.)
-  'pur.po': ['stores'],
-  'sto.grn': ['quality', 'service'],
+  // Pre-go-live: Accounts reads the PO and GRN of a vendor bill (three-way match).
+  'pur.po': ['stores', 'accounts'],
+  'sto.grn': ['quality', 'service', 'accounts'],
   // 3e: Stores sees rejection memos to send the goods back on a return gate pass; Purchase sees them to decide on a reopen.
   'qc.rejection_memo': ['stores', 'purchase'],
   'qc.inward': ['stores', 'purchase'],
@@ -142,7 +144,7 @@ const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'mst.region': ['sales', 'accounts', 'purchase'],
   'mst.industry': ['sales', 'accounts', 'purchase'],
   'mst.currency': ['sales', 'purchase', 'stores'],
-  'mst.payment_term': ['sales', 'purchase'],
+  'mst.payment_term': ['sales', 'purchase', 'order_control'],
   'mst.uom': ['sales', 'production', 'billing', 'quality'],
   'mst.tax': ['design', 'stores', 'purchase', 'sales', 'billing'],
   'mst.hsn': ['stores', 'purchase', 'sales', 'billing'],
@@ -162,10 +164,11 @@ const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   'pur.shortage': ['production', 'stores', 'owner'],
   'pur.stock_level': ['production'],
   'sto.requisition': ['purchase'],
-  'prd.order': ['purchase', 'stores', 'owner'],
+  // Pre-go-live: Quality picks the production order and job card of a Daily Inspection.
+  'prd.order': ['purchase', 'stores', 'owner', 'quality'],
   'prd.order_bom': ['purchase', 'production'],
   // 3f-1: Stores sees the job cards it issues to; Production sees the issues made for its job cards.
-  'prd.jobcard': ['stores'],
+  'prd.jobcard': ['stores', 'quality'],
   'sto.issue': ['production'],
   // 3f-2: Purchase reads the Min/Max report it indents from, Production the consumption, Quality the stock it holds.
   'sto.stock_report': ['purchase', 'production', 'quality', 'owner'],
@@ -177,8 +180,9 @@ const LOOKUP_ROLES: Readonly<Record<string, readonly RoleKey[]>> = {
   // 6a: the Owner reads the year-end close and its carry-forward proof.
   'acc.year_close': ['owner'],
   // 5a: Service picks the customer and the product of a service request.
-  'mst.party': ['purchase', 'stores', 'service'],
-  'mst.item': ['service', 'sales'],
+  // Pre-go-live: Order control edits and books orders; Billing makes a challan with no order; Quality inspects an item.
+  'mst.party': ['purchase', 'stores', 'service', 'billing', 'order_control'],
+  'mst.item': ['service', 'sales', 'quality', 'billing', 'order_control'],
 };
 
 /** Every user has staff expenses (05: base access), so every seeded role gets them. */

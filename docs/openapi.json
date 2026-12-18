@@ -10871,6 +10871,20 @@
         ]
       }
     },
+    "/api/v1/accounts/opening-balances/template": {
+      "get": {
+        "operationId": "OpeningBalancesController_template",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
     "/api/v1/accounts/opening-balances/export": {
       "get": {
         "operationId": "OpeningBalancesController_export",

@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { createColumnHelper } from '@tanstack/react-table';
-import { Plus } from 'lucide-react';
+import { Plus, Upload } from 'lucide-react';
 import { ACC_DOC_STATUS_LABEL, ACC_DOC_STATUSES } from '@erp/shared';
 import { useAuth } from '@/lib/auth';
 import { can } from '@/lib/permissions';
@@ -34,7 +34,12 @@ export default function OpeningList() {
   return (
     <>
       <PageHeader title="Opening Balances" description="Ledger balances and customers' and vendors' open bills at the start of the year, balanced against the suspense ledger; locked once approved"
-        actions={can(user, 'acc.opening_balance.create') && <Link to="/accounts/opening-balances/new"><Button><Plus className="h-4 w-4" /> New opening entry</Button></Link>} />
+        actions={can(user, 'acc.opening_balance.create') && (
+          <div className="flex gap-2">
+            <Link to="/accounts/opening-balances/import"><Button variant="secondary"><Upload className="h-4 w-4" /> Import from Excel</Button></Link>
+            <Link to="/accounts/opening-balances/new"><Button><Plus className="h-4 w-4" /> New opening entry</Button></Link>
+          </div>
+        )} />
       <ListTools list={list} filters={[STATUS]} savedFilters={false} exportPermission="acc.opening_balance.export" searchPlaceholder="Search number" />
       <DataTable columns={columns} rows={list.query.data?.items ?? []} total={list.query.data?.total ?? 0} page={list.page} pageSize={list.pageSize}
         loading={list.query.isLoading} error={list.query.error} onPageChange={list.setPage} onRowClick={(r) => navigate(`/accounts/opening-balances/${r.id}`)}

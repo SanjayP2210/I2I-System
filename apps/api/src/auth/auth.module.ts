@@ -9,7 +9,8 @@ import { AuthUser, CurrentUser, loadAuthUser, Public } from '../common/auth';
 import { hashToken, SessionsService } from './sessions.service';
 import { DevicesService } from '../devices/devices.module';
 import { assertPasswordAllowed, tenantSettings } from '../common/password';
-import { FailureWindow, lockMessage } from './login-limits';
+import { lockMessage } from './login-limits';
+import { windowStore } from '../common/window-store';
 
 class LoginDto {
   @IsString() @MaxLength(20) tenant: string; // tenant code, e.g. RE
@@ -37,13 +38,15 @@ const tooMany = (message: string, retryAfterSeconds: number) =>
   new HttpException({ code: 'TOO_MANY_ATTEMPTS', message, retryAfterSeconds }, HttpStatus.TOO_MANY_REQUESTS);
 
 /**
- * Failed sign-ins per client address, for names that match no user (a username lock cannot cover them). Kept in
- * memory per API instance; LOGIN_IP_MAX_FAILURES (default 50) in LOGIN_IP_WINDOW_MINUTES (default 15).
+ * Failed sign-ins per client address, for names that match no user (a username lock cannot cover them). In Redis
+ * when REDIS_URL is set (shared by every API container), in memory otherwise (common/window-store.ts);
+ * LOGIN_IP_MAX_FAILURES (default 50) in LOGIN_IP_WINDOW_MINUTES (default 15).
  */
-export const ipFailures = new FailureWindow(
-  Number(process.env.LOGIN_IP_MAX_FAILURES) || 50,
-  (Number(process.env.LOGIN_IP_WINDOW_MINUTES) || 15) * 60_000,
-);
+export const ipFailureRule = (env = process.env) => ({
+  max: Number(env.LOGIN_IP_MAX_FAILURES) || 50,
+  windowMs: (Number(env.LOGIN_IP_WINDOW_MINUTES) || 15) * 60_000,
+});
+const ipKey = (ip: string) => `login-ip:${ip}`;
 
 @Injectable()
 export class AuthService {
@@ -56,7 +59,8 @@ export class AuthService {
    */
   async login(dto: LoginDto, device: string, ip = 'unknown') {
     const now = Date.now();
-    const ipWait = ipFailures.blockedFor(ip, now);
+    const rule = ipFailureRule();
+    const ipWait = await windowStore().check(ipKey(ip), rule.max, rule.windowMs, false);
     if (ipWait) throw tooMany(lockMessage(ipWait, 'from this computer'), Math.ceil(ipWait / 1000));
     const tenant = await this.prisma.tenant.findUnique({ where: { code: dto.tenant } });
     const user = tenant && (await this.prisma.user.findUnique({ where: { tenantId_username: { tenantId: tenant.id, username: dto.username } } }));
@@ -65,7 +69,7 @@ export class AuthService {
       throw tooMany(lockMessage(wait), Math.ceil(wait / 1000));
     }
     if (!tenant || !tenant.isActive || !user || !user.isActive || !(await bcrypt.compare(dto.password, user.passwordHash))) {
-      ipFailures.add(ip, now);
+      await windowStore().add(ipKey(ip), rule.windowMs);
       if (tenant && user) await this.failed(tenant.id, user.id, ip);
       throw new UnauthorizedException('Invalid credentials');
     }

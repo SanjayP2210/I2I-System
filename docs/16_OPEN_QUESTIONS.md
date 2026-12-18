@@ -226,11 +226,33 @@ Must be designed and built before a company starts its second financial year. To
 
 | Severity | Item |
 |---|---|
-| Medium | Rate limits and the sign-in address lock live in the memory of each API instance: with two or more API instances they need Redis. |
 | Medium | Document saves read each line's item and tax rate one query at a time (orders, POs, BOMs, indents, requisitions): about 3 queries per line. Fine up to a few hundred lines. |
-| Low | The Excel reader loads the whole workbook before counting rows: a crafted file near 5 MB can still take memory for a moment. |
 | Low | The browser path opens the job card list and form but does not run issue to job card in the browser (no authorised production order is left in its data; still open after 6f2, see 15); the API e2e `phase3-closeout` runs it end to end. The year-end close runs on its own database in `year-end.e2e-spec.ts`; the browser path only opens the page and its checks. |
 | Low | Query plans and the restore check ran only in CI: Docker would not start on the build machine. |
+
+## Fixed in pre-go-live polish (2026-12-18), moved out of the lists above
+
+- Rate limits and the sign-in address lock count in Redis when `REDIS_URL` is set: more than one API container may run (DEPLOYMENT.md section 8).
+- The Excel reader refuses a file over the size, unpacked-size and row limits before reading its rows, and never loads a whole workbook.
+- Issue to job card runs in the browser path (seeded authorised production order in HO).
+- The opening balances import has a web page (`/accounts/opening-balances/import`).
+
+## Role matrix check (pre-go-live, 2026-12-18): gaps for the owner to decide
+
+Each step of FULL_TEST_GUIDE.md section 4 that names a role was checked against the seeded role grants and the server's permission keys (lookups behind pick lists included). Gaps clearly meant for the role were granted (05). These were not, because the docs give the right to another role or the step can be done another way. "Blocking": the step cannot be finished as written; "soft": only an optional or prefilled pick list is empty.
+
+| Guide step | Role (user) | Missing key | What the step does | Why not granted |
+|---|---|---|---|---|
+| 4.2 #8 | Order control (ctrl1) | `ord.invoice_clearance.override` (blocking) | Override and release at Invoice Clearance | 05 gives the override to Admin by default |
+| 4.2 #9 | Order control (ctrl1) | `ord.payment_status.edit` (blocking) | Mark payment received on the clearance | The manual marker is Accounts' (01 #40, 05 4a) |
+| 4.3 #10 | Quality (qc1) | `mst.party.view`, `mst.item.view` (soft) | List filters on QC Pending | Not needed for the step |
+| 4.4 #4 | Production (prod1) | `prd.bom.view` (soft) | Optional BOM pick on a new job card | Optional (default: the order BOM); BOMs are Design's |
+| 4.5 #6 | Service (service1) | `sto.grn.create` (blocking) | Receive goods (draft GRN) on a sales return | 05 (5d): Stores receives a sales return; the guide may mean stores1 |
+| 4.6 #10, #12 | Accounts (accts1) | `sto.stock.view`, `sto.stock_report.view` | Stock agreement checks | owner1 can do them ("accts1 or owner1") |
+| 4.6 #11 | Accounts (accts1) | `rpt.order.view`, `rpt.invoice.view` | Order and Invoice Reports | owner1 can do them |
+| 4.6 (all) | Accounts (accts1) | branches WK and PN | "then all branches" | accts1 works in HO only; owner1 has every branch |
+| 4.6 #5, #6, #8 | Owner (owner1) | `acc.day_book.view`, `acc.ledger_entry.view`, `acc.cash_bank_book.view` | Day Book, Ledger View, Cash and Bank Book | accts1 can do them; the Owner role lists TB, P&L, BS, GST and the books check only |
+| 4.7 #1 | every non-Accounts role (sales2) | `mst.ledger.view` (blocking) | Expense head pick (`/masters/ledgers`) on a staff cash voucher | Every role has staff expenses but only Accounts sees ledgers: grant ledger view widely, or add an expense-head list under `exp.*.create`? |
 
 ## Fixed in 6f2 (2026-12-18), moved out of the list above
 
@@ -241,14 +263,12 @@ Must be designed and built before a company starts its second financial year. To
 ## Full test guide (6h, 2026-12-18)
 
 - The steps listed in FULL_TEST_GUIDE.md section 8 are written from the code, not run by the browser tests: the first manual pass confirms or corrects them.
-- Role permissions for the guide's makers (for example whether Production may submit a job card, or Service a repair job card) were not checked one by one; the guide tells the tester to note a missing button and go on as admin.
+- (Checked in pre-go-live polish: see the role matrix table above.) Role permissions for the guide's makers (for example whether Production may submit a job card, or Service a repair job card) were not checked one by one; the guide tells the tester to note a missing button and go on as admin.
 
 ## Go-live (6g, 2026-12-18)
 
 - Production host and who owns it; the GitHub reviewers of the `production` environment; where off-server backups go.
 - GSP provider, e-mail service and SMS provider with DLT registration (the checklist section E): not chosen. Only the test providers exist.
-- Opening balances import has no web page yet (API only): add one on the Opening Balances page?
-- The sign-in lock and rate limits still live in one API process's memory: production runs one API container until they move to Redis.
 
 ## Staging site (2026-12-18, docs/STAGING.md)
 

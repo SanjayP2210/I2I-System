@@ -144,6 +144,7 @@ const NoteList = lazy(() => import('@/pages/accounts/NoteList'));
 const NotePage = lazy(() => import('@/pages/accounts/NotePage'));
 const OpeningList = lazy(() => import('@/pages/accounts/OpeningList'));
 const OpeningPage = lazy(() => import('@/pages/accounts/OpeningPage'));
+const OpeningImport = lazy(() => import('@/pages/accounts/OpeningImport'));
 const TdsSectionList = lazy(() => import('@/pages/accounts/TdsSectionList'));
 const TdsSectionPage = lazy(() => import('@/pages/accounts/TdsSectionPage'));
 const Payables = lazy(() => import('@/pages/accounts/Payables'));
@@ -319,6 +320,7 @@ export default function App() {
         <Route path="accounts/notes" element={guard('acc.note.view', <NoteList />)} />
         <Route path="accounts/notes/:id" element={guard('acc.note.view', <NotePage />)} />
         <Route path="accounts/opening-balances" element={guard('acc.opening_balance.view', <OpeningList />)} />
+        <Route path="accounts/opening-balances/import" element={guard('acc.opening_balance.create', <OpeningImport />)} />
         <Route path="accounts/opening-balances/:id" element={guard('acc.opening_balance.view', <OpeningPage />)} />
         <Route path="accounts/tds-sections" element={guard('acc.tds_section.view', <TdsSectionList />)} />
         <Route path="accounts/tds-sections/:id" element={guard('acc.tds_section.view', <TdsSectionPage />)} />
