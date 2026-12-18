@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
+import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { checkedUpload, uploadOptions } from '../common/uploads';
 import { ApiTags } from '@nestjs/swagger';
@@ -18,6 +19,8 @@ import { VendorBillService } from './vendor-bill.service';
 import { PaymentService } from './payment.service';
 import { NoteService } from './note.service';
 import { OpeningService } from './opening.service';
+import { PrismaService } from '../prisma.service';
+import { allowedValues, buildTemplate } from '../import/templates';
 import { PayablesReportService, SettlementRow, TdsRow } from './payables-reports.service';
 import { ReceivableRow } from './reports.service';
 
@@ -158,7 +161,20 @@ export class TdsReturnController {
 @ApiTags('accounts')
 @Controller('accounts/opening-balances')
 export class OpeningBalancesController {
-  constructor(private svc: OpeningService, private audit: AuditService) {}
+  constructor(private svc: OpeningService, private audit: AuditService, private prisma: PrismaService) {}
+  /**
+   * GET /accounts/opening-balances/template?format=xlsx|csv|values: the import template (columns, an invented example row)
+   * with the company's ledger and party codes as allowed values. Same permission as the import, so an accountant
+   * without the Data Import page can still get it.
+   */
+  @Get('template') @RequirePerm('acc.opening_balance.create')
+  async template(@CurrentUser() u: AuthUser, @Res({ passthrough: true }) res: Response, @Query('format') format = 'xlsx') {
+    if (!['xlsx', 'csv', 'values'].includes(format)) throw new BadRequestException({ code: 'BAD_FORMAT', message: 'format is xlsx, csv or values' });
+    const t = await buildTemplate('opening-balances', await allowedValues(this.prisma, u.tenantId), format as 'xlsx' | 'csv' | 'values');
+    res.setHeader('Content-Type', t.type);
+    res.setHeader('Content-Disposition', `attachment; filename="${t.name}"`);
+    return typeof t.body === 'string' ? t.body : new StreamableFile(t.body);
+  }
   /** Every line of the branch and year's entries (date, ledger, group, party, Dr, Cr). */
   @Get('export') @RequirePerm('acc.opening_balance.export')
   export(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: OpeningListQuery) {

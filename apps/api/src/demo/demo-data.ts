@@ -165,6 +165,8 @@ export const DEMO_CONTROL_LIMIT = 500000;
 
 /** Extra rights per role, with an approval limit on Approve keys (null: no limit). Admin already holds every key. */
 export const DEMO_GRANTS: Partial<Record<RoleKey, { key: string; limit?: number | null }[]>> = {
+  // Pre-go-live role check: sales1 is the reporting head who approves the staff cash vouchers of sales2 (test guide 4.7).
+  sales: [{ key: 'exp.cash_voucher.approve' }],
   order_control: [
     { key: 'sal.quotation.view' }, { key: 'sal.quotation.approve', limit: DEMO_CONTROL_LIMIT },
     { key: 'sal.proforma.view' }, { key: 'sal.proforma.approve', limit: DEMO_CONTROL_LIMIT },

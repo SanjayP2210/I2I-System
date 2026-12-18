@@ -8,7 +8,7 @@ import { expect, Page, test } from '@playwright/test';
  * year: the close itself runs on its own database in apps/api/test/year-end.e2e-spec.ts (the "copy").
  */
 
-async function signIn(page: Page, username: string, password: string) {
+async function signIn(page: Page, username: string, password: string, branch = 'WK') {
   await page.goto('/login');
   await page.evaluate(() => sessionStorage.clear());
   await page.goto('/login');
@@ -17,13 +17,20 @@ async function signIn(page: Page, username: string, password: string) {
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/context/);
-  await page.getByLabel('Branch').selectOption('WK');
+  await page.getByLabel('Branch').selectOption(branch);
   await page.getByLabel('Financial year').selectOption('2627');
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
 }
 
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
+
+/** Picks the option of a select whose text contains `text` (options load from the API). */
+async function pick(page: Page, selector: string, text: string) {
+  const option = page.locator(`${selector} option`).filter({ hasText: text }).first();
+  await expect(option).toBeAttached();
+  await page.locator(selector).selectOption((await option.getAttribute('value'))!);
+}
 
 /** Clicks a button that downloads a file; returns the file name. */
 async function download(page: Page, button: string) {
@@ -88,5 +95,65 @@ test('Job cards and year-end: the job card list and form open; the year-end page
     await expect(heading(page)).toHaveText('Year-end Closing');
     await expect(page.getByRole('heading', { name: 'Financial years', exact: true })).toBeVisible();
     await expect(page.locator('tbody tr').first()).toBeVisible();
+  });
+});
+
+/**
+ * Pre-go-live step: issue to job card, in the Head Office branch. e2e/start-api.cjs seeds an authorised production
+ * order for 3 Sample Pump Assemblies (nothing on a job card yet), its order BOM of 2 Sample Pump Shafts each and 10
+ * shafts on opening stock in HO-STORE. The admin makes the job card for all 3 (6 shafts required) and the second user
+ * authorises it; the admin issues the shafts from the job card's Issue button and the second user approves the issue,
+ * which posts it: the job card shows 6 issued and nothing still to issue, and Stock in WIP lists the shafts.
+ */
+test('Issue to job card: job card from the seeded production order, issue from it, posted to WIP', async ({ page }) => {
+  let cardUrl = '';
+  let issueUrl = '';
+  const shaftRow = () => page.getByRole('row').filter({ hasText: 'SMP-SHAFT' });
+
+  await test.step('the admin makes the job card for the seeded production order and submits it', async () => {
+    await signIn(page, 'admin', process.env.UI_ADMIN_PASSWORD!, 'HO');
+    await page.goto('/production/job-cards/new');
+    await pick(page, '#prodOrderId', '/HO/PROD/SAMPLE-1/');
+    await expect(page.locator('#qty')).toHaveValue('3');
+    await pick(page, '#godownId', 'HO-STORE');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page).toHaveURL(/\/production\/job-cards\/[0-9a-f-]{36}$/);
+    cardUrl = new URL(page.url()).pathname;
+    await expect(shaftRow()).toContainText('6');
+    await page.getByRole('button', { name: 'Submit for approval' }).click();
+    await expect(page.getByText('Submitted', { exact: true }).first()).toBeVisible();
+  });
+
+  await test.step('the second user authorises the job card', async () => {
+    await signIn(page, 'checker', process.env.UI_CHECKER_PASSWORD!, 'HO');
+    await page.goto(cardUrl);
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await expect(page.getByText('Authorised', { exact: true }).first()).toBeVisible();
+  });
+
+  await test.step('the admin issues the shafts from the job card and submits the issue', async () => {
+    await signIn(page, 'admin', process.env.UI_ADMIN_PASSWORD!, 'HO');
+    await page.goto(cardUrl);
+    await page.getByRole('button', { name: 'Issue', exact: true }).click();
+    await expect(page).toHaveURL(/\/stores\/issues\/new\?jobCardId=/);
+    await expect(page.locator('#qty-0')).toHaveValue('6');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page).toHaveURL(/\/stores\/issues\/[0-9a-f-]{36}$/);
+    issueUrl = new URL(page.url()).pathname;
+    await page.getByRole('button', { name: 'Submit for approval' }).click();
+    await expect(page.getByText('Submitted', { exact: true }).first()).toBeVisible();
+  });
+
+  await test.step('the second user approves the issue: posted, the job card shows it issued, Stock in WIP lists it', async () => {
+    await signIn(page, 'checker', process.env.UI_CHECKER_PASSWORD!, 'HO');
+    await page.goto(issueUrl);
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await expect(page.getByText('Posted', { exact: true }).first()).toBeVisible();
+    await page.goto(cardUrl);
+    // Material row: per unit 2, required 6, issued 6, returned 0, still to issue 0.
+    await expect(shaftRow().getByRole('cell').nth(4)).toHaveText(/^6/);
+    await expect(shaftRow().getByRole('cell').nth(6)).toHaveText(/^0/);
+    await page.goto('/stores/wip');
+    await expect(page.getByRole('row').filter({ hasText: 'SMP-SHAFT' }).first()).toBeVisible();
   });
 });

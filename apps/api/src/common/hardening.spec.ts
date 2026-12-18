@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'fs';
 import { join } from 'path';
 import { corsOrigins, defaultRateRules, rateLimiter } from './security';
+import { MemoryWindowStore } from './window-store';
 import { redact, redactText, REDACTED, logLine, logContext } from './logging';
 import { checkedUpload, sniff } from './uploads';
 import { refreshExpiry, sessionMaxDays } from '../auth/sessions.service';
@@ -32,21 +33,19 @@ describe('6f hardening', () => {
       expect(defaultRateRules({ RATE_AUTH_MAX: '5', RATE_AUTH_WINDOW_SECONDS: '10' })[0]).toMatchObject({ max: 5, windowMs: 10_000 });
       expect(defaultRateRules({ RATE_AUTH_MAX: 'x' })[0].max).toBe(30);
     });
-    it('the limiter answers 429 with Retry-After past the limit, per client address', () => {
+    it('the limiter answers 429 with Retry-After past the limit, per client address', async () => {
       const env = process.env.RATE_LIMIT;
       process.env.RATE_LIMIT = 'on';
-      const mw = rateLimiter([{ name: 'x', match: () => true, max: 2, windowMs: 60_000 }]);
-      const run = (ip: string) => {
-        const res: any = { headers: {} as Record<string, string>, code: 0, body: null, setHeader(k: string, v: string) { this.headers[k] = v; return this; }, status(c: number) { this.code = c; return this; }, json(b: unknown) { this.body = b; return this; } };
-        let passed = false;
-        mw({ method: 'GET', path: '/api/v1/x', ip } as any, res, () => { passed = true; });
-        return { passed, res };
-      };
-      expect([run('1.1.1.1').passed, run('1.1.1.1').passed]).toEqual([true, true]);
-      const third = run('1.1.1.1');
+      const mw = rateLimiter([{ name: 'x', match: () => true, max: 2, windowMs: 60_000 }], new MemoryWindowStore());
+      const run = (ip: string) => new Promise<{ passed: boolean; res: any }>((done) => {
+        const res: any = { headers: {} as Record<string, string>, code: 0, body: null, setHeader(k: string, v: string) { this.headers[k] = v; return this; }, status(c: number) { this.code = c; return this; }, json(b: unknown) { this.body = b; done({ passed: false, res: this }); return this; } };
+        mw({ method: 'GET', path: '/api/v1/x', ip } as any, res, () => done({ passed: true, res }));
+      });
+      expect([(await run('1.1.1.1')).passed, (await run('1.1.1.1')).passed]).toEqual([true, true]);
+      const third = await run('1.1.1.1');
       expect([third.passed, third.res.code, third.res.body.code]).toEqual([false, 429, 'RATE_LIMITED']);
       expect(Number(third.res.headers['Retry-After'])).toBeGreaterThan(0);
-      expect(run('2.2.2.2').passed).toBe(true);
+      expect((await run('2.2.2.2')).passed).toBe(true);
       process.env.RATE_LIMIT = env;
     });
     it('CORS: a list when CORS_ORIGINS is set, any origin otherwise', () => {

@@ -2,16 +2,18 @@ import '../env';
 import 'reflect-metadata';
 import * as bcrypt from 'bcryptjs';
 import { NestFactory } from '@nestjs/core';
-import { BRANCH_HEADER, FY_HEADER } from '@erp/shared';
+import { BRANCH_HEADER, FY_HEADER, OPENING_STOCK_DOC, ORDER_DOC, PROD_ORDER_DOC } from '@erp/shared';
 import { AppModule } from '../app.module';
 import { PrismaService } from '../prisma.service';
 import { AuthUser, loadAuthUser, resolveContext, WorkContext } from '../common/auth';
 import { isStaging } from '../common/runtime';
-import { DEMO_PARTIES, DEMO_USERS, financialYearOf } from '../demo/demo-data';
+import { DEMO_BOMS, DEMO_ITEMS, DEMO_PARTIES, DEMO_USERS, financialYearOf } from '../demo/demo-data';
 import { seedDemoCompanies } from '../demo/seed-company';
 import { SalesDocsService } from '../sales/sales-docs.service';
 import { RequisitionService } from '../purchase/requisition.service';
 import { generatePassword, STAGING_COMPANIES, STAGING_SETTINGS } from './staging-data';
+import { seedProductionSample } from './production-sample';
+import { NumberingService } from '../numbering/numbering.service';
 
 /**
  * The staging seed (docs/STAGING.md): sample data only. In the image: `node dist/staging/seed-staging.js`.
@@ -80,6 +82,22 @@ async function main() {
     await attempt('Purchase requisition', async () => {
       const r = await reqs.create(store.u, store.ctx, { docDate: today, department: 'Stores', remarks: 'Sample requisition (staging)', lines: [{ itemId: await id('item', 'BRG-6205'), qty: 20 }] });
       return `${r.docNo} draft`;
+    });
+
+    // Pre-go-live: an authorised production order for 2 pumps, nothing on a job card yet, and its parts in HO-MAIN,
+    // so issue to job card (docs/FULL_TEST_GUIDE.md 4.4) can start at once.
+    await attempt('Production order ready for a job card', async () => {
+      const numbering = app.get(NumberingService);
+      const series = { OP: ORDER_DOC.series, PROD: PROD_ORDER_DOC.series, OS: OPENING_STOCK_DOC.voucher } as const;
+      const bom = DEMO_BOMS.find((b) => b.product === 'PMP-5HP')!;
+      const user = async (username: string) => (await prisma.user.findFirstOrThrow({ where: { tenantId: tenant.id, username }, select: { id: true } })).id;
+      const r = await seedProductionSample(prisma, {
+        tenantId: tenant.id, branchCode: 'HO', fyCode: fy, date: financialYearOf(new Date()).start, godownCode: 'HO-MAIN', customerCode: 'C-CITY', productCode: 'PMP-5HP', qty: 2,
+        materials: bom.lines.map((l) => ({ code: l.item, qtyPer: l.qty, stock: Math.ceil(l.qty * 2 * 2), rate: DEMO_ITEMS.find((x) => x.code === l.item)?.purchaseRate || 100 })),
+        enteredBy: await user('prod1'), authBy: await user('admin'),
+        docNo: (s, branchId) => numbering.next({ tenantId: tenant.id, branchId, fyCode: fy }, series[s]),
+      });
+      return `${r.prodOrderNo} authorised, 2 to make (order ${r.orderNo}; parts on opening stock ${r.openingStockNo} in HO-MAIN)`;
     });
 
     for (const l of summary) console.log(l);

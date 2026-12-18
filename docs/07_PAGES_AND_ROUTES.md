@@ -116,6 +116,7 @@ Management View was built in 6e (2026-12-17): `/dashboard/management`, Reporting
 | Vendor Bill (built 4b) | /accounts/vendor-bills | AccountsModule | accounts | 4 |
 | Vendor Payment (built 4b; API /accounts/payments) | /accounts/vendor-payments | AccountsModule | accounts | 4 |
 | Opening Balances (built 4b) | /accounts/opening-balances | AccountsModule | accounts | 4 |
+| Import Opening Balances (built pre-go-live) | /accounts/opening-balances/import (acc.opening_balance.create; button Import from Excel on the list) | AccountsModule | accounts | 6 |
 | TDS Sections (built 4b) | /accounts/tds-sections | AccountsModule | accounts | 4 |
 | Receipt (built 4a) | /accounts/receipts | AccountsModule | accounts | 4 |
 | Cheque Return (built, Phase 6 follow-up) | /accounts/cheque-returns, /new, /:id | AccountsModule | accounts | 6 |

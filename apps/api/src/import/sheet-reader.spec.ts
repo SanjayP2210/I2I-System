@@ -1,5 +1,5 @@
 import * as ExcelJS from 'exceljs';
-import { parseCsv, readRows } from './sheet-reader';
+import { countCsvRows, declaredRows, parseCsv, precheckXlsx, readRows, zipEntries } from './sheet-reader';
 import { buildTemplate, TEMPLATES, TEMPLATE_KINDS, unknownValue } from './templates';
 
 const csv = (text: string) => { const rows: string[][] = []; parseCsv(text, (r) => rows.push(r)); return rows; };
@@ -37,6 +37,60 @@ describe('import reader (6g)', () => {
   it('finds the kind from the bytes when it is not given, and refuses a broken workbook in plain words', async () => {
     expect(await readRows(Buffer.from('code\nA\n'))).toEqual([{ code: 'A' }]);
     await expect(readRows(Buffer.from('PK\u0003\u0004 not really a workbook'), { kind: 'xlsx' })).rejects.toMatchObject({ response: { code: 'IMPORT_UNREADABLE' } });
+  });
+});
+
+describe('import limits before reading (pre-go-live)', () => {
+  it('refuses a file over the size limit before looking at its content', async () => {
+    const env = process.env.UPLOAD_MAX_MB;
+    process.env.UPLOAD_MAX_MB = '1';
+    try {
+      await expect(readRows(Buffer.alloc(1024 * 1024 + 1, 0x41), { kind: 'csv' })).rejects.toMatchObject({ response: { code: 'IMPORT_FILE_TOO_LARGE' } });
+    } finally {
+      process.env.UPLOAD_MAX_MB = env;
+    }
+  });
+
+  it('a workbook declares its rows: one over the limit is refused from the zip directory and the sheet head', async () => {
+    const big = await xlsx([['code'], ...Array.from({ length: 30 }, (_, i) => [`C${i}`])]);
+    const entries = zipEntries(big)!;
+    expect(entries.map((e) => e.name)).toContain('xl/worksheets/sheet1.xml');
+    expect(() => precheckXlsx(big, 29)).toThrow(expect.objectContaining({ response: expect.objectContaining({ code: 'IMPORT_TOO_LARGE' }) }));
+    expect(() => precheckXlsx(big, 30)).not.toThrow();
+  });
+
+  it('a sheet that unpacks over the limit is refused without unpacking it', async () => {
+    const big = await xlsx([['code'], ...Array.from({ length: 200 }, (_, i) => [`C${i}`.padEnd(200, 'x')])]);
+    expect(() => precheckXlsx(big, 10_000, 1024)).toThrow(expect.objectContaining({ response: expect.objectContaining({ code: 'IMPORT_FILE_TOO_LARGE' }) }));
+  });
+
+  it('reads the declared rows of a dimension', () => {
+    expect(declaredRows('<worksheet><dimension ref="A1:H120"/>')).toBe(119);
+    expect(declaredRows('<x:dimension ref="A1"/>')).toBe(0);
+    expect(declaredRows('<worksheet><sheetData>')).toBeNull();
+  });
+
+  it('counts CSV rows without building them, never more than the reader keeps', async () => {
+    const text = '\uFEFFcode,name\r\nA,"two\nlines"\n,,\n"",""\nB,x';
+    expect(countCsvRows(Buffer.from(text))).toBe(3);
+    expect(await readRows(Buffer.from(text), { kind: 'csv' })).toHaveLength(2);
+    await expect(readRows(Buffer.from(['code', 'A', 'B', 'C'].join('\n')), { kind: 'csv', maxRows: 2 })).rejects.toMatchObject({ response: { code: 'IMPORT_TOO_LARGE' } });
+  });
+
+  it('a workbook the streaming reader cannot read is refused, never loaded whole', async () => {
+    const good = await xlsx([['code'], ['A']]);
+    // Damage the first sheet's packed bytes (the directory stays readable).
+    const sheet = zipEntries(good)!.find((e) => e.name === 'xl/worksheets/sheet1.xml')!;
+    const bad = Buffer.from(good);
+    const start = sheet.offset + 30 + bad.readUInt16LE(sheet.offset + 26) + bad.readUInt16LE(sheet.offset + 28);
+    bad.fill(0xff, start, start + Math.min(sheet.compressed, 64));
+    const env = process.env.IMPORT_READ_TIMEOUT_SECONDS;
+    process.env.IMPORT_READ_TIMEOUT_SECONDS = '1';
+    try {
+      await expect(readRows(bad, { kind: 'xlsx' })).rejects.toMatchObject({ response: { code: 'IMPORT_UNREADABLE' } });
+    } finally {
+      process.env.IMPORT_READ_TIMEOUT_SECONDS = env;
+    }
   });
 });
 

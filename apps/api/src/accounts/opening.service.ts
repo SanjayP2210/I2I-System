@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ACC_DOC_STATUS_LABEL, ACC_VOUCHER, AccDocStatus, OPENING_DOC, openingRefusal, openingVoucherLines, OpenItemSide } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
@@ -14,8 +14,14 @@ import { day, fail, num, PostingService, ymd } from './posting.service';
 import { FlowAction, refuseStatus, runFlow } from './doc-flow';
 import type { OpeningDto, OpeningListQuery } from './payables.dto';
 import { readRows } from '../import/sheet-reader';
+import { OPENING_FIELD } from './reports.service';
 
-export interface OpeningBalanceImportReport { dryRun: boolean; total: number; valid: number; errors: { row: number; message: string }[]; created: number; docId: string | null }
+/** The lines of a file by kind and its totals; the suspense is debit minus credit (it goes to the opening suspense ledger). */
+export interface OpeningImportBreakdown { ledgerLines: number; customerLines: number; vendorLines: number; totalDebit: number; totalCredit: number; suspense: number }
+export interface OpeningBalanceImportReport {
+  dryRun: boolean; total: number; valid: number; errors: { row: number; message: string }[]; created: number; docId: string | null;
+  branchId: string; fyCode: string; breakdown: OpeningImportBreakdown;
+}
 class DryRunRollback extends Error {}
 
 type Tx = Prisma.TransactionClient;
@@ -150,16 +156,22 @@ export class OpeningService {
    * run). All or nothing: one row error refuses the file, and the entry is saved as a draft of the branch and year.
    */
   async importSheet(u: AuthUser, ctx: WorkContext, buf: Buffer, dryRun: boolean): Promise<OpeningBalanceImportReport> {
-    const rows = await readRows(buf);
     const { tenantId } = u;
+    // 01_DECISIONS #32: a role that may not see opening balances may not load them from a file either (refusal audited, outside any transaction).
+    if (u.hiddenFields.includes(OPENING_FIELD)) {
+      await this.audit.log({ tenantId, userId: u.userId, action: 'IMPORT_REFUSED', entity: DOC, after: { reason: 'FIELD_HIDDEN', field: OPENING_FIELD } });
+      throw new ForbiddenException({ code: 'FIELD_HIDDEN', message: 'Your role does not show opening balances, so it cannot import them' });
+    }
+    const rows = await readRows(buf);
     const uniq = (k: string) => [...new Set(rows.map((r) => (r[k] ?? '').trim()).filter(Boolean))];
     const [ledgers, parties] = await Promise.all([
       this.prisma.ledger.findMany({ where: { tenantId, code: { in: uniq('ledger'), mode: 'insensitive' } }, select: { id: true, code: true } }),
-      this.prisma.party.findMany({ where: { tenantId, code: { in: uniq('party'), mode: 'insensitive' } }, select: { id: true, code: true } }),
+      this.prisma.party.findMany({ where: { tenantId, code: { in: uniq('party'), mode: 'insensitive' } }, select: { id: true, code: true, type: true } }),
     ]);
     const find = <T extends { code: string }>(list: T[], code: string) => list.find((x) => x.code.toLowerCase() === code.trim().toLowerCase());
     const errors: { row: number; message: string }[] = [];
     const lines: OpeningDto['lines'] = [];
+    const kinds: ('L' | 'C' | 'V')[] = [];
     const money = (v: string | undefined) => { const t = (v ?? '').replace(/,/g, '').trim(); return t === '' ? 0 : /^[0-9]+(\.[0-9]{1,2})?$/.test(t) ? Number(t) : NaN; };
     const dateOf = (v: string | undefined) => (v ? (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null) : undefined);
     for (const [i, r] of rows.entries()) {
@@ -176,6 +188,7 @@ export class OpeningService {
       if (!(debit > 0) && !(credit > 0)) { bad('one of debit and credit must be above zero'); continue; }
       if (debit > 0 && credit > 0) { bad('a line is either a debit or a credit, not both'); continue; }
       if (refDate === null || dueDate === null) { bad('dates are written YYYY-MM-DD'); continue; }
+      kinds.push(!party ? 'L' : party.type === 'VENDOR' || (party.type !== 'CUSTOMER' && credit > 0) ? 'V' : 'C');
       lines.push({ ledgerId: ledger.id, ...(party ? { partyId: party.id } : {}), ...(r.refno ? { refNo: r.refno } : {}), ...(refDate ? { refDate } : {}), ...(dueDate ? { dueDate } : {}), debit, credit, ...(r.remarks ? { remarks: r.remarks } : {}) });
     }
     if (!rows.length) errors.push({ row: 1, message: 'The file has no data rows' });
@@ -198,23 +211,34 @@ export class OpeningService {
     }
     let docId: string | null = null;
     if (!dryRun) {
-      const saved = await this.create(u, ctx, { remarks: `Imported from file (${lines.length} lines)`, lines });
-      docId = saved.id;
-      await this.audit.log({ tenantId, userId: u.userId, action: 'IMPORT', entity: DOC, entityId: docId, after: { rows: rows.length, imported: lines.length } });
+      // The draft and the IMPORT audit row are written in one transaction: both or neither.
+      docId = await this.prisma.$transaction(async (tx) => {
+        const saved = await this.createIn(tx, u, ctx, { remarks: `Imported from file (${lines.length} lines)`, lines });
+        await this.audit.log({ tenantId, userId: u.userId, action: 'IMPORT', entity: DOC, entityId: saved.id, after: { rows: rows.length, imported: lines.length } }, tx);
+        return saved.id;
+      });
     }
-    return { dryRun, total: rows.length, valid: errors.length ? 0 : lines.length, errors, created: docId ? lines.length : 0, docId };
+    const totalDebit = r2(lines.reduce((t, l) => t + l.debit, 0)), totalCredit = r2(lines.reduce((t, l) => t + l.credit, 0));
+    const breakdown: OpeningImportBreakdown = {
+      ledgerLines: kinds.filter((k) => k === 'L').length, customerLines: kinds.filter((k) => k === 'C').length, vendorLines: kinds.filter((k) => k === 'V').length,
+      totalDebit, totalCredit, suspense: r2(totalDebit - totalCredit),
+    };
+    return { dryRun, total: rows.length, valid: errors.length ? 0 : lines.length, errors, created: docId ? lines.length : 0, docId, branchId: ctx.branchId, fyCode: ctx.fyCode, breakdown };
   }
 
   async create(u: AuthUser, ctx: WorkContext, dto: OpeningDto) {
-    return this.prisma.$transaction(async (tx) => {
-      const live = await tx.openingBalance.findFirst({ where: this.where(u, ctx, { status: { not: 'CN' } }), select: { id: true } });
-      if (live) throw fail('OPENING_EXISTS', 'This branch already has an opening balance entry for the year: change that one');
-      const { data, lines } = await this.prepare(tx, u, ctx, dto);
-      const row = await tx.openingBalance.create({ data: { ...data, tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, status: 'DR', enteredBy: u.userId, createdBy: u.userId, updatedBy: u.userId } });
-      await tx.openingBalanceLine.createMany({ data: lines.map((l) => ({ ...l, openingId: row.id })) });
-      await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: DOC, entityId: row.id, after: { ...data, lines: lines.length } }, tx);
-      return this.get(u, ctx, row.id, tx);
-    });
+    return this.prisma.$transaction((tx) => this.createIn(tx, u, ctx, dto));
+  }
+
+  /** One draft entry of the branch and year, with its CREATE audit row, inside the caller's transaction. */
+  private async createIn(tx: Tx, u: AuthUser, ctx: WorkContext, dto: OpeningDto) {
+    const live = await tx.openingBalance.findFirst({ where: this.where(u, ctx, { status: { not: 'CN' } }), select: { id: true } });
+    if (live) throw fail('OPENING_EXISTS', 'This branch already has an opening balance entry for the year: change that one');
+    const { data, lines } = await this.prepare(tx, u, ctx, dto);
+    const row = await tx.openingBalance.create({ data: { ...data, tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode, status: 'DR', enteredBy: u.userId, createdBy: u.userId, updatedBy: u.userId } });
+    await tx.openingBalanceLine.createMany({ data: lines.map((l) => ({ ...l, openingId: row.id })) });
+    await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: DOC, entityId: row.id, after: { ...data, lines: lines.length } }, tx);
+    return this.get(u, ctx, row.id, tx);
   }
 
   async update(u: AuthUser, ctx: WorkContext, id: string, { rowVersion, ...dto }: OpeningDto & { rowVersion: number }) {

@@ -58,10 +58,23 @@ async function main() {
   const adminRole = await db.role.findFirstOrThrow({ where: { tenantId: tenant.id, key: 'admin' } });
   const bcrypt = require('bcryptjs');
   const branches = await db.branch.findMany({ where: { tenantId: tenant.id }, select: { id: true } });
-  await db.user.create({ data: {
+  const checker = await db.user.create({ data: {
     tenantId: tenant.id, username: 'checker', fullName: 'Sample Checker', passwordHash: await bcrypt.hash(process.env.UI_CHECKER_PASSWORD, 10),
     roles: { create: [{ tenantId: tenant.id, roleId: adminRole.id }] }, branches: { create: branches.map((b) => ({ tenantId: tenant.id, branchId: b.id })) },
   } });
+  // Pre-go-live: issue to job card (e2e/phase6.spec.ts). In the Head Office branch, which no other browser step uses,
+  // so the Sample Works stock and numbers the other steps check stay as they are: an authorised production order for
+  // 3 sample assemblies (nothing on a job card), its order BOM of 2 shafts each, and 10 shafts on opening stock.
+  const ho = await db.branch.findFirstOrThrow({ where: { tenantId: tenant.id, code: 'HO' } });
+  await db.godown.create({ data: { tenantId: tenant.id, branchId: ho.id, code: 'HO-STORE', name: 'Sample Head Office Store' } });
+  await db.item.create({ data: { tenantId: tenant.id, code: 'SMP-ASSY', name: 'Sample Pump Assembly', uomId: nos.id, hsnId: hsn.id, salesRate: 25000, purchaseRate: 0 } });
+  await db.item.create({ data: { tenantId: tenant.id, code: 'SMP-SHAFT', name: 'Sample Pump Shaft', uomId: nos.id, hsnId: hsn.id, salesRate: 900, purchaseRate: 400 } });
+  const { seedProductionSample } = require(join(api, 'dist', 'staging', 'production-sample.js'));
+  await seedProductionSample(db, {
+    tenantId: tenant.id, branchCode: 'HO', fyCode: '2627', date: '2026-04-01', godownCode: 'HO-STORE', customerCode: 'SMP-CUST', productCode: 'SMP-ASSY', qty: 3,
+    materials: [{ code: 'SMP-SHAFT', qtyPer: 2, stock: 10, rate: 400 }], enteredBy: user.id, authBy: checker.id,
+    docNo: async (series) => `${process.env.UI_TENANT}/HO/${series}/SAMPLE-1/2627`,
+  });
   await db.$disconnect();
 
   const child = spawn(process.execPath, ['dist/main.js'], { cwd: api, env: { ...env, PORT: process.env.UI_API_PORT, RATE_LIMIT: 'off' }, stdio: 'inherit' });
