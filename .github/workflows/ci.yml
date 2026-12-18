@@ -90,7 +90,7 @@ jobs:
       # 6f: the backup and restore commands of infra/staging/scripts, on the database the browser path just filled:
       # dump, restore into a new empty database, compare every table's row count and the triggers.
       - name: Backup and restore check
-        run: infra/staging/scripts/restore-check.sh "$(docker ps --filter ancestor=postgres:16 -q | head -n 1)" erp erp_ui
+        run: sh infra/staging/scripts/restore-check.sh "$(docker ps --filter ancestor=postgres:16 -q | head -n 1)" erp erp_ui
 
       - name: Keep the Playwright trace of a failed run
         if: failure()
