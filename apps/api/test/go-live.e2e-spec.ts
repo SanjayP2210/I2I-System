@@ -35,8 +35,8 @@ describe('Go-live tools (e2e)', () => {
       expect(await t.prisma.tax.count({ where: { tenantId } })).toBeGreaterThan(3);
       expect(await t.prisma.region.count({ where: { tenantId } })).toBeGreaterThan(0);
       expect(await t.prisma.industry.count({ where: { tenantId } })).toBeGreaterThan(0);
-      // The masters a company fills itself start empty.
-      expect([await t.prisma.party.count({ where: { tenantId } }), await t.prisma.item.count({ where: { tenantId } }), await t.prisma.ledger.count({ where: { tenantId } })]).toEqual([0, 0, 0]);
+      // The masters a company fills itself (parties, items) start empty; the standard ledgers come with the standard data.
+      expect([await t.prisma.party.count({ where: { tenantId } }), await t.prisma.item.count({ where: { tenantId } })]).toEqual([0, 0]);
       expect(await t.prisma.auditLog.count({ where: { tenantId, action: 'ONBOARD' } })).toBe(1);
       // The password signs in; the Admin holds every permission and both branches; only its hash is stored.
       const login = await t.http().post('/api/v1/auth/login').send({ tenant: input.code, username: 'admin', password: r.adminPassword });
@@ -86,7 +86,7 @@ describe('Go-live tools (e2e)', () => {
       const res = await post('customers', `${HEAD}CU-9,Sample Nine,Atlantis,,\r\n`, 'report=csv');
       expect(res.headers['content-type']).toMatch(/text\/csv/);
       expect(res.text).toContain('row,message');
-      expect(res.text).toMatch(/unknown state "Atlantis"/);
+      expect(res.text).toMatch(/unknown state ""Atlantis""/);
       expect(await t.prisma.party.count({ where: { tenantId: co.id, code: 'CU-9' } })).toBe(0);
     });
 

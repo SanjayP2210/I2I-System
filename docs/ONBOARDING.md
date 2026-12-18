@@ -21,7 +21,7 @@ docker compose run --rm api onboard \
 The script creates: the company with its default settings (number patterns, approval and security settings), India's
 states, the GST rate slabs, regions, industries, units, currencies, location types and rejection reasons, the 12 seeded
 roles with their permissions, the first financial year, the branches, and the Admin user (working at every branch).
-Parties, items, ledgers and godowns start empty.
+Parties, items and godowns start empty (the standard ledgers come with the standard data).
 
 **The Admin password is printed once on the screen, in the line "Admin password (shown once, not saved anywhere)".**
 It is not written to any file or log and cannot be shown again. Copy it into a password manager now and send it to the
