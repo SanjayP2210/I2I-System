@@ -24,7 +24,7 @@ accountant sign where marked. Do not go live with an open line.
 
 ## C. Manual test pass
 
-- [ ] The full manual test pass ([FULL_TEST_GUIDE.md](FULL_TEST_GUIDE.md) when available, until then MANUAL_TEST_GUIDE.md) was run on the **staging** site with the customer's own forms and numbers; every failure fixed or accepted in writing.
+- [ ] The full manual test pass ([FULL_TEST_GUIDE.md](FULL_TEST_GUIDE.md)) was run on the **staging** site with the customer's own forms and numbers; every failure fixed or accepted in writing.
 - [ ] One real document of each kind was entered on production by the customer and approved by a second user, then cancelled with a reason (the reversal checked).
 - [ ] Printed invoice, challan, PO and GRN checked by the customer (names, GSTIN, totals, bank, terms).
 

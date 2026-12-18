@@ -238,6 +238,11 @@ Must be designed and built before a company starts its second financial year. To
 - A reused refresh token now ends its session (grace 10 s for two tabs refreshing together). Only tokens kept for the refresh window are remembered.
 - The readiness check includes Redis when `REDIS_URL` is set.
 
+## Full test guide (6h, 2026-12-18)
+
+- The steps listed in FULL_TEST_GUIDE.md section 8 are written from the code, not run by the browser tests: the first manual pass confirms or corrects them.
+- Role permissions for the guide's makers (for example whether Production may submit a job card, or Service a repair job card) were not checked one by one; the guide tells the tester to note a missing button and go on as admin.
+
 ## Go-live (6g, 2026-12-18)
 
 - Production host and who owns it; the GitHub reviewers of the `production` environment; where off-server backups go.

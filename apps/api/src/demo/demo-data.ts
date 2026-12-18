@@ -131,6 +131,8 @@ export const DEMO_LEDGERS: readonly { code: string; name: string; group: string;
   { code: 'SALES-GJ', name: 'Sales within Gujarat', group: 'INCOME', openingBalance: 0 },
   { code: 'SALES-IS', name: 'Sales outside Gujarat', group: 'INCOME', openingBalance: 0 },
   { code: 'PURCHASE', name: 'Purchase of parts', group: 'EXPENSE', openingBalance: 0 },
+  // 6h: the expense head of the staff expense claims in the full test guide.
+  { code: 'TRAVEL', name: 'Staff travel expense', group: 'EXPENSE', openingBalance: 0 },
 ];
 
 export const DEMO_GODOWNS: readonly { branch: string; code: string; name: string }[] = [
@@ -138,6 +140,13 @@ export const DEMO_GODOWNS: readonly { branch: string; code: string; name: string
   { branch: 'WK', code: 'WK-RM', name: 'Works raw material store' },
   { branch: 'WK', code: 'WK-FG', name: 'Works finished goods store' },
   { branch: 'PN', code: 'PN-DEP', name: 'Pune depot store' },
+];
+
+/** 6h: godown locations: a bin for stock and a rejected bay, where QC puts rejected goods (never usable stock). */
+export const DEMO_LOCATIONS: readonly { godown: string; code: string; name: string; type: string; isRejected?: boolean }[] = [
+  { godown: 'WK-RM', code: 'R1', name: 'Rack 1', type: 'BIN' },
+  { godown: 'WK-RM', code: 'REJ', name: 'Rejected bay', type: 'BIN', isRejected: true },
+  { godown: 'HO-MAIN', code: 'REJ', name: 'Rejected bay', type: 'BIN', isRejected: true },
 ];
 
 export const DEMO_MACHINES: readonly { model: string; name: string; category: string; warrantyMonths: number }[] = [
