@@ -64,7 +64,7 @@ describe('the sending job (5g)', () => {
   it('marks a sent message with its reference and time, audited', async () => {
     const { svc, update, audit } = make(message);
     await expect(svc.process('m1', 1)).resolves.toBe('DONE');
-    expect(update).toHaveBeenCalledWith({ where: { id: 'm1' }, data: expect.objectContaining({ status: 'SENT', attempts: 1, providerRef: expect.stringMatching(/^TEST-/), sentAt: expect.any(Date) }) });
+    expect(update).toHaveBeenCalledWith({ where: { id: 'm1', tenantId: 't1' }, data: expect.objectContaining({ status: 'SENT', attempts: 1, providerRef: expect.stringMatching(/^TEST-/), sentAt: expect.any(Date) }) });
     expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'SENT' }), expect.anything());
   });
   it('retries a failure that may pass, and fails it on the last attempt', async () => {

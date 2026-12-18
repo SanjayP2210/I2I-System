@@ -124,7 +124,7 @@ export class PurchaseOrderService {
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
     const row = await db.purchaseOrder.findFirstOrThrow({
-      where: { id },
+      where: { id, ...this.where(u, ctx) },
       include: {
         branch: { select: { id: true, code: true, name: true } }, vendor: { select: { id: true, code: true, name: true, gstin: true } },
         currency: { select: { id: true, code: true } }, paymentTerm: { select: { id: true, code: true, name: true } },
@@ -170,10 +170,10 @@ export class PurchaseOrderService {
     const docDate = day(dto.docDate);
     await this.checkYear(tx, tenantId, ctx.fyCode, docDate);
     await this.masters.assertUsable(tx, 'party', tenantId, dto.vendorId);
-    const vendor = await tx.party.findFirstOrThrow({ where: { id: dto.vendorId }, select: { type: true, stateId: true, gstin: true } });
+    const vendor = await tx.party.findFirstOrThrow({ where: { tenantId: u.tenantId, id: dto.vendorId }, select: { type: true, stateId: true, gstin: true } });
     if (vendor.type === 'CUSTOMER') throw fail('PARTY_NOT_VENDOR', 'The party is a customer only: purchase orders go to suppliers', 'vendorId');
     const taxType = (dto.taxType ?? 'GST') as PoTaxType;
-    const branch = await tx.branch.findFirstOrThrow({ where: { id: ctx.branchId }, select: { stateId: true, code: true } });
+    const branch = await tx.branch.findFirstOrThrow({ where: { tenantId: u.tenantId, id: ctx.branchId }, select: { stateId: true, code: true } });
     if (taxType === 'GST') {
       if (!vendor.stateId) throw fail('PARTY_STATE_REQUIRED', 'The vendor has no state (or GSTIN): it decides CGST and SGST or IGST. Add it in Party Master', 'vendorId');
       if (!branch.stateId) throw fail('BRANCH_STATE_REQUIRED', `Branch ${branch.code} has no state: add it in Branches`);
@@ -276,15 +276,15 @@ export class PurchaseOrderService {
         tx.purchaseOrderLine.aggregate({ where: { indentLineId: id, doc: { status: { in: [...LIVE_PO_STATUSES] } } }, _sum: { qty: true } }),
         tx.purchaseOrderLine.aggregate({ where: { indentLineId: id, doc: { status: { in: [...ORDERED_PO_STATUSES] } } }, _sum: { qty: true } }),
       ]);
-      const line = await tx.indentLine.update({ where: { id }, data: { poQty: num(live._sum.qty), poAuthQty: num(auth._sum.qty), updatedBy: u.userId }, select: { docId: true } });
+      const line = await tx.indentLine.update({ where: { tenantId: u.tenantId, id }, data: { poQty: num(live._sum.qty), poAuthQty: num(auth._sum.qty), updatedBy: u.userId }, select: { docId: true } });
       indentIds.add(line.docId);
     }
     for (const indentId of indentIds) {
-      const indent = await tx.indent.findUniqueOrThrow({ where: { id: indentId }, select: { status: true, lines: { select: { qty: true, poAuthQty: true } } } });
+      const indent = await tx.indent.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: indentId }, select: { status: true, lines: { select: { qty: true, poAuthQty: true } } } });
       const full = indent.lines.every((l) => num(l.poAuthQty) >= num(l.qty));
       const to = indent.status === 'AU' && full ? 'CL' : indent.status === 'CL' && !full ? 'AU' : null;
       if (!to) continue;
-      await tx.indent.update({ where: { id: indentId }, data: { status: to, rowVersion: { increment: 1 }, updatedBy: u.userId } });
+      await tx.indent.update({ where: { tenantId: u.tenantId, id: indentId }, data: { status: to, rowVersion: { increment: 1 }, updatedBy: u.userId } });
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: to === 'CL' ? 'CLOSE' : 'REOPEN', entity: INDENT, entityId: indentId, before: { status: indent.status }, after: { status: to }, reason: to === 'CL' ? 'fully on authorised purchase orders' : 'a purchase order was cancelled' }, tx);
     }
   }

@@ -79,7 +79,7 @@ export class PostingService {
 
   /** Writes the ledger rows of a voucher's lines (posted vouchers only), with the party of each party ledger. */
   async writeEntries(tx: Tx, u: Poster, voucherId: string, docType: string, narration?: string | null) {
-    const v = await tx.accVoucher.findUniqueOrThrow({ where: { id: voucherId }, include: { lines: { orderBy: { seq: 'asc' }, include: { ledger: { select: { partyId: true } } } } } });
+    const v = await tx.accVoucher.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: voucherId }, include: { lines: { orderBy: { seq: 'asc' }, include: { ledger: { select: { partyId: true } } } } } });
     const why = voucherRefusal(v.lines.map((l) => ({ ledgerId: l.ledgerId, debit: num(l.debit), credit: num(l.credit) })));
     if (why) throw fail(why.code, why.message, why.field);
     await tx.ledgerEntry.createMany({

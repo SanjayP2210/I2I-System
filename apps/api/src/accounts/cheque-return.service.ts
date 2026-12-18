@@ -109,7 +109,7 @@ export class ChequeReturnService {
 
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
-    const row = await db.chequeReturn.findFirstOrThrow({ where: { id }, include: this.include });
+    const row = await db.chequeReturn.findFirstOrThrow({ where: { id, ...this.where(u, ctx) }, include: this.include });
     // Before the posting: what the receipt settles now. After it: what was opened again.
     const bills = await db.allocation.findMany({
       where: { tenantId: u.tenantId, receiptId: row.receiptId, ...(row.status === 'AU' ? { status: 'RELEASED', releasedAt: row.authAt ?? undefined } : { status: 'ACTIVE' }) },

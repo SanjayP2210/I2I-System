@@ -106,7 +106,7 @@ export class ProdOrderService {
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
     const row = await db.prodOrder.findFirstOrThrow({
-      where: { id },
+      where: { tenantId: u.tenantId, id },
       include: {
         order: { select: { id: true, docNo: true, status: true, clearedAt: true, planningReleasedAt: true, productionStart: true, productionEnd: true, party: { select: { id: true, name: true } } } },
         item: { select: { id: true, code: true, name: true } }, uom: { select: { code: true } }, branch: { select: { code: true, name: true } },
@@ -154,7 +154,7 @@ export class ProdOrderService {
   async create(u: AuthUser, ctx: WorkContext, dto: ProdOrderDto) {
     return this.prisma.$transaction(async (tx) => {
       const { order } = await this.gate(tx, u, ctx, dto.orderId, dto.itemId, dto.qty);
-      const item = await tx.item.findFirstOrThrow({ where: { id: dto.itemId }, select: { uomId: true } });
+      const item = await tx.item.findFirstOrThrow({ where: { tenantId: u.tenantId, id: dto.itemId }, select: { uomId: true } });
       const docNo = await this.numbering.next({ tenantId: u.tenantId, branchId: ctx.branchId, fyCode: ctx.fyCode }, PROD_ORDER_DOC.series, tx);
       const data = {
         docDate: day(dto.docDate), orderId: dto.orderId, itemId: dto.itemId, uomId: item.uomId, qty: dto.qty, remarks: dto.remarks?.trim() || null, ...this.dates(dto, order),
@@ -178,7 +178,7 @@ export class ProdOrderService {
       await this.refuse(u, before, 'edit');
       if (dto.orderId !== before.orderId) throw fail('ORDER_FIXED', 'A production order keeps its order', 'orderId');
       const { order } = await this.gate(tx, u, ctx, dto.orderId, dto.itemId, dto.qty, id);
-      const item = await tx.item.findFirstOrThrow({ where: { id: dto.itemId }, select: { uomId: true } });
+      const item = await tx.item.findFirstOrThrow({ where: { tenantId: u.tenantId, id: dto.itemId }, select: { uomId: true } });
       const data = { docDate: day(dto.docDate), itemId: dto.itemId, uomId: item.uomId, qty: dto.qty, remarks: dto.remarks?.trim() || null, ...this.dates(dto, order) };
       const res = await tx.prodOrder.updateMany({ where: { id, tenantId: u.tenantId, rowVersion, status: before.status }, data: { ...data, ...versionBump(u) } });
       assertVersionMatched(res.count);
@@ -265,14 +265,14 @@ export class ProdOrderService {
     const dto = { qty: entry.qty, rowVersion: entry.rowVersion ?? before.rowVersion };
     if (entry.rowVersion === undefined) {
       await tx.$queryRaw`SELECT 1 AS locked FROM "prd_order" WHERE "id" = ${id}::uuid FOR UPDATE`;
-      const fresh = await tx.prodOrder.findUniqueOrThrow({ where: { id } });
+      const fresh = await tx.prodOrder.findUniqueOrThrow({ where: { tenantId: u.tenantId, id } });
       Object.assign(before, { status: fresh.status, qty: fresh.qty, completedQty: fresh.completedQty, startedAt: fresh.startedAt });
       dto.rowVersion = fresh.rowVersion;
       await this.refuse(u, fresh, 'progress');
     }
     let completed: ProductionCompletedEvent | null = null;
     {
-      const order = await tx.order.findUniqueOrThrow({ where: { id: before.orderId }, select: { id: true, docNo: true, status: true, rowVersion: true } });
+      const order = await tx.order.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: before.orderId }, select: { id: true, docNo: true, status: true, rowVersion: true } });
       if (order.status !== 'A' && order.status !== 'PE') throw fail('ORDER_NOT_LIVE', 'The order is not authorised or in production (held or cancelled): progress waits until it is released');
       const why = progressRefusal(dto.qty, num(before.completedQty), num(before.qty));
       if (why) throw fail('INVALID_QTY', why, 'qty');
@@ -288,7 +288,7 @@ export class ProdOrderService {
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'PROGRESS', entity: DOC, entityId: id, before: { completedQty: before.completedQty, status: before.status }, after: { entryId: row.id, qty: dto.qty, completedQty: done, status: finished ? 'CL' : 'AU' } }, tx);
       if (order.status === 'A') {
         // Production has started: the order moves A to PE (06 Allowed order transitions).
-        await tx.order.update({ where: { id: order.id }, data: { status: 'PE', ...versionBump(u) } });
+        await tx.order.update({ where: { tenantId: u.tenantId, id: order.id }, data: { status: 'PE', ...versionBump(u) } });
         await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'PART_EXECUTE', entity: 'ord.order', entityId: order.id, before: { status: 'A' }, after: { status: 'PE' }, reason: `Production started on ${before.docNo}` }, tx);
       }
       if (finished) {

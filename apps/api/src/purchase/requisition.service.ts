@@ -68,7 +68,7 @@ export class RequisitionService {
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
     const row = await db.requisition.findFirstOrThrow({
-      where: { id },
+      where: { id, ...this.where(u, ctx) },
       include: {
         branch: { select: { code: true, name: true } }, godown: { select: { id: true, code: true, name: true } },
         order: { select: { id: true, docNo: true } }, prodOrder: { select: { id: true, docNo: true } }, jobCard: { select: { id: true, docNo: true, status: true } },

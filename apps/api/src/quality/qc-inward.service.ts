@@ -100,7 +100,7 @@ export class QcInwardService {
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
     const row = await db.qcInward.findFirstOrThrow({
-      where: { id },
+      where: { id, ...this.where(u, ctx) },
       include: {
         branch: { select: { id: true, code: true, name: true } }, vendor: { select: { id: true, code: true, name: true } },
         grn: { select: { id: true, docNo: true, docDate: true, refNo: true } }, godown: { select: { id: true, code: true, name: true } },
@@ -183,7 +183,7 @@ export class QcInwardService {
     if (!grn) throw new NotFoundException('GRN not found');
     if (grn.status !== 'AU') throw fail('GRN_NOT_RECEIVED', `GRN ${grn.docNo} is not authorised: its goods are not on QC hold`, 'grnId');
     // 5c: a customer's machine stays on hold until it goes back; its test is on the repair job card.
-    if ((await tx.voucherType.findUnique({ where: { id: grn.voucherTypeId }, select: { code: true } }))?.code === 'REP') throw fail('REPAIR_GRN', `GRN ${grn.docNo} is a customer's repairing material: it is tested on its repair job card`, 'grnId');
+    if ((await tx.voucherType.findUnique({ where: { tenantId: u.tenantId, id: grn.voucherTypeId }, select: { code: true } }))?.code === 'REP') throw fail('REPAIR_GRN', `GRN ${grn.docNo} is a customer's repairing material: it is tested on its repair job card`, 'grnId');
     await this.lock(tx, tenantId, grn.id);
     if (new Set(dto.lines.map((l) => l.grnLineId)).size !== dto.lines.length) throw fail('DUPLICATE_LINE', 'Each GRN line is inspected once on a GAM', 'lines');
     const left = await this.waiting(tx, dto.lines.map((l) => l.grnLineId), gamId);
@@ -317,7 +317,7 @@ export class QcInwardService {
             // Accepted goods go back to QC hold (refused when they are already used), rejected goods too; the memos are cancelled with it.
             await this.ledger.reverse(tx, u, DOC, id, `GAM ${before.docNo} cancelled: ${reason}`, { guard: true });
             for (const m of memos) {
-              await tx.rejectionMemo.update({ where: { id: m.id }, data: { status: 'CN', reason, cancelledBy: u.userId, cancelledAt: now, rowVersion: { increment: 1 }, updatedBy: u.userId } });
+              await tx.rejectionMemo.update({ where: { tenantId: u.tenantId, id: m.id }, data: { status: 'CN', reason, cancelledBy: u.userId, cancelledAt: now, rowVersion: { increment: 1 }, updatedBy: u.userId } });
               await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CANCEL', entity: REJECTION_MEMO_DOC.docType, entityId: m.id, after: { status: 'CN' }, reason: `GAM ${before.docNo} cancelled: ${reason}` }, tx);
             }
             sync = true;
@@ -341,7 +341,7 @@ export class QcInwardService {
   /** On approval the GRN must still be received and each line may not inspect more than still waits (other GAMs may have been approved meanwhile). */
   private async recheck(tx: Tx, u: AuthUser, gam: { id: string; grnId: string }, lines: { grnLineId: string; inspectedQty: Prisma.Decimal; grnLine: { qty: Prisma.Decimal } }[]) {
     await this.lock(tx, u.tenantId, gam.grnId);
-    const grn = await tx.grn.findUniqueOrThrow({ where: { id: gam.grnId }, select: { status: true, docNo: true } });
+    const grn = await tx.grn.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: gam.grnId }, select: { status: true, docNo: true } });
     if (grn.status !== 'AU') throw fail('GRN_NOT_RECEIVED', `GRN ${grn.docNo} is no longer authorised: cancel this GAM`);
     const left = await this.waiting(tx, lines.map((l) => l.grnLineId), gam.id);
     for (const [i, l] of lines.entries()) {
@@ -380,7 +380,7 @@ export class QcInwardService {
   private async makeMemos(tx: Tx, u: AuthUser, gam: { id: string; grnId: string; branchId: string; fyCode: string; docDate: Date; docNo: string; vendorId: string; godownId: string; rejectedLocationId: string | null }, lines: { id: string; grnLineId: string; itemId: string; rejectedQty: Prisma.Decimal; rate: Prisma.Decimal; rejectionReasonId: string | null; remarks: string | null; grnLine: { poLineId: string | null } }[]) {
     const made = new Map<string, string>();
     // 5d: goods a customer sent back are ours, not a vendor's: rejected ones stay in rejected stock with no memo to send back.
-    const grn = await tx.grn.findUniqueOrThrow({ where: { id: gam.grnId }, select: { voucherType: { select: { code: true } } } });
+    const grn = await tx.grn.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: gam.grnId }, select: { voucherType: { select: { code: true } } } });
     if (CUSTOMER_GRN_VOUCHERS.includes(grn.voucherType.code)) return made;
     for (const l of lines.filter((x) => num(x.rejectedQty) > 0)) {
       const docNo = await this.numbering.next({ tenantId: u.tenantId, branchId: gam.branchId, fyCode: gam.fyCode }, REJECTION_MEMO_DOC.series, tx);
@@ -402,9 +402,9 @@ export class QcInwardService {
   private async syncGrnLines(tx: Tx, u: AuthUser, grnLineIds: string[]) {
     for (const id of new Set(grnLineIds)) {
       const gam = await tx.qcInwardLine.findMany({ where: { grnLineId: id, doc: { status: 'AU' } }, select: { acceptedQty: true, rejectedQty: true } });
-      const gl = await tx.grnLine.findUniqueOrThrow({ where: { id }, select: { qty: true } });
+      const gl = await tx.grnLine.findUniqueOrThrow({ where: { tenantId: u.tenantId, id }, select: { qty: true } });
       const q = grnQcQuantities(num(gl.qty), gam.map((g) => ({ acceptedQty: num(g.acceptedQty), rejectedQty: num(g.rejectedQty) })));
-      await tx.grnLine.update({ where: { id }, data: { qcAcceptedQty: q.qcAcceptedQty, qcRejectedQty: q.qcRejectedQty, updatedBy: u.userId } });
+      await tx.grnLine.update({ where: { tenantId: u.tenantId, id }, data: { qcAcceptedQty: q.qcAcceptedQty, qcRejectedQty: q.qcRejectedQty, updatedBy: u.userId } });
     }
   }
 

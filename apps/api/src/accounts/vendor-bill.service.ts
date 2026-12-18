@@ -124,7 +124,7 @@ export class VendorBillService {
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
     const row = await db.vendorBill.findFirstOrThrow({
-      where: { id },
+      where: { id, ...this.where(u, ctx) },
       include: {
         ...this.listInclude, tdsSection: { select: { id: true, code: true, name: true } },
         lines: { orderBy: { seq: 'asc' }, include: { item: { select: { code: true, name: true } }, uom: { select: { code: true } }, hsn: { select: { code: true } }, ledger: { select: { id: true, code: true, name: true } }, grnLine: { select: { id: true, qcAcceptedQty: true, billedQty: true, doc: { select: { docNo: true } } } }, poLine: { select: { doc: { select: { docNo: true } } } } } },
@@ -195,7 +195,7 @@ export class VendorBillService {
     await this.posting.assertOpenPeriod(tx, tenantId, ctx.fyCode, docDate);
     if (ymd(billDate) > ymd(docDate)) throw fail('INVALID_DATES', 'The vendor\'s bill date cannot be after the entry date', 'billDate');
     await this.masters.assertUsable(tx, 'party', tenantId, dto.vendorId);
-    const vendor = await tx.party.findFirstOrThrow({ where: { id: dto.vendorId }, select: { type: true, stateId: true, tdsSectionId: true, paymentTerm: { select: { days: true } } } });
+    const vendor = await tx.party.findFirstOrThrow({ where: { tenantId: u.tenantId, id: dto.vendorId }, select: { type: true, stateId: true, tdsSectionId: true, paymentTerm: { select: { days: true } } } });
     if (!(VENDOR_PARTY_TYPES as readonly string[]).includes(vendor.type)) throw fail('PARTY_NOT_VENDOR', 'A vendor bill is from a vendor party', 'vendorId');
 
     // The vendor's invoice number once per vendor and year (bills not cancelled).
@@ -212,7 +212,7 @@ export class VendorBillService {
     }
     if (dto.grnId && !(await tx.grn.count({ where: { id: dto.grnId, tenantId, branchId: ctx.branchId, vendorId: dto.vendorId, status: 'AU' } }))) throw fail('GRN_NOT_OF_VENDOR', 'The GRN is not an authorised GRN of this vendor in this branch', 'grnId');
 
-    const branch = await tx.branch.findFirstOrThrow({ where: { id: ctx.branchId }, select: { stateId: true } });
+    const branch = await tx.branch.findFirstOrThrow({ where: { tenantId: u.tenantId, id: ctx.branchId }, select: { stateId: true } });
     const intraState = !vendor.stateId || !branch.stateId || vendor.stateId === branch.stateId;
     const s = await tenantSettings(tx, tenantId);
     const tol = { qtyPct: s.billQtyTolerancePct, ratePct: s.billRateTolerancePct };
@@ -361,7 +361,7 @@ export class VendorBillService {
   private async checkMatch(tx: Tx, u: AuthUser, bill: { id: string; matchStatus: string }) {
     const now = await this.rematch(tx, u.tenantId, bill.id);
     const status = now.status === 'MATCHED' ? 'MATCHED' : bill.matchStatus === 'OVERRIDDEN' ? 'OVERRIDDEN' : 'MISMATCH';
-    if (status !== bill.matchStatus) await tx.vendorBill.update({ where: { id: bill.id }, data: { matchStatus: status } });
+    if (status !== bill.matchStatus) await tx.vendorBill.update({ where: { tenantId: u.tenantId, id: bill.id }, data: { matchStatus: status } });
     const why = matchRefusal(status);
     if (why) {
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'STATUS_REFUSED', entity: DOC, entityId: bill.id, reason: why.message });
@@ -412,7 +412,7 @@ export class VendorBillService {
       });
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: 'acc.open_item', entityId: item.id, after: { side: 'P', docType: DOC, docNo, amount: b.netPayable, dueDate: ymd(b.dueDate) } }, tx);
     }
-    for (const l of billLines) if (l.grnLineId) await tx.grnLine.update({ where: { id: l.grnLineId }, data: { billedQty: { increment: l.qty }, updatedBy: u.userId, rowVersion: { increment: 1 } } });
+    for (const l of billLines) if (l.grnLineId) await tx.grnLine.update({ where: { tenantId: u.tenantId, id: l.grnLineId }, data: { billedQty: { increment: l.qty }, updatedBy: u.userId, rowVersion: { increment: 1 } } });
     return { docNo, voucherId: v.id };
   }
 
@@ -425,12 +425,12 @@ export class VendorBillService {
     if (await tx.note.count({ where: { tenantId: u.tenantId, sourceType: DOC, sourceId: b.id, status: { not: 'CN' } } })) throw fail('BILL_HAS_NOTES', 'Debit notes are made against this bill: cancel them first');
     if (b.voucherId) {
       await this.posting.reverse(tx, u, b.voucherId, `Vendor bill ${b.docNo} cancelled: ${reason}`);
-      await tx.accVoucher.update({ where: { id: b.voucherId }, data: { status: 'CN', reason: reason.slice(0, 500), updatedBy: u.userId, rowVersion: { increment: 1 } } });
+      await tx.accVoucher.update({ where: { tenantId: u.tenantId, id: b.voucherId }, data: { status: 'CN', reason: reason.slice(0, 500), updatedBy: u.userId, rowVersion: { increment: 1 } } });
     }
-    if (item) await tx.openItem.update({ where: { id: item.id }, data: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: reason.slice(0, 500), updatedBy: u.userId, rowVersion: { increment: 1 } } });
+    if (item) await tx.openItem.update({ where: { tenantId: u.tenantId, id: item.id }, data: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: reason.slice(0, 500), updatedBy: u.userId, rowVersion: { increment: 1 } } });
     const lines = await tx.vendorBillLine.findMany({ where: { billId: b.id, grnLineId: { not: null } }, select: { grnLineId: true, qty: true } });
-    for (const l of lines) await tx.grnLine.update({ where: { id: l.grnLineId! }, data: { billedQty: { decrement: l.qty }, updatedBy: u.userId, rowVersion: { increment: 1 } } });
-    await tx.vendorBill.update({ where: { id: b.id }, data: { cancelledBy: u.userId, cancelledAt: new Date() } });
+    for (const l of lines) await tx.grnLine.update({ where: { tenantId: u.tenantId, id: l.grnLineId! }, data: { billedQty: { decrement: l.qty }, updatedBy: u.userId, rowVersion: { increment: 1 } } });
+    await tx.vendorBill.update({ where: { tenantId: u.tenantId, id: b.id }, data: { cancelledBy: u.userId, cancelledAt: new Date() } });
   }
 
   /**

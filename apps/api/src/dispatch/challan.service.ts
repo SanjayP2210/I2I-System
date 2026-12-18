@@ -89,7 +89,7 @@ export class ChallanService {
     const seen = await db.challan.count({ where: { id, ...scope, OR: [{ fyCode }, { status: 'AU', challanType: { in: [...RETURNABLE_CHALLAN_TYPES] } }] } });
     if (!seen) throw new NotFoundException('Challan not found');
     const row = await db.challan.findFirstOrThrow({
-      where: { id },
+      where: { tenantId: u.tenantId, id },
       include: {
         party: { select: { id: true, code: true, name: true, gstin: true } }, branch: { select: { id: true, code: true, name: true } },
         order: { select: { id: true, docNo: true, status: true } }, invoices: { select: { id: true, docNo: true, status: true }, orderBy: { createdAt: 'desc' } },

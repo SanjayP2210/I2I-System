@@ -92,7 +92,7 @@ export class NoteService {
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
     const row = await db.note.findFirstOrThrow({
-      where: { id },
+      where: { id, ...this.where(u, ctx) },
       include: {
         ...this.listInclude, lines: { orderBy: { seq: 'asc' }, include: { item: { select: { code: true, name: true } }, uom: { select: { code: true } }, hsn: { select: { code: true } }, rejectionMemo: { select: { id: true, docNo: true, qty: true } } } },
         allocations: { include: { openItem: { select: { id: true, docNo: true, amount: true, settledAmount: true, status: true } } } },
@@ -324,7 +324,7 @@ export class NoteService {
         cancelPosted: async (t, n, reason) => {
           if (n.voucherId) {
             await this.posting.reverse(t, u, n.voucherId, `Note ${n.docNo} cancelled: ${reason}`);
-            await t.accVoucher.update({ where: { id: n.voucherId }, data: { status: 'CN', reason: reason.slice(0, 500), updatedBy: u.userId, rowVersion: { increment: 1 } } });
+            await t.accVoucher.update({ where: { tenantId: u.tenantId, id: n.voucherId }, data: { status: 'CN', reason: reason.slice(0, 500), updatedBy: u.userId, rowVersion: { increment: 1 } } });
           }
           await this.openItems.release(t, u, { noteId: n.id }, `Note ${n.docNo} cancelled: ${reason}`);
           await t.rejectionMemo.updateMany({ where: { tenantId: u.tenantId, debitNoteId: n.id }, data: { debitNoteId: null } });

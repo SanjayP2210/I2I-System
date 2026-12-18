@@ -60,7 +60,7 @@ export class AfterSalesSource {
     const serials = await this.prisma.dispatchSerial.findMany({
       where: { tenantId: u.tenantId, status: 'LIVE', invoiceLine: { docId: id } }, orderBy: { serialNo: 'asc' }, select: { id: true, serialNo: true, invoiceLineId: true, warrantyEnd: true },
     });
-    const party = await this.prisma.party.findUniqueOrThrow({ where: { id: inv.partyId }, select: { id: true, code: true, name: true } });
+    const party = await this.prisma.party.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: inv.partyId }, select: { id: true, code: true, name: true } });
     return {
       id: inv.id, docNo: inv.docNo, docDate: inv.docDate, party, shipToAddress: inv.shipToAddress,
       lines: inv.lines.map((l) => {

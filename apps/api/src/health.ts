@@ -2,6 +2,8 @@ import { Controller, Get, HttpCode, Module, ServiceUnavailableException } from '
 import { ApiTags } from '@nestjs/swagger';
 import { existsSync, readdirSync } from 'fs';
 import { join } from 'path';
+import { connect } from 'net';
+import { redisOptions } from './integrations/job-queue';
 import { Public } from './common/auth';
 import { PrismaService } from './prisma.service';
 import { isStaging } from './common/runtime';
@@ -25,11 +27,45 @@ export function migrationProblems(applied: { name: string; finished: boolean; ro
 }
 
 /**
+ * Asks Redis PING (RESP over a plain socket, with AUTH when the URL has a password): true when it answers +PONG
+ * within the time. No client library, so the health check cannot hang on a client's own reconnect loop.
+ */
+export function pingRedis(url: string, timeoutMs = 2000): Promise<boolean> {
+  return new Promise((resolve) => {
+    let o: ReturnType<typeof redisOptions>;
+    try { o = redisOptions(url); } catch { resolve(false); return; }
+    const sock = connect({ host: o.host, port: o.port });
+    let buf = '';
+    const wanted = o.password ? 2 : 1;
+    const done = (ok: boolean) => { sock.destroy(); resolve(ok); };
+    sock.setTimeout(timeoutMs, () => done(false));
+    sock.on('error', () => done(false));
+    sock.on('connect', () => {
+      const cmd = (...a: string[]) => `*${a.length}\r\n${a.map((x) => `${Buffer.byteLength(x)}\r\n${x}\r\n`).join('')}`;
+      sock.write((o.password ? cmd('AUTH', o.password) : '') + cmd('PING'));
+    });
+    sock.on('data', (d) => {
+      buf += d.toString();
+      const lines = buf.split('\r\n').filter(Boolean);
+      if (lines.some((l) => l.startsWith('-'))) return done(false);
+      if (lines.length >= wanted) done(lines[wanted - 1] === '+PONG');
+    });
+  });
+}
+
+/** What keeps the API from being ready on the Redis side: nothing when REDIS_URL is not set (jobs run in the API). */
+export async function redisProblems(url: string | undefined, ping: (u: string) => Promise<boolean> = pingRedis): Promise<string[]> {
+  if (!url) return [];
+  return (await ping(url)) ? [] : ['Redis does not answer'];
+}
+
+/**
  * Health checks (docs/STAGING.md, docs/DEPLOYMENT.md). Public; they say nothing about any company.
  * - GET /health: the container health check; the database answers.
  * - GET /health/live: the process is up (no database call); for a restart policy.
- * - GET /health/ready: the database answers and every migration of this build is applied; 503 otherwise, so a load
- *   balancer sends no traffic to an API whose schema is behind.
+ * - GET /health/ready: the database answers, every migration of this build is applied, and (when REDIS_URL is set)
+ *   Redis answers; 503 otherwise, so a load balancer sends no traffic to an API whose schema is behind or whose
+ *   job queue is down.
  */
 @ApiTags('health')
 @Controller('health')
@@ -54,6 +90,7 @@ export class HealthController {
     } catch {
       problems = ['the database does not answer'];
     }
+    problems.push(...(await redisProblems(process.env.REDIS_URL)));
     if (problems.length) throw new ServiceUnavailableException({ code: 'NOT_READY', message: `Not ready: ${problems.join('; ')}` });
     return { status: 'ready' };
   }

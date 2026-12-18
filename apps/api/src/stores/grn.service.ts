@@ -115,7 +115,7 @@ export class GrnService {
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
     const row = await db.grn.findFirstOrThrow({
-      where: { id },
+      where: { id, ...this.where(u, ctx) },
       include: {
         branch: { select: { id: true, code: true, name: true } }, voucherType: { select: { id: true, code: true, name: true } },
         vendor: { select: { id: true, code: true, name: true, gstin: true } }, currency: { select: { id: true, code: true } },
@@ -191,7 +191,7 @@ export class GrnService {
     const voucher = dto.voucher as GrnVoucher;
     const vt = await this.voucher(tx, tenantId, voucher);
     await this.masters.assertUsable(tx, 'party', tenantId, dto.vendorId);
-    const vendor = await tx.party.findFirstOrThrow({ where: { id: dto.vendorId }, select: { type: true } });
+    const vendor = await tx.party.findFirstOrThrow({ where: { tenantId: u.tenantId, id: dto.vendorId }, select: { type: true } });
     if (voucher === 'GRN' && vendor.type === 'CUSTOMER') throw fail('PARTY_NOT_VENDOR', 'The party is a customer only: goods are received from suppliers', 'vendorId');
     await this.ledger.assertPlace(tx, tenantId, ctx.branchId, dto.godownId, null, 'Godown');
     const refs = grnReferenceRefusal(voucher, dto.lines, dto.noPoReason);
@@ -289,7 +289,7 @@ export class GrnService {
         }
         l.pendingQty = poLinePendingReceipt(num(pl.qty), before + requested);
       } else {
-        const gl = await tx.gatePassLine.findUniqueOrThrow({ where: { id: key }, select: { qty: true, doc: { select: { docNo: true } } } });
+        const gl = await tx.gatePassLine.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: key }, select: { qty: true, doc: { select: { docNo: true } } } });
         const why = grnReturnRefusal({ sent: num(gl.qty), onOtherGrns: before, requested });
         if (why) throw fail('RETURN_ABOVE_PENDING', `Line ${l.seq} (gate pass ${gl.doc.docNo}): ${why}`, `lines.${l.seq - 1}.receivedQty`);
         l.pendingQty = returnPending(num(gl.qty), before + requested);
@@ -415,15 +415,15 @@ export class GrnService {
     const poIds = new Set<string>();
     for (const id of ids) {
       const s = await tx.grnLine.aggregate({ where: { poLineId: id, doc: { status: 'AU' } }, _sum: { qty: true } });
-      const { reopenedQty } = await tx.purchaseOrderLine.findUniqueOrThrow({ where: { id }, select: { reopenedQty: true } });
-      const line = await tx.purchaseOrderLine.update({ where: { id }, data: { grnQty: poReceivedNetOfReopen(num(s._sum.qty), num(reopenedQty)), updatedBy: u.userId }, select: { docId: true } });
+      const { reopenedQty } = await tx.purchaseOrderLine.findUniqueOrThrow({ where: { tenantId: u.tenantId, id }, select: { reopenedQty: true } });
+      const line = await tx.purchaseOrderLine.update({ where: { tenantId: u.tenantId, id }, data: { grnQty: poReceivedNetOfReopen(num(s._sum.qty), num(reopenedQty)), updatedBy: u.userId }, select: { docId: true } });
       poIds.add(line.docId);
     }
     for (const poId of poIds) {
-      const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: poId }, select: { status: true, lines: { select: { qty: true, grnQty: true } } } });
+      const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: poId }, select: { status: true, lines: { select: { qty: true, grnQty: true } } } });
       const to = poStatusAfterReceipt(po.status, po.lines.map((l) => ({ qty: num(l.qty), grnQty: num(l.grnQty) })));
       if (!to) continue;
-      await tx.purchaseOrder.update({ where: { id: poId }, data: { status: to, rowVersion: { increment: 1 }, updatedBy: u.userId } });
+      await tx.purchaseOrder.update({ where: { tenantId: u.tenantId, id: poId }, data: { status: to, rowVersion: { increment: 1 }, updatedBy: u.userId } });
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: to === 'CL' ? 'CLOSE' : 'REOPEN', entity: PO_DOC.docType, entityId: poId, before: { status: po.status }, after: { status: to }, reason: to === 'CL' ? 'fully received' : reason ?? 'a GRN was cancelled' }, tx);
     }
   }
@@ -460,8 +460,8 @@ export class GrnService {
           const d = await this.approvals.approve(u, { docType: DOC, docId: id, amount: before.baseTotal.toString(), entryUserId: before.enteredBy, atStep: before.approvalStep, approvedBy: before.approverIds }, tx);
           const approverIds = [...before.approverIds, u.userId];
           if (d.outcome !== 'APPROVED') { data = { approvalStep: d.nextStep, approverIds }; auditAction = 'NEXT_STEP'; break; }
-          await this.assertReferencesOpen(tx, lines);
-          const vt = await tx.voucherType.findUniqueOrThrow({ where: { id: before.voucherTypeId } });
+          await this.assertReferencesOpen(tx, u.tenantId, lines);
+          const vt = await tx.voucherType.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: before.voucherTypeId } });
           if (vt.stockEffect !== '1') throw fail('VOUCHER_EFFECT', `Voucher type ${vt.code} must add stock (+1) to take GRNs: change it on the Voucher Types page`);
           // In on QC hold, never as usable stock (06 rule 1), valued in INR.
           await this.ledger.post(tx, u, {
@@ -518,12 +518,12 @@ export class GrnService {
   }
 
   /** On posting, every PO and gate pass received against must still be open (not cancelled or closed meanwhile). */
-  private async assertReferencesOpen(tx: Tx, lines: { poLineId: string | null; gatePassLineId: string | null }[]) {
+  private async assertReferencesOpen(tx: Tx, tenantId: string, lines: { poLineId: string | null; gatePassLineId: string | null }[]) {
     const poLineIds = lines.map((l) => l.poLineId).filter(Boolean) as string[];
     const gpLineIds = lines.map((l) => l.gatePassLineId).filter(Boolean) as string[];
-    const closedPo = poLineIds.length ? await tx.purchaseOrderLine.findFirst({ where: { id: { in: poLineIds }, doc: { status: { not: 'AU' } } }, select: { doc: { select: { docNo: true } } } }) : null;
+    const closedPo = poLineIds.length ? await tx.purchaseOrderLine.findFirst({ where: { id: { in: poLineIds }, tenantId, doc: { status: { not: 'AU' } } }, select: { doc: { select: { docNo: true } } } }) : null;
     if (closedPo) throw fail('PO_NOT_OPEN', `Purchase order ${closedPo.doc.docNo} is no longer open for receipt: change the GRN`);
-    const closedGp = gpLineIds.length ? await tx.gatePassLine.findFirst({ where: { id: { in: gpLineIds }, doc: { status: { not: 'AU' } } }, select: { doc: { select: { docNo: true } } } }) : null;
+    const closedGp = gpLineIds.length ? await tx.gatePassLine.findFirst({ where: { id: { in: gpLineIds }, tenantId, doc: { status: { not: 'AU' } } }, select: { doc: { select: { docNo: true } } } }) : null;
     if (closedGp) throw fail('GATE_PASS_NOT_OPEN', `Gate pass ${closedGp.doc.docNo} has no goods out any more: change the GRN`);
   }
 

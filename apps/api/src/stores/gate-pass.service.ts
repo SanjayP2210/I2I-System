@@ -101,7 +101,7 @@ export class GatePassService {
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
     const row = await db.gatePass.findFirstOrThrow({
-      where: { id },
+      where: { id, ...this.where(u, ctx) },
       include: {
         branch: { select: { id: true, code: true, name: true } }, voucherType: { select: { id: true, code: true, name: true } },
         party: { select: { id: true, code: true, name: true, gstin: true } }, godown: { select: { id: true, code: true, name: true } },
@@ -232,7 +232,7 @@ export class GatePassService {
           const d = await this.approvals.approve(u, { docType: DOC, docId: id, amount: before.totalValue.toString(), entryUserId: before.enteredBy, atStep: before.approvalStep, approvedBy: before.approverIds }, tx);
           const approverIds = [...before.approverIds, u.userId];
           if (d.outcome !== 'APPROVED') { data = { approvalStep: d.nextStep, approverIds }; auditAction = 'NEXT_STEP'; break; }
-          const vt = await tx.voucherType.findUniqueOrThrow({ where: { id: before.voucherTypeId } });
+          const vt = await tx.voucherType.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: before.voucherTypeId } });
           if (before.rejectionMemoId) {
             // 3e: rejected goods back to the vendor, out of rejected stock through the voucher type (RTV: -1).
             await this.postReturn(tx, u, before, vt.code, lines);
@@ -353,10 +353,10 @@ export class GatePassService {
    */
   async syncMemoReturn(tx: Tx, u: AuthUser, memoId: string) {
     const s = await tx.gatePassLine.aggregate({ where: { doc: { rejectionMemoId: memoId, status: 'AU' } }, _sum: { qty: true } });
-    const memo = await tx.rejectionMemo.update({ where: { id: memoId }, data: { returnedQty: num(s._sum.qty), updatedBy: u.userId } });
+    const memo = await tx.rejectionMemo.update({ where: { tenantId: u.tenantId, id: memoId }, data: { returnedQty: num(s._sum.qty), updatedBy: u.userId } });
     const to = memoStatusAfterReturn(memo.status, num(memo.qty), num(memo.returnedQty));
     if (!to) return;
-    await tx.rejectionMemo.update({ where: { id: memoId }, data: { status: to, rowVersion: { increment: 1 }, updatedBy: u.userId } });
+    await tx.rejectionMemo.update({ where: { tenantId: u.tenantId, id: memoId }, data: { status: to, rowVersion: { increment: 1 }, updatedBy: u.userId } });
     await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: to === 'CL' ? 'CLOSE' : 'REOPEN', entity: REJECTION_MEMO_DOC.docType, entityId: memoId, before: { status: memo.status }, after: { status: to }, reason: to === 'CL' ? 'rejected goods returned to the vendor' : 'a return gate pass was cancelled' }, tx);
   }
 
@@ -373,14 +373,14 @@ export class GatePassService {
     const passIds = new Set<string>();
     for (const id of ids) {
       const s = await tx.grnLine.aggregate({ where: { gatePassLineId: id, doc: { status: 'AU' } }, _sum: { qty: true } });
-      const line = await tx.gatePassLine.update({ where: { id }, data: { returnedQty: num(s._sum.qty), updatedBy: u.userId }, select: { docId: true } });
+      const line = await tx.gatePassLine.update({ where: { tenantId: u.tenantId, id }, data: { returnedQty: num(s._sum.qty), updatedBy: u.userId }, select: { docId: true } });
       passIds.add(line.docId);
     }
     for (const passId of passIds) {
-      const p = await tx.gatePass.findUniqueOrThrow({ where: { id: passId }, select: { kind: true, status: true, docNo: true, lines: { select: { qty: true, returnedQty: true } } } });
+      const p = await tx.gatePass.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: passId }, select: { kind: true, status: true, docNo: true, lines: { select: { qty: true, returnedQty: true } } } });
       const to = gatePassStatusAfterReturn(p.kind, p.status, p.lines.map((l) => ({ qty: num(l.qty), returnedQty: num(l.returnedQty) })));
       if (!to) continue;
-      await tx.gatePass.update({ where: { id: passId }, data: { status: to, rowVersion: { increment: 1 }, updatedBy: u.userId } });
+      await tx.gatePass.update({ where: { tenantId: u.tenantId, id: passId }, data: { status: to, rowVersion: { increment: 1 }, updatedBy: u.userId } });
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: to === 'CL' ? 'CLOSE' : 'REOPEN', entity: DOC, entityId: passId, before: { status: p.status }, after: { status: to }, reason: to === 'CL' ? 'all goods returned' : 'a return GRN was cancelled' }, tx);
     }
   }

@@ -130,7 +130,7 @@ export class OrdersService {
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
     const row = await db.order.findFirstOrThrow({
-      where: { id },
+      where: { tenantId: u.tenantId, id },
       include: {
         party: { select: { id: true, code: true, name: true, gstin: true, state: { select: { name: true, gstStateCode: true } } } },
         invoiceTo: { select: { id: true, code: true, name: true } },
@@ -186,16 +186,16 @@ export class OrdersService {
     const { tenantId } = u;
     await this.masters.assertUsable(tx, 'party', tenantId, dto.partyId);
     const scope = await scopeUserIds(tx, u);
-    const party = await tx.party.findFirstOrThrow({ where: { id: dto.partyId }, select: { stateId: true, marketingUserId: true, type: true } });
+    const party = await tx.party.findFirstOrThrow({ where: { tenantId: u.tenantId, id: dto.partyId }, select: { stateId: true, marketingUserId: true, type: true } });
     if (scope && (!party.marketingUserId || !scope.includes(party.marketingUserId))) throw new NotFoundException('party not found');
     if (party.type === 'VENDOR') throw fail('PARTY_NOT_CUSTOMER', 'The party is a vendor only: orders come from customers', 'partyId');
     if (!party.stateId) throw fail('PARTY_STATE_REQUIRED', 'The party has no state (or GSTIN): it decides CGST and SGST or IGST. Add it in Party Master', 'partyId');
     if (dto.invoiceToId && dto.invoiceToId !== dto.partyId) {
       await this.masters.assertUsable(tx, 'party', tenantId, dto.invoiceToId);
-      const billTo = await tx.party.findFirstOrThrow({ where: { id: dto.invoiceToId }, select: { type: true } });
+      const billTo = await tx.party.findFirstOrThrow({ where: { tenantId: u.tenantId, id: dto.invoiceToId }, select: { type: true } });
       if (billTo.type === 'VENDOR') throw fail('PARTY_NOT_CUSTOMER', 'Invoice to: the party is a vendor only', 'invoiceToId');
     }
-    const branch = await tx.branch.findFirstOrThrow({ where: { id: ctx.branchId }, select: { stateId: true, code: true } });
+    const branch = await tx.branch.findFirstOrThrow({ where: { tenantId: u.tenantId, id: ctx.branchId }, select: { stateId: true, code: true } });
     if (!branch.stateId) throw fail('BRANCH_STATE_REQUIRED', `Branch ${branch.code} has no state: add it in Branches`);
     const intraState = branch.stateId === party.stateId;
     const term = dto.paymentTermId ? await tx.paymentTerm.findFirst({ where: { id: dto.paymentTermId, tenantId, isActive: true } }) : null;
@@ -363,7 +363,7 @@ export class OrdersService {
     const blocks = await tx.stockBlock.findMany({ where: { tenantId: u.tenantId, orderId, status: 'ACTIVE', ...(lineIds ? { lineId: { in: lineIds } } : {}) } });
     if (!blocks.length) return;
     await tx.stockBlock.updateMany({
-      where: { id: { in: blocks.map((b) => b.id) } },
+      where: { tenantId: u.tenantId, id: { in: blocks.map((b) => b.id) } },
       data: { status: 'RELEASED', releasedAt: new Date(), releasedBy: u.userId, releaseReason: reason, ...versionBump(u) },
     });
     for (const b of blocks) {
@@ -372,12 +372,12 @@ export class OrdersService {
   }
 
   /** Re-works an order's totals and advance from its lines. */
-  private async retotal(tx: Tx, orderId: string) {
-    const o = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { intraState: true, advancePct: true } });
+  private async retotal(tx: Tx, tenantId: string, orderId: string) {
+    const o = await tx.order.findFirstOrThrow({ where: { id: orderId, tenantId }, select: { intraState: true, advancePct: true } });
     const lines = await tx.orderLine.findMany({ where: { docId: orderId } });
     const totals = lineTaxTotals(lines.map((l) => ({ qty: num(l.qty), listRate: num(l.listRate), discPct: num(l.discPct), gstRate: num(l.gstRate), taxCategory: l.taxCategory })), o.intraState);
     await tx.order.update({
-      where: { id: orderId },
+      where: { id: orderId, tenantId },
       data: { ...totals, totalQty: round(lines.reduce((s, l) => s + num(l.qty), 0), 4), advanceAmount: advanceAmount(totals.grandTotal, num(o.advancePct)) },
     });
   }
@@ -399,7 +399,7 @@ export class OrdersService {
       await this.releaseBlocks(tx, u, id, 'Line moved to a split order', dto.lines.map((m) => m.lineId));
 
       const rootId = before.parentId ?? before.id;
-      const root = before.parentId ? await tx.order.findUniqueOrThrow({ where: { id: rootId }, select: { docNo: true } }) : before;
+      const root = before.parentId ? await tx.order.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: rootId }, select: { docNo: true } }) : before;
       const last = await tx.order.aggregate({ where: { parentId: rootId }, _max: { splitNo: true } });
       const splitNo = (last._max.splitNo ?? 0) + 1;
       const docNo = childOrderNo(root.docNo, splitNo);
@@ -416,15 +416,15 @@ export class OrdersService {
         const money = (qty: number) => ({ qty, ...lineMoney({ qty, listRate: num(src.listRate), discPct: num(src.discPct), gstRate: num(src.gstRate), taxCategory: src.taxCategory }, before.intraState) });
         if (r.remaining[src.id] === 0) {
           // The whole line moves: re-pointed, so its block history stays with it.
-          await tx.orderLine.update({ where: { id: src.id }, data: { docId: child.id, seq: i + 1, ...versionBump(u) } });
+          await tx.orderLine.update({ where: { tenantId: u.tenantId, id: src.id }, data: { docId: child.id, seq: i + 1, ...versionBump(u) } });
         } else {
           const { id: _id, docId: _d, seq: _s, createdAt: _c, updatedAt: _u, rowVersion: _r, ...rest } = src;
           await tx.orderLine.create({ data: { ...rest, docId: child.id, seq: i + 1, ...money(m.qty), createdBy: u.userId, updatedBy: u.userId } });
-          await tx.orderLine.update({ where: { id: src.id }, data: { ...money(r.remaining[src.id]), ...versionBump(u) } });
+          await tx.orderLine.update({ where: { tenantId: u.tenantId, id: src.id }, data: { ...money(r.remaining[src.id]), ...versionBump(u) } });
         }
       }
-      await this.retotal(tx, id);
-      await this.retotal(tx, child.id);
+      await this.retotal(tx, u.tenantId, id);
+      await this.retotal(tx, u.tenantId, child.id);
       if (before.status === 'A') await copyOrderBom(tx, this.audit, u.tenantId, u.userId, child.id);
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'SPLIT', entity: ORDER_DOC.docType, entityId: id, before: { lines: lines.map((l) => ({ id: l.id, qty: l.qty })) }, after: { childId: child.id, childNo: docNo, moved: dto.lines } }, tx);
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CREATE', entity: ORDER_DOC.docType, entityId: child.id, after: { docNo, splitFrom: id, moved: dto.lines } }, tx);
@@ -474,7 +474,7 @@ export class OrdersService {
       const guard = await tx.order.updateMany({ where: { id, tenantId: u.tenantId, rowVersion: dto.rowVersion, status: before.status }, data: versionBump(u) });
       assertVersionMatched(guard.count);
       for (const m of dto.lines) {
-        const line = await tx.orderLine.findFirst({ where: { id: m.lineId, docId: id }, include: { item: { select: { code: true } } } });
+        const line = await tx.orderLine.findFirst({ where: { tenantId: u.tenantId, id: m.lineId, docId: id }, include: { item: { select: { code: true } } } });
         if (!line) throw new NotFoundException('Order line not found');
         await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${`${u.tenantId}:${line.itemId}`}))`;
         const held = await tx.stockBlock.aggregate({ where: { lineId: line.id, status: 'ACTIVE' }, _sum: { qty: true } });
@@ -498,12 +498,12 @@ export class OrdersService {
       const reason = dto.reason.trim();
       if (!reason) throw new BadRequestException({ code: 'REASON_REQUIRED', message: 'Give a reason to release the block', fieldErrors: [{ field: 'reason', message: 'Required' }] });
       const res = await tx.stockBlock.updateMany({
-        where: { id: blockId, rowVersion: dto.rowVersion, status: 'ACTIVE' },
+        where: { tenantId: u.tenantId, id: blockId, rowVersion: dto.rowVersion, status: 'ACTIVE' },
         data: { status: 'RELEASED', releasedAt: new Date(), releasedBy: u.userId, releaseReason: reason, ...versionBump(u) },
       });
       assertVersionMatched(res.count);
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'RELEASE', entity: STOCK_BLOCK, entityId: blockId, before: { status: 'ACTIVE', qty: b.qty }, after: { status: 'RELEASED' }, reason }, tx);
-      return tx.stockBlock.findUniqueOrThrow({ where: { id: blockId } });
+      return tx.stockBlock.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: blockId } });
     });
   }
 

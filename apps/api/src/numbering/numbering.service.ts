@@ -76,7 +76,7 @@ export class NumberingService {
       const existing = await db.numberSeries.findUnique({ where: key, select: { id: true } });
       let series: NumberSeries;
       if (existing) {
-        series = await db.numberSeries.update({ where: { id: existing.id }, data: bump });
+        series = await db.numberSeries.update({ where: { tenantId, id: existing.id }, data: bump });
       } else {
         const start = seriesStart(docType, tenant.settings as Settings, await earlierSeries(db, tenantId, fy.startDate, { docType, ...scope }))!;
         // Two first callers at once: one creates, the other's upsert bumps the row the first created.

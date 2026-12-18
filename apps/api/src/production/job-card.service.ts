@@ -130,7 +130,7 @@ export class JobCardService {
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
     const row = await db.jobCard.findFirstOrThrow({
-      where: { id },
+      where: { tenantId: u.tenantId, id },
       include: {
         branch: { select: { code: true, name: true } }, godown: { select: { id: true, code: true, name: true } },
         prodOrder: { select: { id: true, docNo: true, qty: true, completedQty: true, status: true } }, parentProdOrder: { select: { id: true, docNo: true } },
@@ -306,7 +306,7 @@ export class JobCardService {
       const old = await tx.jobCardProcess.findMany({ where: { docId: id }, orderBy: { seq: 'asc' } });
       await tx.jobCardProcess.deleteMany({ where: { docId: id } });
       await tx.jobCardProcess.createMany({ data: processes.map((p) => ({ ...p, docId: id })) });
-      await this.recost(tx, id);
+      await this.recost(tx, u.tenantId, id);
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'PROCESS', entity: DOC, entityId: id, before: { processes: old.map((p) => ({ process: p.process, hours: p.hours, amount: p.amount })) }, after: { processes: processes.map((p) => ({ process: p.process, hours: p.hours, amount: p.amount })) } }, tx);
       return this.get(u, ctx, id, tx);
     });
@@ -333,7 +333,7 @@ export class JobCardService {
           break;
         }
         case 'approve': {
-          const po = await tx.prodOrder.findUniqueOrThrow({ where: { id: before.prodOrderId }, select: { status: true, docNo: true } });
+          const po = await tx.prodOrder.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: before.prodOrderId }, select: { status: true, docNo: true } });
           if (po.status !== 'AU') throw fail('PROD_ORDER_NOT_AUTHORISED', `Production order ${po.docNo} is not authorised any more`);
           const d = await this.approvals.approve(u, { docType: DOC, docId: id, amount: before.estimatedAmount.toString(), entryUserId: before.enteredBy, atStep: before.approvalStep, approvedBy: before.approverIds }, tx);
           const approverIds = [...before.approverIds, u.userId];
@@ -362,14 +362,14 @@ export class JobCardService {
   // ---------------------------------------------------------------- kept in step by issues and returns
 
   /** Totals from the lines: material (cost posted), process, overall. */
-  private async recost(tx: Tx, id: string) {
+  private async recost(tx: Tx, tenantId: string, id: string) {
     const [m, p] = await Promise.all([
       tx.jobCardMaterial.aggregate({ where: { docId: id }, _sum: { costAmount: true } }),
       tx.jobCardProcess.aggregate({ where: { docId: id }, _sum: { amount: true } }),
     ]);
     const material = round(num(m._sum.costAmount), 2);
     const process = round(num(p._sum.amount), 2);
-    await tx.jobCard.update({ where: { id }, data: { materialAmount: material, processAmount: process, totalAmount: round(material + process, 2) } });
+    await tx.jobCard.update({ where: { id, tenantId }, data: { materialAmount: material, processAmount: process, totalAmount: round(material + process, 2) } });
   }
 
   /**
@@ -400,21 +400,21 @@ export class JobCardService {
       const data = { issuedQty: Math.max(0, issued), returnedQty: Math.max(0, returned), costRate: cost.rate, costAmount: Math.max(0, cost.value), updatedBy: u.userId };
       const line = lines.find((l) => l.itemId === itemId);
       if (line) {
-        await tx.jobCardMaterial.update({ where: { id: line.id }, data });
+        await tx.jobCardMaterial.update({ where: { tenantId: u.tenantId, id: line.id }, data });
       } else {
         const item = await tx.item.findFirstOrThrow({ where: { id: itemId, tenantId: u.tenantId }, select: { uomId: true } });
         await tx.jobCardMaterial.create({ data: { ...data, tenantId: u.tenantId, docId: id, seq: ++seq, itemId, uomId: item.uomId, requiredQty: 0, origin: 'ISSUE', createdBy: u.userId } });
       }
     }
     for (const l of lines.filter((x) => !byItem.has(x.itemId))) {
-      if (num(l.issuedQty) || num(l.returnedQty) || num(l.costAmount)) await tx.jobCardMaterial.update({ where: { id: l.id }, data: { issuedQty: 0, returnedQty: 0, costRate: 0, costAmount: 0, updatedBy: u.userId } });
+      if (num(l.issuedQty) || num(l.returnedQty) || num(l.costAmount)) await tx.jobCardMaterial.update({ where: { tenantId: u.tenantId, id: l.id }, data: { issuedQty: 0, returnedQty: 0, costRate: 0, costAmount: 0, updatedBy: u.userId } });
     }
-    await this.recost(tx, id);
+    await this.recost(tx, u.tenantId, id);
   }
 
   /** The job card's cost per unit now (material posted plus process), the rate a production return brings the item in at. */
-  async costPerUnit(tx: Tx, id: string) {
-    const jc = await tx.jobCard.findUniqueOrThrow({ where: { id }, select: { qty: true, totalAmount: true } });
+  async costPerUnit(tx: Tx, tenantId: string, id: string) {
+    const jc = await tx.jobCard.findFirstOrThrow({ where: { id, tenantId }, select: { qty: true, totalAmount: true } });
     return num(jc.qty) > 0 ? round(num(jc.totalAmount) / num(jc.qty), 4) : 0;
   }
 
@@ -424,11 +424,11 @@ export class JobCardService {
    */
   async syncProduced(tx: Tx, u: AuthUser, id: string) {
     const s = await tx.issueReturnLine.aggregate({ where: { purpose: 'FINISHED', doc: { jobCardId: id, status: 'AU' } }, _sum: { qty: true } });
-    const jc = await tx.jobCard.findUniqueOrThrow({ where: { id } });
+    const jc = await tx.jobCard.findUniqueOrThrow({ where: { tenantId: u.tenantId, id } });
     const done = round(num(s._sum.qty), 4);
     const full = done >= num(jc.qty);
     const status = jc.status === 'AU' && full ? 'CL' : jc.status;
-    await tx.jobCard.update({ where: { id }, data: { completedQty: done, status, ...(status === 'CL' && jc.status !== 'CL' ? { completedAt: new Date() } : {}), rowVersion: { increment: 1 }, updatedBy: u.userId } });
+    await tx.jobCard.update({ where: { tenantId: u.tenantId, id }, data: { completedQty: done, status, ...(status === 'CL' && jc.status !== 'CL' ? { completedAt: new Date() } : {}), rowVersion: { increment: 1 }, updatedBy: u.userId } });
     if (status !== jc.status) await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'COMPLETE', entity: DOC, entityId: id, before: { status: jc.status, completedQty: jc.completedQty }, after: { status, completedQty: done } }, tx);
   }
 }

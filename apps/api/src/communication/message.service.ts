@@ -22,7 +22,7 @@ import type { MessageListQuery, RetryDto, SendMessageDto, TemplateDto, TemplateL
 @Injectable()
 export class MessageQueue extends JobQueue {}
 
-export interface QueuedMessage { id: string; maxAttempts: number }
+export interface QueuedMessage { id: string; tenantId: string; maxAttempts: number }
 export interface MessageRow { id: string; createdAt: Date; channelLabel: string; purposeLabel: string; partyName: string | null; address: string; subject: string | null; templateName: string | null; bulkNo: string | null; statusLabel: string; attempts: number; sentAt: Date | null; error: string | null }
 
 const TEMPLATE = 'sys.message_template';
@@ -129,7 +129,7 @@ export class MessageService implements OnModuleInit {
     for (const m of messages) {
       try { await this.queue.add(m.id, m.maxAttempts); } catch (e) {
         this.log.error(`Message ${m.id} not queued: ${(e as Error).message}`);
-        await this.prisma.message.updateMany({ where: { id: m.id, status: 'QUEUED' }, data: { status: 'FAILED', error: 'The message queue did not take it: retry it' } });
+        await this.prisma.message.updateMany({ where: { id: m.id, tenantId: m.tenantId, status: 'QUEUED' }, data: { status: 'FAILED', error: 'The message queue did not take it: retry it' } });
       }
     }
   }
@@ -174,7 +174,7 @@ export class MessageService implements OnModuleInit {
       const res = await tx.message.updateMany({ where: { id, tenantId: u.tenantId, rowVersion: dto.rowVersion, status: before.status }, data: { status: 'QUEUED', attempts: 0, error: null, provider, maxAttempts: settings.maxAttempts, ...versionBump(u) } });
       assertVersionMatched(res.count);
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'RETRY', entity: MESSAGE, entityId: id, before: { status: before.status, error: before.error } }, tx);
-      return { id, maxAttempts: settings.maxAttempts };
+      return { id, tenantId: u.tenantId, maxAttempts: settings.maxAttempts };
     });
     await this.dispatch([m]);
     return this.get(u, ctx, id);
@@ -182,6 +182,7 @@ export class MessageService implements OnModuleInit {
 
   /** The job: sends one queued message and writes what happened. A message that is no longer queued is left alone. */
   async process(id: string, attempt: number): Promise<JobOutcome> {
+    // tenant-scan: ok queue job: the id comes from the queue, not from a user; every write below uses the row's own tenantId
     const m = await this.prisma.message.findUnique({ where: { id }, include: { template: { select: { dltTemplateId: true } } } });
     if (!m || m.status !== 'QUEUED') return 'DONE';
     const s = await this.settings(this.prisma, m.tenantId);
@@ -192,7 +193,7 @@ export class MessageService implements OnModuleInit {
         id, channel, to: m.address, subject: m.subject, body: m.body, from: channel === 'EMAIL' ? s.emailFrom : s.smsSenderId, fromName: s.emailFromName, dltTemplateId: m.template?.dltTemplateId ?? null,
       });
       await this.prisma.$transaction(async (tx) => {
-        await tx.message.update({ where: { id }, data: { status: 'SENT', attempts: attempt, providerRef: ref, sentAt: new Date(), error: null, rowVersion: { increment: 1 } } });
+        await tx.message.update({ where: { id, tenantId: m.tenantId }, data: { status: 'SENT', attempts: attempt, providerRef: ref, sentAt: new Date(), error: null, rowVersion: { increment: 1 } } });
         await this.audit.log({ tenantId: m.tenantId, userId: m.queuedBy ?? undefined, action: 'SENT', entity: MESSAGE, entityId: id, after: { provider: m.provider, attempt, ref } }, tx);
       });
       return 'DONE';
@@ -200,7 +201,7 @@ export class MessageService implements OnModuleInit {
       const error = (e instanceof Error ? e.message : String(e)).slice(0, 500);
       const again = (e instanceof MessageError ? e.retryable : !(e instanceof SecretBoxError)) && attempt < m.maxAttempts;
       await this.prisma.$transaction(async (tx) => {
-        await tx.message.update({ where: { id }, data: { attempts: attempt, error, ...(again ? {} : { status: 'FAILED', rowVersion: { increment: 1 } }) } });
+        await tx.message.update({ where: { id, tenantId: m.tenantId }, data: { attempts: attempt, error, ...(again ? {} : { status: 'FAILED', rowVersion: { increment: 1 } }) } });
         if (!again) await this.audit.log({ tenantId: m.tenantId, userId: m.queuedBy ?? undefined, action: 'SEND_FAILED', entity: MESSAGE, entityId: id, after: { provider: m.provider, attempt }, reason: error }, tx);
       });
       if (!again) await this.queue.deadLetter(id, error).catch((x: unknown) => this.log.error(`Dead letter of ${id}: ${(x as Error).message}`));
@@ -222,7 +223,7 @@ export class MessageService implements OnModuleInit {
   }
   async get(u: AuthUser, ctx: WorkContext, id: string) {
     await this.load(this.prisma, u, ctx, id);
-    const row = await this.prisma.message.findUniqueOrThrow({ where: { id }, include: INCLUDE });
+    const row = await this.prisma.message.findUniqueOrThrow({ where: { tenantId: u.tenantId, id }, include: INCLUDE });
     return { ...row, queuedByName: (await userNames(this.prisma, u.tenantId, [row.queuedBy]))(row.queuedBy) };
   }
 

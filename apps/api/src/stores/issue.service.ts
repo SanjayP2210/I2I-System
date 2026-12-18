@@ -97,7 +97,7 @@ export class IssueService {
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
     const row = await db.issue.findFirstOrThrow({
-      where: { id },
+      where: { id, ...this.where(u, ctx) },
       include: {
         branch: { select: { code: true, name: true } }, voucherType: { select: { id: true, code: true, name: true } }, godown: { select: { id: true, code: true, name: true } },
         requisition: { select: { id: true, docNo: true, status: true } }, jobCard: { select: { id: true, docNo: true, status: true } },
@@ -330,13 +330,13 @@ export class IssueService {
           const d = await this.approvals.approve(u, { docType: DOC, docId: id, amount: before.totalValue.toString(), entryUserId: before.enteredBy, atStep: before.approvalStep, approvedBy: before.approverIds }, tx);
           const approverIds = [...before.approverIds, u.userId];
           if (d.outcome !== 'APPROVED') { data = { approvalStep: d.nextStep, approverIds }; auditAction = 'NEXT_STEP'; break; }
-          const vt = await tx.voucherType.findUniqueOrThrow({ where: { id: before.voucherTypeId! } });
+          const vt = await tx.voucherType.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: before.voucherTypeId! } });
           // Out of the godown through the voucher type (ISP: -1), usable stock only, at the valuation cost of the day.
           await this.ledger.dispatch(tx, u, {
             branchId: before.branchId, fyCode: before.fyCode, txnDate: before.docDate, voucherCode: vt.code, docType: DOC, docId: id, docNo: before.docNo!, orderId: before.orderId,
             lines: lines.filter((l) => num(l.qty) > 0).map((l) => ({ lineId: l.id, itemId: l.itemId, qty: num(l.qty), godownId: before.godownId, locationId: l.locationId })),
           });
-          await this.costLines(tx, id);
+          await this.costLines(tx, u.tenantId, id);
           data = { status: 'AU', authBy: u.userId, authAt: now, approverIds, reason: null };
           auditAction = 'AUTHORISE';
           posted = true;
@@ -369,7 +369,7 @@ export class IssueService {
   }
 
   /** Each posted line takes the cost the stock ledger posted it at (the valuation method at issue time). */
-  private async costLines(tx: Tx, id: string) {
+  private async costLines(tx: Tx, tenantId: string, id: string) {
     const rows = await tx.stockLedger.groupBy({ by: ['docLineId'], where: { docType: DOC, docId: id, reversesId: null }, _sum: { qtyOut: true, value: true } });
     let total = 0;
     for (const r of rows) {
@@ -377,9 +377,9 @@ export class IssueService {
       const q = num(r._sum.qtyOut);
       const v = round(num(r._sum.value), 2);
       total += v;
-      await tx.issueLine.update({ where: { id: r.docLineId }, data: { rate: q > 0 ? round(v / q, 4) : 0, value: v } });
+      await tx.issueLine.update({ where: { id: r.docLineId, tenantId }, data: { rate: q > 0 ? round(v / q, 4) : 0, value: v } });
     }
-    await tx.issue.update({ where: { id }, data: { totalValue: round(total, 2) } });
+    await tx.issue.update({ where: { id, tenantId }, data: { totalValue: round(total, 2) } });
   }
 
   /**
@@ -393,12 +393,12 @@ export class IssueService {
       const s = await tx.issueLine.aggregate({ where: { requisitionLineId: l.id, doc: { status: 'AU' } }, _sum: { qty: true } });
       const issued = round(num(s._sum.qty), 4);
       if (issued < num(l.qty)) full = false;
-      if (issued !== num(l.issuedQty)) await tx.requisitionLine.update({ where: { id: l.id }, data: { issuedQty: issued, updatedBy: u.userId } });
+      if (issued !== num(l.issuedQty)) await tx.requisitionLine.update({ where: { tenantId: u.tenantId, id: l.id }, data: { issuedQty: issued, updatedBy: u.userId } });
     }
-    const r = await tx.requisition.findUniqueOrThrow({ where: { id: requisitionId }, select: { status: true } });
+    const r = await tx.requisition.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: requisitionId }, select: { status: true } });
     const to = r.status === 'OP' && full ? 'CL' : r.status === 'CL' && !full ? 'OP' : null;
     if (!to) return;
-    await tx.requisition.update({ where: { id: requisitionId }, data: { status: to, rowVersion: { increment: 1 }, updatedBy: u.userId } });
+    await tx.requisition.update({ where: { tenantId: u.tenantId, id: requisitionId }, data: { status: to, rowVersion: { increment: 1 }, updatedBy: u.userId } });
     await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: to === 'CL' ? 'CLOSE' : 'REOPEN', entity: 'sto.requisition', entityId: requisitionId, before: { status: r.status }, after: { status: to }, reason: to === 'CL' ? 'all material issued' : 'an issue was cancelled' }, tx);
   }
 

@@ -98,8 +98,8 @@ export class ScheduledJobsService implements OnModuleInit {
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'RUN', entity: ENTITY, entityId: r.id, after: { job: code } }, tx);
       return r;
     });
-    await this.hand(run.id);
-    return this.prisma.jobRun.findUniqueOrThrow({ where: { id: run.id } });
+    await this.hand(run.id, u.tenantId);
+    return this.prisma.jobRun.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: run.id } });
   }
 
   private newRun(db: Prisma.TransactionClient, tenantId: string, job: JobCode, trigger: JobTrigger, now: Date, requestedBy: string | null) {
@@ -108,10 +108,10 @@ export class ScheduledJobsService implements OnModuleInit {
   }
 
   /** Puts a run in the queue; one the queue cannot take is marked failed. */
-  private async hand(id: string) {
+  private async hand(id: string, tenantId: string) {
     try { await this.queue.add(id, MAX_ATTEMPTS); } catch (e) {
       this.log.error(`Run ${id} not queued: ${(e as Error).message}`);
-      await this.prisma.jobRun.updateMany({ where: { id, status: 'QUEUED' }, data: { status: 'FAILED', error: 'The job queue did not take it', finishedAt: new Date() } });
+      await this.prisma.jobRun.updateMany({ where: { id, tenantId, status: 'QUEUED' }, data: { status: 'FAILED', error: 'The job queue did not take it', finishedAt: new Date() } });
     }
   }
 
@@ -126,7 +126,7 @@ export class ScheduledJobsService implements OnModuleInit {
       const last = await this.prisma.jobRun.findFirst({ where: { tenantId: s.tenantId, job: s.job, trigger: 'SCHEDULE' }, orderBy: { runDate: 'desc' }, select: { runDate: true } });
       if (!jobDue({ enabled: s.enabled, runAtHour: s.runAtHour, lastRunDate: last?.runDate.toISOString().slice(0, 10) ?? null }, now)) continue;
       try {
-        await this.hand((await this.newRun(this.prisma, s.tenantId, s.job, 'SCHEDULE', now, null)).id);
+        await this.hand((await this.newRun(this.prisma, s.tenantId, s.job, 'SCHEDULE', now, null)).id, s.tenantId);
         n++;
       } catch (e) {
         // Another server took it a moment ago (the unique schedule key).
@@ -139,15 +139,16 @@ export class ScheduledJobsService implements OnModuleInit {
   // ---------------------------------------------------------------- one run
 
   async process(id: string, attempt: number): Promise<JobOutcome> {
+    // tenant-scan: ok queue job: the id comes from the queue, not from a user; every write below uses the run's own tenantId
     const run = await this.prisma.jobRun.findUnique({ where: { id } });
     if (!run || !['QUEUED', 'RUNNING'].includes(run.status) || !isJobCode(run.job)) return 'DONE';
     const { tenantId, job } = run;
     const now = new Date();
-    await this.prisma.jobRun.update({ where: { id }, data: { status: 'RUNNING', attempts: attempt, startedAt: run.startedAt ?? now } });
+    await this.prisma.jobRun.update({ where: { tenantId: tenantId, id }, data: { status: 'RUNNING', attempts: attempt, startedAt: run.startedAt ?? now } });
     try {
       const s = await this.prisma.jobSetting.findUnique({ where: { tenantId_job: { tenantId, job } } });
       if (run.trigger === 'SCHEDULE' && !s?.enabled) {
-        await this.prisma.jobRun.update({ where: { id }, data: { status: 'SKIPPED', error: 'Switched off before it ran', finishedAt: new Date() } });
+        await this.prisma.jobRun.update({ where: { tenantId: tenantId, id }, data: { status: 'SKIPPED', error: 'Switched off before it ran', finishedAt: new Date() } });
         return 'DONE';
       }
       const p = jobParams(job, s?.params);
@@ -163,12 +164,12 @@ export class ScheduledJobsService implements OnModuleInit {
             data: {
               tenantId, branchId: m.branchId, channel: 'EMAIL', purpose: 'TRANSACTIONAL', address: m.address, subject: m.subject, body: m.body, provider: provider!.name, maxAttempts: provider!.settings.maxAttempts,
               jobRunId: id, jobKey: `${job}|${m.key}`, queuedBy: run.requestedBy, createdBy: run.requestedBy, updatedBy: run.requestedBy,
-            }, select: { id: true, maxAttempts: true },
+            }, select: { id: true, tenantId: true, maxAttempts: true },
           }));
         }
         const counts = { found: plan.found, messages: out.length, skippedRecent: plan.mails.length - out.length, skippedNoAddress: plan.noAddress };
         // The run is closed in the transaction that writes its messages: a second attempt finds it done.
-        assertVersionMatched((await tx.jobRun.updateMany({ where: { id, status: 'RUNNING' }, data: { status: 'DONE', error: null, finishedAt: new Date(), ...counts } })).count);
+        assertVersionMatched((await tx.jobRun.updateMany({ where: { tenantId: tenantId, id, status: 'RUNNING' }, data: { status: 'DONE', error: null, finishedAt: new Date(), ...counts } })).count);
         await this.audit.log({ tenantId, userId: run.requestedBy ?? undefined, action: 'RUN_DONE', entity: ENTITY, entityId: id, after: { job, trigger: run.trigger, ...counts } }, tx);
         return out;
       }, { timeout: 60_000 });
@@ -179,7 +180,7 @@ export class ScheduledJobsService implements OnModuleInit {
       const error = (refused ? ((e.getResponse() as { message?: string }).message ?? e.message) : 'The job stopped on an error; see the server log').slice(0, 500);
       if (!refused) this.log.error(`Run ${id} (${job}) attempt ${attempt}: ${(e as Error).stack ?? (e as Error).message}`);
       const again = !refused && attempt < MAX_ATTEMPTS;
-      await this.prisma.jobRun.updateMany({ where: { id, status: 'RUNNING' }, data: { error, ...(again ? {} : { status: 'FAILED', finishedAt: new Date() }) } });
+      await this.prisma.jobRun.updateMany({ where: { tenantId: tenantId, id, status: 'RUNNING' }, data: { error, ...(again ? {} : { status: 'FAILED', finishedAt: new Date() }) } });
       if (!again) {
         await this.audit.log({ tenantId, userId: run.requestedBy ?? undefined, action: 'RUN_FAILED', entity: ENTITY, entityId: id, after: { job, attempt }, reason: error });
         await this.queue.deadLetter(id, error).catch((x: unknown) => this.log.error(`Dead letter of ${id}: ${(x as Error).message}`));

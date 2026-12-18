@@ -78,7 +78,7 @@ export class StockLevelService {
       const res = await tx.itemStockLevel.updateMany({ where: { id, tenantId: u.tenantId, rowVersion }, data: { ...data, ...versionBump(u) } });
       assertVersionMatched(res.count);
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: ENTITY_LEVEL, entityId: id, before, after: data }, tx);
-      return tx.itemStockLevel.findFirstOrThrow({ where: { id }, include: this.include });
+      return tx.itemStockLevel.findFirstOrThrow({ where: { tenantId: u.tenantId, id }, include: this.include });
     });
   }
 }

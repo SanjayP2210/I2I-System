@@ -121,7 +121,7 @@ export class InspectionService {
 
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
-    const row = await db.qcInspection.findFirstOrThrow({ where: { id }, include: { ...INCLUDE, branch: { select: { code: true, name: true } }, lines: { orderBy: { seq: 'asc' } } } });
+    const row = await db.qcInspection.findFirstOrThrow({ where: { id, ...this.where(u, ctx) }, include: { ...INCLUDE, branch: { select: { code: true, name: true } }, lines: { orderBy: { seq: 'asc' } } } });
     const waitingFor = row.status === 'SB' ? (await this.approvals.chain(u.tenantId, DOC, 0, db)).find((s) => s.step === row.approvalStep)?.roleName ?? null : null;
     return { ...(await this.decorate(db, u.tenantId, [row]))[0], waitingFor };
   }

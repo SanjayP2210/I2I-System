@@ -133,7 +133,7 @@ export class ServiceRequestService {
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
     const row = await db.serviceRequest.findFirstOrThrow({
-      where: { id }, include: { ...INCLUDE, branch: { select: { code: true, name: true } }, visits: { orderBy: { seq: 'asc' } }, team: { select: { userId: true } } },
+      where: { id, ...this.where(u, ctx) }, include: { ...INCLUDE, branch: { select: { code: true, name: true } }, visits: { orderBy: { seq: 'asc' } }, team: { select: { userId: true } } },
     });
     const waitingFor = row.status === 'SB' ? (await this.approvals.chain(u.tenantId, DOC, num(row.estimatedCharges), db)).find((s) => s.step === row.approvalStep)?.roleName ?? null : null;
     const teamName = await this.names(db, u.tenantId, row.team.map((t) => t.userId));
@@ -315,7 +315,7 @@ export class ServiceRequestService {
   bill(u: AuthUser, ctx: WorkContext, id: string, dto: ServiceBillDto) {
     return this.prisma.$transaction(async (tx) => {
       const before = await this.load(tx, u, ctx, id);
-      const order = before.orderId ? await tx.order.findUnique({ where: { id: before.orderId }, select: { docNo: true, status: true } }) : null;
+      const order = before.orderId ? await tx.order.findUnique({ where: { tenantId: u.tenantId, id: before.orderId }, select: { docNo: true, status: true } }) : null;
       const charges = serviceCharges(
         { perDayCharges: num(before.perDayCharges), lumpSum: num(before.lumpSum), travelCharges: num(before.travelCharges), boardingCharges: num(before.boardingCharges) },
         before.visits.map((v) => ({ fromDate: ymd(v.fromDate), toDate: ymd(v.toDate) })),

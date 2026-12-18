@@ -20,7 +20,7 @@ export async function provisionTenantRoles(db: Db, tenantId: string, byUserId?: 
     }
     const sameName = await db.role.findFirst({ where: { tenantId, name, key: null }, select: { id: true } });
     if (sameName) {
-      await db.role.update({ where: { id: sameName.id }, data: { key, isSystem: true, updatedBy: byUserId } });
+      await db.role.update({ where: { tenantId: tenantId, id: sameName.id }, data: { key, isSystem: true, updatedBy: byUserId } });
       ids[key] = sameName.id;
       continue;
     }

@@ -226,14 +226,17 @@ Must be designed and built before a company starts its second financial year. To
 
 | Severity | Item |
 |---|---|
-| Medium | 140 queries read or change a row by its id alone, after a load filtered by the company (checked by sample, not one by one). Defence in depth: a Prisma extension that adds tenant_id to every query. |
 | Medium | Rate limits and the sign-in address lock live in the memory of each API instance: with two or more API instances they need Redis. |
 | Medium | Document saves read each line's item and tax rate one query at a time (orders, POs, BOMs, indents, requisitions): about 3 queries per line. Fine up to a few hundred lines. |
-| Low | A refresh token used twice (stolen and replayed after the owner refreshed) is refused, but the session is not ended as a whole (no reuse detection). |
-| Low | The readiness check does not check Redis. |
 | Low | The Excel reader loads the whole workbook before counting rows: a crafted file near 5 MB can still take memory for a moment. |
-| Low | The browser path opens the job card list and form but does not run issue to job card in the browser (no authorised production order is left in its data); the API e2e `phase3-closeout` runs it end to end. The year-end close runs on its own database in `year-end.e2e-spec.ts`; the browser path only opens the page and its checks. |
+| Low | The browser path opens the job card list and form but does not run issue to job card in the browser (no authorised production order is left in its data; still open after 6f2, see 15); the API e2e `phase3-closeout` runs it end to end. The year-end close runs on its own database in `year-end.e2e-spec.ts`; the browser path only opens the page and its checks. |
 | Low | Query plans and the restore check ran only in CI: Docker would not start on the build machine. |
+
+## Fixed in 6f2 (2026-12-18), moved out of the list above
+
+- 140 by-id queries: every one now carries the company (and branch and year for the document re-reads); a lint test fails on a new one. A Prisma extension was not used: the explicit condition shows in each query and in review.
+- A reused refresh token now ends its session (grace 10 s for two tabs refreshing together). Only tokens kept for the refresh window are remembered.
+- The readiness check includes Redis when `REDIS_URL` is set.
 
 ## Staging site (2026-12-18, docs/STAGING.md)
 

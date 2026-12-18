@@ -56,7 +56,7 @@ export class DevicesService {
       const promoted = known.status === 'REQUESTED' && decision.status === 'APPROVED';
       await this.prisma.$transaction(async (tx) => {
         await tx.device.update({
-          where: { id: known.id },
+          where: { id: known.id, tenantId: p.tenantId },
           data: { lastSeenAt: new Date(), userAgent: p.userAgent.slice(0, 300), ...(promoted ? { status: 'APPROVED', decidedAt: new Date(), rowVersion: { increment: 1 } } : {}) },
         });
         if (promoted) {

@@ -106,7 +106,7 @@ export class ExpenseClaimService {
   async get(u: AuthUser, ctx: WorkContext, type: ExpenseClaimType, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, type, id);
     const row = await db.expenseClaim.findUniqueOrThrow({
-      where: { id }, include: { ...INCLUDE, branch: { select: { code: true, name: true } }, lines: { orderBy: { seq: 'asc' }, include: { ledger: { select: { id: true, code: true, name: true } } } }, advanceBills: { where: { status: { not: 'CN' } }, select: { id: true, docNo: true, status: true, total: true } } },
+      where: { tenantId: u.tenantId, id }, include: { ...INCLUDE, branch: { select: { code: true, name: true } }, lines: { orderBy: { seq: 'asc' }, include: { ledger: { select: { id: true, code: true, name: true } } } }, advanceBills: { where: { status: { not: 'CN' } }, select: { id: true, docNo: true, status: true, total: true } } },
     });
     const item = (await this.settled(db, u.tenantId, [id]))(id);
     const postings = row.voucherId ? await db.ledgerEntry.findMany({ where: { tenantId: u.tenantId, voucherId: row.voucherId }, orderBy: { seq: 'asc' }, include: { ledger: { select: { code: true, name: true } } } }) : [];
@@ -269,9 +269,9 @@ export class ExpenseClaimService {
     if (why || (item && (await tx.allocation.count({ where: { openItemId: item.id, status: { in: ['ACTIVE', 'PLANNED'] } } })))) throw fail('CLAIM_PAID', why ?? 'Accounts has set a payment against this claim: cancel it first');
     if (r.voucherId) {
       await this.posting.reverse(tx, u, r.voucherId, `Claim ${r.docNo} cancelled: ${reason}`);
-      await tx.accVoucher.update({ where: { id: r.voucherId }, data: { status: 'CN', reason: reason.slice(0, 500), updatedBy: u.userId, rowVersion: { increment: 1 } } });
+      await tx.accVoucher.update({ where: { tenantId: u.tenantId, id: r.voucherId }, data: { status: 'CN', reason: reason.slice(0, 500), updatedBy: u.userId, rowVersion: { increment: 1 } } });
     }
-    if (item) await tx.openItem.update({ where: { id: item.id }, data: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: reason.slice(0, 500), updatedBy: u.userId, rowVersion: { increment: 1 } } });
+    if (item) await tx.openItem.update({ where: { tenantId: u.tenantId, id: item.id }, data: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: reason.slice(0, 500), updatedBy: u.userId, rowVersion: { increment: 1 } } });
   }
 
   /** Claim types the user may open, for the page's tabs. */

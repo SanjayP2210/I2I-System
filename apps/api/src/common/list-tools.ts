@@ -190,7 +190,7 @@ export class SavedFiltersService {
     return this.prisma.$transaction(async (tx) => {
       const before = await tx.savedFilter.findFirst({ where: { id, tenantId: u.tenantId, userId: u.userId, listKey } });
       if (!before) throw new NotFoundException();
-      await tx.savedFilter.delete({ where: { id } });
+      await tx.savedFilter.delete({ where: { tenantId: u.tenantId, id } });
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'DELETE', entity: 'saved_filter', entityId: id, before: { listKey, name: before.name, params: before.params } }, tx);
       return { ok: true };
     });

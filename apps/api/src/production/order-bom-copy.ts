@@ -32,7 +32,7 @@ export async function copyOrderBom(tx: Tx, audit: AuditService, tenantId: string
   const start = Math.max(0, ...bom.lines.map((l) => l.seq));
   if (copy.length) {
     await tx.orderBomLine.createMany({ data: copy.map((l, i) => ({ ...l, tenantId, orderBomId: bom!.id, seq: start + i + 1, createdBy: userId, updatedBy: userId })) });
-    if (!created) await tx.orderBom.update({ where: { id: bom.id }, data: { rowVersion: { increment: 1 }, updatedBy: userId } });
+    if (!created) await tx.orderBom.update({ where: { tenantId: tenantId, id: bom.id }, data: { rowVersion: { increment: 1 }, updatedBy: userId } });
   }
   if (created || copy.length) {
     const from = [...new Set(copy.map((l) => `${l.masterBomId}@R${l.masterRevision}`))];

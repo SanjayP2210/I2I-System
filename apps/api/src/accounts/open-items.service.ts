@@ -73,7 +73,7 @@ export class OpenItemService {
         const it = await tx.openItem.findFirst({ where: { id: a.openItemId, tenantId: u.tenantId }, select: { docNo: true, amount: true, settledAmount: true, status: true } });
         throw fail('ABOVE_OUTSTANDING', it ? `Bill ${it.docNo} owes only ${r2(num(it.amount) - num(it.settledAmount)).toFixed(2)}${it.status !== 'OPEN' ? ` and is ${it.status.toLowerCase()}` : ''}: allocate ${a.amount.toFixed(2)} elsewhere` : 'The bill is not an open item of this party');
       }
-      if (a.id) await tx.allocation.update({ where: { id: a.id }, data: { status: 'ACTIVE', allocatedAt: now, allocatedBy: u.userId, updatedBy: u.userId, rowVersion: { increment: 1 } } });
+      if (a.id) await tx.allocation.update({ where: { tenantId: u.tenantId, id: a.id }, data: { status: 'ACTIVE', allocatedAt: now, allocatedBy: u.userId, updatedBy: u.userId, rowVersion: { increment: 1 } } });
       else await tx.allocation.create({ data: { tenantId: u.tenantId, ...src, openItemId: a.openItemId, amount: a.amount, status: 'ACTIVE', allocatedAt: now, allocatedBy: u.userId, createdBy: u.userId, updatedBy: u.userId } });
     }
   }
@@ -90,11 +90,11 @@ export class OpenItemService {
           "status" = CASE WHEN "status" = 'CANCELLED' THEN 'CANCELLED' ELSE 'OPEN' END,
           "updated_at" = now(), "updated_by" = ${u.userId}::uuid, "row_version" = "row_version" + 1
         WHERE "id" = ${a.openItemId}::uuid AND "tenant_id" = ${u.tenantId}::uuid`;
-      await tx.allocation.update({ where: { id: a.id }, data: { status: 'RELEASED', releasedAt: now, releasedBy: u.userId, releaseReason: reason.slice(0, 500), updatedBy: u.userId, rowVersion: { increment: 1 } } });
+      await tx.allocation.update({ where: { tenantId: u.tenantId, id: a.id }, data: { status: 'RELEASED', releasedAt: now, releasedBy: u.userId, releaseReason: reason.slice(0, 500), updatedBy: u.userId, rowVersion: { increment: 1 } } });
       const back = { updatedBy: u.userId, rowVersion: { increment: 1 } };
-      if (a.receiptId) await tx.receipt.update({ where: { id: a.receiptId }, data: { allocatedAmount: { decrement: a.amount }, ...back } });
-      else if (a.paymentId) await tx.payment.update({ where: { id: a.paymentId }, data: { allocatedAmount: { decrement: a.amount }, ...back } });
-      else if (a.noteId) await tx.note.update({ where: { id: a.noteId }, data: { adjustedAmount: { decrement: a.amount }, ...back } });
+      if (a.receiptId) await tx.receipt.update({ where: { tenantId: u.tenantId, id: a.receiptId }, data: { allocatedAmount: { decrement: a.amount }, ...back } });
+      else if (a.paymentId) await tx.payment.update({ where: { tenantId: u.tenantId, id: a.paymentId }, data: { allocatedAmount: { decrement: a.amount }, ...back } });
+      else if (a.noteId) await tx.note.update({ where: { tenantId: u.tenantId, id: a.noteId }, data: { adjustedAmount: { decrement: a.amount }, ...back } });
     }
     return rows;
   }
@@ -148,7 +148,7 @@ export class OpenItemService {
       const take = r2(Math.min(left, num(r.amount) - num(r.allocatedAmount)));
       if (take <= 0) continue;
       await this.apply(tx, u, r.id, [{ openItemId: item.id, amount: take }]);
-      await tx.receipt.update({ where: { id: r.id }, data: { allocatedAmount: { increment: take }, updatedBy: u.userId, rowVersion: { increment: 1 } } });
+      await tx.receipt.update({ where: { tenantId: u.tenantId, id: r.id }, data: { allocatedAmount: { increment: take }, updatedBy: u.userId, rowVersion: { increment: 1 } } });
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'ALLOCATE', entity: RECEIPT_DOC.docType, entityId: r.id, after: { openItemId: item.id, docNo: inv.docNo, amount: take }, reason: `Advance for the order applied to invoice ${inv.docNo}` }, tx);
       allocations.push({ receiptId: r.id, openItemId: item.id, docNo: inv.docNo, amount: take.toFixed(2) });
       left = r2(left - take);
@@ -168,12 +168,12 @@ export class OpenItemService {
     const v = await tx.accVoucher.findFirst({ where: { tenantId: u.tenantId, sourceType: SALES_POSTING.docType, sourceId: invoiceId } });
     if (v) {
       await this.posting.reverse(tx, u, v.id, reason);
-      await tx.accVoucher.update({ where: { id: v.id }, data: { status: 'CN', reason: reason.slice(0, 500), updatedBy: u.userId, rowVersion: { increment: 1 } } });
+      await tx.accVoucher.update({ where: { tenantId: u.tenantId, id: v.id }, data: { status: 'CN', reason: reason.slice(0, 500), updatedBy: u.userId, rowVersion: { increment: 1 } } });
     }
     const item = await tx.openItem.findFirst({ where: { tenantId: u.tenantId, docType: SALES_POSTING.docType, docId: invoiceId } });
     if (!item || item.status === 'CANCELLED') return null;
     const released = await this.release(tx, u, { openItemId: item.id }, `Invoice ${item.docNo} cancelled: ${reason}`);
-    await tx.openItem.update({ where: { id: item.id }, data: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: reason.slice(0, 500), updatedBy: u.userId, rowVersion: { increment: 1 } } });
+    await tx.openItem.update({ where: { tenantId: u.tenantId, id: item.id }, data: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: reason.slice(0, 500), updatedBy: u.userId, rowVersion: { increment: 1 } } });
     await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'CANCEL', entity: 'acc.open_item', entityId: item.id, before: { status: item.status, settledAmount: item.settledAmount }, after: { status: 'CANCELLED', released: released.length }, reason }, tx);
     const fromReceipts = released.filter((a): a is typeof a & { receiptId: string } => !!a.receiptId);
     if (!fromReceipts.length) return null;

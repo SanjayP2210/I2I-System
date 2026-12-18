@@ -385,7 +385,7 @@ export class StockLedgerService {
     for (const b of blocks) {
       const used = use.find((x) => x.id === b.id)?.used ?? 0;
       await tx.stockBlock.update({
-        where: { id: b.id },
+        where: { tenantId: u.tenantId, id: b.id },
         data: {
           status: 'RELEASED', releasedAt: now, releasedBy: u.userId, releaseReason: reason, updatedBy: u.userId, rowVersion: { increment: 1 },
           ...(used > 0 ? { usedDocType: d.docType, usedDocId: d.docId, usedQty: used } : {}),
@@ -410,7 +410,7 @@ export class StockLedgerService {
     const used = await tx.stockBlock.findMany({ where: { tenantId: u.tenantId, usedDocType: docType, usedDocId: docId, restoredAt: null }, orderBy: { createdAt: 'asc' }, include: { order: { select: { status: true } } } });
     if (!used.length) return [];
     const now = new Date();
-    await tx.stockBlock.updateMany({ where: { id: { in: used.map((b) => b.id) } }, data: { restoredAt: now, updatedBy: u.userId, rowVersion: { increment: 1 } } });
+    await tx.stockBlock.updateMany({ where: { tenantId: u.tenantId, id: { in: used.map((b) => b.id) } }, data: { restoredAt: now, updatedBy: u.userId, rowVersion: { increment: 1 } } });
     const byLine = new Map<string, typeof used>();
     for (const b of used) byLine.set(b.lineId, [...(byLine.get(b.lineId) ?? []), b]);
     const made = [];
