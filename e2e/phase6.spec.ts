@@ -86,7 +86,7 @@ test('Job cards and year-end: the job card list and form open; the year-end page
   await test.step('Year-end Closing lists the years and their checks (nothing is closed here)', async () => {
     await page.goto('/accounts/year-end');
     await expect(heading(page)).toHaveText('Year-end Closing');
-    await expect(page.getByText('Financial years')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Financial years', exact: true })).toBeVisible();
     await expect(page.locator('tbody tr').first()).toBeVisible();
   });
 });
