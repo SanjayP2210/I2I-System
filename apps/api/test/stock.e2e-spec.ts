@@ -274,7 +274,12 @@ describe('Stock foundation (e2e)', () => {
       expect(dry.status).toBe(200);
       expect(dry.body).toMatchObject({ dryRun: true, total: 4, valid: 1, created: 0, docId: null });
       expect(dry.body.errors.map((e: { row: number }) => e.row)).toEqual([3, 4, 5]);
-      const real = await upload(file, false);
+      // All or nothing: the file with errors saves nothing.
+      const refused = await upload(file, false);
+      expect(refused.status).toBe(400);
+      expect(refused.body).toMatchObject({ code: 'IMPORT_HAS_ERRORS' });
+      expect(refused.body.rows.map((e: { row: number }) => e.row)).toEqual([3, 4, 5]);
+      const real = await upload(await sheet([['STK-PUMP', 'MAIN', 'R1-B1', 'FRESH', 2, 110]]), false);
       expect(real.body).toMatchObject({ dryRun: false, valid: 1, created: 1 });
       const doc = (await api(stores).get(`/stores/opening-stock/${real.body.docId}`)).body;
       expect(doc).toMatchObject({ status: 'DR' });

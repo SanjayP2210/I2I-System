@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ACC_DOC_STATUS_LABEL, ACC_VOUCHER, AccDocStatus, OPENING_DOC, openingRefusal, openingVoucherLines, OpenItemSide } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
@@ -13,6 +13,10 @@ import { MasterApprovalService } from '../masters/master-approval';
 import { day, fail, num, PostingService, ymd } from './posting.service';
 import { FlowAction, refuseStatus, runFlow } from './doc-flow';
 import type { OpeningDto, OpeningListQuery } from './payables.dto';
+import { readRows } from '../import/sheet-reader';
+
+export interface OpeningBalanceImportReport { dryRun: boolean; total: number; valid: number; errors: { row: number; message: string }[]; created: number; docId: string | null }
+class DryRunRollback extends Error {}
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | PrismaService;
@@ -138,6 +142,67 @@ export class OpeningService {
     const totalDebit = r2(lines.reduce((s, l) => s + l.debit, 0));
     const totalCredit = r2(lines.reduce((s, l) => s + l.credit, 0));
     return { data: { docDate, totalDebit, totalCredit, suspense: r2(totalDebit - totalCredit), remarks: dto.remarks?.trim() || null }, lines, sides: checks.map((c) => c.partySide) };
+  }
+
+  /**
+   * Excel or CSV import (columns: ledger, party, refno, refdate, duedate, debit, credit, remarks; codes as in the masters).
+   * Every row is checked on its own; then the whole entry is prepared exactly as a typed one (and rolled back on a dry
+   * run). All or nothing: one row error refuses the file, and the entry is saved as a draft of the branch and year.
+   */
+  async importSheet(u: AuthUser, ctx: WorkContext, buf: Buffer, dryRun: boolean): Promise<OpeningBalanceImportReport> {
+    const rows = await readRows(buf);
+    const { tenantId } = u;
+    const uniq = (k: string) => [...new Set(rows.map((r) => (r[k] ?? '').trim()).filter(Boolean))];
+    const [ledgers, parties] = await Promise.all([
+      this.prisma.ledger.findMany({ where: { tenantId, code: { in: uniq('ledger'), mode: 'insensitive' } }, select: { id: true, code: true } }),
+      this.prisma.party.findMany({ where: { tenantId, code: { in: uniq('party'), mode: 'insensitive' } }, select: { id: true, code: true } }),
+    ]);
+    const find = <T extends { code: string }>(list: T[], code: string) => list.find((x) => x.code.toLowerCase() === code.trim().toLowerCase());
+    const errors: { row: number; message: string }[] = [];
+    const lines: OpeningDto['lines'] = [];
+    const money = (v: string | undefined) => { const t = (v ?? '').replace(/,/g, '').trim(); return t === '' ? 0 : /^[0-9]+(\.[0-9]{1,2})?$/.test(t) ? Number(t) : NaN; };
+    const dateOf = (v: string | undefined) => (v ? (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null) : undefined);
+    for (const [i, r] of rows.entries()) {
+      const row = i + 2;
+      const bad = (message: string) => errors.push({ row, message });
+      const ledger = find(ledgers, r.ledger ?? '');
+      const party = r.party ? find(parties, r.party) : undefined;
+      const debit = money(r.debit), credit = money(r.credit);
+      const refDate = dateOf(r.refdate), dueDate = dateOf(r.duedate);
+      if (!r.ledger) { bad('ledger is required'); continue; }
+      if (!ledger) { bad(`Ledger "${r.ledger}" not found: use a ledger code of Ledgers`); continue; }
+      if (r.party && !party) { bad(`Party "${r.party}" not found: use a party code of Parties`); continue; }
+      if (Number.isNaN(debit) || Number.isNaN(credit)) { bad('debit and credit must be numbers with at most 2 decimals'); continue; }
+      if (!(debit > 0) && !(credit > 0)) { bad('one of debit and credit must be above zero'); continue; }
+      if (debit > 0 && credit > 0) { bad('a line is either a debit or a credit, not both'); continue; }
+      if (refDate === null || dueDate === null) { bad('dates are written YYYY-MM-DD'); continue; }
+      lines.push({ ledgerId: ledger.id, ...(party ? { partyId: party.id } : {}), ...(r.refno ? { refNo: r.refno } : {}), ...(refDate ? { refDate } : {}), ...(dueDate ? { dueDate } : {}), debit, credit, ...(r.remarks ? { remarks: r.remarks } : {}) });
+    }
+    if (!rows.length) errors.push({ row: 1, message: 'The file has no data rows' });
+    // The entry as a whole (one live entry per branch and year, the year not closed, a party line on a party's ledger).
+    if (!errors.length) {
+      try {
+        await this.prisma.$transaction(async (tx) => {
+          const live = await tx.openingBalance.findFirst({ where: this.where(u, ctx, { status: { not: 'CN' } }), select: { id: true } });
+          if (live) throw fail('OPENING_EXISTS', 'This branch already has an opening balance entry for the year: change that one');
+          await this.prepare(tx, u, ctx, { lines });
+          throw new DryRunRollback();
+        });
+      } catch (e) {
+        if (!(e instanceof DryRunRollback)) errors.push({ row: 0, message: e instanceof BadRequestException || e instanceof NotFoundException ? String((e.getResponse() as { message?: string }).message ?? e.message) : 'The entry is not valid' });
+      }
+    }
+    if (!dryRun && errors.length) {
+      await this.audit.log({ tenantId, userId: u.userId, action: 'IMPORT_REFUSED', entity: DOC, after: { rows: rows.length, errors: errors.length } });
+      throw new BadRequestException({ code: 'IMPORT_HAS_ERRORS', message: `Nothing was imported: ${errors.length} problem(s). Correct them and upload the file again`, rows: errors });
+    }
+    let docId: string | null = null;
+    if (!dryRun) {
+      const saved = await this.create(u, ctx, { remarks: `Imported from file (${lines.length} lines)`, lines });
+      docId = saved.id;
+      await this.audit.log({ tenantId, userId: u.userId, action: 'IMPORT', entity: DOC, entityId: docId, after: { rows: rows.length, imported: lines.length } });
+    }
+    return { dryRun, total: rows.length, valid: errors.length ? 0 : lines.length, errors, created: docId ? lines.length : 0, docId };
   }
 
   async create(u: AuthUser, ctx: WorkContext, dto: OpeningDto) {

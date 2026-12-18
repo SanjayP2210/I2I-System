@@ -82,19 +82,29 @@ describe('Master links (e2e)', () => {
 
     it('HSN codes: found by GST rate; unknown rates are row errors', async () => {
       const res = await upload('hsn', ['code', 'description', 'gstrate'], [['84581100', 'Sample lathes', 18], ['998719', 'Sample repairs', 18], ['84589100', 'X', 7]]);
-      expect(res.body).toMatchObject({ created: 2, errors: [{ row: 4 }] });
+      // All or nothing: the unknown rate refuses the file and nothing is saved; the clean rows then go in.
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({ code: 'IMPORT_HAS_ERRORS', rows: [{ row: 4 }] });
+      expect(await t.prisma.hsn.count({ where: { tenantId: A.id, code: { in: ['84581100', '998719'] } } })).toBe(0);
+      const again = await upload('hsn', ['code', 'description', 'gstrate'], [['84581100', 'Sample lathes', 18], ['998719', 'Sample repairs', 18]]);
+      expect(again.body.created).toBe(2);
       expect((await t.prisma.hsn.findFirstOrThrow({ where: { tenantId: A.id, code: '998719' } })).isService).toBe(true);
     });
 
     it('cities: found by state name, code or GST code', async () => {
       const res = await upload('cities', ['name', 'state', 'stdcode'], [['Nagpur', 'Maharashtra', '0712'], ['Surat', 'GJ', ''], ['Bengaluru', '29', ''], ['Nowhere', 'Atlantis', '']]);
-      expect(res.body).toMatchObject({ created: 3, errors: [{ row: 5, message: 'unknown state Atlantis' }] });
+      expect(res.status).toBe(400);
+      expect(res.body.rows).toEqual([{ row: 5, message: expect.stringMatching(/^unknown state "Atlantis": use one of /) }]);
+      const again = await upload('cities', ['name', 'state', 'stdcode'], [['Nagpur', 'Maharashtra', '0712'], ['Surat', 'GJ', ''], ['Bengaluru', '29', '']]);
+      expect(again.body.created).toBe(3);
     });
 
     it('items: by unit and HSN code; an unknown one is a row error', async () => {
       const res = await upload('items', ['code', 'name', 'uom', 'hsn'], [['L-IMP1', 'Sample Nut', 'pcs', '73181500'], ['L-IMP2', 'X', 'BARREL', ''], ['L-IMP3', 'X', 'NOS', '11111111']]);
-      expect(res.body.created).toBe(1);
-      expect(res.body.errors.map((e: { message: string }) => e.message)).toEqual(['unknown unit BARREL', expect.stringMatching(/unknown HSN/)]);
+      expect(res.status).toBe(400);
+      expect(res.body.rows.map((e: { message: string }) => e.message)).toEqual([expect.stringMatching(/^unknown unit BARREL/), expect.stringMatching(/unknown HSN/)]);
+      expect(await t.prisma.item.count({ where: { tenantId: A.id, code: 'L-IMP1' } })).toBe(0);
+      expect((await upload('items', ['code', 'name', 'uom', 'hsn'], [['L-IMP1', 'Sample Nut', 'pcs', '73181500']])).body.created).toBe(1);
     });
 
     it('parties: state, city (added when new) and payment terms by code', async () => {
@@ -104,8 +114,14 @@ describe('Master links (e2e)', () => {
         ['L-IP3', 'X', 'CUSTOMER', 'Maharashtra', '', 'NOPE', ''],
         ['L-IP4', 'X', 'CUSTOMER', 'Gujarat', '', '', '27AAAAA0000A1Z5'],
       ]);
-      expect(res.body.created).toBe(2);
-      expect(res.body.errors.map((e: { row: number }) => e.row)).toEqual([4, 5]);
+      expect(res.status).toBe(400);
+      expect(res.body.rows.map((e: { row: number }) => e.row)).toEqual([4, 5]);
+      expect(await t.prisma.party.count({ where: { tenantId: A.id, code: { startsWith: 'L-IP' } } })).toBe(0);
+      const ok = await upload('parties', ['code', 'name', 'type', 'state', 'city', 'paymentterm', 'gstin'], [
+        ['L-IP1', 'Sample Imported One', 'CUSTOMER', 'Maharashtra', 'Kolhapur', 'CR30', ''],
+        ['L-IP2', 'Sample Imported Two', 'VENDOR', '', 'Pune', '', '27AAAAA0000A1Z5'],
+      ]);
+      expect(ok.body.created).toBe(2);
       const p1 = await t.prisma.party.findFirstOrThrow({ where: { tenantId: A.id, code: 'L-IP1' }, include: { city: true, state: true, paymentTerm: true } });
       expect([p1.city?.name, p1.state?.code, p1.paymentTerm?.code]).toEqual(['Kolhapur', 'MH', 'CR30']);
       const p2 = await t.prisma.party.findFirstOrThrow({ where: { tenantId: A.id, code: 'L-IP2' } });

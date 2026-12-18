@@ -78,14 +78,20 @@ describe('Phase 1 close-out (e2e)', () => {
       expect(await t.prisma.ledger.count({ where: { tenantId: co.id, code: { startsWith: 'LG-' } } })).toBe(0);
     });
 
-    it('import saves only the clean rows, audited, and a second run finds them as duplicates', async () => {
-      const file = await workbook(['code', 'name', 'group', 'openingbalance'], rows);
+    it('import is all or nothing: the file with errors saves nothing; the clean rows then go in, audited, and a second run finds them as duplicates', async () => {
+      const refused = await importLedgers(admin, await workbook(['code', 'name', 'group', 'openingbalance'], rows), false);
+      expect(refused.status).toBe(400);
+      expect(refused.body).toMatchObject({ code: 'IMPORT_HAS_ERRORS' });
+      expect(refused.body.rows.map((e: { row: number }) => e.row)).toEqual([4, 5, 6, 7]);
+      expect(await t.prisma.ledger.count({ where: { tenantId: co.id, code: { startsWith: 'LG-' } } })).toBe(0);
+      expect(await t.prisma.auditLog.count({ where: { tenantId: co.id, action: 'IMPORT_REFUSED', entity: 'ledgers' } })).toBe(1);
+      const file = await workbook(['code', 'name', 'group', 'openingbalance'], rows.slice(0, 2));
       const res = await importLedgers(admin, file, false);
       expect(res.body).toMatchObject({ dryRun: false, valid: 2, created: 2 });
       const cash = await t.prisma.ledger.findFirstOrThrow({ where: { tenantId: co.id, code: 'LG-CASH' } });
       expect({ group: cash.group, balance: Number(cash.openingBalance), status: cash.approvalStatus }).toEqual({ group: 'ASSET', balance: 5000.5, status: 'APPROVED' });
       expect(await t.prisma.auditLog.count({ where: { tenantId: co.id, action: 'IMPORT', entity: 'ledgers' } })).toBe(1);
-      expect((await importLedgers(admin, file, true)).body).toMatchObject({ valid: 0, duplicates: 3 });
+      expect((await importLedgers(admin, file, true)).body).toMatchObject({ valid: 0, duplicates: 2 });
     });
 
     it('codes of another company are not duplicates (tenant isolation)', async () => {

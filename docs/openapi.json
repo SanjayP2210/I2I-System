@@ -3695,10 +3695,41 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "report",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "import"
+        ]
+      }
+    },
+    "/api/v1/import/templates/{kind}": {
+      "get": {
+        "operationId": "ImportController_template",
+        "parameters": [
+          {
+            "name": "kind",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
             "description": ""
           }
         },
@@ -10843,6 +10874,20 @@
     "/api/v1/accounts/opening-balances/export": {
       "get": {
         "operationId": "OpeningBalancesController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/opening-balances/import": {
+      "post": {
+        "operationId": "OpeningBalancesController_importSheet",
         "parameters": [],
         "responses": {
           "200": {

@@ -1,0 +1,72 @@
+# Production release (docs/DEPLOYMENT.md). Started by hand from the Actions tab (Run workflow) with the commit or tag
+# to release. It never runs on a push.
+#  1. "Checks" confirms CI passed on that exact commit.
+#  2. "Deploy" uses the GitHub environment "production". Set "Required reviewers" on that environment (Settings,
+#     Environments): the job then WAITS for a manual approval before it touches the server.
+#  3. On the server, infra/production/release.sh backs up, runs `prisma migrate deploy` FIRST, checks the schema for
+#     drift, and only then starts the new containers. It stops (and starts nothing) when a step fails.
+# Secrets of the environment "production": PROD_HOST, PROD_USER, PROD_SSH_KEY (a deploy-only key), PROD_SSH_KNOWN_HOSTS
+# (the output of ssh-keyscan for the host), PROD_DIR (the path of the repository on the server). No password is stored here.
+name: Deploy to production
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit SHA or tag to release (it must have passed CI)
+        required: true
+        type: string
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  checks:
+    name: CI passed on this commit
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+      - name: Resolve the commit
+        id: sha
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Require a successful CI run on the commit, and the commit on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha="$(git rev-parse HEAD)"
+          git fetch origin main
+          git merge-base --is-ancestor "$sha" origin/main || { echo "::error::$sha is not on main: only merged code is released"; exit 1; }
+          ok=$(gh run list --workflow ci.yml --commit "$sha" --status success --json conclusion --jq 'length')
+          [ "$ok" -ge 1 ] || { echo "::error::No successful CI run for $sha"; exit 1; }
+
+  deploy:
+    name: Deploy (waits for approval)
+    needs: checks
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Release on the server
+        env:
+          SHA: ${{ needs.checks.outputs.sha }}
+          HOST: ${{ secrets.PROD_HOST }}
+          USER_NAME: ${{ secrets.PROD_USER }}
+          DIR: ${{ secrets.PROD_DIR }}
+          KEY: ${{ secrets.PROD_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.PROD_SSH_KNOWN_HOSTS }}
+        run: |
+          [ -n "$HOST" ] && [ -n "$USER_NAME" ] && [ -n "$DIR" ] && [ -n "$KEY" ] && [ -n "$KNOWN_HOSTS" ] || { echo "::error::The production environment secrets are not all set (docs/DEPLOYMENT.md)"; exit 1; }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$USER_NAME@$HOST" "cd '$DIR' && sh infra/production/release.sh '$SHA'"

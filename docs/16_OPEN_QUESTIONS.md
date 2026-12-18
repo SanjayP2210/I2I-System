@@ -238,6 +238,13 @@ Must be designed and built before a company starts its second financial year. To
 - A reused refresh token now ends its session (grace 10 s for two tabs refreshing together). Only tokens kept for the refresh window are remembered.
 - The readiness check includes Redis when `REDIS_URL` is set.
 
+## Go-live (6g, 2026-12-18)
+
+- Production host and who owns it; the GitHub reviewers of the `production` environment; where off-server backups go.
+- GSP provider, e-mail service and SMS provider with DLT registration (the checklist section E): not chosen. Only the test providers exist.
+- Opening balances import has no web page yet (API only): add one on the Opening Balances page?
+- The sign-in lock and rate limits still live in one API process's memory: production runs one API container until they move to Redis.
+
 ## Staging site (2026-12-18, docs/STAGING.md)
 
 - Who hosts staging and owns the Oracle Cloud account and the DuckDNS name (or a paid domain), and who gets the site password?
