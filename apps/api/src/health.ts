@@ -30,11 +30,12 @@ export function migrationProblems(applied: { name: string; finished: boolean; ro
  * Asks Redis PING (RESP over a plain socket, with AUTH when the URL has a password): true when it answers +PONG
  * within the time. No client library, so the health check cannot hang on a client's own reconnect loop.
  */
-export function pingRedis(url: string, timeoutMs = 2000): Promise<boolean> {
+export function pingRedis(url: string, timeoutMs = 3000): Promise<boolean> {
   return new Promise((resolve) => {
     let o: ReturnType<typeof redisOptions>;
     try { o = redisOptions(url); } catch { resolve(false); return; }
-    const sock = connect({ host: o.host, port: o.port });
+    // 'localhost' can resolve to ::1 first while Redis listens on IPv4 only (a CI runner): ask the IPv4 address.
+    const sock = connect({ host: o.host === 'localhost' ? '127.0.0.1' : o.host, port: o.port });
     let buf = '';
     const wanted = o.password ? 2 : 1;
     const done = (ok: boolean) => { sock.destroy(); resolve(ok); };

@@ -6,6 +6,12 @@ CREATE TABLE "sys_user_device_old_token" (
     "session_id" UUID NOT NULL,
     "token_hash" TEXT NOT NULL,
     "retired_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "created_by" UUID,
+    "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_by" UUID,
+    "row_version" INTEGER NOT NULL DEFAULT 1,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
 
     CONSTRAINT "sys_user_device_old_token_pkey" PRIMARY KEY ("id")
 );

@@ -59,10 +59,10 @@ describe('Tenant sweep: a foreign id on routes across modules (e2e)', () => {
     expect([after.rowVersion, after.status]).toEqual([before.rowVersion, before.status]);
   });
 
-  it('acting on another company\'s invoice (submit, serials) is 404 and leaves it as it was', async () => {
+  it('acting on another company\'s invoice (submit, approve) is 404 and leaves it as it was', async () => {
     const before = await ownInvoice();
     expect((await asA().post(`/dispatch/invoices/${invoice.id}/submit`, { rowVersion: before.rowVersion })).status).toBe(404);
-    expect((await asA().put(`/dispatch/invoices/${invoice.id}/serials`, { rowVersion: before.rowVersion, lines: [] })).status).toBe(404);
+    expect((await asA().post(`/dispatch/invoices/${invoice.id}/approve`, { rowVersion: before.rowVersion })).status).toBe(404);
     const after = await ownInvoice();
     expect([after.rowVersion, after.status]).toEqual([before.rowVersion, before.status]);
   });
