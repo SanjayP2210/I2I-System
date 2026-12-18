@@ -32,6 +32,9 @@
 			reverse_proxy api:3000
 		}
 		handle {
+			# 6f: the web app loads only its own files; data URLs for the logo preview, blob URLs for downloads.
+			header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+			header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
 			reverse_proxy web:8080
 		}
 	}

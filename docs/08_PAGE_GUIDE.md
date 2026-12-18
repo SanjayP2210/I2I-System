@@ -2,6 +2,8 @@
 
 How each screen of the new ERP works, cluster by cluster, in the order a user meets them. Every list page has the same tools: search, saved filters, group by, export and a New button. Every document has Entry By, Auth By and a change history, and every document number is a link. Pages marked (assumed) were locked in the legacy login and follow the proposed design in `10_LOCKED_PAGES_DESIGN.md`.
 
+**Behaviour on every page since 6f**: too many requests from one computer in a minute shows "Too many requests from this computer. Try again in N seconds." (429); a file that is not a real Excel (.xlsx) file is refused on upload with "Upload an Excel file (.xlsx)"; a session ends 90 days after sign-in however often it was used (sign in again); the vendor bill print leaves the rates out for a role that hides the purchase rate, as its page does.
+
 ### A. Sales and Pre-sales
 
 | Page | What the user does | What the system does | Next |

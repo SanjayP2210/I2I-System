@@ -43,6 +43,11 @@ describe('Orders (e2e)', () => {
   const act = (token: string, o: Doc, action: string, body: Record<string, unknown> = {}) => api(token).post(`/orders/${o.id}/${action}`, { rowVersion: o.rowVersion, ...body });
   const approved = async (over: Record<string, unknown> = {}) => (await act(approver, await newOrder(admin, over), 'approve')).body as Doc;
   const clearance = (o: Doc, over: Record<string, unknown> = {}) => ({ paymentTermsConfirmed: true, advanceReceived: Number(o.advanceAmount), confirmedAmount: Number(o.grandTotal), ...over });
+  /** Every item has `qty` on hand: the one-item check (blocking) and the many-item read (the order page, 6f). */
+  const stockOnHand = (qty: number) => {
+    jest.spyOn(stock, 'onHand').mockResolvedValue(qty);
+    jest.spyOn(stock, 'onHandMany').mockImplementation(async (_t, _b, ids) => new Map(ids.map((id) => [id, qty])));
+  };
 
   beforeAll(async () => {
     t = await createTestApp();
@@ -258,7 +263,7 @@ describe('Orders (e2e)', () => {
       expect(line).toMatchObject({ available: 0, blocked: 0, pendingToBlock: 2 });
       expect((await act(control, o, 'stock-blocks', { lines: [{ lineId: line.id, qty: 1 }] })).body.code).toBe('STOCK_NOT_AVAILABLE');
 
-      jest.spyOn(stock, 'onHand').mockResolvedValue(3);
+      stockOnHand(3);
       expect((await act(control, o, 'stock-blocks', { lines: [{ lineId: line.id, qty: 3 }] })).body.code).toBe('BLOCK_ABOVE_PENDING');
       o = (await act(control, o, 'stock-blocks', { lines: [{ lineId: line.id, qty: 2 }], remarks: 'For first dispatch' })).body;
       expect(o.lines[0]).toMatchObject({ blocked: 2, pendingToBlock: 0, available: 1 });
@@ -272,7 +277,7 @@ describe('Orders (e2e)', () => {
     });
 
     it('a block is released by hand with a reason', async () => {
-      jest.spyOn(stock, 'onHand').mockResolvedValue(100);
+      stockOnHand(100);
       const o = (await act(control, await approved(), 'stock-blocks', { lines: [{ lineId: (await approved()).lines[0].id, qty: 1 }] }));
       expect(o.body.code).toBe('NOT_FOUND'); // a line of another order
       const mine = await approved();

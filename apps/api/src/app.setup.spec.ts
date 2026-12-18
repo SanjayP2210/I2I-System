@@ -19,7 +19,9 @@ describe('configureApp body limits', () => {
     const big = { text: 'x'.repeat(200 * 1024) };
     const http = request(app.getHttpServer());
     expect((await http.post('/api/v1/echo').send({ text: 'abc' })).body).toEqual({ length: 3 });
-    expect((await http.post('/api/v1/echo').send(big)).status).toBeGreaterThanOrEqual(400);
+    const tooBig = await http.post('/api/v1/echo').send(big);
+    // 6f: refused in the standard error body, never the parser's own page.
+    expect([tooBig.status, tooBig.body.code]).toEqual([413, 'PAYLOAD_TOO_LARGE']);
     expect((await http.put('/api/v1/settings/print-profile').send(big)).body).toEqual({ length: big.text.length });
     await app.close();
   });

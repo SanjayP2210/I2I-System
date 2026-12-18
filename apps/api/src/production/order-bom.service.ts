@@ -104,7 +104,7 @@ export class OrderBomService {
       const lines: Prisma.OrderBomLineCreateManyInput[] = [];
       for (const [i, k] of kept.entries()) {
         await this.masters.assertUsable(tx, 'item', u.tenantId, k.line.itemId);
-        const item = await tx.item.findFirstOrThrow({ where: { id: k.line.itemId }, select: { uomId: true } });
+        const item = await tx.item.findFirstOrThrow({ where: { id: k.line.itemId, tenantId: u.tenantId }, select: { uomId: true } });
         const was = k.line.id ? prior.get(k.line.id) : undefined;
         lines.push({
           tenantId: u.tenantId, orderBomId: bom.id, seq: i + 1, productItemId: k.line.productItemId, itemId: k.line.itemId, qty: k.line.qty, uomId: item.uomId,

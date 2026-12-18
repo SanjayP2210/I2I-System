@@ -222,6 +222,19 @@ Must be designed and built before a company starts its second financial year. To
 - Decided (owner, 2026-12-17): a cheque that bounces after its year is closed is reversed by a cheque return of the current year. Still to confirm (6a): an invoice of a closed year is corrected by a credit note in the new year, not cancelled.
 - Region and industry on the Party Master are masters to pick from (answered 2026-12-17), seeded with the Indian states and a neutral industry list; the Admin edits them. A customer without them is counted under its state and under Not set.
 
+## Found in 6f hardening and not fixed (2026-12-18)
+
+| Severity | Item |
+|---|---|
+| Medium | 140 queries read or change a row by its id alone, after a load filtered by the company (checked by sample, not one by one). Defence in depth: a Prisma extension that adds tenant_id to every query. |
+| Medium | Rate limits and the sign-in address lock live in the memory of each API instance: with two or more API instances they need Redis. |
+| Medium | Document saves read each line's item and tax rate one query at a time (orders, POs, BOMs, indents, requisitions): about 3 queries per line. Fine up to a few hundred lines. |
+| Low | A refresh token used twice (stolen and replayed after the owner refreshed) is refused, but the session is not ended as a whole (no reuse detection). |
+| Low | The readiness check does not check Redis. |
+| Low | The Excel reader loads the whole workbook before counting rows: a crafted file near 5 MB can still take memory for a moment. |
+| Low | The browser path opens the job card list and form but does not run issue to job card in the browser (no authorised production order is left in its data); the API e2e `phase3-closeout` runs it end to end. The year-end close runs on its own database in `year-end.e2e-spec.ts`; the browser path only opens the page and its checks. |
+| Low | Query plans and the restore check ran only in CI: Docker would not start on the build machine. |
+
 ## Staging site (2026-12-18, docs/STAGING.md)
 
 - Who hosts staging and owns the Oracle Cloud account and the DuckDNS name (or a paid domain), and who gets the site password?

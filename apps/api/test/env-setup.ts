@@ -14,3 +14,7 @@ process.env.QUEUE_PREFIX = runDatabaseName();
 process.env.JWT_SECRET = randomBytes(32).toString('hex');
 process.env.ACCESS_TOKEN_TTL = '15m';
 process.env.REFRESH_TOKEN_DAYS = '30';
+// 6f: the request rate limit is per client address and the suite sends thousands of requests from one; security.e2e
+// turns it on for its own checks. No request log lines in the test output.
+process.env.RATE_LIMIT = 'off';
+process.env.LOG_REQUESTS = 'off';

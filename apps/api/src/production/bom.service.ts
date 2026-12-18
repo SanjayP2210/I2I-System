@@ -79,7 +79,7 @@ export class BomService {
     const lines: Prisma.BomLineCreateManyInput[] = [];
     for (const [i, l] of dto.lines.entries()) {
       await this.masters.assertUsable(tx, 'item', u.tenantId, l.itemId);
-      const item = await tx.item.findFirstOrThrow({ where: { id: l.itemId }, select: { uomId: true } });
+      const item = await tx.item.findFirstOrThrow({ where: { id: l.itemId, tenantId: u.tenantId }, select: { uomId: true } });
       lines.push(this.line(u, '', i, l, item.uomId));
     }
     const product = await tx.item.findFirstOrThrow({ where: { id: dto.itemId }, select: { name: true } });

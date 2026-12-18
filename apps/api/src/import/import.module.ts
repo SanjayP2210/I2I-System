@@ -8,6 +8,7 @@ import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
 import { GSTIN_RE } from '../masters/masters.module';
 import { hiddenKeys, stripHiddenDeep } from '../common/hidden-fields';
+import { checkedUpload, uploadOptions } from '../common/uploads';
 
 export interface RowError { row: number; message: string }
 export interface ImportReport { dryRun: boolean; total: number; valid: number; duplicates: number; errors: RowError[]; created: number }
@@ -25,6 +26,9 @@ export async function readSheet(buf: Buffer): Promise<Record<string, string>[]> 
   await wb.xlsx.load(buf as any);
   const ws = wb.worksheets[0];
   if (!ws) throw new BadRequestException('Workbook has no sheets');
+  // 6f: a small file can unpack to millions of rows; IMPORT_MAX_ROWS (default 10,000) per file.
+  const maxRows = Number(process.env.IMPORT_MAX_ROWS) > 0 ? Number(process.env.IMPORT_MAX_ROWS) : 10_000;
+  if (ws.actualRowCount - 1 > maxRows) throw new BadRequestException({ code: 'IMPORT_TOO_LARGE', message: `At most ${maxRows} rows per file: split the sheet and import each part` });
   const headers: string[] = [];
   ws.getRow(1).eachCell((c, i) => (headers[i] = cell(c.value).toLowerCase().replace(/\s+/g, '')));
   const out: Record<string, string>[] = [];
@@ -258,12 +262,12 @@ export class ImportController {
   constructor(private svc: ImportService) {}
 
   /** POST /import/<kind>?dryRun=true to preview; ?dryRun=false to import. Only clean rows are imported. */
-  @Post(':kind') @RequirePerm('sys.import.create') @UseInterceptors(FileInterceptor('file'))
+  @Post(':kind') @RequirePerm('sys.import.create') @UseInterceptors(FileInterceptor('file', uploadOptions(['xlsx'])))
   run(@CurrentUser() u: AuthUser, @Param('kind') kind: string, @UploadedFile() f: Express.Multer.File, @Query('dryRun') dryRun = 'true') {
     if (!(IMPORT_KINDS as readonly string[]).includes(kind)) {
       throw new BadRequestException({ code: 'UNKNOWN_IMPORT', message: `Import one of: ${IMPORT_KINDS.join(', ')}` });
     }
-    if (!f) throw new BadRequestException('file is required');
+    checkedUpload(f, ['xlsx']);
     return this.svc.run(u, kind as ImportKind, f.buffer, dryRun !== 'false');
   }
 }

@@ -412,6 +412,8 @@ model AuditLog {
   rowVersion Int      @default(1) @map("row_version")
 
   @@index([tenantId, entity, entityId])
+  // 6f: the list and report order (docs/03 Indexes)
+  @@index([tenantId, createdAt(sort: Desc)])
   @@map("sys_audit_log")
 }
 
@@ -1052,6 +1054,8 @@ model Quotation {
   @@index([partyId])
   @@index([paymentTermId])
   @@index([quoteById])
+  // 6f: the list and report order (docs/03 Indexes)
+  @@index([tenantId, branchId, fyCode, docDate(sort: Desc)])
   @@map("sal_quotation")
 }
 
@@ -1317,6 +1321,8 @@ model Order {
   @@index([orderById])
   @@index([orderBy2Id])
   @@index([paymentTermId])
+  // 6f: the list and report order (docs/03 Indexes)
+  @@index([tenantId, branchId, fyCode, docDate(sort: Desc)])
   @@map("ord_order")
 }
 
@@ -1729,6 +1735,8 @@ model Invoice {
   @@index([shipToId])
   @@index([challanId])
   @@index([tenantId, einvoiceStatus])
+  // 6f: the list and report order (docs/03 Indexes)
+  @@index([tenantId, branchId, fyCode, docDate(sort: Desc)])
   @@map("dis_invoice")
 }
 
@@ -1836,6 +1844,8 @@ model Challan {
   @@index([orderId])
   @@index([partyId])
   @@index([repairJobcardId])
+  // 6f: the list and report order (docs/03 Indexes)
+  @@index([tenantId, branchId, fyCode, docDate(sort: Desc)])
   @@map("dis_challan")
 }
 
@@ -2926,6 +2936,8 @@ model PurchaseOrder {
   @@index([currencyId])
   @@index([paymentTermId])
   @@index([orderId])
+  // 6f: the list and report order (docs/03 Indexes)
+  @@index([tenantId, branchId, fyCode, docDate(sort: Desc)])
   @@map("pur_po")
 }
 
@@ -3162,6 +3174,8 @@ model Grn {
   @@index([currencyId])
   @@index([godownId])
   @@index([poId])
+  // 6f: the list and report order (docs/03 Indexes)
+  @@index([tenantId, branchId, fyCode, docDate(sort: Desc)])
   @@map("sto_grn")
 }
 
@@ -3582,6 +3596,8 @@ model AccVoucher {
   @@index([voucherTypeId])
   @@index([partyId])
   @@index([reversalOfId])
+  // 6f: the list and report order (docs/03 Indexes)
+  @@index([tenantId, branchId, fyCode, docDate(sort: Desc)])
   @@map("acc_voucher")
 }
 
@@ -3655,6 +3671,9 @@ model LedgerEntry {
   @@index([ledgerId])
   @@index([partyId])
   @@index([reversesId])
+  // 6f: the list and report order (docs/03 Indexes)
+  @@index([tenantId, branchId, txnDate])
+  @@index([tenantId, partyId, txnDate])
   @@map("acc_ledger_entry")
 }
 
@@ -3755,6 +3774,8 @@ model Receipt {
   @@index([partyId])
   @@index([ledgerId])
   @@index([orderId])
+  // 6f: the list and report order (docs/03 Indexes)
+  @@index([tenantId, branchId, fyCode, docDate(sort: Desc)])
   @@map("acc_receipt")
 }
 
@@ -4032,6 +4053,8 @@ model VendorBill {
   @@index([poId])
   @@index([grnId])
   @@index([tdsSectionId])
+  // 6f: the list and report order (docs/03 Indexes)
+  @@index([tenantId, branchId, fyCode, docDate(sort: Desc)])
   @@map("acc_vendor_bill")
 }
 
@@ -4143,6 +4166,8 @@ model Payment {
   @@index([partyId])
   @@index([ledgerId])
   @@index([tdsSectionId])
+  // 6f: the list and report order (docs/03 Indexes)
+  @@index([tenantId, branchId, fyCode, docDate(sort: Desc)])
   @@map("acc_payment")
 }
 

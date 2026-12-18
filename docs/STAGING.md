@@ -255,6 +255,15 @@ Restore one (replaces the whole database; asks you to type RESTORE):
 
 It stops the API and the worker, recreates the database from the dump, applies any newer migrations and starts them again.
 
+Check that backups restore, without touching the live data (once a month; CI runs the same check on every push). It dumps the database, restores it into a new empty database `erp_restore_check`, compares every table's row count and the triggers, then drops the copy:
+
+```bash
+cd ~/erp/infra/staging && set -a && . ./.env && set +a
+./scripts/restore-check.sh "$(docker compose ps -q postgres)" "$POSTGRES_USER" "${POSTGRES_DB:-erp}"
+```
+
+The API counts sign-in and request limits by the user's own address because `TRUST_PROXY=1` is set for it in `docker-compose.yml` (Caddy is the one proxy in front). Logs are JSON lines; each carries the correlation id shown in an error message, so `docker compose logs api | grep <id>` finds the whole request.
+
 ## 12. Reset staging to fresh sample data
 
 Deletes everything testers entered and loads the sample data again (asks you to type RESET):
