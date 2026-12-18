@@ -55,13 +55,13 @@ test('Order Report and Invoice Report: the sale is in them; Excel and PDF downlo
   await test.step('Order Report, exported to Excel', async () => {
     await page.goto('/reports/orders');
     await expect(heading(page)).toHaveText('Order Report');
-    await expect(page.getByText('Sample Textiles').first()).toBeVisible();
+    await expect(page.locator('tbody').getByText('Sample Textiles').first()).toBeVisible();
     expect(await download(page, 'Export')).toMatch(/\.xlsx$/);
   });
   await test.step('Invoice Report, as a PDF', async () => {
     await page.goto('/reports/invoices');
     await expect(heading(page)).toHaveText('Invoice Report');
-    await expect(page.getByText('Sample Textiles').first()).toBeVisible();
+    await expect(page.locator('tbody').getByText('Sample Textiles').first()).toBeVisible();
     expect(await download(page, 'PDF')).toMatch(/\.pdf$/);
   });
 });
@@ -80,7 +80,7 @@ test('Job cards and year-end: the job card list and form open; the year-end page
     await page.goto('/production/job-cards');
     await expect(heading(page)).toHaveText('Manufacturing Job Cards');
     await page.goto('/production/job-cards/new');
-    await expect(page.getByLabel('Production order')).toBeVisible();
+    await expect(page.locator('#prodOrderId')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Save draft' })).toBeVisible();
   });
   await test.step('Year-end Closing lists the years and their checks (nothing is closed here)', async () => {
