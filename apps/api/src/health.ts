@@ -42,7 +42,7 @@ export function pingRedis(url: string, timeoutMs = 3000): Promise<boolean> {
     sock.setTimeout(timeoutMs, () => done(false));
     sock.on('error', () => done(false));
     sock.on('connect', () => {
-      const cmd = (...a: string[]) => `*${a.length}\r\n${a.map((x) => `${Buffer.byteLength(x)}\r\n${x}\r\n`).join('')}`;
+      const cmd = (...a: string[]) => `*${a.length}\r\n${a.map((x) => `$${Buffer.byteLength(x)}\r\n${x}\r\n`).join('')}`;
       sock.write((o.password ? cmd('AUTH', o.password) : '') + cmd('PING'));
     });
     sock.on('data', (d) => {

@@ -9,6 +9,8 @@ function fakeRedis(password?: string): Promise<{ server: Server; url: string }> 
       let authed = !password;
       sock.on('data', (d) => {
         const text = d.toString();
+        // Real Redis refuses a malformed frame: every command is *N then $len bulk strings.
+        if (!/^(\*\d+\r\n(\$\d+\r\n[^\r]*\r\n)+)+$/.test(text)) { sock.write('-ERR Protocol error\r\n'); return; }
         let out = '';
         if (text.includes('AUTH')) { if (password && text.includes(password)) { authed = true; out += '+OK\r\n'; } else out += '-ERR invalid password\r\n'; }
         if (text.includes('PING')) out += authed ? '+PONG\r\n' : '-NOAUTH Authentication required\r\n';
