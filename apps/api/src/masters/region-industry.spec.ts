@@ -25,8 +25,8 @@ describe('Region and industry names', () => {
     l.industries.set(nameKey('Food and beverages'), 'i1');
     const row = { code: 'P1', name: 'Sample Co', type: 'CUSTOMER' };
     expect(resolve('parties', { ...row, region: 'tamil  NADU', industry: 'FOOD and Beverages' }, l)).toMatchObject({ data: { regionId: 'r1', industryId: 'i1' } });
-    expect(resolve('parties', { ...row, region: 'Nowhere' }, l)).toEqual({ error: expect.stringContaining('unknown region Nowhere') });
-    expect(resolve('parties', { ...row, industry: 'Nothing' }, l)).toEqual({ error: expect.stringContaining('unknown industry Nothing') });
+    expect(resolve('parties', { ...row, region: 'Nowhere' }, l)).toEqual({ error: expect.stringContaining('unknown region "Nowhere"') });
+    expect(resolve('parties', { ...row, industry: 'Nothing' }, l)).toEqual({ error: expect.stringContaining('unknown industry "Nothing"') });
     expect(resolve('parties', row, l)).not.toHaveProperty('error');
   });
 

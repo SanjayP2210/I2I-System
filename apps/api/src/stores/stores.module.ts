@@ -112,10 +112,10 @@ export class OpeningStockController {
   constructor(private svc: OpeningStockService) {}
 
   @Get() @RequirePerm('sto.opening_stock.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: OpeningStockListQuery) { return this.svc.list(u, ctx, q); }
-  /** POST /stores/opening-stock/import?dryRun=true to preview the sheet; ?dryRun=false saves the clean rows as a draft entry. */
-  @Post('import') @HttpCode(200) @RequirePerm('sto.opening_stock.create') @UseInterceptors(FileInterceptor('file', uploadOptions(['xlsx'])))
+  /** POST /stores/opening-stock/import?dryRun=true to preview the sheet; ?dryRun=false saves the rows as a draft entry (all or nothing). */
+  @Post('import') @HttpCode(200) @RequirePerm('sto.opening_stock.create') @UseInterceptors(FileInterceptor('file', uploadOptions(['xlsx', 'csv'])))
   import(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @UploadedFile() f: Express.Multer.File, @Query('dryRun') dryRun = 'true', @Query('docDate') docDate?: string) {
-    checkedUpload(f, ['xlsx']);
+    checkedUpload(f, ['xlsx', 'csv']);
     if (docDate && !/^\d{4}-\d{2}-\d{2}$/.test(docDate)) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'docDate: use YYYY-MM-DD', fieldErrors: [{ field: 'docDate', message: 'Use YYYY-MM-DD' }] });
     return this.svc.import(u, ctx, f.buffer, dryRun !== 'false', docDate);
   }

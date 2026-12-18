@@ -41,5 +41,7 @@ export function checkedUpload(f: { buffer?: Buffer; originalname?: string } | un
   if (f.buffer.length > uploadMaxBytes()) throw new BadRequestException({ code: 'PAYLOAD_TOO_LARGE', message: 'The file is too large' });
   const kind = sniff(f.buffer);
   if (!kind || !kinds.includes(kind)) throw refuseType(kinds);
+  // The name must say what the bytes are: a CSV renamed .xlsx (or the other way round) is refused.
+  if (f.originalname && !EXT[kind].test(f.originalname)) throw refuseType(kinds);
   return kind;
 }

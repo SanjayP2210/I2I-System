@@ -1,4 +1,6 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { checkedUpload, uploadOptions } from '../common/uploads';
 import { ApiTags } from '@nestjs/swagger';
 import { NoteKind } from '@erp/shared';
 import { AuditService } from '../common/audit.service';
@@ -161,6 +163,12 @@ export class OpeningBalancesController {
   @Get('export') @RequirePerm('acc.opening_balance.export')
   export(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: OpeningListQuery) {
     return exportList(this.audit, u, 'opening-balances', this.svc.exportColumns, (take) => this.svc.exportRows(u, ctx, q, take), q);
+  }
+  /** POST /accounts/opening-balances/import?dryRun=true to check a .xlsx or .csv; ?dryRun=false saves it as one draft entry. All or nothing. */
+  @Post('import') @HttpCode(200) @RequirePerm('acc.opening_balance.create') @UseInterceptors(FileInterceptor('file', uploadOptions(['xlsx', 'csv'])))
+  importSheet(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @UploadedFile() f: Express.Multer.File, @Query('dryRun') dryRun = 'true') {
+    checkedUpload(f, ['xlsx', 'csv']);
+    return this.svc.importSheet(u, ctx, f.buffer, dryRun !== 'false');
   }
   @Get() @RequirePerm('acc.opening_balance.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: OpeningListQuery) { return this.svc.list(u, ctx, q); }
   @Get(':id') @RequirePerm('acc.opening_balance.view') get(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Param('id', ParseUUIDPipe) id: string) { return this.svc.get(u, ctx, id); }

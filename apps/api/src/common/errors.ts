@@ -14,6 +14,8 @@ export interface ErrorBody {
   code: string;
   message: string;
   fieldErrors?: { field: string; message: string }[];
+  /** An import refused for its row errors (6g): every failing row, so the caller can show or download them. */
+  rows?: { row: number; message: string }[];
   correlationId: string;
 }
 
@@ -79,9 +81,9 @@ export function toErrorBody(err: unknown, correlation: string): ErrorBody {
   if (err instanceof HttpException) {
     const status = err.getStatus();
     const r = err.getResponse();
-    const o = (typeof r === 'object' && r !== null ? r : { message: r }) as { code?: string; message?: unknown; fieldErrors?: ErrorBody['fieldErrors'] };
+    const o = (typeof r === 'object' && r !== null ? r : { message: r }) as { code?: string; message?: unknown; fieldErrors?: ErrorBody['fieldErrors']; rows?: ErrorBody['rows'] };
     const message = Array.isArray(o.message) ? o.message.join('; ') : typeof o.message === 'string' ? o.message : err.message;
-    return { statusCode: status, code: o.code ?? DEFAULT_CODE[status] ?? (status >= 500 ? 'INTERNAL_ERROR' : 'ERROR'), message, ...(o.fieldErrors ? { fieldErrors: o.fieldErrors } : {}), correlationId: correlation };
+    return { statusCode: status, code: o.code ?? DEFAULT_CODE[status] ?? (status >= 500 ? 'INTERNAL_ERROR' : 'ERROR'), message, ...(o.fieldErrors ? { fieldErrors: o.fieldErrors } : {}), ...(o.rows ? { rows: o.rows } : {}), correlationId: correlation };
   }
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
     if (err.code === 'P2002') {

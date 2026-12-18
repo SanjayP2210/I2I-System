@@ -236,7 +236,7 @@ export class OpeningStockService {
 
   /**
    * Excel import (columns: item, godown, location, stocktype, qty, rate; codes as in the masters). A dry run reports
-   * every row's problem; the import saves the clean rows as one draft entry dated `docDate` (default today), to be
+   * every row's problem; the import (all or nothing: any row error refuses the file) saves the rows as one draft entry dated `docDate` (default today), to be
    * submitted and approved like a typed one.
    */
   async import(u: AuthUser, ctx: WorkContext, buf: Buffer, dryRun: boolean, docDate?: string): Promise<OpeningImportReport> {
@@ -275,6 +275,11 @@ export class OpeningStockService {
       } catch (e) {
         bad(e instanceof BadRequestException || e instanceof NotFoundException ? String((e.getResponse() as { message?: string }).message ?? e.message).replace(/^Line \d+: /, '') : 'Not valid');
       }
+    }
+    // All or nothing (6g): one row with an error and no entry is saved.
+    if (!dryRun && errors.length) {
+      await this.audit.log({ tenantId, userId: u.userId, action: 'IMPORT_REFUSED', entity: DOC, after: { rows: rows.length, errors: errors.length } });
+      throw new BadRequestException({ code: 'IMPORT_HAS_ERRORS', message: `Nothing was imported: ${errors.length} row(s) have a problem. Correct them and upload the file again`, rows: errors });
     }
     let docId: string | null = null;
     if (!dryRun && good.length) {

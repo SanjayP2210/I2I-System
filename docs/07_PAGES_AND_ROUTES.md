@@ -187,7 +187,7 @@ Management View was built in 6e (2026-12-17): `/dashboard/management`, Reporting
 | Branches | /admin/branches | TenantModule | admin | 1 |
 | Financial Years | /admin/financial-years | TenantModule | admin | 1 |
 | Settings (TDS return card for the 26Q deductor, Phase 5 wrap-up) | /admin/settings | SettingsModule | admin | 1 |
-| Data Import | /admin/import | ImportModule | admin | 1 |
+| Data Import | /admin/import | ImportModule | admin | 1 (6g: customers, vendors, templates with allowed values, CSV, all or nothing) |
 | Communication | /admin/communication, /admin/communication/bulk, /admin/communication/templates | CommunicationModule | admin, sales | 5 (built 5g) |
 | Staff Expenses | /expenses, /expenses/:kind/new, /expenses/:kind/:id | ExpenseModule | all users | 5 (built 5h) |
 
