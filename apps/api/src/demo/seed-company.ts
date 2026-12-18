@@ -10,7 +10,7 @@ import { provisionTenantRoles } from '../roles/provision';
 import { provisionStandardData } from '../masters/standard-data';
 import {
   DEMO_APPROVAL_RULES, DEMO_BOMS, DEMO_BRANCH_SERIES, DEMO_BRANCHES, DEMO_CITIES, DEMO_GODOWNS, DEMO_GRANTS,
-  DEMO_HIDDEN_FIELDS, DEMO_HSN, DEMO_HSN_RATE_FROM, DEMO_INVOICE_SERIES, DEMO_ITEMS, DEMO_LEDGERS, DEMO_MACHINES,
+  DEMO_HIDDEN_FIELDS, DEMO_HSN, DEMO_HSN_RATE_FROM, DEMO_INVOICE_SERIES, DEMO_ITEMS, DEMO_LEDGERS, DEMO_LOCATIONS, DEMO_MACHINES,
   DEMO_PARTIES, DEMO_PAYMENT_TERMS, DEMO_TENANT, DEMO_USERS, financialYearOf, OTHER_TENANT,
 } from './demo-data';
 
@@ -189,6 +189,15 @@ export async function seedDemoCompanies(prisma: PrismaClient, opts: SeedCompanyO
       where: { tenantId_code: { tenantId: t, code: g.code } },
       update: {},
       create: { tenantId: t, branchId: branches.get(g.branch)!, code: g.code, name: g.name },
+    });
+  }
+  for (const l of DEMO_LOCATIONS) {
+    const godown = await prisma.godown.findFirstOrThrow({ where: { tenantId: t, code: l.godown }, select: { id: true } });
+    const type = await prisma.locationType.findFirstOrThrow({ where: { tenantId: t, code: l.type }, select: { id: true } });
+    await prisma.location.upsert({
+      where: { tenantId_godownId_code: { tenantId: t, godownId: godown.id, code: l.code } },
+      update: {},
+      create: { tenantId: t, godownId: godown.id, locationTypeId: type.id, code: l.code, name: l.name, isRejected: !!l.isRejected },
     });
   }
   for (const m of DEMO_MACHINES) {

@@ -77,4 +77,13 @@ describe('demo data (npm run seed:demo)', () => {
     expect(financialYearOf(new Date('2027-03-31'))).toEqual({ code: '2627', start: '2026-04-01', end: '2027-03-31' });
     expect(financialYearOf(new Date('2027-04-01')).code).toBe('2728');
   });
+
+  it('6h: the godowns of the locations exist, and each godown used by QC has a rejected bay', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { DEMO_LOCATIONS, DEMO_GODOWNS, DEMO_LEDGERS } = require('./demo-data');
+    const godowns = DEMO_GODOWNS.map((g: { code: string }) => g.code);
+    expect(DEMO_LOCATIONS.every((l: { godown: string }) => godowns.includes(l.godown))).toBe(true);
+    expect(DEMO_LOCATIONS.filter((l: { isRejected?: boolean }) => l.isRejected).map((l: { godown: string }) => l.godown).sort()).toEqual(['HO-MAIN', 'WK-RM']);
+    expect(DEMO_LEDGERS.find((l: { code: string }) => l.code === 'TRAVEL')).toMatchObject({ group: 'EXPENSE' });
+  });
 });
