@@ -20,6 +20,11 @@ export class StockService {
     return this.ledger.usable(tenantId, branchId, itemId, db);
   }
 
+  /** onHand() of many items in one query (the order page). */
+  onHandMany(tenantId: string, branchId: string, itemIds: string[], db: Db = this.prisma): Promise<Map<string, number>> {
+    return this.ledger.usableMany(tenantId, branchId, itemIds, db);
+  }
+
   /** Quantity of an item held by active blocks of the branch's orders. */
   async blocked(tenantId: string, branchId: string, itemId: string, db: Db = this.prisma): Promise<number> {
     const r = await db.stockBlock.aggregate({ where: { tenantId, itemId, status: 'ACTIVE', order: { branchId } }, _sum: { qty: true } });
@@ -36,7 +41,7 @@ export class StockService {
   async availableMany(tenantId: string, branchId: string, itemIds: string[], db: Db = this.prisma): Promise<Map<string, number>> {
     const ids = [...new Set(itemIds)];
     const [onHand, blocks] = await Promise.all([
-      this.ledger.usableMany(tenantId, branchId, ids, db),
+      this.onHandMany(tenantId, branchId, ids, db),
       ids.length ? db.stockBlock.groupBy({ by: ['itemId'], where: { tenantId, itemId: { in: ids }, status: 'ACTIVE', order: { branchId } }, _sum: { qty: true } }) : [],
     ]);
     const held = new Map(blocks.map((b) => [b.itemId, Number(b._sum.qty ?? 0)]));
