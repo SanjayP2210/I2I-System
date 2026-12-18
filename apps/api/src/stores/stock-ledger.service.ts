@@ -168,6 +168,15 @@ export class StockLedgerService {
     return round(num(s._sum.qtyIn) - num(s._sum.qtyOut), 4);
   }
 
+  /** usable() of many items in one query (6f: the order page read it once per line). Items with no stock are 0. */
+  async usableMany(tenantId: string, branchId: string, itemIds: string[], db: Db = this.prisma): Promise<Map<string, number>> {
+    const out = new Map(itemIds.map((id) => [id, 0]));
+    if (!itemIds.length) return out;
+    const rows = await db.stockLedger.groupBy({ by: ['itemId'], where: { tenantId, branchId, itemId: { in: [...new Set(itemIds)] }, ...USABLE }, _sum: { qtyIn: true, qtyOut: true } });
+    for (const r of rows) out.set(r.itemId, round(num(r._sum.qtyIn) - num(r._sum.qtyOut), 4));
+    return out;
+  }
+
   /**
    * Checks where a document line keeps or takes its stock: a godown of the document's branch (GODOWN_NOT_IN_BRANCH),
    * active, and a location of that godown (LOCATION_NOT_IN_GODOWN), active. `usableOnly` also refuses a rejected-stock

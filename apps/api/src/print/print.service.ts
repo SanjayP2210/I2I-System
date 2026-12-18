@@ -53,6 +53,8 @@ const COST_DOCS: readonly PrintDocKey[] = ['purchase-orders', 'grn', 'qc-inward'
 /** A job card hides what its material costs; the cost of its work (hours at a rate) stays, as on screen. */
 const JOB_COST_KEYS = new Set(['materialAmount', 'totalAmount', 'estimatedAmount', 'costAmount']);
 const COST_KEYS = new Set(['rate', 'discPct', 'netRate', 'amount', 'value', 'cgstAmount', 'sgstAmount', 'igstAmount', 'totalValue', 'totalAmount', 'baseTotal', 'subTotal', 'discountTotal', 'taxableTotal', 'nonTaxableTotal', 'cgstTotal', 'sgstTotal', 'igstTotal', 'taxTotal', 'grandTotal']);
+/** A vendor bill keeps its amounts but not its rates for a role hiding the purchase rate, as on its page (6f fix: the print showed them). */
+export const VENDOR_BILL_RATE_KEYS = new Set(['rate', 'netRate', 'poRate', 'grnRate', 'maxRate']);
 const BANK_KEYS = new Set(['instrumentNo', 'instrumentDate', 'bankName', 'bankDetails']);
 
 /**
@@ -152,6 +154,7 @@ export class PrintService implements OnModuleInit {
     let d = stripHiddenDeep(plain(await this.load(u.tenantId, doc, id)), hiddenKeys(u.hiddenFields)) as Row;
     if (COST_DOCS.includes(doc) && hidesCost(u)) d = stripHiddenDeep(d, COST_KEYS);
     if (doc === 'job-cards' && hidesCost(u)) d = stripHiddenDeep(d, JOB_COST_KEYS);
+    if (doc === 'vendor-bills' && u.hiddenFields.includes('purchase_rate')) d = stripHiddenDeep(d, VENDOR_BILL_RATE_KEYS);
     if (u.hiddenFields.includes('bank_details')) d = stripHiddenDeep(d, BANK_KEYS);
     const { head, profile, gstin, state } = await this.letterhead(u.tenantId, d.branch);
     const ids = [d.enteredBy, d.authBy, d.qcBy, d.serviceById].filter(Boolean) as string[];

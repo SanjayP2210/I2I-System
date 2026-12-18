@@ -1,6 +1,6 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-18 (staging deploy on branch `feat/staging-deploy`, PR open; before that: Phase 6 follow-up merged in PR #53, merge commit `986aa94`; Phase 6a to 6e merged; 6c to 6e in PR #51, merge commit `b9da3b6`: year-end closing, print and PDF, email and GSP adapters, scheduled jobs, Management View).
+Last updated 2026-12-18 (Phase 6f hardening on branch `feat/phase6f-hardening`; before: staging deploy merged; Phase 6 follow-up merged in PR #53, merge commit `986aa94`; Phase 6a to 6e merged).
 
 ## Summary
 
@@ -13,6 +13,22 @@ Last updated 2026-12-18 (staging deploy on branch `feat/staging-deploy`, PR open
 | 4 | **Closed 2026-12-12.** Merged in order: PR #32 (main's test fixes and the 4b-fix voucher balance check; PR #28 closed as included), #29 (4c-1), #30 (4c-2), #31 (close-out). Main's CI on `6ca6c2c` is green: build, unit, e2e (with the Phase 4 "done when") and the browser path (20 steps, with `e2e/phase4.spec.ts`). The "done when" (an invoice is collected and a bill is paid with allocation) runs as one e2e (`apps/api/test/phase4-closeout.e2e-spec.ts`): quotation, order, Order Clearance, Invoice Clearance (credit client), invoice, e-invoice through the FAKE GSP, receipt with allocation; indent, PO, GRN, QC, vendor bill with the three-way match and TDS, debit note, vendor payment with allocation; then the ledgers, open items, Trial Balance, Profit and Loss, Balance Sheet, Cash and Bank Book, Day Book, GST summary, TDS report and the books check agree with figures worked out by hand. Browser path `e2e/phase4.spec.ts`; demo `docs/DEMO_PHASE4.md`. Slices: 4a receipts and open items (PR #23), 4b bills, payments, notes, opening balances (PR #27), 4b-fix voucher balance check, 4c-1 expense bills, note leftovers, credit note e-invoice, TDS challans and return, 4c-2 books of account and the books check, 4d close-out. Year-end closing designed (docs/17), not built |
 | 5 | **Closed 2026-12-16** (19:47 UTC): 5a in PR #35 and 5b to the close-out in PRs #37 to #44, all merged; the close-out merge commit is `e04dd9b`. The "done when" e2e and the browser path passed in CI before the merge. Wrap-up merged in PR #45, merge commit `7361584`: see "Done: Phase 5 wrap-up". |
 | 6 | Slices 6a to 6e **merged 2026-12-17**: 6a year-end closing (PR #47, `4e8eb8b`), 6b print and PDF (PR #48, `dce8573`), then 6c adapters, 6d scheduled jobs and 6e Management View together in PR #51 (`b9da3b6`; PR #49 was marked merged with it, PR #50 closed as included). CI (build, unit, e2e, browser path) passed on each merged branch. The follow-up (**merged 2026-12-17**, PR #53, `986aa94`; CI passed: build, unit, e2e, browser path) adds the closing stock, cheque returns, print fonts and layouts, the Order Report and the Invoice Report. Still open before Phase 6 closes: the email and GSP accounts and a GSP sandbox run (04 "What the owner must supply"), and the owner's answers in 16 |
+
+## Done: Phase 6f hardening (branch `feat/phase6f-hardening`, 2026-12-18; CI runs on push)
+- Security headers (API and, through Caddy, a CSP for the web app), no X-Powered-By, Swagger off in production unless `API_DOCS=on`, CORS list `CORS_ORIGINS`.
+- Request rate limits per address (sign-in and token routes, file routes, the rest), 429 `RATE_LIMITED`; `TRUST_PROXY=1` on staging so Caddy's address is not counted for everyone (it was: one bad guesser could lock every user out by address).
+- Body errors in the standard error body (400 `BAD_JSON`, 413), never the parser's text; 500 logs without the query string, secrets masked.
+- Sessions end `SESSION_MAX_DAYS` (90) after sign-in (before: a refresh token lived for ever if used).
+- Uploads: size, one file, type by name and by first bytes, row cap.
+- Health: `/health/live`, `/health/ready` (503 on a failed or missing migration).
+- Structured JSON logs (`AppLogger`): correlation id, user and company on every line through AsyncLocalStorage; one line per request; redaction of secret keys and secret-looking text.
+- Hidden fields: the vendor bill print showed rates to a role hiding the purchase rate: fixed. An e2e calls every export as a role hiding every field.
+- N+1: the order page read stock twice per line; now two queries in all (`availableMany`). Item lookups in saves also filter by company (defence in depth).
+- Indexes (migration `20270115090000_phase6f_hardening`): list order on ten document tables, the Audit Log, the Day Book and party ledgers; checked by query plans on a large sample (`src/perf/large-sample.ts`, `npm run perf:plans`, `test/hardening.e2e-spec.ts`).
+- Backup and restore: `infra/staging/scripts/restore-check.sh` (same commands as backup.sh and restore.sh, restores into an empty database, compares every table's rows and the triggers); CI runs it on the browser path's database.
+- Browser path `e2e/phase6.spec.ts`: Phase 4 reports, Order and Invoice Reports with downloads, invoice print, job cards, year-end checks.
+- Tests: `src/common/hardening.spec.ts` (unit: limits, redaction, uploads, sessions, readiness, static checks for tenant ids from the client, upload options and secrets in logs), `test/hardening.e2e-spec.ts`, `test/route-guards.e2e-spec.ts` (new public health routes). Not run locally: Docker would not start on this machine, so the e2e, the query plans, the restore check and Playwright run in CI only.
+- Not fixed (in 16 with a severity): id-only queries after a company check, in-memory limits, per-line queries in saves, refresh token reuse detection, Redis in readiness.
 
 ## Done: staging deploy (branch `feat/staging-deploy`, 2026-12-18, PR open; CI runs on push)
 - Docker images: `apps/api/Dockerfile` (API and worker, one image; fonts copied beside dist; non-root; `prisma` moved to dependencies for `migrate deploy`) and `apps/web/Dockerfile` (nginx, non-root, port 8080). Both build on arm64 and x86-64.

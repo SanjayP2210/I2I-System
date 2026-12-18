@@ -57,6 +57,8 @@ Posted stock and accounting rows are append-only; a correction is a new reversin
 
 Every foreign key is indexed (checked by `test/schema.e2e-spec.ts`); list filters have composite indexes starting with tenant_id.
 
+**6f indexes** (migration `20270115090000_phase6f_hardening`, found with the query plans of `src/perf/large-sample.ts`): the list order of the main documents, (tenant_id, branch_id, fy_code, doc_date DESC), on sal_quotation, ord_order, dis_invoice, dis_challan, pur_po, sto_grn, acc_voucher, acc_receipt, acc_vendor_bill and acc_payment; sys_audit_log (tenant_id, created_at DESC) for the Audit Log, newest first; acc_ledger_entry (tenant_id, branch_id, txn_date) for the Day Book and (tenant_id, party_id, txn_date) for party ledgers. `test/hardening.e2e-spec.ts` loads a sample of 10,000 journals, 20,000 ledger rows and 30,000 audit rows and checks that these queries read an index, not the whole table; `npm run perf:plans` does the same at full scale (300,000 journals, 1,000,000 audit rows) on a throwaway database. Plain CREATE INDEX: on a large database apply the migration in a quiet hour.
+
 ## Database tables by module
 
 Key columns only; the common and document-header columns above apply to every table. Phase 1 tables (system and masters) are marked P1.

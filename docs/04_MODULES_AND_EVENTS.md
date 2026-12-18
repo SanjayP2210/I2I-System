@@ -72,6 +72,16 @@ Phase 2 and 3b events are checked by `apps/api/src/common/phase2-events.spec.ts`
 
 ### API conventions and key endpoints
 
+#### Hardening (6f)
+
+- **Health**: `GET /health` (database answers), `GET /health/live` (process up, no database call), `GET /health/ready` (database answers and every migration of the build is applied, else 503 NOT_READY). All public; none says anything about a company.
+- **Safety headers** on every answer: nosniff, frame DENY, no-referrer, a CSP that lets nothing run (Swagger UI at /docs has its own), `Cache-Control: no-store` on /api, HSTS in production; no X-Powered-By. Swagger (/docs) is off in production unless `API_DOCS=on`. CORS: `CORS_ORIGINS` (comma separated) when set.
+- **Rate limits** per client address, in memory per API instance: sign-in, refresh, sign-out and password change 30 a minute (`RATE_AUTH_MAX`, `RATE_AUTH_WINDOW_SECONDS`); imports, exports, prints and report files 30 a minute (`RATE_HEAVY_*`); every other call 600 a minute (`RATE_API_*`). Over the limit: 429 `RATE_LIMITED` with Retry-After. The sign-in failure locks (per username and per address) stay on top. Behind Caddy set `TRUST_PROXY=1` so the address is the user's, not Caddy's. `RATE_LIMIT=off` only in tests.
+- **Bodies**: JSON and forms up to `JSON_BODY_LIMIT` (100kb; the print profile 500kb). A broken body is 400 `BAD_JSON`, a large one 413 `PAYLOAD_TOO_LARGE`, both in the standard error body (never the parser's text).
+- **Uploads** (imports): one file, at most `UPLOAD_MAX_MB` (5); the type is checked by the name and by the file's first bytes (an .xlsx is a zip; a CSV is UTF-8 text): 415 `FILE_TYPE` otherwise; at most `IMPORT_MAX_ROWS` (10,000) rows (`IMPORT_TOO_LARGE`).
+- **Sessions**: access token `ACCESS_TOKEN_TTL` (15m); refresh token rotated on each use, `REFRESH_TOKEN_DAYS` (30); a session ends `SESSION_MAX_DAYS` (90) after its sign-in however often it is refreshed (401 `SESSION_EXPIRED`).
+- **Logs**: JSON lines (`LOG_FORMAT=json`, the default on staging and in production) with time, level, context, the request's correlation id, user and company ids; one line per request (method, path without query, status, ms; `LOG_REQUESTS=off` stops it). Secrets are masked in every line (password, token, secret, key fields; Bearer and JWT text; passwords in connection strings). A 500 logs the path without its query string.
+
 #### Conventions
 
 Base path /api/v1. Resources are plural nouns in kebab-case: /sales/quotations, /stores/grn.

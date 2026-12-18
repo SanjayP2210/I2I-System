@@ -27,7 +27,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: [
-    { command: 'node e2e/start-api.cjs', url: `http://localhost:${process.env.UI_API_PORT}/docs`, timeout: 180_000, reuseExistingServer: false, stdout: 'ignore', stderr: 'pipe' },
+    { command: 'node e2e/start-api.cjs', url: `http://localhost:${process.env.UI_API_PORT}/api/v1/health/live`, timeout: 180_000, reuseExistingServer: false, stdout: 'ignore', stderr: 'pipe' },
     {
       command: `npm run dev -w apps/web -- --port ${WEB_PORT} --strictPort`,
       url: `http://localhost:${WEB_PORT}`,

@@ -194,6 +194,8 @@ Management View was built in 6e (2026-12-17): `/dashboard/management`, Reporting
 
 ## What is built
 
+Phase 6f (built 2026-12-18, hardening): no new page. API routes `GET /health/live` and `GET /health/ready` (public). Browser path `e2e/phase6.spec.ts`: Profit and Loss, Balance Sheet and Day Book; Order Report export (Excel) and Invoice Report PDF; an invoice Print download; Manufacturing Job Cards list and form; Year-end Closing and its checks.
+
 Phase 5h (built 2026-12-17): Staff Expenses `/expenses` (a tab per kind: cash vouchers, petrol bills, T.A. bills, tour advances; filters, Mine only, For me to approve, export), `/expenses/:kind/new` and `/expenses/:kind/:id` (kinds `cash-vouchers`, `petrol-bills`, `ta-bills`, `tour-advances`): the claimant's form with the employee's account, purpose, lines with their expense heads (petrol: km and rate; T.A.: route and mode and the tour advance it settles); the record with Submit, Approve and Reject (the reporting head), Cancel, what Accounts has paid and the postings.
 
 Phase 5g (built 2026-12-16): Communication `/admin/communication` (message log, Send message to a party, Send again), `/admin/communication/bulk` with `/new` and `/:id` (template, audience, preview with who is left out, approval that sends, progress), `/admin/communication/templates` with `/new` and `/:id`. Settings has the email and SMS providers; Party Master has No promotional messages.

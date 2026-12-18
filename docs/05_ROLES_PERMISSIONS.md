@@ -118,6 +118,10 @@ Branch scope from sys_user_branch: a user works only in the branches given in Us
 
 Hidden fields are set per role in Role Master (stored in `sys_role_hidden_field`, one row per role and field), for example purchase rate for stores. A field hidden by any of a user's active roles is hidden from that user, Admin included. The server removes hidden fields, so they never reach the browser, and a role cannot write a field it cannot see.
 
+**6f hidden-field coverage**: every list and record (JSON) goes through HiddenFieldsInterceptor; every export drops hidden columns (`visibleColumns`); every print strips hidden keys. Fixed in 6f: the vendor bill print showed the rates to a role hiding `purchase_rate` (its page did not); it now leaves them out and keeps the amounts. `test/hardening.e2e-spec.ts` calls every export as a role with every key and every hidden field, and fails on a server error or on the hidden purchase rate in any file.
+
+**6f sign-in and session security**: sign-in, refresh, sign-out and password change are rate limited per address (04 Hardening), on top of the username lock (`loginMaxFailures`, `loginLockMinutes` in Settings) and the address lock (`LOGIN_IP_MAX_FAILURES`). A session ends `SESSION_MAX_DAYS` (90) after its sign-in. The password policy (`passwordMinLength` in Settings, not the username, not trivial) applies to every password set. No new permission keys in 6f.
+
 ## Role key mapping (owner's words)
 
 The owner described the client's roles in simpler words. Mapping:

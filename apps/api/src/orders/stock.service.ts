@@ -31,4 +31,15 @@ export class StockService {
     const [onHand, blocked] = await Promise.all([this.onHand(tenantId, branchId, itemId, db), this.blocked(tenantId, branchId, itemId, db)]);
     return Math.max(0, round(onHand - blocked, 4));
   }
+
+  /** available() of many items of a branch in two queries, not two per item (6f N+1 fix on the order page). */
+  async availableMany(tenantId: string, branchId: string, itemIds: string[], db: Db = this.prisma): Promise<Map<string, number>> {
+    const ids = [...new Set(itemIds)];
+    const [onHand, blocks] = await Promise.all([
+      this.ledger.usableMany(tenantId, branchId, ids, db),
+      ids.length ? db.stockBlock.groupBy({ by: ['itemId'], where: { tenantId, itemId: { in: ids }, status: 'ACTIVE', order: { branchId } }, _sum: { qty: true } }) : [],
+    ]);
+    const held = new Map(blocks.map((b) => [b.itemId, Number(b._sum.qty ?? 0)]));
+    return new Map(ids.map((id) => [id, Math.max(0, round((onHand.get(id) ?? 0) - (held.get(id) ?? 0), 4))]));
+  }
 }

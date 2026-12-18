@@ -2,6 +2,7 @@ import {
   BadRequestException, Body, Controller, Delete, Get, HttpCode, Injectable, Module, Param, ParseUUIDPipe, Post, Put, Query, UploadedFile, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { checkedUpload, uploadOptions } from '../common/uploads';
 import { ApiTags } from '@nestjs/swagger';
 import { round, STOCK_TYPES, StockType, valuate } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
@@ -112,9 +113,9 @@ export class OpeningStockController {
 
   @Get() @RequirePerm('sto.opening_stock.view') list(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @Query() q: OpeningStockListQuery) { return this.svc.list(u, ctx, q); }
   /** POST /stores/opening-stock/import?dryRun=true to preview the sheet; ?dryRun=false saves the clean rows as a draft entry. */
-  @Post('import') @HttpCode(200) @RequirePerm('sto.opening_stock.create') @UseInterceptors(FileInterceptor('file'))
+  @Post('import') @HttpCode(200) @RequirePerm('sto.opening_stock.create') @UseInterceptors(FileInterceptor('file', uploadOptions(['xlsx'])))
   import(@CurrentUser() u: AuthUser, @Context() ctx: WorkContext, @UploadedFile() f: Express.Multer.File, @Query('dryRun') dryRun = 'true', @Query('docDate') docDate?: string) {
-    if (!f) throw new BadRequestException({ code: 'FILE_REQUIRED', message: 'Choose an Excel file' });
+    checkedUpload(f, ['xlsx']);
     if (docDate && !/^\d{4}-\d{2}-\d{2}$/.test(docDate)) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'docDate: use YYYY-MM-DD', fieldErrors: [{ field: 'docDate', message: 'Use YYYY-MM-DD' }] });
     return this.svc.import(u, ctx, f.buffer, dryRun !== 'false', docDate);
   }

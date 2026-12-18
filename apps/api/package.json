@@ -14,7 +14,8 @@
     "test:e2e": "jest --config test/jest-e2e.json",
     "docs:openapi": "ts-node scripts/export-openapi.ts",
     "start:worker": "node dist/worker.js",
-    "seed:staging": "ts-node src/staging/seed-staging.ts"
+    "seed:staging": "ts-node src/staging/seed-staging.ts",
+    "perf:plans": "ts-node scripts/perf-plans.ts"
   },
   "dependencies": {
     "@erp/shared": "*",

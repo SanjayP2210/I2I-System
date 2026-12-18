@@ -18,6 +18,8 @@ x-api-env: &api-env
   GSP_CREDENTIALS_KEY: ${GSP_CREDENTIALS_KEY:?set GSP_CREDENTIALS_KEY in .env}
   ACCESS_TOKEN_TTL: ${ACCESS_TOKEN_TTL:-15m}
   REFRESH_TOKEN_DAYS: ${REFRESH_TOKEN_DAYS:-7}
+  SESSION_MAX_DAYS: ${SESSION_MAX_DAYS:-30}
+  LOG_FORMAT: ${LOG_FORMAT:-json}
   LOGIN_IP_MAX_FAILURES: ${LOGIN_IP_MAX_FAILURES:-50}
   LOGIN_IP_WINDOW_MINUTES: ${LOGIN_IP_WINDOW_MINUTES:-15}
   JOBS_TICK_MS: ${JOBS_TICK_MS:-900000}
@@ -84,6 +86,9 @@ services:
       <<: *api-env
       PROCESS_ROLE: api
       PORT: "3000"
+      # Caddy is the one proxy in front: the client address comes from X-Forwarded-For, so the sign-in and request
+      # limits count each user's own address, not Caddy's (without it one bad guesser locks every user out).
+      TRUST_PROXY: "1"
     networks: [backend, edge]
     depends_on:
       postgres: { condition: service_healthy }

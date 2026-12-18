@@ -154,15 +154,16 @@ export class OrdersService {
     const ids = [row.enteredBy, row.authBy, row.clearedBy, row.planningReleasedBy, ...row.stockBlocks.map((b) => b.createdBy)].filter(Boolean) as string[];
     const users = ids.length ? await db.user.findMany({ where: { tenantId: u.tenantId, id: { in: ids } }, select: { id: true, fullName: true } }) : [];
     const name = (uid: string | null) => users.find((x) => x.id === uid)?.fullName ?? null;
-    const lines = await Promise.all(row.lines.map(async ({ blocks, ...l }) => {
+    const available = await this.stock.availableMany(u.tenantId, row.branchId, row.lines.map((l) => l.itemId), db);
+    const lines = row.lines.map(({ blocks, ...l }) => {
       const blocked = round(blocks.reduce((s, b) => s + num(b.qty), 0), 4);
       return {
         ...l, blocked, pendingToBlock: blockablePending(num(l.qty), blocked),
-        available: await this.stock.available(u.tenantId, row.branchId, l.itemId, db),
+        available: available.get(l.itemId) ?? 0,
         // margin is a hideable field like cost_price: HiddenFieldsInterceptor removes both for roles that hide them.
         margin: lineTax({ qty: num(l.qty), listRate: num(l.listRate), discPct: num(l.discPct), gstRate: num(l.gstRate), costPrice: num(l.costPrice), taxCategory: l.taxCategory }, row.intraState).margin,
       };
-    }));
+    });
     const { orderBom, ...rest } = row;
     return {
       ...rest, lines, orderBomId: orderBom?.id ?? null,
@@ -208,7 +209,7 @@ export class OrdersService {
     const out: Record<string, unknown>[] = [];
     for (const [i, l] of dto.lines.entries()) {
       await this.masters.assertUsable(tx, 'item', tenantId, l.itemId);
-      const item = await tx.item.findFirstOrThrow({ where: { id: l.itemId }, select: { code: true, uomId: true, hsnId: true, salesRate: true, purchaseRate: true, taxCategory: true } });
+      const item = await tx.item.findFirstOrThrow({ where: { id: l.itemId, tenantId }, select: { code: true, uomId: true, hsnId: true, salesRate: true, purchaseRate: true, taxCategory: true } });
       if (!item.hsnId) throw fail('ITEM_HSN_REQUIRED', `Item ${item.code} has no HSN/SAC code, so its GST rate is unknown: add it in Item Master`);
       const { tax } = await hsnRateOn(tx, tenantId, item.hsnId, docDate);
       // 01 #41: the shared line tax: a line that is not Taxable carries 0% GST, as on the quotation and the invoice.

@@ -64,7 +64,7 @@ async function main() {
   } });
   await db.$disconnect();
 
-  const child = spawn(process.execPath, ['dist/main.js'], { cwd: api, env: { ...env, PORT: process.env.UI_API_PORT }, stdio: 'inherit' });
+  const child = spawn(process.execPath, ['dist/main.js'], { cwd: api, env: { ...env, PORT: process.env.UI_API_PORT, RATE_LIMIT: 'off' }, stdio: 'inherit' });
   const stop = () => child.kill();
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);

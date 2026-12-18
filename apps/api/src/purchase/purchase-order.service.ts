@@ -200,7 +200,7 @@ export class PurchaseOrderService {
     const lines: LineData[] = [];
     for (const [i, l] of dto.lines.entries()) {
       await this.masters.assertUsable(tx, 'item', tenantId, l.itemId);
-      const item = await tx.item.findFirstOrThrow({ where: { id: l.itemId }, select: { code: true, uomId: true, hsnId: true, purchaseRate: true, taxCategory: true } });
+      const item = await tx.item.findFirstOrThrow({ where: { id: l.itemId, tenantId }, select: { code: true, uomId: true, hsnId: true, purchaseRate: true, taxCategory: true } });
       let gstRate = 0;
       let taxCategory = 'NON_GST';
       if (taxType === 'GST') {

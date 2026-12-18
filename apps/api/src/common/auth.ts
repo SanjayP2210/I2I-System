@@ -6,6 +6,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { ADMIN_ROLE, BRANCH_HEADER, FY_HEADER } from '@erp/shared';
 import { PrismaService } from '../prisma.service';
+import { logContext } from './logging';
 
 /** The signed-in user as every handler sees it. Built from the database on each request, never from the token alone. */
 export interface AuthUser {
@@ -157,6 +158,8 @@ export class AuthGuard implements CanActivate {
       if (device?.status !== 'APPROVED') throw new UnauthorizedException({ code: 'DEVICE_BLOCKED', message: 'This device is blocked. Ask an administrator.' });
     }
     req.user = user;
+    const log = logContext.getStore();
+    if (log) Object.assign(log, { userId: user.userId, tenantId: user.tenantId });
     const need = this.reflector.getAllAndOverride<string>(PERM, [ctx.getHandler(), ctx.getClass()]);
     // No bypass for Admin: Admin edits its own role in Role Master, so its rights must come from that role.
     if (need && !user.permissions.includes(need)) {

@@ -11,7 +11,7 @@ interface RouteInfo { method: string; path: string; permission?: string; isPubli
  * The only routes that may be called without a token. GET /health is for the container health check (docs/STAGING.md):
  * it answers only {status, staging}, never company data (checked below).
  */
-const PUBLIC = ['GET /api/v1/health', 'POST /api/v1/auth/login', 'POST /api/v1/auth/logout', 'POST /api/v1/auth/refresh'];
+const PUBLIC = ['GET /api/v1/health', 'GET /api/v1/health/live', 'GET /api/v1/health/ready', 'POST /api/v1/auth/login', 'POST /api/v1/auth/logout', 'POST /api/v1/auth/refresh'];
 /** The only routes any signed-in user may call without a specific permission. */
 const SIGNED_IN_ONLY = ['GET /api/v1/auth/devices', 'GET /api/v1/auth/me', 'GET /api/v1/my-work', 'GET /api/v1/search', 'POST /api/v1/auth/password'];
 
@@ -91,6 +91,13 @@ describe('Route guards (e2e)', () => {
     const res = await t.http().get('/api/v1/health');
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ status: 'ok', staging: false });
+    const live = await t.http().get('/api/v1/health/live');
+    expect(live.status).toBe(200);
+    expect(live.body).toEqual({ status: 'ok' });
+    // The test database has every migration of this build applied.
+    const ready = await t.http().get('/api/v1/health/ready');
+    expect(ready.status).toBe(200);
+    expect(ready.body).toEqual({ status: 'ready' });
   });
 
   it('every other route names a permission, except the signed-in-only allowlist', () => {

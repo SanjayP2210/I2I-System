@@ -2,6 +2,7 @@ import { ArgumentsHost, BadRequestException, Catch, ExceptionFilter, HttpExcepti
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import type { NextFunction, Request, Response } from 'express';
+import { logContext, redactText } from './logging';
 
 /**
  * Error body of every failed request (04 API conventions, 01_DECISIONS #33):
@@ -24,7 +25,8 @@ export function correlationId(req: Request & { correlationId?: string }, res: Re
   const given = req.header(CORRELATION_HEADER);
   req.correlationId = given && SAFE_ID.test(given) ? given : randomUUID();
   res.setHeader(CORRELATION_HEADER, req.correlationId);
-  next();
+  // Every log line written while this request runs carries its id (logging.ts).
+  logContext.run({ correlationId: req.correlationId }, next);
 }
 
 /** class-validator errors as field errors with dotted paths (gsp.provider). */
@@ -110,7 +112,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const correlation = req.correlationId ?? randomUUID();
     const body = toErrorBody(err, correlation);
     if (body.statusCode >= 500) {
-      this.log.error(`${correlation} ${req.method} ${req.originalUrl}: ${err instanceof Error ? err.stack ?? err.message : String(err)}`);
+      // The path without its query string, and secrets masked: the log never holds a token or a password.
+      this.log.error(redactText(`${correlation} ${req.method} ${req.path}: ${err instanceof Error ? err.stack ?? err.message : String(err)}`));
     }
     if (!res.headersSent) res.status(body.statusCode).setHeader(CORRELATION_HEADER, correlation).json(body);
   }
