@@ -94,7 +94,7 @@ export class PaymentService {
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
     const row = await db.payment.findFirstOrThrow({
-      where: { id },
+      where: { id, ...this.where(u, ctx) },
       include: { ...this.listInclude, allocations: { orderBy: { createdAt: 'asc' }, include: { openItem: { select: { id: true, docType: true, docId: true, docNo: true, docDate: true, dueDate: true, amount: true, settledAmount: true, status: true } } } } },
     });
     const postings = row.voucherId
@@ -212,13 +212,13 @@ export class PaymentService {
         cancelPosted: async (t, p, reason) => {
           if (p.voucherId) {
             await this.posting.reverse(t, u, p.voucherId, `Payment ${p.docNo} cancelled: ${reason}`);
-            await t.accVoucher.update({ where: { id: p.voucherId }, data: { status: 'CN', reason: reason.slice(0, 500), updatedBy: u.userId, rowVersion: { increment: 1 } } });
+            await t.accVoucher.update({ where: { tenantId: u.tenantId, id: p.voucherId }, data: { status: 'CN', reason: reason.slice(0, 500), updatedBy: u.userId, rowVersion: { increment: 1 } } });
           }
           await this.openItems.release(t, u, { paymentId: p.id }, `Payment ${p.docNo} cancelled: ${reason}`);
         },
         cancelOpen: async (t, p) => {
           await t.allocation.updateMany({ where: { paymentId: p.id, status: 'PLANNED' }, data: { status: 'RELEASED', releasedAt: new Date(), releasedBy: u.userId, releaseReason: 'Payment cancelled before posting' } });
-          await t.payment.update({ where: { id: p.id }, data: { allocatedAmount: 0 } });
+          await t.payment.update({ where: { tenantId: u.tenantId, id: p.id }, data: { allocatedAmount: 0 } });
         },
       });
       return this.get(u, ctx, id, tx);

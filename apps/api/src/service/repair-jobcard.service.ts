@@ -128,7 +128,7 @@ export class RepairJobcardService {
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
     const row = await db.repairJobcard.findFirstOrThrow({
-      where: { id },
+      where: { tenantId: u.tenantId, id },
       include: {
         ...INCLUDE, branch: { select: { code: true, name: true } }, challans: { where: { status: { not: 'CN' } }, select: { id: true, docNo: true, status: true, docDate: true } },
         lines: { orderBy: { seq: 'asc' }, include: { item: { select: { id: true, code: true, name: true } }, uom: { select: { code: true } }, godown: { select: { id: true, code: true, name: true } } } },

@@ -83,7 +83,7 @@ export class RejectionReasonService {
       if (!before) throw new NotFoundException('Rejection reason not found');
       const res = await tx.rejectionReason.updateMany({ where: { id, tenantId: u.tenantId, rowVersion }, data: { code, name: d.name.trim(), isActive: d.isActive ?? before.isActive, ...versionBump(u) } }).catch((e) => this.taken(e, code));
       assertVersionMatched(res.count);
-      const after = await tx.rejectionReason.findUniqueOrThrow({ where: { id } });
+      const after = await tx.rejectionReason.findUniqueOrThrow({ where: { tenantId: u.tenantId, id } });
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'UPDATE', entity: REJECTION_REASON_DOC.docType, entityId: id, before: { code: before.code, name: before.name, isActive: before.isActive }, after: { code, name: after.name, isActive: after.isActive } }, tx);
       return after;
     });
@@ -158,7 +158,7 @@ export class RejectionMemoService {
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
     const row = await db.rejectionMemo.findFirstOrThrow({
-      where: { id },
+      where: { id, ...this.where(u, ctx) },
       include: {
         branch: { select: { id: true, code: true, name: true } }, vendor: { select: { id: true, code: true, name: true } }, item: { select: { id: true, code: true, name: true } },
         godown: { select: { id: true, code: true, name: true } }, location: { select: { id: true, code: true, name: true } }, rejectionReason: { select: { id: true, code: true, name: true } },
@@ -250,7 +250,7 @@ export class RejectionMemoService {
       const qty = d.qty ?? num(before.qty);
       const why = reopenRefusal({ qty, rejectedQty: num(before.qty), reason: d.reason });
       if (why) throw fail(/reason/.test(why) ? 'REASON_REQUIRED' : 'INVALID_QTY', why, /reason/.test(why) ? 'reason' : 'qty');
-      const pl = await tx.purchaseOrderLine.findUniqueOrThrow({ where: { id: before.poLineId! }, select: { id: true, reopenedQty: true, doc: { select: { id: true, docNo: true, status: true } } } });
+      const pl = await tx.purchaseOrderLine.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: before.poLineId! }, select: { id: true, reopenedQty: true, doc: { select: { id: true, docNo: true, status: true } } } });
       if (!['AU', 'CL'].includes(pl.doc.status)) throw fail('PO_NOT_OPEN', `Purchase order ${pl.doc.docNo} is not authorised: nothing can be reopened on it`);
       const now = new Date();
       const res = await tx.rejectionMemo.updateMany({
@@ -258,7 +258,7 @@ export class RejectionMemoService {
         data: { reopenedQty: qty, reopenReason: d.reason.trim(), reopenedBy: u.userId, reopenedAt: now, ...versionBump(u) },
       });
       assertVersionMatched(res.count);
-      await tx.purchaseOrderLine.update({ where: { id: pl.id }, data: { reopenedQty: round(num(pl.reopenedQty) + qty, 4), updatedBy: u.userId } });
+      await tx.purchaseOrderLine.update({ where: { tenantId: u.tenantId, id: pl.id }, data: { reopenedQty: round(num(pl.reopenedQty) + qty, 4), updatedBy: u.userId } });
       await this.grns.syncPos(tx, u, [pl.id], `rejected goods reopened for replacement (memo ${before.docNo})`);
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'REOPEN_ON_PO', entity: DOC, entityId: id, after: { qty, poId: pl.doc.id, poNo: pl.doc.docNo }, reason: d.reason.trim() }, tx);
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'REOPEN_QTY', entity: PO_DOC.docType, entityId: pl.doc.id, after: { poLineId: pl.id, qty, memo: before.docNo }, reason: d.reason.trim() }, tx);

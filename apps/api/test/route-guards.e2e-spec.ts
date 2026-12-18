@@ -96,7 +96,7 @@ describe('Route guards (e2e)', () => {
     expect(live.body).toEqual({ status: 'ok' });
     // The test database has every migration of this build applied.
     const ready = await t.http().get('/api/v1/health/ready');
-    expect(ready.status).toBe(200);
+    expect([ready.status, ready.body.message]).toEqual([200, undefined]);
     expect(ready.body).toEqual({ status: 'ready' });
   });
 

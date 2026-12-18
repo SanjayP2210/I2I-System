@@ -134,7 +134,7 @@ export class InvoiceClearanceService {
     const o = await db.order.findFirst({ where: { id: orderId, tenantId }, select: { receiptsCovered: true } });
     if (!o) return { before: 0, covered: 0 };
     const covered = await this.openItems.coverage(db, tenantId, orderId);
-    if (covered !== num(o.receiptsCovered)) await db.order.update({ where: { id: orderId }, data: { receiptsCovered: covered, receiptsCoveredAt: new Date() } });
+    if (covered !== num(o.receiptsCovered)) await db.order.update({ where: { tenantId: tenantId, id: orderId }, data: { receiptsCovered: covered, receiptsCoveredAt: new Date() } });
     return { before: num(o.receiptsCovered), covered };
   }
 
@@ -148,7 +148,7 @@ export class InvoiceClearanceService {
       const res = await tx.order.updateMany({ where: { id: orderId, tenantId: u.tenantId, rowVersion: dto.rowVersion }, data: { ...data, ...versionBump(u) } });
       assertVersionMatched(res.count);
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'PAYMENT_STATUS', entity: ORDER_DOC.docType, entityId: orderId, before: { paymentStatus: before.paymentStatus }, after: { ...data, source: 'MANUAL_MARKER' }, reason: 'Manual marker (fallback): posted receipts are the source of Invoice Clearance' }, tx);
-      return tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { id: true, paymentStatus: true, paymentStatusAt: true, paymentStatusRemarks: true, rowVersion: true } });
+      return tx.order.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: orderId }, select: { id: true, paymentStatus: true, paymentStatusAt: true, paymentStatusRemarks: true, rowVersion: true } });
     });
   }
 
@@ -191,7 +191,7 @@ export class InvoiceClearanceService {
         tenantId: u.tenantId, userId: u.userId, action: overridden ? 'OVERRIDE' : 'RELEASE', entity: INVOICE_CLEARANCE_DOC.docType, entityId: id,
         before: { status: 'PENDING', paymentStatus: o.paymentStatus }, after: { ...data, orderId: o.id, orderNo: o.docNo, advanceRequired: g.advanceRequired, receiptsCovered: covered }, reason: reason ?? undefined,
       }, tx);
-      const branch = await tx.order.findUniqueOrThrow({ where: { id: o.id }, select: { branchId: true } });
+      const branch = await tx.order.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: o.id }, select: { branchId: true } });
       cleared = { tenantId: u.tenantId, orderId: o.id, docNo: o.docNo, branchId: branch.branchId, override: overridden, releasedBy: u.userId };
       return this.row(await this.load(tx, u, ctx, id));
     });
@@ -212,7 +212,7 @@ export class InvoiceClearanceService {
   async reset(tx: Tx, u: AuthUser, orderId: string) {
     const r = await tx.invoiceClearance.findUnique({ where: { orderId } });
     if (!r || r.status === 'PENDING') return;
-    await tx.invoiceClearance.update({ where: { id: r.id }, data: { status: 'PENDING', releasedBy: null, releasedAt: null, override: false, overrideReason: null, ...versionBump(u) } });
+    await tx.invoiceClearance.update({ where: { tenantId: u.tenantId, id: r.id }, data: { status: 'PENDING', releasedBy: null, releasedAt: null, override: false, overrideReason: null, ...versionBump(u) } });
     await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'RESET', entity: INVOICE_CLEARANCE_DOC.docType, entityId: r.id, before: { status: r.status }, after: { status: 'PENDING' }, reason: 'Order changed: clearance needed again' }, tx);
   }
 }
@@ -238,7 +238,7 @@ export class InvoiceClearanceListener {
       const open = await this.prisma.prodOrder.count({ where: { tenantId: e.tenantId, orderId: e.orderId, status: { notIn: ['CL', 'CN'] } } });
       if (open) return;
       const r = await this.svc.request(e.tenantId, e.orderId, e.completedBy);
-      await this.prisma.invoiceClearance.update({ where: { id: r.id }, data: { productionCompletedAt: new Date() } });
+      await this.prisma.invoiceClearance.update({ where: { id: r.id, tenantId: e.tenantId }, data: { productionCompletedAt: new Date() } });
     } catch (err) {
       this.log.warn(`Invoice clearance not marked for ${e.orderNo}: ${(err as Error).message}`);
     }

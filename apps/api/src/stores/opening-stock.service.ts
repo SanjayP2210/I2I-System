@@ -80,7 +80,7 @@ export class OpeningStockService {
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
     const row = await db.openingStock.findFirstOrThrow({
-      where: { id },
+      where: { id, ...this.where(u, ctx) },
       include: {
         branch: { select: { id: true, code: true, name: true } }, voucherType: { select: { id: true, code: true, name: true } },
         lines: {

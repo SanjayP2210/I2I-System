@@ -59,7 +59,7 @@ export class BomService {
   async get(u: AuthUser, id: string, db: Db = this.prisma) {
     await this.load(db, u, id);
     const row = await db.bom.findFirstOrThrow({
-      where: { id }, include: { item: { select: { id: true, code: true, name: true, uom: { select: { code: true } } } }, lines: { include: BOM_LINE_INCLUDE, orderBy: { seq: 'asc' } } },
+      where: { tenantId: u.tenantId, id }, include: { item: { select: { id: true, code: true, name: true, uom: { select: { code: true } } } }, lines: { include: BOM_LINE_INCLUDE, orderBy: { seq: 'asc' } } },
     });
     const ids = [row.enteredBy, row.authBy].filter(Boolean) as string[];
     const users = ids.length ? await db.user.findMany({ where: { tenantId: u.tenantId, id: { in: ids } }, select: { id: true, fullName: true } }) : [];
@@ -82,7 +82,7 @@ export class BomService {
       const item = await tx.item.findFirstOrThrow({ where: { id: l.itemId, tenantId: u.tenantId }, select: { uomId: true } });
       lines.push(this.line(u, '', i, l, item.uomId));
     }
-    const product = await tx.item.findFirstOrThrow({ where: { id: dto.itemId }, select: { name: true } });
+    const product = await tx.item.findFirstOrThrow({ where: { tenantId: u.tenantId, id: dto.itemId }, select: { name: true } });
     return { name: dto.name?.trim() || product.name, remarks: dto.remarks?.trim() || null, lines };
   }
 

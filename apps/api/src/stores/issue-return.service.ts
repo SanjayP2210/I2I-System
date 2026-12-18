@@ -96,7 +96,7 @@ export class IssueReturnService {
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
     const row = await db.issueReturn.findFirstOrThrow({
-      where: { id },
+      where: { id, ...this.where(u, ctx) },
       include: {
         branch: { select: { code: true, name: true } }, voucherType: { select: { id: true, code: true, name: true } }, godown: { select: { id: true, code: true, name: true } },
         issue: { select: { id: true, docNo: true } }, jobCard: { select: { id: true, docNo: true, qty: true, completedQty: true } }, prodOrder: { select: { id: true, docNo: true } },
@@ -124,14 +124,14 @@ export class IssueReturnService {
   }
 
   /** What a job card or production order still has to produce, net of live production returns of the finished item. */
-  private async produceLeft(db: Db, src: { jobCardId: string | null; prodOrderId: string | null }, exceptId?: string) {
+  private async produceLeft(db: Db, tenantId: string, src: { jobCardId: string | null; prodOrderId: string | null }, exceptId?: string) {
     const docWhere = { ...LIVE, ...(exceptId ? { id: { not: exceptId } } : {}) };
     if (src.jobCardId) {
-      const jc = await db.jobCard.findUniqueOrThrow({ where: { id: src.jobCardId } });
+      const jc = await db.jobCard.findFirstOrThrow({ where: { id: src.jobCardId, tenantId } });
       const on = await db.issueReturnLine.aggregate({ where: { purpose: 'FINISHED', doc: { ...docWhere, jobCardId: jc.id, status: { notIn: ['CN', 'AU'] } } }, _sum: { qty: true } });
       return { itemId: jc.itemId, qty: num(jc.qty), done: round(num(jc.completedQty) + num(on._sum.qty), 4), label: `job card ${jc.docNo}` };
     }
-    const po = await db.prodOrder.findUniqueOrThrow({ where: { id: src.prodOrderId! } });
+    const po = await db.prodOrder.findFirstOrThrow({ where: { id: src.prodOrderId!, tenantId } });
     const on = await db.issueReturnLine.aggregate({ where: { purpose: 'FINISHED', doc: { ...docWhere, prodOrderId: po.id, jobCardId: null, status: { notIn: ['CN', 'AU'] } } }, _sum: { qty: true } });
     const viaCards = await db.issueReturnLine.aggregate({ where: { purpose: 'FINISHED', doc: { ...docWhere, prodOrderId: po.id, jobCardId: { not: null }, status: { notIn: ['CN', 'AU'] } } }, _sum: { qty: true } });
     return { itemId: po.itemId, qty: num(po.qty), done: round(num(po.completedQty) + num(on._sum.qty) + num(viaCards._sum.qty), 4), label: `production order ${po.docNo}` };
@@ -209,8 +209,8 @@ export class IssueReturnService {
       }
       godownId = godownId ?? (await this.ledger.mainGodown(tx, tenantId, ctx.branchId));
       if (!godownId) throw fail('GODOWN_REQUIRED', 'Choose the godown the goods go into', 'godownId');
-      const src = await this.produceLeft(tx, { jobCardId, prodOrderId }, exceptId);
-      const unitCost = jobCardId ? await this.jobCards.costPerUnit(tx, jobCardId) : 0;
+      const src = await this.produceLeft(tx, u.tenantId, { jobCardId, prodOrderId }, exceptId);
+      const unitCost = jobCardId ? await this.jobCards.costPerUnit(tx, u.tenantId, jobCardId) : 0;
       let finished = 0;
       const scrapped = new Map<string, number>();
       for (const [i, l] of dto.lines.entries()) {
@@ -406,7 +406,7 @@ export class IssueReturnService {
    * production order when it is that order's item; returns production.completed when that completes the order.
    */
   private async post(tx: Tx, u: AuthUser, doc: { id: string; docNo: string; branchId: string; fyCode: string; docDate: Date; godownId: string; jobCardId: string | null; prodOrderId: string | null; issueId: string | null }, lines: { id: string; purpose: string; issueLineId: string | null; itemId: string; locationId: string | null; qty: Prisma.Decimal; rate: Prisma.Decimal }[], finishedQty: number) {
-    const vt = await tx.voucherType.findFirstOrThrow({ where: { id: (await tx.issueReturn.findUniqueOrThrow({ where: { id: doc.id }, select: { voucherTypeId: true } })).voucherTypeId } });
+    const vt = await tx.voucherType.findFirstOrThrow({ where: { tenantId: u.tenantId, id: (await tx.issueReturn.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: doc.id }, select: { voucherTypeId: true } })).voucherTypeId } });
     if (vt.stockEffect !== '1') throw fail('VOUCHER_EFFECT', `Voucher type ${vt.code} must add stock (+1) to take material back: change it on the Voucher Types page`);
     if (doc.issueId) {
       // Checked again at posting: what is still out on each issue line, net of the other live returns.
@@ -420,11 +420,11 @@ export class IssueReturnService {
     }
     let unitCost = 0;
     if (finishedQty > 0) {
-      const src = await this.produceLeft(tx, { jobCardId: doc.jobCardId, prodOrderId: doc.prodOrderId }, doc.id);
+      const src = await this.produceLeft(tx, u.tenantId, { jobCardId: doc.jobCardId, prodOrderId: doc.prodOrderId }, doc.id);
       const why = produceRefusal(finishedQty, src.done, src.qty);
       if (why) throw fail('PRODUCE_ABOVE_ORDER', why);
-      unitCost = doc.jobCardId ? await this.jobCards.costPerUnit(tx, doc.jobCardId) : 0;
-      for (const l of lines.filter((x) => x.purpose === 'FINISHED')) await tx.issueReturnLine.update({ where: { id: l.id }, data: { rate: unitCost, value: round(num(l.qty) * unitCost, 2) } });
+      unitCost = doc.jobCardId ? await this.jobCards.costPerUnit(tx, u.tenantId, doc.jobCardId) : 0;
+      for (const l of lines.filter((x) => x.purpose === 'FINISHED')) await tx.issueReturnLine.update({ where: { tenantId: u.tenantId, id: l.id }, data: { rate: unitCost, value: round(num(l.qty) * unitCost, 2) } });
     }
     await this.ledger.post(tx, u, {
       branchId: doc.branchId, fyCode: doc.fyCode, txnDate: doc.docDate, voucherCode: vt.code, docType: DOC, docId: doc.id, docNo: doc.docNo, remarks: `Return ${doc.docNo}`,
@@ -432,11 +432,11 @@ export class IssueReturnService {
     });
     if (finishedQty > 0) {
       const total = await tx.issueReturnLine.aggregate({ where: { docId: doc.id }, _sum: { value: true } });
-      await tx.issueReturn.update({ where: { id: doc.id }, data: { totalValue: round(num(total._sum.value), 2) } });
+      await tx.issueReturn.update({ where: { tenantId: u.tenantId, id: doc.id }, data: { totalValue: round(num(total._sum.value), 2) } });
     }
     if (!(finishedQty > 0) || !doc.prodOrderId) return null;
-    const po = await tx.prodOrder.findUniqueOrThrow({ where: { id: doc.prodOrderId } });
-    const jc = doc.jobCardId ? await tx.jobCard.findUniqueOrThrow({ where: { id: doc.jobCardId }, select: { itemId: true } }) : null;
+    const po = await tx.prodOrder.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: doc.prodOrderId } });
+    const jc = doc.jobCardId ? await tx.jobCard.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: doc.jobCardId }, select: { itemId: true } }) : null;
     if (jc && jc.itemId !== po.itemId) return null; // a sub-assembly is not the production order's product
     return this.prodOrders.recordProgress(tx, u, po, { entryDate: doc.docDate, qty: finishedQty, remarks: `Production return ${doc.docNo}` });
   }
@@ -447,7 +447,7 @@ export class IssueReturnService {
       const lines = await tx.issueLine.findMany({ where: { docId: doc.issueId }, select: { id: true } });
       for (const l of lines) {
         const s = await tx.issueReturnLine.aggregate({ where: { issueLineId: l.id, doc: { status: 'AU' } }, _sum: { qty: true } });
-        await tx.issueLine.update({ where: { id: l.id }, data: { returnedQty: round(num(s._sum.qty), 4), updatedBy: u.userId } });
+        await tx.issueLine.update({ where: { tenantId: u.tenantId, id: l.id }, data: { returnedQty: round(num(s._sum.qty), 4), updatedBy: u.userId } });
       }
     }
     if (doc.jobCardId) {

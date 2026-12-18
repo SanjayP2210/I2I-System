@@ -142,7 +142,7 @@ export class RolesService {
     if (role.isSystem) throw new BadRequestException({ code: 'SEEDED_ROLE', message: 'Seeded roles cannot be deleted' });
     if (role._count.users) throw new BadRequestException({ code: 'ROLE_IN_USE', message: 'Role is assigned to users' });
     await this.prisma.$transaction(async (tx) => {
-      await tx.role.delete({ where: { id } });
+      await tx.role.delete({ where: { tenantId: u.tenantId, id } });
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'DELETE', entity: 'role', entityId: id, before: { name: role.name } }, tx);
     });
     return { ok: true };

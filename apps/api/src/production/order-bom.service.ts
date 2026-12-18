@@ -135,7 +135,7 @@ export class OrderBomService {
       if (why) throw fail('INVALID_STATUS', why);
       const bom = await tx.orderBom.findUnique({ where: { orderId }, select: { id: true, rowVersion: true } });
       if (bom) {
-        const res = await tx.orderBom.updateMany({ where: { id: bom.id, rowVersion: dto.rowVersion ?? -1 }, data: versionBump(u) });
+        const res = await tx.orderBom.updateMany({ where: { tenantId: u.tenantId, id: bom.id, rowVersion: dto.rowVersion ?? -1 }, data: versionBump(u) });
         assertVersionMatched(res.count);
       }
       await copyOrderBom(tx, this.audit, u.tenantId, u.userId, orderId);

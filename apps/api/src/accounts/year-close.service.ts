@@ -213,7 +213,7 @@ export class YearCloseService {
             voucherCode: ACC_VOUCHER.JOURNAL, branchId: b.id, fyCode: fy.code, docDate: fy.endDate, docNo, sourceType: DOC, sourceId: branch.id,
             narration: `Year-end closing ${fy.code}: ${j.result < 0 ? 'loss' : 'profit'} of the year moved to reserves`, lines: j.lines, enteredBy: row.enteredBy, authBy: u.userId,
           });
-          await tx.yearCloseBranch.update({ where: { id: branch.id }, data: { voucherId: v.id, voucherNo: docNo } });
+          await tx.yearCloseBranch.update({ where: { tenantId: u.tenantId, id: branch.id }, data: { voucherId: v.id, voucherNo: docNo } });
         }
         const closing = await this.proof.ledgersAt(tx, tenantId, b.id, fy);
         await tx.yearCloseLedger.createMany({ data: closing.map((l) => ({ ...std, branchId: b.id, ...l })) });

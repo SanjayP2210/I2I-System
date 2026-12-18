@@ -69,7 +69,7 @@ export class AuthService {
       if (tenant && user) await this.failed(tenant.id, user.id, ip);
       throw new UnauthorizedException('Invalid credentials');
     }
-    if (user.failedLogins || user.lockedUntil) await this.prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
+    if (user.failedLogins || user.lockedUntil) await this.prisma.user.update({ where: { tenantId: tenant.id, id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
     // Same loader the guard uses, so the login response and every later request agree on permissions.
     const auth = await loadAuthUser(this.prisma, user.id, tenant.id);
     if (!auth) throw new UnauthorizedException('Invalid credentials');
@@ -94,10 +94,10 @@ export class AuthService {
     const { loginMaxFailures, loginLockMinutes } = await tenantSettings(this.prisma, tenantId);
     await this.prisma.$transaction(async (tx) => {
       // Atomic increment, so simultaneous wrong guesses each count.
-      const { failedLogins } = await tx.user.update({ where: { id: userId }, data: { failedLogins: { increment: 1 } }, select: { failedLogins: true } });
+      const { failedLogins } = await tx.user.update({ where: { tenantId: tenantId, id: userId }, data: { failedLogins: { increment: 1 } }, select: { failedLogins: true } });
       if (failedLogins < loginMaxFailures) return;
       const lockedUntil = new Date(Date.now() + loginLockMinutes * 60_000);
-      await tx.user.update({ where: { id: userId }, data: { failedLogins: 0, lockedUntil } });
+      await tx.user.update({ where: { tenantId: tenantId, id: userId }, data: { failedLogins: 0, lockedUntil } });
       await this.audit.log({ tenantId, userId, action: 'LOGIN_LOCKED', entity: 'user', entityId: userId, after: { failedAttempts: failedLogins, lockedUntil, ip } }, tx);
     });
   }
@@ -119,7 +119,7 @@ export class AuthService {
     const keep = dto.refreshToken ? hashToken(dto.refreshToken) : undefined;
     const passwordHash = await bcrypt.hash(dto.newPassword, 10);
     await this.prisma.$transaction(async (tx) => {
-      await tx.user.update({ where: { id: user.id }, data: { passwordHash, rowVersion: { increment: 1 }, updatedBy: u.userId } });
+      await tx.user.update({ where: { tenantId: u.tenantId, id: user.id }, data: { passwordHash, rowVersion: { increment: 1 }, updatedBy: u.userId } });
       const ended = await tx.userDevice.updateMany({
         where: { userId: user.id, tenantId: u.tenantId, revokedAt: null, ...(keep ? { tokenHash: { not: keep } } : {}) },
         data: { revokedAt: new Date(), updatedBy: u.userId },

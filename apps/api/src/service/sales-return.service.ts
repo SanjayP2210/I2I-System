@@ -135,7 +135,7 @@ export class SalesReturnService {
 
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     const row = await this.load(db, u, ctx, id);
-    const branch = await db.branch.findUniqueOrThrow({ where: { id: row.branchId }, select: { code: true, name: true } });
+    const branch = await db.branch.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: row.branchId }, select: { code: true, name: true } });
     const name = await userNames(db, u.tenantId, [row.enteredBy, row.authBy, row.settledBy]);
     const states = this.states(row);
     const grns = [...new Map(row.lines.flatMap((l) => l.grnLines.map((g) => [g.doc.id, g.doc] as const))).values()];
@@ -315,7 +315,7 @@ export class SalesReturnService {
         const inv = await this.source.invoice(tx, u, before.invoiceId);
         made.repairJobcards = [];
         for (const { l } of lines) {
-          const serial = l.serialId ? await tx.dispatchSerial.findUnique({ where: { id: l.serialId }, select: { warrantyEnd: true } }) : null;
+          const serial = l.serialId ? await tx.dispatchSerial.findUnique({ where: { tenantId: u.tenantId, id: l.serialId }, select: { warrantyEnd: true } }) : null;
           const inWarranty = serial ? !!serial.warrantyEnd && ymd(serial.warrantyEnd) >= on : this.source.warrantyOf(inv, inv.lines.find((x) => x.id === l.invoiceLineId)!.item.warrantyMonths, months, on).warrantyStatus === 'IN_WARRANTY';
           for (const g of l.grnLines) {
             const jc = await this.repairs.createIn(tx, u, ctx, {
@@ -331,7 +331,7 @@ export class SalesReturnService {
         await tx.dispatchSerial.updateMany({ where: { tenantId: u.tenantId, id: { in: serialIds }, status: 'LIVE' }, data: { status: 'RELEASED', releasedReason: `Returned on ${before.docNo}`, updatedBy: u.userId } });
       }
       const data = { status: 'CL', decision, settledOn: new Date(on), settledBy: u.userId, ...(made.orderId ? { orderId: made.orderId } : {}), ...(made.creditNoteId ? { creditNoteId: made.creditNoteId } : {}) };
-      await tx.salesReturn.update({ where: { id }, data });
+      await tx.salesReturn.update({ where: { tenantId: u.tenantId, id }, data });
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'SETTLE', entity: DOC, entityId: id, before: { status: before.status, decision: before.decision }, after: { ...data, ...made, lines: lines.map(({ l, qty }) => ({ seq: l.seq, qty })), qc: before.lines.map((l) => { const s = states.find((x) => x.id === l.id)!; return { seq: l.seq, accepted: s.accepted, rejected: s.rejected }; }) } }, tx);
       return this.get(u, ctx, id, tx);
     });

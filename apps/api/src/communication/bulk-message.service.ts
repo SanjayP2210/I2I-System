@@ -65,7 +65,7 @@ export class BulkMessageService {
 
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
-    const row = await db.bulkMessage.findUniqueOrThrow({ where: { id }, include: { ...INCLUDE, branch: { select: { code: true, name: true } }, recipients: { take: 200, orderBy: { party: { name: 'asc' } }, select: { id: true, address: true, party: { select: { id: true, code: true, name: true } } } } } });
+    const row = await db.bulkMessage.findUniqueOrThrow({ where: { tenantId: u.tenantId, id }, include: { ...INCLUDE, branch: { select: { code: true, name: true } }, recipients: { take: 200, orderBy: { party: { name: 'asc' } }, select: { id: true, address: true, party: { select: { id: true, code: true, name: true } } } } } });
     const counts = await db.message.groupBy({ by: ['status'], where: { tenantId: u.tenantId, bulkId: id }, _count: { _all: true } });
     const name = await userNames(db, u.tenantId, [row.enteredBy, row.authBy]);
     return {
@@ -167,7 +167,7 @@ export class BulkMessageService {
               body: fillTemplate(r.body, values(x.party)), provider, maxAttempts: settings.maxAttempts, queuedBy: u.userId, createdBy: u.userId, updatedBy: u.userId,
             })),
           });
-          queued.push(...(await t.message.findMany({ where: { bulkId: r.id }, select: { id: true, maxAttempts: true } })));
+          queued.push(...(await t.message.findMany({ where: { bulkId: r.id }, select: { id: true, tenantId: true, maxAttempts: true } })));
           return {};
         },
         cancelPosted: async (t, r) => { await this.messages.cancelQueued(t, u, r.id); },

@@ -129,11 +129,11 @@ export class SalesDocsService {
     const { tenantId } = u;
     await this.masters.assertUsable(tx, 'party', tenantId, dto.partyId);
     const scope = await scopeUserIds(tx, u);
-    const party = await tx.party.findFirstOrThrow({ where: { id: dto.partyId }, select: { stateId: true, marketingUserId: true, type: true } });
+    const party = await tx.party.findFirstOrThrow({ where: { tenantId: u.tenantId, id: dto.partyId }, select: { stateId: true, marketingUserId: true, type: true } });
     if (scope && (!party.marketingUserId || !scope.includes(party.marketingUserId))) throw new NotFoundException('party not found');
     if (party.type === 'VENDOR') throw fail('PARTY_NOT_CUSTOMER', 'The party is a vendor only: quotations and proformas go to customers');
     if (!party.stateId) throw fail('PARTY_STATE_REQUIRED', 'The party has no state (or GSTIN): it decides CGST and SGST or IGST. Add it in Party Master');
-    const branch = await tx.branch.findFirstOrThrow({ where: { id: ctx.branchId }, select: { stateId: true, code: true } });
+    const branch = await tx.branch.findFirstOrThrow({ where: { tenantId: u.tenantId, id: ctx.branchId }, select: { stateId: true, code: true } });
     if (!branch.stateId) throw fail('BRANCH_STATE_REQUIRED', `Branch ${branch.code} has no state: add it in Branches`);
     const intraState = branch.stateId === party.stateId;
     if (dto.paymentTermId && !(await tx.paymentTerm.count({ where: { id: dto.paymentTermId, tenantId, isActive: true } }))) throw new NotFoundException('Payment term not found');
@@ -144,7 +144,7 @@ export class SalesDocsService {
     const out: Record<string, unknown>[] = [];
     for (const [i, l] of dto.lines.entries()) {
       await this.masters.assertUsable(tx, 'item', tenantId, l.itemId);
-      const item = await tx.item.findFirstOrThrow({ where: { id: l.itemId }, select: { code: true, uomId: true, hsnId: true, salesRate: true, purchaseRate: true, taxCategory: true } });
+      const item = await tx.item.findFirstOrThrow({ where: { tenantId: u.tenantId, id: l.itemId }, select: { code: true, uomId: true, hsnId: true, salesRate: true, purchaseRate: true, taxCategory: true } });
       if (!item.hsnId) throw fail('ITEM_HSN_REQUIRED', `Item ${item.code} has no HSN/SAC code, so its GST rate is unknown: add it in Item Master`);
       const { tax } = await hsnRateOn(tx, tenantId, item.hsnId, docDate);
       // 01 #41: the shared line tax: a line that is not Taxable carries 0% GST, as on the order and the invoice.

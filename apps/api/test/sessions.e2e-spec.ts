@@ -128,4 +128,49 @@ describe('Sessions and per-request access (e2e)', () => {
     const res = await t.http().put(`/api/v1/users/${co.admin.id}`).set(bearer(adminToken)).send({ rowVersion: me.rowVersion, isActive: false });
     expect(res.status).toBe(400);
   });
+  describe('a reused refresh token ends the session (6f2)', () => {
+    const prior = process.env.REFRESH_REUSE_GRACE_SECONDS;
+    afterEach(() => { if (prior === undefined) delete process.env.REFRESH_REUSE_GRACE_SECONDS; else process.env.REFRESH_REUSE_GRACE_SECONDS = prior; });
+    const refresh = (refreshToken: string) => t.http().post('/api/v1/auth/refresh').send({ refreshToken });
+
+    it('a retired token sent again after the grace time ends the whole session, even the newest token, and is audited without the token', async () => {
+      process.env.REFRESH_REUSE_GRACE_SECONDS = '0';
+      const role = await makeRole(t.prisma, co.id, ['mst.party.view']);
+      const u = await makeUser(t.prisma, co.id, [role]);
+      const s0 = await signIn(t, co.code, u);
+      const r1 = await refresh(s0.refreshToken);
+      expect(r1.status).toBe(200);
+      const r2 = await refresh(r1.body.refreshToken);
+      expect(r2.status).toBe(200);
+      // The first token is two swaps old: still remembered, so its replay is recognised.
+      expect((await refresh(s0.refreshToken)).status).toBe(401);
+      // The thief's replay ended the session: the owner's newest token is dead too.
+      expect((await refresh(r2.body.refreshToken)).status).toBe(401);
+      const log = await t.prisma.auditLog.findFirst({ where: { tenantId: co.id, action: 'REFRESH_REUSE', userId: u.id } });
+      expect(log).not.toBeNull();
+      expect(JSON.stringify(log)).not.toContain(s0.refreshToken);
+      // The user signs in again and gets a working session.
+      const again = await signIn(t, co.code, u);
+      expect((await refresh(again.refreshToken)).status).toBe(200);
+    });
+
+    it('inside the grace time (two tabs refreshing together) the replay is refused but the session lives', async () => {
+      process.env.REFRESH_REUSE_GRACE_SECONDS = '600';
+      const role = await makeRole(t.prisma, co.id, ['mst.party.view']);
+      const u = await makeUser(t.prisma, co.id, [role]);
+      const s0 = await signIn(t, co.code, u);
+      const r1 = await refresh(s0.refreshToken);
+      expect(r1.status).toBe(200);
+      expect((await refresh(s0.refreshToken)).status).toBe(401);
+      expect((await refresh(r1.body.refreshToken)).status).toBe(200);
+      expect(await t.prisma.auditLog.count({ where: { tenantId: co.id, action: 'REFRESH_REUSE', userId: u.id } })).toBe(0);
+    });
+
+    it('an unknown token ends nothing and writes no audit row', async () => {
+      process.env.REFRESH_REUSE_GRACE_SECONDS = '0';
+      const before = await t.prisma.auditLog.count({ where: { tenantId: co.id, action: 'REFRESH_REUSE' } });
+      expect((await refresh('not-a-token-that-was-ever-issued-0123456789')).status).toBe(401);
+      expect(await t.prisma.auditLog.count({ where: { tenantId: co.id, action: 'REFRESH_REUSE' } })).toBe(before);
+    });
+  });
 });

@@ -86,7 +86,7 @@ export async function seedDemoCompanies(prisma: PrismaClient, opts: SeedCompanyO
     users.set(u.username, row.id);
   }
   for (const u of DEMO_USERS.filter((x) => x.reportsTo)) {
-    await prisma.user.update({ where: { id: users.get(u.username)! }, data: { reportsToId: users.get(u.reportsTo!)! } });
+    await prisma.user.update({ where: { id: users.get(u.username)!, tenantId: t }, data: { reportsToId: users.get(u.reportsTo!)! } });
   }
   const admin = users.get('admin')!;
 

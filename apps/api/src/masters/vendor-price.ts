@@ -125,10 +125,10 @@ export class VendorPriceService {
   private async check(tx: Prisma.TransactionClient, u: AuthUser, dto: VendorPriceDto, excludeId?: string) {
     if (hidesRate(u)) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Your role hides purchase rates, so it cannot set a vendor price' });
     await this.masters.assertUsable(tx, 'party', u.tenantId, dto.vendorId);
-    const vendor = await tx.party.findFirstOrThrow({ where: { id: dto.vendorId }, select: { type: true } });
+    const vendor = await tx.party.findFirstOrThrow({ where: { tenantId: u.tenantId, id: dto.vendorId }, select: { type: true } });
     if (vendor.type === 'CUSTOMER') throw fail('PARTY_NOT_VENDOR', 'The party is a customer only: prices are kept for suppliers', 'vendorId');
     await this.masters.assertUsable(tx, 'item', u.tenantId, dto.itemId);
-    const item = await tx.item.findFirstOrThrow({ where: { id: dto.itemId }, select: { uomId: true } });
+    const item = await tx.item.findFirstOrThrow({ where: { tenantId: u.tenantId, id: dto.itemId }, select: { uomId: true } });
     let currencyId: string | null = null;
     if (dto.currencyId) {
       const c = await tx.currency.findFirst({ where: { id: dto.currencyId, tenantId: u.tenantId, isActive: true }, select: { code: true } });

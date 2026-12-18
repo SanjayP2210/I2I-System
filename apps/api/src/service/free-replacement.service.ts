@@ -100,7 +100,7 @@ export class FreeReplacementService {
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
     const row = await db.freeReplacement.findFirstOrThrow({
-      where: { id },
+      where: { tenantId: u.tenantId, id },
       include: {
         ...INCLUDE, branch: { select: { code: true, name: true } },
         lines: { orderBy: { seq: 'asc' }, include: { item: { select: { id: true, code: true, name: true } }, uom: { select: { code: true } }, serial: { select: { id: true, serialNo: true } } } },

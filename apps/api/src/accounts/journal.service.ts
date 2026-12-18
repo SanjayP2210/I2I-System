@@ -77,7 +77,7 @@ export class JournalService {
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
     const row = await db.accVoucher.findFirstOrThrow({
-      where: { id },
+      where: { tenantId: u.tenantId, id },
       include: {
         voucherType: { select: { id: true, code: true, name: true } },
         lines: { orderBy: { seq: 'asc' }, include: { ledger: { select: { id: true, code: true, name: true, partyId: true } } } },

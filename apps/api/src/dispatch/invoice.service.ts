@@ -100,7 +100,7 @@ export class InvoiceService {
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
     const row = await db.invoice.findFirstOrThrow({
-      where: { id },
+      where: { tenantId: u.tenantId, id },
       include: {
         party: { select: { id: true, code: true, name: true, gstin: true, state: { select: { name: true, gstStateCode: true } } } },
         shipTo: { select: { id: true, code: true, name: true, gstin: true } },
@@ -192,8 +192,8 @@ export class InvoiceService {
     await this.masters.assertUsable(tx, 'party', tenantId, partyId);
     if (dto.shipToId) await this.masters.assertUsable(tx, 'party', tenantId, dto.shipToId);
     const [party, branch, fy] = await Promise.all([
-      tx.party.findFirstOrThrow({ where: { id: partyId }, select: { stateId: true } }),
-      tx.branch.findFirstOrThrow({ where: { id: ctx.branchId }, select: { stateId: true, code: true, gstin: true } }),
+      tx.party.findFirstOrThrow({ where: { tenantId: u.tenantId, id: partyId }, select: { stateId: true } }),
+      tx.branch.findFirstOrThrow({ where: { tenantId: u.tenantId, id: ctx.branchId }, select: { stateId: true, code: true, gstin: true } }),
       tx.financialYear.findFirst({ where: { tenantId, code: ctx.fyCode } }),
     ]);
     if (!branch.gstin) throw fail('GSTIN_REQUIRED', `Branch ${branch.code} has no GSTIN: add it in Branches before issuing invoices`);
@@ -309,7 +309,7 @@ export class InvoiceService {
     let job: QueuedJob | null = null;
     const result = await this.prisma.$transaction(async (tx) => {
       const before = await this.load(tx, u, ctx, id);
-      const order = await tx.order.findUniqueOrThrow({ where: { id: before.orderId }, select: { status: true } });
+      const order = await tx.order.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: before.orderId }, select: { status: true } });
       await this.refuse(u, before, action, order.status as OrderStatus);
       const reason = dto.reason?.trim() || null;
       if ((action === 'reject' || action === 'cancel') && !reason) {
@@ -423,12 +423,12 @@ export class InvoiceService {
 
   /** After an issue: the order moves A to PE, and PE to E when every line is fully invoiced (allowed transitions only). */
   private async moveOrder(tx: Tx, u: AuthUser, orderId: string, invoiceNo: string) {
-    const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, include: { lines: { select: { id: true, qty: true } } } });
+    const order = await tx.order.findUniqueOrThrow({ where: { tenantId: u.tenantId, id: orderId }, include: { lines: { select: { id: true, qty: true } } } });
     const issued = await this.invoicedQty(tx, order.lines.map((l) => l.id), undefined, true);
     const full = order.lines.every((l) => (issued.get(l.id) ?? 0) >= num(l.qty));
     let from = order.status as OrderStatus;
     for (const to of orderStatusAfterInvoice(from, full)) {
-      await tx.order.update({ where: { id: orderId }, data: { status: to, ...versionBump(u) } });
+      await tx.order.update({ where: { tenantId: u.tenantId, id: orderId }, data: { status: to, ...versionBump(u) } });
       await this.audit.log({
         tenantId: u.tenantId, userId: u.userId, action: to === 'E' ? 'EXECUTE' : 'PART_EXECUTE', entity: ORDER_DOC.docType, entityId: orderId,
         before: { status: from }, after: { status: to }, reason: `Invoice ${invoiceNo} issued`,

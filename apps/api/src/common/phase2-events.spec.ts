@@ -121,7 +121,7 @@ describe('Phase 2 events', () => {
       await listener.onProductionCompleted(completed as never);
       expect(prisma.prodOrder.count).toHaveBeenCalledWith({ where: { tenantId: 't1', orderId: 'o1', status: { notIn: ['CL', 'CN'] } } });
       expect(request).toHaveBeenCalledWith('t1', 'o1', 'u2');
-      expect(prisma.invoiceClearance.update).toHaveBeenCalledWith({ where: { id: 'r1' }, data: { productionCompletedAt: expect.any(Date) } });
+      expect(prisma.invoiceClearance.update).toHaveBeenCalledWith({ where: { id: 'r1', tenantId: 't1' }, data: { productionCompletedAt: expect.any(Date) } });
     });
     it('production.completed leaves the request alone while another production order is open', async () => {
       const { listener, request, prisma } = make(1);

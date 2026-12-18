@@ -103,7 +103,7 @@ export class SalesActivityService {
 
   async get(u: AuthUser, ctx: WorkContext, kind: ActivityKind, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, kind, id);
-    const row = await db.salesActivity.findUniqueOrThrow({ where: { id }, include: { ...INCLUDE, branch: { select: { code: true, name: true } }, visits: { where: { status: { not: 'CN' } }, select: { id: true, docNo: true, docDate: true, status: true }, orderBy: { docDate: 'asc' } } } });
+    const row = await db.salesActivity.findUniqueOrThrow({ where: { tenantId: u.tenantId, id }, include: { ...INCLUDE, branch: { select: { code: true, name: true } }, visits: { where: { status: { not: 'CN' } }, select: { id: true, docNo: true, docDate: true, status: true }, orderBy: { docDate: 'asc' } } } });
     const name = await userNames(db, u.tenantId, [row.enteredBy, row.closedBy, ...row.teamIds]);
     return { ...row, enteredByName: name(row.enteredBy), closedByName: name(row.closedBy), team: row.teamIds.map((x) => ({ userId: x, fullName: name(x) })), toQuote: linesToQuote(row.lines).length, toService: linesToService(row.lines).length };
   }
@@ -217,7 +217,7 @@ export class SalesActivityService {
         docDate: await handOffDate(tx, u.tenantId, ctx.fyCode, before.docDate), partyId: before.partyId!, contactName: before.contactPerson ?? undefined, contactPhone: before.contactPhone ?? undefined, contactEmail: before.contactEmail ?? undefined,
         notes: `${ACTIVITY_KINDS[kind].label} ${before.docNo}`, lines: lines.map((l) => ({ itemId: l.itemId, qty: num(l.qty), description: l.remarks ?? undefined })),
       });
-      await tx.salesActivityLine.updateMany({ where: { id: { in: lines.map((l) => l.id) } }, data: { quotationId: q.id, updatedBy: u.userId } });
+      await tx.salesActivityLine.updateMany({ where: { tenantId: u.tenantId, id: { in: lines.map((l) => l.id) } }, data: { quotationId: q.id, updatedBy: u.userId } });
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'HANDOFF', entity: ACTIVITY_KINDS[kind].docType, entityId: id, after: { quotation: q.docNo, lines: lines.map((l) => l.seq) } }, tx);
       return this.get(u, ctx, kind, id, tx);
     });
@@ -235,7 +235,7 @@ export class SalesActivityService {
         docDate: await handOffDate(tx, u.tenantId, ctx.fyCode, before.docDate), partyId: before.partyId!, itemId: line!.itemId, serviceType: dto.serviceType, serviceNature: dto.serviceNature, complaint: dto.complaint, serviceById: dto.serviceById,
         complaintBy: before.contactPerson ?? undefined, complaintMobile: before.contactPhone?.slice(0, 20), remarks: `${ACTIVITY_KINDS[kind].label} ${before.docNo}`,
       });
-      await tx.salesActivityLine.update({ where: { id: line!.id }, data: { serviceRequestId: r.id, updatedBy: u.userId } });
+      await tx.salesActivityLine.update({ where: { tenantId: u.tenantId, id: line!.id }, data: { serviceRequestId: r.id, updatedBy: u.userId } });
       await this.audit.log({ tenantId: u.tenantId, userId: u.userId, action: 'HANDOFF', entity: ACTIVITY_KINDS[kind].docType, entityId: id, after: { serviceRequest: r.docNo, line: line!.seq } }, tx);
       return this.get(u, ctx, kind, id, tx);
     });

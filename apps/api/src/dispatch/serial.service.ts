@@ -47,7 +47,7 @@ export class SerialService {
       const current = await tx.dispatchSerial.findMany({ where: { tenantId: u.tenantId, [linkField]: line.id, status: 'LIVE' } });
       const removed = current.filter((s) => !serials.includes(s.serialNo));
       const added = serials.filter((s) => !current.some((c) => c.serialNo === s));
-      if (removed.length) await tx.dispatchSerial.deleteMany({ where: { id: { in: removed.map((s) => s.id) } } });
+      if (removed.length) await tx.dispatchSerial.deleteMany({ where: { tenantId: u.tenantId, id: { in: removed.map((s) => s.id) } } });
       if (added.length) {
         const taken = await tx.dispatchSerial.findMany({
           where: { tenantId: u.tenantId, itemId: line.itemId, serialNo: { in: added }, status: 'LIVE' },
@@ -104,7 +104,7 @@ export class SerialService {
       const k = key((doc.kind === 'challan' ? r.challanLine : r.invoiceLine)!);
       held.set(k, [...(held.get(k) ?? []), r.serialNo]);
     }
-    if (rows.length) await tx.dispatchSerial.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } });
+    if (rows.length) await tx.dispatchSerial.deleteMany({ where: { tenantId: u.tenantId, id: { in: rows.map((r) => r.id) } } });
     return async (newLines: { id: string; orderLineId: string | null; itemId: string; qty: Prisma.Decimal; seq: number }[]) => {
       for (const l of newLines) {
         const serials = held.get(key(l));
@@ -152,7 +152,7 @@ export class SerialService {
     const defaultMonths = ({ ...DEFAULT_SETTINGS, ...(t.settings as object) } as TenantSettings).defaultWarrantyMonths;
     for (const r of rows) {
       const end = warrantyEnd(inv.docDate, warrantyMonthsFor(r.item.warrantyMonths, defaultMonths));
-      await tx.dispatchSerial.update({ where: { id: r.id }, data: { warrantyStart: inv.docDate, warrantyEnd: end ? new Date(end) : null } });
+      await tx.dispatchSerial.update({ where: { tenantId: tenantId, id: r.id }, data: { warrantyStart: inv.docDate, warrantyEnd: end ? new Date(end) : null } });
     }
     return rows.length;
   }

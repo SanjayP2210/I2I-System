@@ -101,7 +101,7 @@ describe('StockLedgerService godown checks and block restore', () => {
     const made = await svc.restoreBlocks(tx, u, 'dis.challan', 'd1', 'Challan cancelled');
     expect(made).toHaveLength(1);
     expect(created).toEqual([expect.objectContaining({ orderId: 'o1', lineId: 'L1', qty: 3 })]);
-    expect(tx.stockBlock.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: ['k1', 'k2', 'k3'] } }, data: expect.objectContaining({ restoredAt: expect.any(Date) }) }));
+    expect(tx.stockBlock.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: ['k1', 'k2', 'k3'] }, tenantId: 't1' }, data: expect.objectContaining({ restoredAt: expect.any(Date) }) }));
     expect(tx.stockBlock.findMany.mock.calls[0][0].where).toMatchObject({ tenantId: 't1', usedDocType: 'dis.challan', usedDocId: 'd1', restoredAt: null });
     expect(await svc.restoreBlocks(tx, u, 'dis.challan', 'd1', 'again')).toEqual([]); // once only
   });

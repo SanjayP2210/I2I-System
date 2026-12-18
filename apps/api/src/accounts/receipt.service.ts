@@ -98,7 +98,7 @@ export class ReceiptService {
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
     const row = await db.receipt.findFirstOrThrow({
-      where: { id },
+      where: { id, ...this.where(u, ctx) },
       include: {
         ...this.listInclude, voucherType: { select: { id: true, code: true, name: true } },
         allocations: {
@@ -269,7 +269,7 @@ export class ReceiptService {
           if (before.status === 'AU' && before.voucherId) {
             const orderIds = await this.ordersOf(tx, id, before.orderId);
             await this.posting.reverse(tx, u, before.voucherId, `Receipt ${before.docNo} cancelled: ${reason}`);
-            await tx.accVoucher.update({ where: { id: before.voucherId }, data: { status: 'CN', reason, updatedBy: u.userId, rowVersion: { increment: 1 } } });
+            await tx.accVoucher.update({ where: { tenantId: u.tenantId, id: before.voucherId }, data: { status: 'CN', reason, updatedBy: u.userId, rowVersion: { increment: 1 } } });
             const released = await this.openItems.release(tx, u, { receiptId: id }, `Receipt ${before.docNo} cancelled: ${reason}`);
             event = {
               tenantId: u.tenantId, branchId: before.branchId, partyId: before.partyId, userId: u.userId, reason: 'CANCELLED', receiptIds: [id], orderIds,
@@ -277,7 +277,7 @@ export class ReceiptService {
             };
           } else {
             await tx.allocation.updateMany({ where: { receiptId: id, status: 'PLANNED' }, data: { status: 'RELEASED', releasedAt: now, releasedBy: u.userId, releaseReason: 'Receipt cancelled before posting' } });
-            await tx.receipt.update({ where: { id }, data: { allocatedAmount: 0 } });
+            await tx.receipt.update({ where: { tenantId: u.tenantId, id }, data: { allocatedAmount: 0 } });
           }
           break;
         }

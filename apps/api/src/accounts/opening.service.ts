@@ -76,14 +76,14 @@ export class OpeningService {
   async get(u: AuthUser, ctx: WorkContext, id: string, db: Db = this.prisma) {
     await this.load(db, u, ctx, id);
     const row = await db.openingBalance.findFirstOrThrow({
-      where: { id },
+      where: { id, ...this.where(u, ctx) },
       include: { lines: { orderBy: { seq: 'asc' }, include: { ledger: { select: { id: true, code: true, name: true, group: true } }, party: { select: { id: true, code: true, name: true, type: true } } } } },
     });
     const ids = [row.enteredBy, row.authBy].filter(Boolean) as string[];
     const users = ids.length ? await db.user.findMany({ where: { tenantId: u.tenantId, id: { in: ids } }, select: { id: true, fullName: true } }) : [];
     const name = (uid: string | null) => users.find((x) => x.id === uid)?.fullName ?? null;
     const m = await this.posting.mapping(db, u.tenantId);
-    const suspense = m.openingSuspenseLedgerId ? await db.ledger.findFirst({ where: { id: m.openingSuspenseLedgerId }, select: { id: true, code: true, name: true } }) : null;
+    const suspense = m.openingSuspenseLedgerId ? await db.ledger.findFirst({ where: { tenantId: u.tenantId, id: m.openingSuspenseLedgerId }, select: { id: true, code: true, name: true } }) : null;
     return { ...row, locked: row.status === 'AU', suspenseLedger: suspense, enteredByName: name(row.enteredBy), authByName: name(row.authBy) };
   }
 
