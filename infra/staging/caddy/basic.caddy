@@ -1,4 +1,12 @@
-# STAGING_ACCESS=basic: one user and password for the whole site (BASIC_AUTH_USER, BASIC_AUTH_HASH from caddy hash-password).
-basic_auth {
-	{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
+# STAGING_ACCESS=basic: one user and password for the web files and /docs (BASIC_AUTH_USER, BASIC_AUTH_HASH from
+# caddy hash-password). /api/* skips the box: it is protected by the app's own sign-in (see the Caddyfile).
+
+# No address allowlist in this mode.
+(access_ip) {
+}
+
+(access_auth) {
+	basic_auth {
+		{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
+	}
 }

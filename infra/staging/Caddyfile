@@ -1,6 +1,10 @@
 # Caddy: the only service reachable from the internet (ports 80 and 443). It gets and renews the HTTPS certificate
 # for STAGING_HOSTNAME by itself (Let's Encrypt), so a DuckDNS name, a paid domain or a VPS work with no code change.
 # Access (STAGING_ACCESS): basic (user and password), ip (allowlist), basic_ip (both) or open. See docs/STAGING.md.
+# The mode's file defines two snippets: access_ip (address allowlist, in front of everything) and access_auth
+# (the site-wide password box, for the web files and /docs only).
+import /etc/caddy/access/{$STAGING_ACCESS:basic}.caddy
+
 {$STAGING_HOSTNAME} {
 	encode zstd gzip
 
@@ -14,7 +18,8 @@
 		-Server
 	}
 
-	# route keeps the order below: robots first (public), then the access check, then the app.
+	# route keeps the order below: robots first (public), then the IP allowlist, then the API, then the password box,
+	# then the web app and /docs.
 	route {
 		handle /robots.txt {
 			respond <<TXT
@@ -23,11 +28,18 @@
 				TXT 200
 		}
 
-		import /etc/caddy/access/{$STAGING_ACCESS:basic}.caddy
+		import access_ip
 
+		# /api/* comes before the password box on purpose: the web app sends its own "Authorization: Bearer <token>"
+		# header on API calls, and basic auth reads the same header, so it would answer 401 and the browser would show
+		# the password box again and again after sign-in. The API is protected by the app's own sign-in (JWT), its
+		# request limits and the sign-in lock.
 		handle /api/* {
 			reverse_proxy api:3000
 		}
+
+		import access_auth
+
 		handle /docs* {
 			reverse_proxy api:3000
 		}

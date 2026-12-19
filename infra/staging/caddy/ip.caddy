@@ -1,3 +1,10 @@
-# STAGING_ACCESS=ip: only the addresses in ALLOWED_IPS (space-separated, CIDR allowed) reach the site.
-@not_allowed not remote_ip {$ALLOWED_IPS}
-respond @not_allowed "Forbidden" 403
+# STAGING_ACCESS=ip: only the addresses in ALLOWED_IPS (space-separated, CIDR allowed) reach the site, /api/* included.
+
+(access_ip) {
+	@not_allowed not remote_ip {$ALLOWED_IPS}
+	respond @not_allowed "Forbidden" 403
+}
+
+# No password box in this mode.
+(access_auth) {
+}
