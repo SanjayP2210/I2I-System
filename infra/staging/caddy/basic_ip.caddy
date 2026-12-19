@@ -1,6 +1,13 @@
-# STAGING_ACCESS=basic_ip: the allowlist first, then the user and password.
-@not_allowed not remote_ip {$ALLOWED_IPS}
-respond @not_allowed "Forbidden" 403
-basic_auth {
-	{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
+# STAGING_ACCESS=basic_ip: the allowlist in front of everything (including /api/*), then the user and password for
+# the web files and /docs. /api/* skips only the password box: it is protected by the app's own sign-in.
+
+(access_ip) {
+	@not_allowed not remote_ip {$ALLOWED_IPS}
+	respond @not_allowed "Forbidden" 403
+}
+
+(access_auth) {
+	basic_auth {
+		{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
+	}
 }

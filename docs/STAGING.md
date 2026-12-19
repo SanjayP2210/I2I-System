@@ -188,6 +188,13 @@ Open `https://STAGING_HOSTNAME` in a browser: the site-wide password box shows, 
 STAGING strip. If the browser warns about the certificate, wait two minutes and see
 [Certificate not issued](#certificate-not-issued).
 
+What each site-wide check covers:
+
+- The password box (`basic`, `basic_ip`) covers the web files and `/docs`. It does not cover `/api/*`: the web app
+  sends its own `Authorization: Bearer <token>` header on API calls, and that header clashes with the box. `/api/*` is
+  protected by the app's own sign-in, its request limits and the sign-in lock.
+- The address allowlist (`ip`, `basic_ip`) covers everything, `/api/*` included.
+
 ## 9. First-time database setup
 
 The tables were made by the `migrate` service when the stack started (`prisma migrate deploy`). Run it by hand any time:
@@ -347,6 +354,14 @@ Signs: a build stops with "Killed" or exit code 137; containers restart; `docker
 - Build one image at a time: `docker compose build api`, then `docker compose build web`, then `docker compose up -d`.
 - Free disk and memory from old images: `docker system prune -f` (keeps volumes, so no data is lost).
 - With a 6 GB server, stop the worker while building: `docker compose stop worker`.
+
+### The password box keeps coming back after signing in
+
+Signs: after the app's sign-in the browser shows the site-wide password box again and again, and
+`docker compose logs caddy` shows 401 answers for `/api/...`. The server has an older Caddyfile where the password
+check runs in front of `/api/*` and rejects the app's own `Authorization: Bearer` header. Update the code
+([step 10](#10-update-to-a-new-release)) so `infra/staging/Caddyfile` has `handle /api/*` before `import access_auth`,
+then `docker compose restart caddy`, and sign in again in a fresh tab.
 
 ### The API or the worker keeps restarting
 
