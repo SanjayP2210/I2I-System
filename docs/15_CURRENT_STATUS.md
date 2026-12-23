@@ -1,6 +1,6 @@
 # 15 Current status (update at the end of every session)
 
-Last updated 2026-12-19 (staging password box fix on branch `fix/staging-api-basic-auth`; before: Phase 6f hardening on branch `feat/phase6f-hardening`; before: staging deploy merged; Phase 6 follow-up merged in PR #53, merge commit `986aa94`; Phase 6a to 6e merged).
+Last updated 2026-12-24 (scroll reset after Ctrl+K on branch `fix/nav-scroll`; before: staging password box fix on branch `fix/staging-api-basic-auth`; before: Phase 6f hardening on branch `feat/phase6f-hardening`; before: staging deploy merged; Phase 6 follow-up merged in PR #53, merge commit `986aa94`; Phase 6a to 6e merged).
 
 ## Summary
 
@@ -13,6 +13,11 @@ Last updated 2026-12-19 (staging password box fix on branch `fix/staging-api-bas
 | 4 | **Closed 2026-12-12.** Merged in order: PR #32 (main's test fixes and the 4b-fix voucher balance check; PR #28 closed as included), #29 (4c-1), #30 (4c-2), #31 (close-out). Main's CI on `6ca6c2c` is green: build, unit, e2e (with the Phase 4 "done when") and the browser path (20 steps, with `e2e/phase4.spec.ts`). The "done when" (an invoice is collected and a bill is paid with allocation) runs as one e2e (`apps/api/test/phase4-closeout.e2e-spec.ts`): quotation, order, Order Clearance, Invoice Clearance (credit client), invoice, e-invoice through the FAKE GSP, receipt with allocation; indent, PO, GRN, QC, vendor bill with the three-way match and TDS, debit note, vendor payment with allocation; then the ledgers, open items, Trial Balance, Profit and Loss, Balance Sheet, Cash and Bank Book, Day Book, GST summary, TDS report and the books check agree with figures worked out by hand. Browser path `e2e/phase4.spec.ts`; demo `docs/DEMO_PHASE4.md`. Slices: 4a receipts and open items (PR #23), 4b bills, payments, notes, opening balances (PR #27), 4b-fix voucher balance check, 4c-1 expense bills, note leftovers, credit note e-invoice, TDS challans and return, 4c-2 books of account and the books check, 4d close-out. Year-end closing designed (docs/17), not built |
 | 5 | **Closed 2026-12-16** (19:47 UTC): 5a in PR #35 and 5b to the close-out in PRs #37 to #44, all merged; the close-out merge commit is `e04dd9b`. The "done when" e2e and the browser path passed in CI before the merge. Wrap-up merged in PR #45, merge commit `7361584`: see "Done: Phase 5 wrap-up". |
 | 6 | Slices 6a to 6e **merged 2026-12-17**: 6a year-end closing (PR #47, `4e8eb8b`), 6b print and PDF (PR #48, `dce8573`), then 6c adapters, 6d scheduled jobs and 6e Management View together in PR #51 (`b9da3b6`; PR #49 was marked merged with it, PR #50 closed as included). CI (build, unit, e2e, browser path) passed on each merged branch. The follow-up (**merged 2026-12-17**, PR #53, `986aa94`; CI passed: build, unit, e2e, browser path) adds the closing stock, cheque returns, print fonts and layouts, the Order Report and the Invoice Report. Still open before Phase 6 closes: the email and GSP accounts and a GSP sandbox run (04 "What the owner must supply"), and the owner's answers in 16 |
+
+## Done: scroll to top after a Ctrl+K jump (branch `fix/nav-scroll`, 2026-12-24; CI runs on push)
+- The sidebar is now sticky at full screen height and scrolls on its own. Every route change returns the page to its top instantly. A Ctrl+K jump also returns the sidebar to its top (smooth, or instant with reduced motion). A sidebar click leaves the sidebar where it is.
+- Code: `apps/web/src/lib/scroll.ts` (+ `scroll.test.ts`), `Layout.tsx`, `CommandPalette.tsx`.
+- Next: check by hand on staging (long sidebar, long page, Ctrl+K from the bottom).
 
 ## Done: staging password box vs app sign-in (branch `fix/staging-api-basic-auth`, 2026-12-19; CI runs on push)
 

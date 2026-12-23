@@ -1,10 +1,11 @@
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen, Search, Inbox } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useDocumentTitle } from '@/lib/brand';
 import { pageName, visibleNav } from '@/lib/nav';
 import { fyLabel } from '@/lib/workContext';
+import { PALETTE_NAVIGATED_EVENT, prefersReducedMotion, scrollBehavior, scrollToTop } from '@/lib/scroll';
 import { CommandPalette } from './CommandPalette';
 import { Logo } from './Logo';
 import { cn, Loading } from './ui';
@@ -15,7 +16,21 @@ const SIDEBAR_KEY = 'erp.sidebar.collapsed';
 export function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
-  useDocumentTitle(pageName(useLocation().pathname));
+  const { pathname } = useLocation();
+  useDocumentTitle(pageName(pathname));
+  const navRef = useRef<HTMLElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  // Every new page opens at its top (an instant jump, no animation). The sidebar keeps its place.
+  useEffect(() => {
+    scrollToTop(window, 'auto');
+    scrollToTop(mainRef.current, 'auto');
+  }, [pathname]);
+  // Only a Ctrl+K jump returns the sidebar to its top; a sidebar click leaves it where the user put it.
+  useEffect(() => {
+    const onPalette = () => scrollToTop(navRef.current, scrollBehavior(prefersReducedMotion()));
+    window.addEventListener(PALETTE_NAVIGATED_EVENT, onPalette);
+    return () => window.removeEventListener(PALETTE_NAVIGATED_EVENT, onPalette);
+  }, []);
   // Whole sidebar: expanded (logo + menu) or a narrow rail with the mark and menu icons.
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem(SIDEBAR_KEY) === '1');
   const toggleSidebar = () => {
@@ -37,7 +52,7 @@ export function Layout() {
 
   return (
     <div className="flex min-h-screen">
-      <aside id="sidebar" className={cn('flex shrink-0 flex-col bg-sidebar text-sidebar-foreground', sidebarCollapsed ? 'w-16' : 'w-60')}>
+      <aside id="sidebar" className={cn('sticky top-0 flex h-screen shrink-0 flex-col bg-sidebar text-sidebar-foreground', sidebarCollapsed ? 'w-16' : 'w-60')}>
         {sidebarCollapsed ? (
           <NavLink to="/" className="flex justify-center border-b border-white/10 py-4" title={user?.tenantName}>
             <Logo variant="mark" size={32} />
@@ -48,7 +63,7 @@ export function Layout() {
             <div className="mt-2 truncate text-xs opacity-70">{user?.tenantName}</div>
           </NavLink>
         )}
-        <nav className="flex-1 overflow-y-auto px-2 py-3" aria-label="Main">
+        <nav ref={navRef} className="flex-1 overflow-y-auto px-2 py-3" aria-label="Main">
           {/* My work is everyone's (05 base access): above the clusters. */}
           <NavLink to="/my-work" title="My work" aria-label="My work"
             className={({ isActive }) => cn('mb-2 flex items-center gap-2 rounded text-sm hover:bg-white/10', sidebarCollapsed ? 'h-10 justify-center' : 'px-2 py-1.5', isActive && 'bg-white/15 text-white')}>
@@ -150,7 +165,7 @@ export function Layout() {
             </button>
           </div>
         </header>
-        <main className="flex-1 p-6">
+        <main ref={mainRef} className="flex-1 p-6">
           <Suspense fallback={<Loading />}><Outlet /></Suspense>
         </main>
       </div>
