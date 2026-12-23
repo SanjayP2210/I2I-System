@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { searchNav } from '@/lib/nav';
+import { PALETTE_NAVIGATED_EVENT } from '@/lib/scroll';
 import { paletteEntries, SEARCH_MIN_LENGTH, SearchResult } from '@/lib/search';
 import { cn } from './ui';
 
@@ -49,7 +50,7 @@ export function CommandPalette() {
 
   if (!open) return null;
   const entries = paletteEntries(searchNav(user, query), term === query.trim() ? records.data?.items ?? [] : [], query);
-  const go = (path: string) => { setOpen(false); navigate(path); };
+  const go = (path: string) => { setOpen(false); navigate(path); window.dispatchEvent(new Event(PALETTE_NAVIGATED_EVENT)); };
   const searching = term.length >= SEARCH_MIN_LENGTH && records.isFetching;
 
   return (
